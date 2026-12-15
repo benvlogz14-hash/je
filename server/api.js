@@ -1918,6 +1918,44 @@ r.get('/api/web/search', botErr((req) => require('./integrations/websearch').sea
 r.get('/api/web/read', botErr((req) => require('./integrations/websearch').read(String(req.query.url || ''))));
 r.get('/api/web/research', botErr((req) => require('./integrations/websearch').research(String(req.query.q || ''), { pages: Math.min(5, Number(req.query.pages) || 3), recent: req.query.recent || null })));
 
+// The Claude tab: talk to Claude (Claude Code on this PC with Euclidean's connector) from inside the app.
+const claudeTab = () => require('./claude/terminal');
+const notFromClaude = (req) => { if (String(req.headers['x-euclidean-via'] || '').startsWith('claude')) throw new HttpError(403, 'Claude can\'t message the Claude tab from inside itself.'); };
+r.get('/api/claude/status', () => claudeTab().status(), { roles: OWNER });
+r.get('/api/claude/chats', () => claudeTab().chats(), { roles: OWNER });
+r.post('/api/claude/chats', (req, b) => { notFromClaude(req); return claudeTab().create(b); }, { roles: OWNER });
+r.get('/api/claude/chats/:id', (req, b, p) => ({ chat: claudeTab().chats().find((c) => c.id === p.id) || claudeTab().chat(p.id), messages: claudeTab().messages(p.id) }), { roles: OWNER });
+r.patch('/api/claude/chats/:id', (req, b, p) => claudeTab().update(p.id, b), { roles: OWNER });
+r.del('/api/claude/chats/:id', (req, b, p) => claudeTab().remove(p.id), { roles: OWNER });
+r.post('/api/claude/chats/:id/send', (req, b, p) => { notFromClaude(req); return claudeTab().send(p.id, { text: b.text, files: b.files, by: actorOf(req) }); }, { roles: OWNER });
+r.post('/api/claude/chats/:id/stop', (req, b, p) => claudeTab().stop(p.id), { roles: OWNER });
+r.post('/api/claude/chats/:id/terminal', (req, b, p) => claudeTab().openTerminal(p.id), { roles: OWNER });
+r.post('/api/claude/terminal', () => claudeTab().openTerminal(null), { roles: OWNER });
+r.del('/api/claude/messages/:id', (req, b, p) => claudeTab().unqueue(p.id), { roles: OWNER });
+// A file path in Claude's answer: show it in its folder (desktop app).
+r.post('/api/claude/reveal', (req, b) => {
+  const f = path.resolve(String(b.path || '')); if (!fs.existsSync(f)) throw new HttpError(404, "That file isn't there (it may have been moved or not made yet).");
+  if (!ctx.revealFile) throw new HttpError(400, `Showing files works in the desktop app. It's at ${f}`);
+  ctx.revealFile(f); return { ok: true };
+}, { roles: OWNER });
+r.post('/api/claude/settings', async (req, b) => {
+  const patch = {};
+  if (b.pickFolder) { if (!ctx.pickFolder) throw new HttpError(400, 'Choosing a folder works in the desktop app.'); const f = await ctx.pickFolder({ title: 'Folder Claude works in' }); if (f) patch.folder = Array.isArray(f) ? f[0] : f; }
+  if (b.folder) patch.folder = path.resolve(String(b.folder));
+  if (b.model !== undefined) patch.model = ['', 'opus', 'sonnet', 'haiku'].includes(b.model) ? b.model : '';
+  if (Object.keys(patch).length) ctx.store.setSettings({ claude: patch });
+  return claudeTab().status();
+}, { roles: OWNER });
+// Files dropped into the chat from a browser (the desktop app passes the real path instead): kept in <data>/claude/uploads.
+r.post('/api/claude/upload', async (req, res) => {
+  const dir = path.join(paths.root, 'claude', 'uploads'); fs.mkdirSync(dir, { recursive: true });
+  const name = decodeURIComponent(String(req.headers['x-file-name'] || 'file')).replace(/[^\w .()-]/g, '').slice(-100) || 'file';
+  const file = path.join(dir, `${Date.now()}-${name}`);
+  try { await new Promise((ok, bad) => { const w = fs.createWriteStream(file); let n = 0; req.on('data', (c) => { n += c.length; if (n > 4e9) { req.destroy(); bad(new Error('That file is too big (4 GB max).')); } }); req.pipe(w); w.on('finish', ok); w.on('error', bad); }); }
+  catch (e) { return send(res, 400, { error: e.message }); }
+  return send(res, 200, { path: file, name });
+}, { stream: true, raw: true, roles: OWNER });
+
 // Settings → Agent Connections and the Agent Conversations panel (peer-to-peer agent messaging).
 require('./agents/routes')(r);
 // For Claude (the MCP connector): every feature, searchable, with how careful each one is (server/core/endpoints.js).

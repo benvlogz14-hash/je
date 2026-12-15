@@ -27,8 +27,10 @@ import { Seo } from './modules/seo.js';
 import { Clipper } from './modules/clipper.js';
 import { Automations } from './modules/automations.js';
 import { Notifications } from './modules/notifications.js';
+import { ClaudeTab } from './modules/claude.js';
 
 const NAV = [
+  { path: '/claude', tone: 'gold', icon: 'sparkle', label: 'Claude', hint: 'Talk to Claude: it runs Euclidean for you (Ctrl+J)' },
   { path: '/messages', tone: 'teal', icon: 'messages', label: 'Messages', key: '1' },
   { path: '/production', tone: 'lav', icon: 'production', label: 'Production', key: '2' },
   { path: '/approvals', tone: 'moss', icon: 'approvals', label: 'Approvals', key: '3', badge: 'approvals' },
@@ -49,7 +51,7 @@ const NAV = [
   { path: '/finance', tone: 'rose', icon: 'finance', label: 'Finance', key: '9', owner: true },
   { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0' },
 ];
-const ROUTES = { '/messages': Messages, '/production': Production, '/approvals': Approvals, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
+const ROUTES = { '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Approvals, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
 
 function useCounts() {
   const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0 });
@@ -242,6 +244,7 @@ function App() {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Tab') { e.preventDefault(); tabsRef.current.cycle(e.shiftKey ? -1 : 1); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w' && tabsRef.current.tabs.length > 1) { e.preventDefault(); tabsRef.current.close(tabsRef.current.base); return; }
       const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'j') { e.preventDefault(); play('tap'); navigate('/claude'); setTimeout(() => document.getElementById('cl-box')?.focus(), 80); return; }
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); play('open'); setPalette((v) => !v); }
       else if (mod && e.key === ',') { e.preventDefault(); navigate('/settings'); }
       else if (mod && /^[0-9]$/.test(e.key) && !e.shiftKey) { const n = NAV.find((x) => x !== 'sep' && x.key === e.key); if (n) { e.preventDefault(); play('tap'); navigate(n.path); } }

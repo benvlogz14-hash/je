@@ -15,7 +15,7 @@ export const RouteContext = createContext(null);
 export function useRoute() { const own = useContext(RouteContext); const global = useStore((s) => s.route); return own || global; }
 
 // ------------------------------------------------------------ global store
-const state = { boot: null, route: { path: '/messages', query: {} }, toasts: [], online: true, typing: {}, modal: null };
+const state = { boot: null, route: { path: '/claude', query: {} }, toasts: [], online: true, typing: {}, modal: null };
 const subs = new Set();
 export const store = {
   get: () => state,
@@ -37,7 +37,7 @@ export function navigate(path) {
   if (location.hash !== '#' + path) location.hash = path;
 }
 function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/messages';
+  const raw = location.hash.replace(/^#/, '') || '/claude';
   const [p, q] = raw.split('?');
   return { path: p, query: Object.fromEntries(new URLSearchParams(q || '')) };
 }

@@ -53,6 +53,16 @@ async function askFromBot(bot, question, { runId = null } = {}) {
 /** Ryan (in HAL's panel) asks Claude. Returns HAL's reply for the panel. */
 async function ask(question, actor = 'ryan') {
   const ask = post({ who: 'you', text: `@claude ${question}`, by: actor, toClaude: true, answered: false });
+  // Claude Code on this PC (the Claude tab) answers with Euclidean's own tools; the reply lands here and in that tab.
+  const tab = require('../claude/terminal');
+  if (tab.status().installed && tab.status().login !== 'needed') {
+    tab.ask(`(Ryan, from HAL's chat) ${question}`).then((text) => {
+      ctx.store.update('halMessages', ask.id, { answered: true });
+      post({ who: 'claude', text: text || "I couldn't answer that here. Open the Claude tab to see what happened.", by: 'Claude (Claude tab)' });
+      if (text) learnFromChat(text, 'Claude').catch(() => {});
+    }).catch(() => {});
+    return { text: 'Asked Claude. The answer shows up here, and the whole conversation is in the Claude tab.', by: 'HAL' };
+  }
   const bridge = require('../integrations/bridge');
   const loggedIn = !!(ctx.store.settings._bridgeLoggedIn || {}).claude;
   if (bridge.available() && loggedIn) {
