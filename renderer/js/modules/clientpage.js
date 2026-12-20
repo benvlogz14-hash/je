@@ -165,20 +165,27 @@ function PlanPanel({ c, onChange }) {
   const { data: p, reload } = useApi(`/api/clients/${c.id}/plan`, ['clients']);
   const [open, setOpen] = useState(false);
   const nextMonth = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); return d.toISOString().slice(0, 7); })();
-  const [f, setF] = useState({ to: '', months: '3', start: nextMonth, mode: 'even', note: '' });
+  const [f, setF] = useState({ to: '', months: '3', start: nextMonth, mode: 'add', note: '', by: '500', times: '3', every: '1' });
   const done = () => { reload(); onChange?.(); };
-  const expand = () => act(() => api.post(`/api/clients/${c.id}/plan/expand`, { ...f, to: Number(String(f.to).replace(/[^\d.]/g, '')), months: Number(f.months) }), { ok: 'Plan saved' }).then(() => { setOpen(false); done(); });
+  const expand = () => act(() => api.post(`/api/clients/${c.id}/plan/expand`, { ...f, to: Number(String(f.to).replace(/[^\d.]/g, '')), months: Number(f.months), by: Number(String(f.by).replace(/[^\d.-]/g, '')), times: Number(f.times), every: Number(f.every) }), { ok: 'Plan saved' }).then(() => { setOpen(false); done(); });
   const addStep = async () => { const m = await promptDialog({ title: 'Change from which month?', label: 'YYYY-MM', value: nextMonth, confirm: 'Next' }); if (!m) return; const a = await promptDialog({ title: `What they pay from ${m}`, label: 'US dollars a month', confirm: 'Save' }); if (a) act(() => api.post(`/api/clients/${c.id}/plan`, { from: m.trim(), amount: a }), { ok: 'Saved' }).then(done); };
   const del = (st) => act(() => api.del(`/api/clients/${c.id}/plan/${st.id}`), { ok: 'Step removed' }).then(done);
   if (!p) return null;
   const ahead = p.steps.filter((x) => !x.past);
   return html`<div class="panel"><div class="panel-head"><h4 class="grow">Their plan over time</h4>${ahead.length ? html`<span class="badge moss">→ ${money(p.endsAt.amount)} a month by ${p.endsAt.label} · ARR ${money(p.endsAt.arr)}</span>` : null}<${Button} size="sm" kind="soft" icon="growth" onClick=${() => setOpen(!open)}>Plan an expansion</${Button}><${Button} size="sm" kind="ghost" icon="plus" onClick=${addStep}>Step</${Button}></div>
-    ${open ? html`<div class="pad col" style="gap:10px;border-bottom:1px solid var(--line)"><div class="form-grid">
-      <${Field} label=${`From ${money(p.now)} a month to`} id="pl-to"><input id="pl-to" class="input tnum" inputmode="decimal" value=${f.to} onInput=${(e) => setF({ ...f, to: e.target.value })} placeholder="4500" /></${Field}>
-      <${Field} label="Over (months)" id="pl-m"><input id="pl-m" class="input tnum" type="number" min="1" max="24" value=${f.months} onInput=${(e) => setF({ ...f, months: e.target.value })} /></${Field}>
+    ${open ? html`<div class="pad col" style="gap:10px;border-bottom:1px solid var(--line)">
+      <${Seg} value=${f.mode} onChange=${(v) => setF({ ...f, mode: v })} options=${[{ value: 'add', label: 'Add the same each time (+$500, +$500…)' }, { value: 'even', label: 'Grow to an amount' }, { value: 'jump', label: 'One jump' }]} />
+      <div class="form-grid">
+      ${f.mode === 'add' ? html`
+        <${Field} label="Add each time ($)" id="pl-by"><input id="pl-by" class="input tnum" inputmode="decimal" value=${f.by} onInput=${(e) => setF({ ...f, by: e.target.value })} placeholder="500" /></${Field}>
+        <${Field} label="How many times" id="pl-t"><input id="pl-t" class="input tnum" type="number" min="1" max="24" value=${f.times} onInput=${(e) => setF({ ...f, times: e.target.value })} /></${Field}>
+        <${Field} label="Every (months)" id="pl-e"><input id="pl-e" class="input tnum" type="number" min="1" max="12" value=${f.every} onInput=${(e) => setF({ ...f, every: e.target.value })} /></${Field}>` : html`
+        <${Field} label=${`From ${money(p.now)} a month to`} id="pl-to"><input id="pl-to" class="input tnum" inputmode="decimal" value=${f.to} onInput=${(e) => setF({ ...f, to: e.target.value })} placeholder="4500" /></${Field}>
+        <${Field} label="Over (months)" id="pl-m"><input id="pl-m" class="input tnum" type="number" min="1" max="24" value=${f.months} onInput=${(e) => setF({ ...f, months: e.target.value })} /></${Field}>`}
       <${Field} label="Starting" id="pl-s"><input id="pl-s" class="input" type="month" value=${f.start} onInput=${(e) => setF({ ...f, start: e.target.value })} /></${Field}>
       <${Field} label="Note" id="pl-n"><input id="pl-n" class="input" value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} placeholder="Adding long-form editing" /></${Field}></div>
-      <div class="row wrap" style="gap:10px;align-items:center"><${Seg} value=${f.mode} onChange=${(v) => setF({ ...f, mode: v })} options=${[{ value: 'even', label: 'Even steps' }, { value: 'jump', label: 'One jump at the end' }]} /><span class="grow" /><${Button} kind="primary" size="sm" disabled=${!Number(String(f.to).replace(/[^\d.]/g, ''))} onClick=${expand}>Save the plan</${Button}></div></div>` : null}
+      ${(() => { const by = Number(String(f.by).replace(/[^\d.-]/g, '')); const n = Math.min(24, Number(f.times) || 0); return f.mode === 'add' && by && n ? html`<div class="faint" style="font-size:var(--fs-sm)">${[p.now, ...Array.from({ length: n }, (_, i) => p.now + by * (i + 1))].map((v) => money(v)).join(' → ')} a month · ARR ${money(p.now * 12)} → ${money((p.now + by * n) * 12)}</div>` : null; })()}
+      <div class="row"><span class="grow" /><${Button} kind="primary" size="sm" disabled=${f.mode === 'add' ? !Number(String(f.by).replace(/[^\d.-]/g, '')) : !Number(String(f.to).replace(/[^\d.]/g, ''))} onClick=${expand}>Save the plan</${Button}></div></div>` : null}
     <div class="list">
       <div class="list-row"><span class="tnum muted" style="width:90px">Now</span><span class="grow">${money(p.now)} a month</span><span class="faint">ARR ${money(p.arr)}</span></div>
       ${ahead.map((st) => html`<div class="list-row" key=${st.id}><span class="tnum muted" style="width:90px">${st.label}</span><span class="grow"><b>${money(st.amount)} a month</b>${st.note ? html` <span class="faint">· ${st.note}</span>` : null}</span><span class="faint">ARR ${money(st.amount * 12)}</span><${Button} size="sm" kind="ghost" icon="trash" title="Remove this step" onClick=${() => del(st)} /></div>`)}

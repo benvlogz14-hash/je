@@ -33,9 +33,32 @@ export function TaxPanel({ compact = false }) {
         <div class="mb-kpi"><div class="l">Set aside each month</div><div class="v">${money(t.monthly)}</div><div class="d">${t.mode === 'estimate' ? 'Finance uses this rate for the tax reserve' : 'Finance uses the flat % (switch to Real estimate)'}</div></div>
         <div class="mb-kpi"><div class="l">The breaks are worth</div><div class="v">${money(t.people.reduce((s, p) => s + p.flatWould - p.total, 0))}</div><div class="d">less than setting aside a flat ${t.flatPct}%</div></div>
       </div>
+      <${Split} t=${t} save=${save} />
       <div class="tx-people">${t.people.map((p) => html`<${Person} key=${p.id} p=${p} t=${t} save=${save} />`)}</div>
       <div class="faint" style="font-size:var(--fs-xs)">An estimate to plan with, not tax advice: the IRS's ${t.numbersYear} numbers (Social Security wage base, brackets, standard deduction, the 20% QBI deduction), Euclidean taxed as a partnership (each founder pays on their ownership share), state brackets as published. Months gone by use the real profit, months ahead the retainers and plans minus the usual costs. Check the final numbers with your accountant.</div>
     </div></div>`;
+}
+
+/** Who takes how much of the profit: what each founder pays tax on (and Finance's payouts). Drag, or type a %. */
+function Split({ t, save }) {
+  const ps = t.people;
+  const [v, setV] = useState(ps.map((p) => p.pct));
+  useEffect(() => setV(ps.map((p) => p.pct)), [ps.map((p) => p.pct).join(',')]);
+  const commit = (vals) => save({ split: Object.fromEntries(ps.map((p, i) => [p.id, vals[i]])) });
+  const two = ps.length === 2;
+  const set2 = (a) => { const x = Math.max(0, Math.min(100, Math.round(Number(a) || 0))); setV([x, 100 - x]); return [x, 100 - x]; };
+  const owns = ps.some((p) => p.owns && p.owns !== p.pct);
+  return html`<div class="tx-split">
+    <div class="row wrap" style="gap:8px;align-items:baseline"><b class="grow">How the profit is split</b><span class="faint" style="font-size:var(--fs-xs)">each founder pays tax on the share they take</span></div>
+    ${two ? html`<div class="tx-split-row">
+      <label class="tx-pct">${ps[0].name.split(' ')[0]}<input class="input tnum" type="number" min="0" max="100" value=${v[0]} onInput=${(e) => set2(e.target.value)} onChange=${(e) => commit(set2(e.target.value))} />%</label>
+      <input class="tx-range" type="range" min="0" max="100" step="5" value=${v[0]} style=${{ '--p': `${v[0]}%` }} onInput=${(e) => set2(e.target.value)} onChange=${(e) => commit(set2(e.target.value))} aria-label="Split" />
+      <label class="tx-pct">${ps[1].name.split(' ')[0]}<input class="input tnum" type="number" min="0" max="100" value=${v[1]} onInput=${(e) => { const x = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))); setV([100 - x, x]); }} onChange=${(e) => { const x = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))); commit([100 - x, x]); }} />%</label>
+    </div>
+    <div class="row wrap" style="gap:6px">${[[50, 50], [60, 40], [70, 30], [80, 20]].map(([a, b2]) => html`<button class=${'h2-chip' + (v[0] === a ? ' teal' : '')} onClick=${() => { setV([a, b2]); commit([a, b2]); }}><b>${a}/${b2}</b>${ps[0].name.split(' ')[0]} / ${ps[1].name.split(' ')[0]}</button>`)}</div>`
+    : html`<div class="row wrap" style="gap:10px">${ps.map((p, i) => html`<label class="tx-pct">${p.name.split(' ')[0]}<input class="input tnum" type="number" min="0" max="100" value=${v[i]} onInput=${(e) => { const n = v.slice(); n[i] = Number(e.target.value) || 0; setV(n); }} onChange=${() => commit(v)} />%</label>`)}</div>`}
+    <div class="faint" style="font-size:var(--fs-xs)">Saved as each founder's payout %, so Finance's distributions follow it too.${owns ? ` Ownership stays ${ps.map((p) => `${p.name.split(' ')[0]} ${p.owns}%`).join(' / ')}; a split that differs from ownership should be written into the LLC's operating agreement, so check it with your accountant.` : ''}</div>
+  </div>`;
 }
 
 function TaxBar({ p }) {
@@ -48,7 +71,7 @@ function Person({ p, t, save }) {
   const [edit, setEdit] = useState(false);
   const set = (k, v) => save({ id: p.id, person: { [k]: v } });
   const rows = [
-    [`${p.name.split(' ')[0]}'s share (${p.pct}%)`, p.share, 'b'],
+    [`${p.name.split(' ')[0]} takes ${p.pct}% of the profit`, p.share, 'b'],
     p.businessIncome !== p.share ? ['After your own business costs', p.businessIncome] : null,
     p.payroll ? [`Payroll tax on a ${money(p.wages)} salary (S-corp)`, -p.payroll, 'bad'] : [`Self-employment tax (15.3% on 92.35%)`, -p.se, 'bad'],
     p.addMedicare ? ['Extra Medicare (0.9% over $200K)', -p.addMedicare, 'bad'] : null,

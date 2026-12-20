@@ -55,7 +55,18 @@ function removeStep(c, stepId, actor) {
   return view(ctx.store.get('clients', c.id));
 }
 /** "From what they pay now to $X over N months": even steps (rounded to $50, the last exactly $X) or one jump. */
-function expand(c, { to, months = 3, start = null, mode = 'even', note = '' }, actor) {
+function expand(c, { to, months = 3, start = null, mode = 'even', note = '', by, times, every = 1 }, actor) {
+  if (mode === 'add') {
+    // A raise of the same size each time: +$500, +$500, +$500 (every N months, M times).
+    const step = Number(String(by).replace(/[^\d.-]/g, '')); if (!step) throw new HttpError(400, 'Type how much to add each time.');
+    const n = Math.max(1, Math.min(24, Number(times) || 3)); const gap = Math.max(1, Math.min(12, Number(every) || 1));
+    const first = okMonth(start) ? start : addMonths(thisMonth(), 1);
+    const base = finance.monthly(c.retainer, addMonths(first, -1));
+    const plan = steps(c).filter((x) => x.from < first);
+    for (let i = 1; i <= n; i++) plan.push({ id: makeId('ps_'), from: addMonths(first, (i - 1) * gap), amount: round(base + step * i), note: i === n ? note : '', applied: false });
+    save(c, plan, actor, `Plan a raise: ${step > 0 ? '+' : ''}${money(step)} ${gap > 1 ? `every ${gap} months` : 'a month'}, ${n} time${n > 1 ? 's' : ''}, from ${label(first)} (${money(base)} → ${money(base + step * n)})${note ? ` (${note})` : ''}`);
+    return view(ctx.store.get('clients', c.id));
+  }
   const target = Number(String(to).replace(/[^\d.]/g, '')); if (!(target > 0)) throw new HttpError(400, 'Type what they will pay at the end.');
   const n = Math.max(1, Math.min(24, Number(months) || 3)); const first = okMonth(start) ? start : addMonths(thisMonth(), 1);
   const base = finance.monthly(c.retainer, addMonths(first, -1));

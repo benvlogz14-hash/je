@@ -275,3 +275,9 @@ html[data-night] .npad-st { color: #ff8a95; }
 .h2-hero .hm-quick { flex: none; }
 .tx-card > .tx-bar { flex: none; }
 .h2 .panel-head { flex-wrap: wrap; row-gap: 6px; }
+.tx-split { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border-radius: 14px; padding: 14px; }
+.tx-split-row { display: flex; align-items: center; gap: 12px; }
+.tx-pct { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.tx-pct .input { width: 64px; text-align: center; }
+.tx-range { flex: 1; min-width: 80px; accent-color: var(--teal-ink); }
+@media (max-width: 520px) { .tx-split-row { flex-wrap: wrap; } .tx-range { order: 3; flex-basis: 100%; } }

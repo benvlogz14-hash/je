@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Taxes worked out properly instead of a flat 30%: Euclidean is a pass-through (an LLC taxed as a partnership by
- * default), so each founder pays on their share of the profit:
+ * default), so each founder pays on the share of the profit they take (their payout %, editable on the taxes panel):
  *   self-employment tax (15.3% on 92.35% of their share: 12.4% Social Security up to the wage base, 2.9% Medicare,
  *   +0.9% over $200K), then income tax after the breaks: half the SE tax, their health insurance, retirement
  *   (SEP-IRA / Solo 401(k)), the standard deduction and the 20% qualified business income (QBI) deduction; plus state
@@ -47,7 +47,7 @@ const DEFAULT_PERSON = { filing: 'single', state: 'NY', nyc: false, otherIncome:
 function settings() {
   const t = ctx.setting('tax', {}) || {};
   const founders = ctx.setting('agency.founders', []) || [];
-  const people = founders.map((f) => ({ id: f.id, name: f.name, pct: Number(f.ownershipPct || 0), ...DEFAULT_PERSON, ...((t.people || {})[f.id] || {}) }));
+  const people = founders.map((f) => ({ id: f.id, name: f.name, pct: Number(f.distributionPct ?? f.ownershipPct ?? 0), owns: Number(f.ownershipPct || 0), ...DEFAULT_PERSON, ...((t.people || {})[f.id] || {}) }));
   return { mode: t.mode || 'estimate', entity: t.entity || 'llc', scorpCost: t.scorpCost ?? 2000, statePct: t.statePct ?? 5, people };
 }
 
@@ -177,6 +177,15 @@ function routes(r) {
       if (b.person.state && (STATES[b.person.state] || b.person.state === 'flat')) o.state = b.person.state;
       if ('nyc' in b.person) o.nyc = !!b.person.nyc;
       people[String(b.id)] = o;
+    }
+    // The profit split ({ <founder id>: % }): who takes how much of the profit, which is what each pays tax on. Kept
+    // as the founders' payout % (Finance's distributions use the same number); ownership stays as it is.
+    if (b.split && typeof b.split === 'object') {
+      const fs = (ctx.setting('agency.founders', []) || []).map((f) => ({ ...f }));
+      const tot = fs.reduce((t, f) => t + Math.max(0, Number(b.split[f.id] ?? f.distributionPct) || 0), 0);
+      if (!tot) throw new (require('../core/util').HttpError)(400, 'The split needs to add up to more than 0%.');
+      for (const f of fs) f.distributionPct = Math.round((Math.max(0, Number(b.split[f.id] ?? f.distributionPct) || 0) / tot) * 1000) / 10;
+      ctx.store.setSettings({ agency: { founders: fs } });
     }
     const next = { ...cur, people };
     if (['estimate', 'flat'].includes(b.mode)) next.mode = b.mode;
