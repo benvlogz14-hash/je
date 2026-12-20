@@ -3,10 +3,10 @@
 //   sample     true: the video in src is a sample, and the page says "Sample stream" while it plays
 //   title      the channel's name ("zspan Live")
 //   now        what is on now, in a few words (optional; leave it empty to show the show the schedule says is on)
-//   youtubeId  a YouTube live video id, or a channel id starting with UC (plays that channel's live stream)
+//   youtubeId  the YouTube live stream: its video id or its link, or a channel id starting with UC (plays that channel's live stream)
 //   hlsUrl     a stream address ending in .m3u8 (what a streaming service gives you for your own player)
 //   src        a video file that plays on its own (the sample: /assets/video/sample-live.mp4)
-//   loop       true: src starts again from the beginning when it ends
+//   loop       true (or left out): src starts again from the beginning when it ends; false plays it once
 //   captions   a captions file (.vtt) for src or hlsUrl
 //   note       the words on the "off air" screen
 //   schedule   the day's shows: { "time": "18:00" (24-hour, New York time), "show": "Name", "about": "One line" }
@@ -16,11 +16,12 @@
 // player and the off air screen without a reload.
 const { esc, url, briefItem, videoCard, sectionHead } = require('../lib/h');
 
-const ytOk = (id) => /^[\w-]{6,40}$/.test(id || '');
+// youtubeId may be the id itself or a YouTube link to the stream (watch, live, embed, youtu.be or a /channel/UC... link).
+const ytId = (v) => { v = String(v == null ? '' : v).trim(); if (/^[\w-]{6,40}$/.test(v)) return v; const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|embed\/|shorts\/|channel\/)|youtu\.be\/)([\w-]{6,40})/i.exec(v); return m ? m[1] : ''; };
 const isChannel = (id) => /^UC[\w-]{22}$/.test(id || '');
 const fileOk = (u) => typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/.test(u);
 // Which player the page shows: yt (YouTube), hls (a stream address), src (a video file) or off.
-const modeOf = (live) => (!live || !live.on ? 'off' : ytOk(live.youtubeId) ? 'yt' : fileOk(live.hlsUrl) ? 'hls' : fileOk(live.src) ? 'src' : 'off');
+const modeOf = (live) => (!live || !live.on ? 'off' : ytId(live.youtubeId) ? 'yt' : fileOk(live.hlsUrl) ? 'hls' : fileOk(live.src) ? 'src' : 'off');
 const ytWatch = (id) => (isChannel(id) ? `https://www.youtube.com/channel/${id}/live` : `https://www.youtube.com/watch?v=${id}`);
 
 // Schedule times are "HH:MM" in New York.
@@ -96,7 +97,7 @@ module.exports = function (site, layout) {
   const noscript = mode === 'src' || mode === 'hls'
     ? `<noscript><video class="lv-media" controls playsinline${mode === 'src' && data.loop ? ' loop' : ''} preload="none" src="${esc(mode === 'src' ? live.src : live.hlsUrl)}">${fileOk(live.captions) ? `<track kind="captions" srclang="en" label="English" src="${esc(live.captions)}" default>` : ''}</video></noscript>`
     : '';
-  const screen = mode === 'off' ? slate : mode === 'yt' ? cover(ytWatch(live.youtubeId)) : `<span class="lv-wait" aria-hidden="true">Starting the stream</span>${noscript}`;
+  const screen = mode === 'off' ? slate : mode === 'yt' ? cover(ytWatch(ytId(live.youtubeId))) : `<span class="lv-wait" aria-hidden="true">Starting the stream</span>${noscript}`;
 
   // The control strip under the picture (for our own player; YouTube brings its own controls).
   const bar = `<div class="lv-bar" data-lv-bar${mode === 'src' || mode === 'hls' ? '' : ' hidden'}>
@@ -146,7 +147,7 @@ module.exports = function (site, layout) {
         <p class="lv-sample" data-lv-sample${sample ? '' : ' hidden'}>Sample<span class="lv-sample-x">&nbsp;stream</span></p>
       </header>
       <div class="lv-grid">
-        <div class="lv-frame" data-lv-frame data-mode="${mode}" data-live="${esc(JSON.stringify(data))}" data-latest="${esc(newest ? url.video(newest) : url.videos())}" data-latest-label="${newest ? 'Watch the latest video' : 'Watch video'}">
+        <div class="lv-frame" data-lv-frame data-mode="${mode}" data-live="${esc(JSON.stringify(data))}">
           <div class="lv-screen" data-lv-screen>${screen}</div>
           ${bar}
           <template data-lv-tpl="slate">${slate}</template>
@@ -169,5 +170,6 @@ module.exports = function (site, layout) {
     <div class="lv-vgrid">${row.map((v) => videoCard(site, v, 'std')).join('')}</div>
   </section>` : ''}
 </div>`;
-  return [{ path: 'live/index.html', html: layout(site, { title, description: `Watch ${title}: the ${site.name} 24/7 news stream, what is on now, the schedule and live updates as they happen.`, path: '/live/', body, active: 'live', scripts: ['live.js'] }) }];
+  return [{ path: 'live/index.html', html: layout(site, { title, description: `Watch ${title}: the ${site.name} 24/7 news stream, what is on now, the schedule and live updates as they happen.`, path: '/live/', body, active: 'live', scripts: ['live.js'],
+    head: '<noscript><style>.lv-bar { display: none !important; }</style></noscript>' /* without JavaScript the browser's own controls do the job */ }) }];
 };

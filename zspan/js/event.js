@@ -405,6 +405,7 @@
     [].forEach.call(li.querySelectorAll('[data-ev-media]'), function (n) {
       var o = olds[n.getAttribute('data-ev-media')];
       if (!o) return;
+      delete olds[n.getAttribute('data-ev-media')]; // each one is used once (the same picture twice in an update)
       if (n.parentNode.moveBefore) { try { n.parentNode.moveBefore(o, n); n.parentNode.removeChild(n); return; } catch (e) { /* fall back below */ } }
       n.parentNode.replaceChild(o, n);
     });
@@ -513,14 +514,15 @@
       me.flagTimer = setTimeout(function () { if (S === me) flag.hidden = true; }, FLAG_FOR);
     }
   }
-  // Phones show the first FIRST points of What we know (the CSS hides the rest) and a button for all of them.
+  // While coverage is live, phones show the first FIRST points of What we know (the CSS hides the rest) and a button
+  // for all of them, so the newest update is a short scroll away. Once it has ended, What happened shows in full.
   var FIRST = 2;
   function shortKnow() {
     var box = q('[data-ev-known-box]'), btn = q('[data-ev-know-all]'), ul = q('[data-ev-summary]');
     if (!box || !btn || !ul) return;
-    var n = ul.children.length, fold = n > FIRST && !S.knowOpen;
+    var n = ul.children.length, fold = S.live && n > FIRST && !S.knowOpen;
     box.classList.toggle('is-short', fold);
-    btn.hidden = n <= FIRST;
+    btn.hidden = !S.live || n <= FIRST;
     btn.setAttribute('aria-expanded', String(!fold));
     btn.textContent = fold ? 'Show all ' + n : 'Show fewer';
   }
@@ -608,6 +610,7 @@
     var h = q('[data-ev-know-h]');
     if (h) h.textContent = 'What happened';
     if (me.auto) me.auto.hidden = true;
+    shortKnow();
     began(data);
     me.title = me.title.replace(/^Live: /, '');
     if (!me.unseen) document.title = me.title;
@@ -803,7 +806,6 @@
     f.src = src;
     f.title = fig.getAttribute('data-ev-title') || 'Video';
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    f.allowFullscreen = true;
     f.referrerPolicy = 'strict-origin-when-cross-origin';
     box.appendChild(f);
     fig.replaceChild(box, a);

@@ -20,26 +20,42 @@
     "Placeholder: funding still needs a second vote."
   ],
   "body": [
-    "Placeholder paragraph. A city council that does not exist voted late in the evening to run buses and trains for longer at night. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "The plan in this sample would start as a trial on a few routes. The vote count shown in a real story would go here, written as a placeholder for now: 0 to 0.",
     {
-      "h": "Who it helps"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. A city council that does not exist voted late in the evening to run buses and trains for longer at night. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
-    "Supporters in this made-up debate said the change matters most to people who work late shifts and to students. Opponents asked how the service would be paid for after the trial ends.",
     {
-      "quote": "Placeholder quote. People finish work after midnight and they still need a way home.",
+      "type": "paragraph",
+      "text": "The plan in this sample would start as a trial on a few routes. The vote count shown in a real story would go here, written as a placeholder for now: 0 to 0."
+    },
+    {
+      "type": "subhead",
+      "text": "Who it helps"
+    },
+    {
+      "type": "paragraph",
+      "text": "Supporters in this made-up debate said the change matters most to people who work late shifts and to students. Opponents asked how the service would be paid for after the trial ends."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. People finish work after midnight and they still need a way home.",
       "by": "a transit planner"
     },
     {
-      "h": "What happens next"
+      "type": "subhead",
+      "text": "What happens next"
     },
     {
-      "list": [
+      "type": "list",
+      "items": [
         "Placeholder step: the budget committee reviews the cost.",
         "Placeholder step: a second vote on funding.",
         "Placeholder step: the trial routes are announced."
       ]
     },
-    "Placeholder closing paragraph. A real version would name the date of the next meeting and say how residents can comment."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph. A real version would name the date of the next meeting and say how residents can comment."
+    }
   ]
 }

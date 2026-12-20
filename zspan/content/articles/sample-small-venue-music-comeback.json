@@ -14,22 +14,34 @@
     "nightlife"
   ],
   "body": [
-    "Placeholder paragraph. A small venue that does not exist sold out three nights in a row in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "The room in this example holds a few hundred people. Tickets cost less than a big arena show, and the band sells its own shirts at a table by the door.",
     {
-      "quote": "Placeholder quote. You can see the faces in the back row from the stage. That is the whole point.",
+      "type": "paragraph",
+      "text": "Placeholder paragraph. A small venue that does not exist sold out three nights in a row in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
+    },
+    {
+      "type": "paragraph",
+      "text": "The room in this example holds a few hundred people. Tickets cost less than a big arena show, and the band sells its own shirts at a table by the door."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. You can see the faces in the back row from the stage. That is the whole point.",
       "by": "a venue manager"
     },
     {
-      "h": "Why now"
+      "type": "subhead",
+      "text": "Why now"
     },
     {
-      "list": [
+      "type": "list",
+      "items": [
         "Placeholder reason: lower ticket prices.",
         "Placeholder reason: new acts found online first.",
         "Placeholder reason: people want a night out close to home."
       ]
     },
-    "Placeholder closing paragraph listing what is on next month, which in a real story would link to the schedule."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph listing what is on next month, which in a real story would link to the schedule."
+    }
   ]
 }

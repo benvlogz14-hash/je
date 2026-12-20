@@ -16,12 +16,13 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-sample { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; background: #fff; color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 
 .lv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: stretch; }
-.lv-page.is-off .lv-grid { grid-template-columns: minmax(0, 1fr); max-width: 1040px; margin: 0 auto; }
+.lv-page.is-off .lv-grid, .lv-page.is-off .lv-head { max-width: 1040px; margin-left: auto; margin-right: auto; } /* off air: the slate alone, centred */
+.lv-page.is-off .lv-grid { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------- The player: an ink frame around a 16:9 screen, with the control strip under the picture ---------- */
 .lv-frame { position: relative; min-width: 0; background: var(--ink); padding: 6px; }
 /* The screen is 16:9 (the ::before sets the height) but grows if the slate needs more room on a small phone. */
-.lv-screen { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); background: #000; overflow: hidden; container-type: inline-size; }
+.lv-screen { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--ink); overflow: hidden; container-type: inline-size; }
 .lv-screen::before { content: ''; grid-area: 1 / 1; padding-top: 56.25%; pointer-events: none; }
 .lv-media { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; background: transparent; object-fit: contain; }
 .lv-media::cue { background: var(--ink); color: #fff; font-family: var(--sans); font-weight: 600; }
@@ -63,11 +64,12 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-cc[aria-pressed="true"] span { background: #fff; color: var(--ink); }
 .lv-bar-live { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 0 12px; font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 .lv-bar-live i { flex: none; width: 9px; height: 9px; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
-.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: #000; }
+.lv-bar.is-paused .lv-bar-live i { background: var(--ink-3); animation: none; } /* paused: not live for you right now */
+.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--ink); }
 .lv-frame:fullscreen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:fullscreen .lv-screen::before { display: none; }
 .lv-frame:fullscreen .lv-bar { padding: 4px 12px; background: var(--ink); }
-.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: #000; width: 100%; height: 100%; }
+.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--ink); width: 100%; height: 100%; }
 .lv-frame:-webkit-full-screen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:-webkit-full-screen .lv-screen::before { display: none; }
 
@@ -116,10 +118,10 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
   .lv-now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 0; }
   .lv-now-col + .lv-now-col { border-top: 0; border-left: 1px solid var(--line); }
   .lv-now-foot { display: none; }
-  .lv-vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 920px) {
   .lv-below { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .lv-vgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   /* Phones: the player, then On now and Up next side by side, all on the first screen */

@@ -14,22 +14,35 @@
     "teens"
   ],
   "body": [
-    "Placeholder paragraph. In this sample, lawmakers in an unnamed state are debating how late teenagers can work on school nights. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
     {
-      "h": "What the proposal says"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. In this sample, lawmakers in an unnamed state are debating how late teenagers can work on school nights. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
-    "Placeholder summary. The made-up bill would set a latest finishing time on school nights and require a break on longer shifts. The exact hours would be listed here in a real story.",
     {
-      "quote": "Placeholder quote. I like my job. I also fell asleep in first period twice last week.",
+      "type": "subhead",
+      "text": "What the proposal says"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder summary. The made-up bill would set a latest finishing time on school nights and require a break on longer shifts. The exact hours would be listed here in a real story."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. I like my job. I also fell asleep in first period twice last week.",
       "by": "a high school student"
     },
     {
-      "quote": "Placeholder quote. We rely on student workers and we want rules that are simple to follow.",
+      "type": "quote",
+      "text": "Placeholder quote. We rely on student workers and we want rules that are simple to follow.",
       "by": "a small business owner"
     },
     {
-      "h": "The timeline"
+      "type": "subhead",
+      "text": "The timeline"
     },
-    "Placeholder closing paragraph. It would say when a committee votes and how long the process usually takes."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph. It would say when a committee votes and how long the process usually takes."
+    }
   ]
 }

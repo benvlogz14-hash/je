@@ -56,7 +56,7 @@ function topRow({ name, links = [], linksLabel = '', kick = '', note = '' }) {
 function pack(site, lead, more) {
   return `<section class="sx-pkg" aria-labelledby="sx-lead-h">
       <div class="sx-pkg-head"><h2 class="sx-pkg-title" id="sx-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
-      <a class="sx-pkg-pic" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '16x9', eager: true })}</a>
+      <a class="sx-pkg-pic${has(lead.image) ? '' : ' sx-pkg-nopic'}" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '16x9', eager: true })}</a>
       <div class="sx-pkg-body">
         ${has(lead.dek) ? `<p class="sx-pkg-dek">${esc(lead.dek)}</p>` : ''}
         ${meta(lead)}
@@ -143,7 +143,7 @@ function indexPages(site, layout, { base, name, description, active = '', storie
       ].filter(Boolean).join('\n    ');
     } else {
       const from = first + (n - 2) * PER_PAGE;
-      main = `<section class="sx-older" aria-label="Older ${esc(name)} stories">${rows(all.slice(from, from + PER_PAGE))}</section>\n    ${pager(n)}`;
+      main = `<section class="sx-older" aria-labelledby="sx-older-h"><h2 class="st-sr" id="sx-older-h">Older ${esc(name)} stories</h2>${rows(all.slice(from, from + PER_PAGE))}</section>\n    ${pager(n)}`;
     }
     const path = href(n);
     out.push({

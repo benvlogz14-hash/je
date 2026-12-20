@@ -20,32 +20,53 @@
     "Placeholder key point three: what happens next and when."
   ],
   "body": [
-    "Placeholder paragraph. This is sample text for testing the layout. Nothing in it describes a real event, person or place. In a real story, this first paragraph says what happened in plain words.",
-    "A second placeholder paragraph adds the detail a reader needs right away. It would say who made the decision, when it takes effect and who it touches first.",
     {
-      "h": "What we know"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. This is sample text for testing the layout. Nothing in it describes a real event, person or place. In a real story, this first paragraph says what happened in plain words."
     },
-    "Placeholder paragraph with the confirmed facts, each one tied to a source. Any figure shown here, such as \"00 percent\" or \"000 people\", is a stand-in and not a real number.",
     {
-      "quote": "Placeholder quote. This is where a short, clear line from someone involved would go.",
+      "type": "paragraph",
+      "text": "A second placeholder paragraph adds the detail a reader needs right away. It would say who made the decision, when it takes effect and who it touches first."
+    },
+    {
+      "type": "subhead",
+      "text": "What we know"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder paragraph with the confirmed facts, each one tied to a source. Any figure shown here, such as \"00 percent\" or \"000 people\", is a stand-in and not a real number."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. This is where a short, clear line from someone involved would go.",
       "by": "a local official"
     },
     {
-      "video": "sample-explainer"
+      "type": "video",
+      "id": "sample-explainer"
     },
     {
-      "h": "What people are saying"
+      "type": "subhead",
+      "text": "What people are saying"
     },
-    "Placeholder paragraph that introduces a public post. A real story would say who posted it and why it matters.",
     {
-      "embed": "https://x.com/i/status/0000000000000000000",
+      "type": "paragraph",
+      "text": "Placeholder paragraph that introduces a public post. A real story would say who posted it and why it matters."
+    },
+    {
+      "type": "embed",
+      "url": "https://x.com/i/status/0000000000000000000",
       "caption": "Sample: a public post from someone involved in the story"
     },
     {
-      "youtube": "SAMPLE_ID_0",
+      "type": "youtube",
+      "id": "SAMPLE_ID_0",
       "caption": "Sample: the full public meeting, on YouTube"
     },
-    "Placeholder closing paragraph: what happens next, when to expect it, and how this page will be updated."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph: what happens next, when to expect it, and how this page will be updated."
+    }
   ],
   "unknowns": [
     "Placeholder open question one.",

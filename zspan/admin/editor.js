@@ -15,12 +15,7 @@
     auth: {
       login: 'Sign in',
       loggingIn: 'Signing in...',
-      loginWithNetlifyIdentity: 'Sign in',
-      errors: {
-        email: 'Type your email address.',
-        password: 'Type your password.',
-        identitySettings: 'Sign-in is not switched on for this site yet. In Netlify, turn on Identity and Git Gateway for the site (the README says how), then reload this page.',
-      },
+      loginWithGitHub: 'Sign in with GitHub',
     },
     app: {
       header: { content: 'Write', media: 'Photos and files', quickAdd: 'New' },
@@ -237,6 +232,48 @@
       }
     },
   });
+
+  // After publishing something that was already on the site, open it again from the saved file.
+  // Decap otherwise keeps comparing with the version first opened, so putting a field back the way it
+  // was (switching Breaking or We are live now off again, say) looks like "no change" and cannot be
+  // published until the page is reloaded. Re-opening also shows exactly what was saved (split
+  // paragraphs, update ids). Nothing happens if they moved on (Publish and write another) or are typing.
+  CMS.registerEventListener({
+    name: 'postSave',
+    handler: function (args) {
+      var entry = args && args.entry;
+      if (!entry || entry.get('newRecord')) return; // new ones are opened again by the editor itself
+      var here = '/collections/' + entry.get('collection') + '/entries/' + entry.get('slug');
+      var tries = 0;
+      (function reopen() {
+        if (location.hash.slice(1).split('?')[0] !== here) return; // they moved on
+        if (document.querySelector('[class*="BackStatusChanged"]')) return; // typing again: leave it
+        if (!document.querySelector('[class*="BackStatusUnchanged"]')) { if (++tries < 50) setTimeout(reopen, 100); return; }
+        var back = location.hash;
+        location.replace('#/collections/' + entry.get('collection'));
+        setTimeout(function () { location.replace(back); }, 60);
+      })();
+    },
+  });
+
+  // Every upload gets a unique name that starts with the date and time, like
+  // 20261220-095012-img-4021.jpg. Phones name photos IMG_4021.jpg over and over, and an upload with a
+  // name already in use would replace that file, so an older story would quietly show the new photo.
+  // This runs before the editor reads the file (capture phase, on the whole page).
+  document.addEventListener('change', function (e) {
+    var input = e.target;
+    if (!input || input.tagName !== 'INPUT' || input.type !== 'file' || !input.files || !input.files.length) return;
+    try {
+      var stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+      var dt = new DataTransfer();
+      [].forEach.call(input.files, function (f) {
+        if (/^\d{8}-\d{6}-/.test(f.name)) { dt.items.add(f); return; } // already renamed
+        var name = f.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '') || 'file';
+        dt.items.add(new File([f], stamp + '-' + name, { type: f.type, lastModified: f.lastModified }));
+      });
+      input.files = dt.files;
+    } catch (err) { /* an old browser: the original names are kept */ }
+  }, true);
 
   // ------------------------------------------------------------------ 3. Previews
   CMS.registerPreviewStyle('/site.css');

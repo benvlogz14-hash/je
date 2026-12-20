@@ -1,0 +1,74 @@
+/* The zspan look for the editor at /admin/ (Decap CMS). Decap is pinned to version 3.19.0 in index.html,
+   so the class names matched below stay the same. If Decap is ever upgraded, check this file in the browser. */
+:root { --lav: #b5a4e2; --ink: #14121a; --ink-3: #6f6a7c; --line: #e4e2ea; --red: #d92b3a; }
+
+/* Square corners, like the site. Only the round avatar stays round. */
+*, *::before, *::after { border-radius: 0 !important; }
+[class*="AvatarImage"], [class*="avatarImage"], [class*="AvatarPlaceholder"] { border-radius: 50% !important; }
+
+/* Messages shown before the editor starts (no JavaScript, or it could not load). */
+.zs-boot { max-width: 560px; margin: 15vh auto; padding: 24px; border-top: 8px solid var(--lav); font: 600 18px/1.45 system-ui, sans-serif; color: var(--ink); }
+
+/* ---- The lavender top bar with the zspan wordmark ---- */
+header[class*="-AppHeader"] { background: var(--lav); box-shadow: none; }
+header [class*="AppHeaderLogo"] img { padding: 10px 18px 10px 0; max-height: 58px; }
+header [class*="AppHeaderNavLink"], header [class*="AppHeaderButton"] { color: #fff; font-weight: 700; }
+header [class*="AppHeaderNavLink"] [class*="IconWrapper"], header [class*="AppHeaderButton"] [class*="IconWrapper"] { color: #fff; }
+header [class*="AppHeaderNavLink"]:hover, header [class*="AppHeaderButton"]:hover,
+header [class*="AppHeaderNavLink"]:focus-visible, header [class*="AppHeaderButton"]:focus-visible { color: #fff; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+header .header-link-active, header .header-link-active [class*="IconWrapper"] { color: #fff !important; }
+header .header-link-active { box-shadow: inset 0 -4px 0 #fff; }
+header [class*="AppHeaderQuickNewButton"] { background: #fff; color: var(--ink); font-weight: 800; }
+header [class*="AppHeaderQuickNewButton"]::after { border-top-color: var(--ink); }
+/* The link to the site: Decap writes it as "/"; it reads "View the site" here. */
+[class*="AppHeaderSiteLink"] { font-size: 0 !important; white-space: nowrap; }
+[class*="AppHeaderSiteLink"]::after { content: 'View the site \2197'; font-size: 14px; font-weight: 700; }
+header [class*="AppHeaderSiteLink"] { color: #fff !important; }
+[class*="ToolbarSectionMeta"] [class*="AppHeaderSiteLink"] { color: var(--ink) !important; }
+
+/* ---- Buttons: solid ink, like the site's ---- */
+[class*="CollectionTopNewButton"], [class*="PublishButton"], [class*="SaveButton"],
+[class*="ToolbarButton"][class*="PublishButton"] { background-color: var(--ink) !important; color: #fff !important; font-weight: 800; }
+[class*="PublishedToolbarButton"], [class*="PublishedButton"] { background-color: #fff !important; color: var(--ink) !important; box-shadow: inset 0 0 0 2px var(--ink); font-weight: 800; }
+[class*="PublishedToolbarButton"]::after { border-top-color: var(--ink) !important; }
+[class*="DeleteButton"] { background-color: #fff !important; color: var(--red) !important; box-shadow: inset 0 0 0 2px var(--red); font-weight: 800; }
+[class*="DeleteButton"]:hover { background-color: var(--red) !important; color: #fff !important; }
+/* Thin lavender line along the top of the writing screen. */
+[class*="ToolbarContainer"] { box-shadow: inset 0 6px 0 var(--lav), 0 1px 0 var(--line) !important; }
+[class*="BackStatusChanged"] { color: var(--red); }
+/* "See it on the site" after publishing */
+[class*="PreviewLink"] { color: var(--ink) !important; font-weight: 700; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+
+/* ---- The list on the left and the lists of entries ---- */
+[class*="SidebarNavLink"].sidebar-active { background: none !important; color: var(--ink) !important; font-weight: 800; border-left: 4px solid var(--lav) !important; }
+[class*="SidebarNavLink"].sidebar-active [class*="IconWrapper"] { color: var(--ink) !important; }
+[class*="SidebarNavLink"]:hover { color: var(--ink) !important; background: none !important; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; }
+[class*="CollectionTopHeading"] { font-weight: 800; letter-spacing: -.01em; }
+[class*="ListCardTitle"] { font-weight: 600; line-height: 1.35; }
+
+/* ---- Fields: ink instead of blue when you are typing in one ---- */
+[class*="FieldLabel"] { letter-spacing: .04em; }
+[class*="ControlHint"] { color: var(--ink-3); line-height: 1.45; }
+
+/* ---- Phones and small tablets: one column, no sideways scrolling ---- */
+@media (max-width: 799px) {
+  /* The writing screen was at least 800px wide: fit it to the screen and leave out the side-by-side preview. */
+  [class*="EditorContainer"], [class*="ToolbarContainer"] { min-width: 0 !important; }
+  .SplitPane { position: static !important; display: block !important; }
+  .SplitPane > .Pane1 { width: 100% !important; max-width: 100% !important; }
+  .SplitPane > .Pane2, .SplitPane > .Resizer, [class*="EditorContainer"] [class*="ViewControls"] { display: none !important; }
+  [class*="ControlPaneContainer"] { padding: 0 12px; }
+  /* The top bar of the writing screen: back link, status and Publish on one row. */
+  [class*="ToolbarSectionMeta"], [class*="BackCollection"] { display: none !important; }
+  [class*="ToolbarSectionBackLink"] { padding: 0 8px 0 10px !important; min-width: 0; flex: none !important; }
+  [class*="BackArrow"] { margin-right: 6px !important; }
+  [class*="BackStatus"] { font-size: 12px !important; white-space: nowrap; }
+  [class*="ToolbarSectionMain"] { padding: 0 6px; min-width: 0; }
+  [class*="ToolbarSubSectionFirst"] { gap: 6px; }
+  [class*="ToolbarSubSectionFirst"] > * { margin: 0 !important; }
+  [class*="DeleteButton"] { padding: 0 12px !important; }
+  [class*="PublishButton"], [class*="PublishedToolbarButton"] { padding: 0 32px 0 12px !important; } /* room for the little arrow */
+  /* Times: the Now and Clear buttons go under the date on narrow screens. */
+  [class*="DateTimeControl"] { flex-wrap: wrap; gap: 8px; }
+  [class*="DateTimeControl"] input { min-width: 0; max-width: 100%; }
+}

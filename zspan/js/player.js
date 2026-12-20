@@ -23,9 +23,8 @@
     else { art.className += ' vp-blank'; var w = make('span', 'vp-word', 'zspan'); w.appendChild(make('b', '', '.')); w.setAttribute('aria-hidden', 'true'); art.appendChild(w); }
     return art;
   }
-  function chips(v) {
+  function chips(v) { // the length on the player (the section and strand are in the words around it)
     var box = make('span', 'vp-chips');
-    if (v.strand) box.appendChild(make('span', 'vp-chip', v.strand));
     if (v.len) box.appendChild(make('span', 'vp-chip vp-len', v.len));
     return box;
   }

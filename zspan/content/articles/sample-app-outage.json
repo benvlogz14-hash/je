@@ -19,16 +19,30 @@
     "Placeholder: the cause was a routine update."
   ],
   "body": [
-    "Placeholder paragraph. A made-up app stopped working for part of a day in this sample story. No real product or company is described. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "Users in this example saw a blank screen and an error message. The app came back in stages, with messaging returning first and video last.",
     {
-      "h": "Why outages spread"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. A made-up app stopped working for part of a day in this sample story. No real product or company is described. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
-    "Placeholder explanation. Many services depend on the same few systems behind the scenes. When one of those has a problem, several unrelated apps can fail at the same moment.",
     {
-      "quote": "Placeholder quote. A small change went out, something unexpected broke, and it took time to undo.",
+      "type": "paragraph",
+      "text": "Users in this example saw a blank screen and an error message. The app came back in stages, with messaging returning first and video last."
+    },
+    {
+      "type": "subhead",
+      "text": "Why outages spread"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder explanation. Many services depend on the same few systems behind the scenes. When one of those has a problem, several unrelated apps can fail at the same moment."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. A small change went out, something unexpected broke, and it took time to undo.",
       "by": "a software engineer"
     },
-    "Placeholder closing paragraph. A real story would link to the official status page and say whether any user data was affected."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph. A real story would link to the official status page and say whether any user data was affected."
+    }
   ]
 }

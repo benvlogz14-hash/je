@@ -22,17 +22,18 @@
   function mq(query) { return !!(window.matchMedia && window.matchMedia(query).matches); }
   // Less motion or less data asked for: the stream waits for a press.
   function waitForPress() { return mq('(prefers-reduced-motion: reduce)') || mq('(prefers-reduced-data: reduce)') || !!(navigator.connection && navigator.connection.saveData); }
-  function ytOk(id) { return /^[\w-]{6,40}$/.test(id || ''); }
+  // The id itself or a YouTube link to the stream, as in templates/live.js.
+  function ytId(v) { v = String(v == null ? '' : v).trim(); if (/^[\w-]{6,40}$/.test(v)) return v; var m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|embed\/|shorts\/|channel\/)|youtu\.be\/)([\w-]{6,40})/i.exec(v); return m ? m[1] : ''; }
   function isChannel(id) { return /^UC[\w-]{22}$/.test(id || ''); }
   // A web address or a path on this site ("/assets/..."; the one-page preview turns those into "assets/...").
   // Never another kind of link (javascript:, data:, //elsewhere).
   function fileOk(u) { return typeof u === 'string' && /\S/.test(u) && !/^\s*\/\//.test(u) && (/^https?:\/\//i.test(u) || !/^\s*[a-z][a-z0-9+.-]*:/i.test(u)); }
   // The same order as templates/live.js: YouTube, then a stream address, then a video file.
-  function modeOf(live) { return !live || !live.on ? 'off' : ytOk(live.youtubeId) ? 'yt' : fileOk(live.hlsUrl) ? 'hls' : fileOk(live.src) ? 'src' : 'off'; }
+  function modeOf(live) { return !live || !live.on ? 'off' : ytId(live.youtubeId) ? 'yt' : fileOk(live.hlsUrl) ? 'hls' : fileOk(live.src) ? 'src' : 'off'; }
   // What is playing, in one string: the player is only redrawn when this changes.
   function keyOf(live, mode) {
     if (mode === 'off') return 'off';
-    if (mode === 'yt') return 'yt|' + live.youtubeId;
+    if (mode === 'yt') return 'yt|' + ytId(live.youtubeId);
     return mode + '|' + (mode === 'hls' ? live.hlsUrl : live.src) + '|' + (fileOk(live.captions) ? live.captions : '') + '|' + (live.loop !== false);
   }
   function titleOf(live) { return (live && live.title) || 'zspan Live'; }
@@ -45,10 +46,11 @@
   }
 
   // ---------- Time: schedule times are New York clock times, shown in the reader's own zone ----------
+  var partsFmt = {};
   function partsIn(zone, t) {
     var o = {};
-    new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
-      .formatToParts(new Date(t)).forEach(function (p) { if (p.type !== 'literal') o[p.type] = Number(p.value); });
+    partsFmt[zone] = partsFmt[zone] || new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+    partsFmt[zone].formatToParts(new Date(t)).forEach(function (p) { if (p.type !== 'literal') o[p.type] = Number(p.value); });
     o.hour = o.hour % 24;
     return o;
   }
@@ -258,7 +260,7 @@
       var sc = screen();
       letGo();
       sc.textContent = '';
-      sc.appendChild(message('The stream could not be loaded. Check your connection and try again.', true));
+      sc.appendChild(message('The stream did not load. We will keep trying every minute, or you can try again now.', true));
       S.failed = true;
       syncBar();
     });
@@ -276,7 +278,8 @@
       var c = fromTemplate('cover'), start = c.querySelector('[data-lv-start]');
       if (start) {
         var link = el('a', start.className, start.textContent);
-        link.href = isChannel(live.youtubeId) ? 'https://www.youtube.com/channel/' + live.youtubeId + '/live' : 'https://www.youtube.com/watch?v=' + live.youtubeId;
+        var yid = ytId(live.youtubeId);
+        link.href = isChannel(yid) ? 'https://www.youtube.com/channel/' + yid + '/live' : 'https://www.youtube.com/watch?v=' + yid;
         link.setAttribute('data-lv-start', '');
         start.parentNode.replaceChild(link, start);
       }
@@ -302,6 +305,13 @@
     syncBar();
   }
 
+  // A live stream (one with no end) picks up at the live moment, not where it was paused.
+  function toLive(v) {
+    if (v && v.duration === Infinity && v.seekable && v.seekable.length) {
+      var edge = v.seekable.end(v.seekable.length - 1);
+      if (edge - v.currentTime > 8) try { v.currentTime = Math.max(0, edge - 3); } catch (e) { /* stay where it is */ }
+    }
+  }
   // play(true): starting by itself (muted). If the browser says no, show the Watch live button instead.
   function play(auto) {
     var v = video();
@@ -322,8 +332,10 @@
   function start() {
     var live = S.live || {};
     if (S.mode === 'yt') {
-      var sc = clearScreen(), f = el('iframe', 'lv-media'), id = encodeURIComponent(live.youtubeId);
-      f.src = (isChannel(live.youtubeId) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + id + '&' : 'https://www.youtube-nocookie.com/embed/' + id + '?') + 'autoplay=1&playsinline=1&rel=0';
+      var sc = clearScreen(), f = el('iframe', 'lv-media'), yid = ytId(live.youtubeId), id = encodeURIComponent(yid), hold = el('span', 'lv-wait', 'Starting the stream');
+      hold.setAttribute('aria-hidden', 'true');
+      sc.appendChild(hold);
+      f.src = (isChannel(yid) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + id + '&' : 'https://www.youtube-nocookie.com/embed/' + id + '?') + 'autoplay=1&playsinline=1&rel=0';
       f.title = titleOf(live);
       f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       f.allowFullscreen = true;
@@ -388,6 +400,7 @@
     bar.hidden = !own || S.failed;
     if (bar.hidden) return;
     var playing = !!(v && !v.paused && !v.ended), btn = function (act) { return bar.querySelector('[data-lv-act="' + act + '"]'); };
+    bar.classList.toggle('is-paused', !playing);
     var p = btn('play'), s = btn('sound'), c = btn('cc'), f = btn('full');
     if (p) { p.classList.toggle('is-playing', playing); p.setAttribute('aria-label', playing ? 'Pause' : 'Play'); p.title = playing ? 'Pause' : 'Play'; }
     if (s) { s.setAttribute('aria-pressed', String(!!(v && !v.muted))); s.title = v && !v.muted ? 'Sound off' : 'Sound on'; }
@@ -437,6 +450,8 @@
       if ((was === 'off') !== (mode === 'off')) say(mode === 'off' ? 'The live stream has ended.' : titleOf(live) + ' is on air now.');
     } else if (mode === 'off') {
       text(screen().querySelector('[data-lv-note]'), live.note || 'We are off air right now. Catch the latest video and live updates.');
+    } else if (S.failed && !document.hidden) {
+      draw(live, mode); // the stream did not load last time: try again (each minute) until it does
     }
     labels(live, mode);
     drawNow();
@@ -467,14 +482,17 @@
     if (!S) return;
     var b = e.target.closest && e.target.closest('[data-lv-act], [data-lv-start], [data-lv-retry]');
     if (!b || !S.frame.contains(b)) return;
-    if (b.hasAttribute('data-lv-start')) { e.preventDefault(); start(); return; }
-    if (b.hasAttribute('data-lv-retry')) { draw(S.live, S.mode); var v0 = video(); if (v0 && v0.paused) start(); return; }
+    if (b.hasAttribute('data-lv-start')) {
+      if (b.tagName === 'A' && (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return; // a new tab: YouTube opens there
+      e.preventDefault(); start(); return;
+    }
+    if (b.hasAttribute('data-lv-retry')) { var heard = S.heard; draw(S.live, S.mode); if (heard || waitForPress()) start(); return; } // as it was: with sound if it had sound
     var v = video(), act = b.getAttribute('data-lv-act');
     if (act === 'unmute') { soundOn(); focusBar('sound'); }
     else if (act === 'sound') { if (!v) return; if (v.muted) soundOn(); else { v.muted = true; say('Sound off.'); } }
     else if (act === 'play') {
       if (!v) return;
-      if (v.paused || v.ended) { if (!S.started && screen().querySelector('[data-lv-cover]')) start(); else play(false); }
+      if (v.paused || v.ended) { if (!S.started && screen().querySelector('[data-lv-cover]')) start(); else { toLive(v); play(false); } }
       else { S.want = false; v.pause(); }
     } else if (act === 'cc') { cc = !cc; captions(); say(cc ? 'Captions on.' : 'Captions off.'); }
     else if (act === 'full') full();
@@ -522,8 +540,7 @@
     check();
     if (S.resume && v) {
       S.resume = false;
-      // A live stream picks up at the live moment, not where it stopped.
-      if (v.duration === Infinity && v.seekable && v.seekable.length) try { v.currentTime = Math.max(0, v.seekable.end(v.seekable.length - 1) - 2); } catch (e) { /* stay */ }
+      toLive(v);
       play(true);
     }
   });

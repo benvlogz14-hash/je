@@ -3,7 +3,7 @@
 const { esc, url, time, dur, sectionName, videoCard, storyCard, sectionHead } = require('../lib/h');
 const watch = require('../lib/watch');
 
-const { isShort, ytOk } = watch;
+const { isShort } = watch;
 const abs = (site, u) => (/^https?:/i.test(u) ? u : site.url + u);
 const isoDur = (sec) => { sec = Math.round(sec || 0); return `PT${Math.floor(sec / 60)}M${sec % 60}S`; };
 const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
@@ -59,8 +59,8 @@ function page(site, layout, all, v, i) {
   const rest = all.slice(i + 1).concat(all.slice(0, i));
   const next = rest.filter((x) => isShort(x) === short).concat(rest.filter((x) => isShort(x) !== short)).slice(0, 6);
   const path = url.video(v);
-  const thumb = v.poster ? abs(site, v.poster) : ytOk(v.youtubeId) ? `https://i.ytimg.com/vi/${v.youtubeId}/hqdefault.jpg` : '';
   const i2 = watch.info(site, v);
+  const thumb = v.poster ? abs(site, v.poster) : i2.yt ? `https://i.ytimg.com/vi/${i2.yt}/hqdefault.jpg` : '';
   const data = { '@context': 'https://schema.org', '@type': 'VideoObject', name: v.title, description: v.dek || v.title, url: site.url + path, publisher: { '@type': 'Organization', name: site.name, url: site.url } };
   if (v.published) data.uploadDate = v.published;
   if (v.duration) data.duration = isoDur(v.duration);

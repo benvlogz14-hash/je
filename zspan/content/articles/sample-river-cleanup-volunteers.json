@@ -19,22 +19,34 @@
     "Placeholder: the city agrees to add more bins."
   ],
   "body": [
-    "Placeholder paragraph. A river that is not real got a weekend cleanup from volunteers who are not real either. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
     {
-      "h": "What came out of the water"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. A river that is not real got a weekend cleanup from volunteers who are not real either. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
     {
-      "list": [
+      "type": "subhead",
+      "text": "What came out of the water"
+    },
+    {
+      "type": "list",
+      "items": [
         "Placeholder item: shopping carts.",
         "Placeholder item: bottles and cans.",
         "Placeholder item: one very old bicycle."
       ]
     },
-    "Organizers in this sample weighed the bags at the end of the day. The total would appear here in a real story. For now it is a placeholder: 000 kilograms.",
     {
-      "quote": "Placeholder quote. We expected twenty people and ran out of gloves in the first hour.",
+      "type": "paragraph",
+      "text": "Organizers in this sample weighed the bags at the end of the day. The total would appear here in a real story. For now it is a placeholder: 000 kilograms."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. We expected twenty people and ran out of gloves in the first hour.",
       "by": "a cleanup organizer"
     },
-    "Placeholder closing paragraph with the date of the next event and how to sign up."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph with the date of the next event and how to sign up."
+    }
   ]
 }

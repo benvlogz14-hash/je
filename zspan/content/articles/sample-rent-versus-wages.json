@@ -14,24 +14,43 @@
     "wages"
   ],
   "body": [
-    "Placeholder paragraph. This sample stands in for a data story about the cost of renting compared with what people earn. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
     {
-      "h": "Chart one: rent"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. This sample stands in for a data story about the cost of renting compared with what people earn. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
-    "Placeholder description of a chart. Every number in this story is a stand-in, written as \"00 percent\" or \"000 a month\", until real data from a named source replaces it.",
     {
-      "h": "Chart two: pay"
+      "type": "subhead",
+      "text": "Chart one: rent"
     },
-    "Placeholder description of a second chart. It would show typical pay for people in their first few years of work over the same period.",
     {
-      "h": "Chart three: the gap"
+      "type": "paragraph",
+      "text": "Placeholder description of a chart. Every number in this story is a stand-in, written as \"00 percent\" or \"000 a month\", until real data from a named source replaces it."
     },
-    "Placeholder description of a third chart that puts the first two side by side.",
     {
-      "quote": "Placeholder quote. People are not imagining it. The share of income going to housing has changed.",
+      "type": "subhead",
+      "text": "Chart two: pay"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder description of a second chart. It would show typical pay for people in their first few years of work over the same period."
+    },
+    {
+      "type": "subhead",
+      "text": "Chart three: the gap"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder description of a third chart that puts the first two side by side."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. People are not imagining it. The share of income going to housing has changed.",
       "by": "a housing economist"
     },
-    "Placeholder closing paragraph with practical points: what renters can ask for, and where to check typical prices in their area."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph with practical points: what renters can ask for, and where to check typical prices in their area."
+    }
   ],
   "format": "analysis"
 }

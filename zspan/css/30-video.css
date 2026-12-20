@@ -32,6 +32,10 @@
 .vp { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; color: #fff; }
 .vp-tall { aspect-ratio: 9 / 16; }
 .vp > .art, .vp-start > .art { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.vp .art, .sh-card .art, .ivs-art .art { background: var(--ink); } /* while a poster loads the player is already a clear ink frame */
+/* On the lavender bands an ink keyline keeps the player's edge clear, whatever the poster or the video shows
+   (a border: the picture and the captions sit inside it, never under it). */
+.wb .vp, .vd-stage .vp { border: 2px solid var(--ink); }
 .vp .art-ph { place-items: start; padding: 5cqi; font-size: clamp(18px, 7cqi, 46px); }
 .vp-start { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .vp-start[hidden] { display: none; }
@@ -50,6 +54,8 @@
 .vp-blank ~ .vp-chips .vp-len { background: #fff; color: var(--ink); }
 .vp-from { position: absolute; left: 0; top: 0; z-index: 1; }
 .vp-media { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
+/* Captions in the player: heavy white type on an ink block, like the rest of the site. */
+.vp-media::cue { background: var(--ink); color: #fff; font-family: var(--sans); font-weight: 700; }
 .vp-soon { position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-50%, -50%); background: #fff; color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding: 10px 14px; white-space: nowrap; }
 .vp-msg { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px 20px; text-align: center; background: #fff; color: var(--ink); font-weight: 600; font-size: 15px; line-height: 1.4; overflow: auto; border: 4px solid var(--ink); }
 .vp-msg p { max-width: 46ch; }
@@ -87,14 +93,12 @@
 .wb-open { display: inline-flex; align-items: center; min-height: 44px; }
 .wb-side { padding: 14px 18px 6px; }
 .wb-side-head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 4px solid var(--ink); }
-.wb-side-head .row-btn { width: 40px; height: 40px; }
 .wb-label { color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
 .wb-list > li + li { border-top: 1px solid var(--line); }
 .wb-item { position: relative; }
 .wb-item[aria-current="true"] { border-left: 4px solid var(--lav); padding-left: 10px; }
 .wb-playing { display: none; position: absolute; left: 10px; top: 12px; background: var(--ink); color: #fff; font-weight: 800; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 6px; }
 .wb-item[aria-current="true"] .wb-playing { display: block; }
-.wb-player .vp-chip:not(.vp-len) { display: none; } /* the strand is in the line under the player */
 .wb-live-art { aspect-ratio: 16 / 9; background: var(--lav); display: grid; place-items: center; overflow: hidden; }
 .wb-live-word { font: italic 900 26px/1 var(--display); letter-spacing: -.045em; color: #fff; }
 .wb-live .live-badge { position: absolute; left: 0; top: 0; height: 22px; padding: 0 7px; font-size: 10.5px; }
@@ -153,10 +157,8 @@
 .ivs-title { font-weight: 800; font-stretch: 90%; font-size: 20px; line-height: 1.16; letter-spacing: -.005em; overflow-wrap: break-word; }
 .ivs-card:hover .ivs-title { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
 .ivs-go { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-.ivs-go span { display: inline-block; }
-.ivs-go::after { content: none; }
-.ivs-go { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.ivs-card:hover .ivs-go { text-decoration-color: var(--ink); }
+.ivs-go-t { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.ivs-card:hover .ivs-go-t { text-decoration-color: var(--ink); }
 .ivs-card:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 
 /* ---------- Side rail ---------- */
@@ -201,7 +203,7 @@ main:has(> .vd-hub), main:has(> .vd-page) { padding-top: 0; } /* the lavender ba
 /* ---------- Video page ---------- */
 .vd-stage { background: var(--lav); color: #fff; padding: 28px 0; }
 .vd-frame { width: 100%; max-width: 1120px; margin: 0 auto; }
-.vd-frame.is-tall .vp { height: min(78vh, 740px); width: auto; max-width: 100%; margin: 0 auto; }
+.vd-frame.is-tall .vp { height: min(64vh, 620px); width: auto; max-width: 100%; margin: 0 auto; } /* it plays full size in the Shorts viewer */
 .vd-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 56px; padding-top: 30px; align-items: start; }
 .vd-info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .vd-title { font-weight: 900; font-stretch: 88%; font-size: clamp(28px, 4vw, 52px); line-height: 1.02; letter-spacing: -.025em; text-wrap: balance; overflow-wrap: break-word; }
@@ -235,6 +237,12 @@ html.sv-locked { overflow: hidden; scrollbar-gutter: stable; }
 .sv-media { z-index: 1; background: #000; opacity: 0; }
 .sv-item.is-ready video.sv-media, .sv-frame { opacity: 1; }
 .sv-frame { z-index: 3; top: calc(48px + env(safe-area-inset-top, 0px)); height: calc(100% - 48px - env(safe-area-inset-top, 0px)); }
+/* A short from YouTube or another player keeps its own controls in view: its words sit under it, not over it. */
+.sv-item.is-frame { display: flex; flex-direction: column; }
+.sv-item.is-frame .sv-view { position: relative; inset: auto; flex: 1; min-height: 0; }
+.sv-item.is-frame .sv-info { position: static; padding-top: 12px; padding-right: 14px; }
+.sv-item.is-frame .sv-cc, .sv-item.is-frame .sv-bar { display: none; }
+.sv.on-frame .sv-mute, .sv.on-frame .sv-cc-btn { visibility: hidden; }
 .sv-tap { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .sv-tap:focus-visible { outline: 4px solid #fff; outline-offset: -8px; }
 .sv-glyph { position: absolute; left: 50%; top: 44%; z-index: 2; width: 88px; height: 88px; transform: translate(-50%, -50%); background: var(--lav); outline: 3px solid #fff; pointer-events: none; opacity: 0; }
@@ -279,6 +287,7 @@ html.sv-locked { overflow: hidden; scrollbar-gutter: stable; }
 .sv-nav .sv-btn[aria-disabled="true"] { background: none; color: var(--ink); opacity: .35; cursor: default; }
 
 @media (max-width: 1180px) {
+  .sv-word { display: none; } /* no room beside the stage */
   .vd-grid, .vd-related-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .vd-cols { grid-template-columns: minmax(0, 1fr) 320px; gap: 36px; }
   .wb-main { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
@@ -340,10 +349,9 @@ html.sv-locked { overflow: hidden; scrollbar-gutter: stable; }
   .ivs-card { gap: 14px; }
   .ivs-art { flex-basis: 120px; }
   .ivs-title { font-size: 18px; }
-  /* Hub: player, strands, Shorts, then the grid. */
+  /* Hub: the player, the Shorts, the strands, then the grid. */
   .vd-body { gap: 32px; padding-top: 28px; }
-  .vd-shorts { order: 2; margin-top: 32px; padding-top: 22px; }
-  .vd-rest { order: 3; }
+  .vd-shorts { padding-top: 0; }
   .vd-strands { gap: 28px; }
   .vd-strand-row > li { flex-basis: 62vw; }
   .vd-strand-row .card-title { font-size: 16px; }
@@ -382,8 +390,8 @@ html.sv-locked { overflow: hidden; scrollbar-gutter: stable; }
   .sv-shell::before { content: none; }
   .sv-shell { gap: 12px; }
   .sv-stage { height: 100vh; height: 100dvh; aspect-ratio: auto; width: min(100vw - 80px, 56.25vh + 360px); width: min(100vw - 80px, 56.25dvh + 360px); max-width: none; }
-  .sv-item { display: flex; background: #000; }
-  .sv-view { position: relative; inset: auto; flex: 0 0 56.25vh; flex: 0 0 56.25dvh; }
+  .sv-item, .sv-item.is-frame { display: flex; flex-direction: row; background: #000; }
+  .sv-view, .sv-item.is-frame .sv-view { position: relative; inset: auto; flex: 0 0 56.25vh; flex: 0 0 56.25dvh; }
   .sv-info { position: static; flex: 1; min-width: 0; justify-content: flex-end; padding: 60px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
   .sv-cc { position: absolute; left: 0; bottom: 18px; z-index: 3; width: 56.25vh; width: 56.25dvh; margin: 0; padding: 0 10px; }
   .sv-cc span { font-size: 15px; }

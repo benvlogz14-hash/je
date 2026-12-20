@@ -1,4 +1,5 @@
-/* Live updates page (lt-), search page (sr-), the Breaking bar (bk-) and the "new brief" marker used on every page.
+/* Live updates page (lt-), search page (sr-), and on every page: the Breaking bar (bk-), the ticker's extra states
+   (empty, restart, keyboard focus) and the "new brief" marker on live update lists.
    House style: ink on white, square corners, the lavender only as solid shapes, red only for live and breaking.
    Sticky pieces sit under the header with var(--sticky-top); rows that bleed to the screen edge use var(--pad). */
 
@@ -153,6 +154,7 @@
   .lt-item::before { top: 19px; }
   .lt-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-bottom: 5px; }
   .lt-clock { font-size: 13px; }
+  a.lt-sec { padding: 13px 0; margin: -13px 0; } /* a finger-sized target for the section name, nothing moves */
   .lt-ago { margin-top: 0; }
   .lt-text { margin-top: 0; font-size: 17.5px; line-height: 1.34; }
   .lt-acts { margin-top: 0; gap: 0 24px; }
@@ -162,15 +164,12 @@
   .lt-side .sec-head { padding: 10px 0 12px; }
   .lt-side .sec-head h2 { font-size: 22px; }
   .lt-ev-title { font-size: 17.5px; }
-  .lt-watch { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; }
-  .lt-watch-tag { grid-column: auto; }
-  .lt-watch-name { font-size: 24px; }
+  /* The live channel keeps its two rows (the LIVE NOW tag, then the name and the button), just smaller */
+  .lt-watch { gap: 10px 12px; padding: 12px 14px 14px; }
+  .lt-watch-name { font-size: 28px; }
   .lt-watch-go { min-height: 44px; }
   .lt-top-list .card-title { font-size: 17px; }
-}
-@media (max-width: 400px) {
-  .lt-watch { grid-template-columns: minmax(0, 1fr) auto; }
-  .lt-watch-tag { display: none; } /* the name and the button need the room */
+  .lt-top-list a.kicker { padding: 14px 0; margin: -14px 0; }
 }
 
 /* ---- Search page ---- */
@@ -242,6 +241,7 @@
   .sr.has-side { row-gap: 36px; }
   .sr-side .sec-head { padding: 10px 0 12px; }
   .sr-side .sec-head h2 { font-size: 22px; }
+  .sr-briefs a.brief-sec { padding: 14px 0; margin: -14px 0; }
   .sr-title { font-size: 28px; }
   .sr-form { position: sticky; top: var(--sticky-top); z-index: 6; margin: 6px calc(-1 * var(--pad)) 0; padding: 8px var(--pad) 10px; background: #fff; border-bottom: 1px solid var(--line); }
   .sr-box { height: 52px; gap: 10px; padding: 0 2px 0 14px; }

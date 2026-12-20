@@ -190,10 +190,10 @@ function page(site, a, layout) {
 
   const share = `<div class="st-share" role="group" aria-label="Share this story" data-share data-url="${esc(link)}" data-title="${esc(a.title)}">
       <button type="button" class="btn st-btn" data-native hidden>${icon.share}<span>Share</span></button>
-      <button type="button" class="btn btn-ghost st-btn" data-copy>${icon.link}<span data-copy-label>Copy link</span></button>
+      <button type="button" class="btn btn-ghost st-btn" data-st-copy>${icon.link}<span data-st-copy-label>Copy link</span></button>
       <a class="btn btn-ghost st-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" ${newTab}>X${opens}</a>
       <a class="btn btn-ghost st-btn" href="https://wa.me/?text=${q(`${a.title || ''} ${link}`)}" ${newTab}>WhatsApp${opens}</a>
-      <span class="st-sr" role="status" aria-live="polite" data-copy-status></span>
+      <span class="st-sr" role="status" aria-live="polite" data-st-copy-status></span>
     </div>`;
 
   const picNote = [has(a.imageCaption) ? `<span>${esc(a.imageCaption)}</span>` : '', has(a.imageCredit) ? `<span class="st-credit">${esc(a.imageCredit)}</span>` : ''].filter(Boolean).join(' ');
@@ -286,7 +286,7 @@ function page(site, a, layout) {
     published ? `<meta property="article:published_time" content="${esc(published)}">` : '',
     modified ? `<meta property="article:modified_time" content="${esc(modified)}">` : '',
     secName ? `<meta property="article:section" content="${esc(secName)}">` : '',
-    '<noscript><style>.st-share [data-copy]{display:none}</style></noscript>', // Copy link needs JavaScript; the plain share links still work
+    '<noscript><style>.st-share [data-st-copy]{display:none}</style></noscript>', // Copy link needs JavaScript; the plain share links still work
   ].filter(Boolean).join('\n');
 
   return {

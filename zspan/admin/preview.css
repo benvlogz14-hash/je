@@ -2,6 +2,8 @@
 html, body { background: #fff; }
 body { padding: 0 0 48px !important; }
 .zp-page { padding-top: 20px; }
+/* Decap's two round buttons float over the top right corner of the preview: keep headlines clear of them. */
+.zp-page .st-head, .zp-page .lv-ev-head, .zp-page > .zp-note:first-child { padding-right: 48px; }
 .zp-page > .wrap, .zp-page > article.wrap { padding-top: 4px; }
 /* The preview is for reading: no moving ticker, no pulsing dots. */
 .ticker-track { animation: none !important; transform: none !important; }

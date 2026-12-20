@@ -19,13 +19,19 @@
     var seen = {};
     return fold(q).split(/[^a-z0-9\u00c0-\uffff]+/).filter(function (w) { if (!w || seen[w]) return false; seen[w] = 1; return true; }).slice(0, 8);
   }
-  // How well one word matches one piece of text: whole word (3), start of a word (2), or anywhere in it (1).
+  // Where the typed word starts a word in the text, from a given place on (-1 when it does not).
+  // Matches start at the front of a word: "trans" finds "transit", but "older" does not find "placeholder".
+  function startAt(text, w, from) {
+    var i = text.indexOf(w, from || 0);
+    while (i > 0 && /[a-z0-9]/.test(text.charAt(i - 1))) i = text.indexOf(w, i + 1);
+    return i;
+  }
+  // How well one word matches one piece of text: the whole word (3) or the start of a word (2).
   function hit(text, w) {
-    var i = text.indexOf(w), best = 0;
+    var i = startAt(text, w), best = 0;
     while (i > -1 && best < 3) {
-      var start = i === 0 || !/[a-z0-9]/.test(text.charAt(i - 1)), end = i + w.length >= text.length || !/[a-z0-9]/.test(text.charAt(i + w.length));
-      best = Math.max(best, start && end ? 3 : start ? 2 : w.length > 2 ? 1 : 0);
-      i = text.indexOf(w, i + 1);
+      best = Math.max(best, i + w.length >= text.length || !/[a-z0-9]/.test(text.charAt(i + w.length)) ? 3 : 2);
+      i = startAt(text, w, i + 1);
     }
     return best;
   }
@@ -51,11 +57,7 @@
     var box = document.createDocumentFragment(), src = String(text || ''), low = fold(src), spans = [];
     if (low.length !== src.length) { box.appendChild(document.createTextNode(src)); return box; }
     words.forEach(function (w) {
-      var i = low.indexOf(w);
-      while (i > -1) {
-        if (w.length > 2 || i === 0 || !/[a-z0-9]/.test(low.charAt(i - 1))) spans.push([i, i + w.length]);
-        i = low.indexOf(w, i + 1);
-      }
+      for (var i = startAt(low, w); i > -1; i = startAt(low, w, i + 1)) spans.push([i, i + w.length]);
     });
     spans.sort(function (a, b) { return a[0] - b[0]; });
     var at = 0;
@@ -73,8 +75,8 @@
   function snippet(it, words) {
     if (!it.b) return '';
     for (var i = 0; i < words.length; i++) {
-      if (it._t.indexOf(words[i]) > -1 || it._d.indexOf(words[i]) > -1) continue;
-      var at = it._b.indexOf(words[i]);
+      if (startAt(it._t, words[i]) > -1 || startAt(it._d, words[i]) > -1) continue;
+      var at = startAt(it._b, words[i]);
       if (at < 0 || it._b.length !== it.b.length) continue;
       var from = Math.max(0, at - 60), to = Math.min(it.b.length, at + 110);
       if (from > 0) from = it.b.indexOf(' ', from) + 1;

@@ -311,7 +311,7 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
   .tabbar a { color: var(--ink-3); position: relative; }
   .tabbar a:hover { text-decoration: none; }
   .tabbar a[aria-current] { color: var(--ink); }
-  .tabbar a[aria-current]::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 4px; background: var(--lav); }
+  .tabbar a[aria-current]::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--lav); }
   .tabbar-live.is-on { color: var(--red); }
   main { padding-top: 18px; }
 }

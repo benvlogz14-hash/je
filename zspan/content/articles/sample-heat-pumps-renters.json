@@ -14,27 +14,46 @@
     "energy"
   ],
   "body": [
-    "Placeholder paragraph. This sample imagines a feature about renters who want lower energy bills but do not own the building they live in. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "A real version would open with one person and their apartment. It would then widen out to explain the problem for everyone in the same position.",
     {
-      "h": "The split problem"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. This sample imagines a feature about renters who want lower energy bills but do not own the building they live in. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
-    "In this made-up example, the landlord pays for the equipment and the tenant pays the bill. That means the person who would spend the money is not the person who would save it.",
     {
-      "quote": "Placeholder quote. I would switch tomorrow if it were my decision to make.",
+      "type": "paragraph",
+      "text": "A real version would open with one person and their apartment. It would then widen out to explain the problem for everyone in the same position."
+    },
+    {
+      "type": "subhead",
+      "text": "The split problem"
+    },
+    {
+      "type": "paragraph",
+      "text": "In this made-up example, the landlord pays for the equipment and the tenant pays the bill. That means the person who would spend the money is not the person who would save it."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. I would switch tomorrow if it were my decision to make.",
       "by": "a renter"
     },
     {
-      "h": "Ideas being tried"
+      "type": "subhead",
+      "text": "Ideas being tried"
     },
     {
-      "list": [
+      "type": "list",
+      "items": [
         "Placeholder idea: sharing the savings between owner and tenant.",
         "Placeholder idea: grants that go to whole buildings.",
         "Placeholder idea: small units a tenant can take when they move."
       ]
     },
-    "Placeholder paragraph on cost. Any price in a real story would come from a named source. Here it is written as \"000\" to show where it would sit.",
-    "Placeholder closing paragraph that returns to the renter from the opening and says what they plan to do this winter."
+    {
+      "type": "paragraph",
+      "text": "Placeholder paragraph on cost. Any price in a real story would come from a named source. Here it is written as \"000\" to show where it would sit."
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph that returns to the renter from the opening and says what they plan to do this winter."
+    }
   ]
 }

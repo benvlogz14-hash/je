@@ -17,7 +17,24 @@ const list = (x) => (Array.isArray(x) ? x : []);
 const usable = (site) => list(site.videos).filter((v) => v && v.id && v.title);
 const isShort = (v) => v.kind === 'short';
 const ytOk = (id) => /^[\w-]{6,40}$/.test(id || '');
-const vimeoOk = (id) => /^\d{4,14}$/.test(String(id == null ? '' : id));
+// A YouTube or Vimeo id from the id itself or from a pasted link (the browser editor asks for the Share link).
+function youtubeId(x) {
+  const s = String(x == null ? '' : x).trim();
+  if (/^[\w-]{6,20}$/.test(s)) return s;
+  try {
+    const u = new URL(s), host = u.hostname.replace(/^(www|m|music)\./, '');
+    const ok = (id) => (/^[\w-]{6,20}$/.test(id || '') ? id : '');
+    if (host === 'youtu.be') return ok(u.pathname.split('/')[1]);
+    if (/^youtube(-nocookie)?\.com$/.test(host)) return ok(u.searchParams.get('v')) || ok((u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]+)/) || [])[1]);
+  } catch (e) { /* not a link */ }
+  return '';
+}
+function vimeoId(x) {
+  const s = String(x == null ? '' : x).trim();
+  if (/^\d{4,14}$/.test(s)) return s;
+  try { const u = new URL(s); if (/(^|\.)vimeo\.com$/.test(u.hostname)) return (u.pathname.match(/\/(\d{4,14})(?:\/|$)/) || [])[1] || ''; } catch (e) { /* not a link */ }
+  return '';
+}
 const fileOk = (u) => /^(https?:\/\/|\/(?!\/))/.test(u || '');
 const embedOk = (u) => /^https:\/\//.test(u || '');
 const isHls = (u) => /\.m3u8(\?|#|$)/i.test(u || '');
@@ -36,15 +53,19 @@ function info(site, v) {
   if (v.section) { o.sec = sectionName(site, v.section); o.secUrl = url.section(v.section); }
   if (v.strand) o.strand = v.strand;
   if (v.poster) { o.poster = v.poster; o.alt = v.posterAlt || ''; }
+  // A YouTube or Vimeo link pasted as "another player's link" still plays through YouTube's or Vimeo's own player.
+  const yt = youtubeId(v.youtubeId) || (embedOk(v.embedUrl) ? youtubeId(v.embedUrl) : '');
+  const vimeo = vimeoId(v.vimeoId) || (embedOk(v.embedUrl) ? vimeoId(v.embedUrl) : '');
   if (fileOk(v.src)) { o.src = v.src; if (isHls(v.src)) o.hls = 1; if (v.captions) o.cc = v.captions; }
-  else if (ytOk(v.youtubeId)) o.yt = v.youtubeId;
-  else if (vimeoOk(v.vimeoId)) o.vimeo = String(v.vimeoId);
+  else if (yt) o.yt = yt;
+  else if (vimeo) o.vimeo = vimeo;
   else if (embedOk(v.embedUrl)) o.embed = v.embedUrl;
   return o;
 }
 const playable = (i) => !!(i.src || i.yt || i.vimeo || i.embed);
 const json = (o) => esc(JSON.stringify(o));
-const chips = (v) => `<span class="vp-chips">${v.strand ? `<span class="vp-chip">${esc(v.strand)}</span>` : ''}${v.duration ? `<span class="vp-chip vp-len">${esc(dur(v.duration))}</span>` : ''}</span>`;
+// The length on the player (the section and strand are in the words around it).
+const chips = (v) => `<span class="vp-chips">${v.duration ? `<span class="vp-chip vp-len">${esc(dur(v.duration))}</span>` : ''}</span>`;
 // Shorts for the viewer to move on to after the one pressed: the newest first, without `skip`.
 const moreShorts = (site, skip, n = SHORTS_MORE) => usable(site).filter((v) => isShort(v) && v.id !== skip).slice(0, n).map((v) => info(site, v));
 
@@ -91,7 +112,7 @@ function rowInner(site, v) {
 const row = (site, v) => `<li><a class="vrow" href="${url.video(v)}">${rowInner(site, v)}</a></li>`;
 
 // The card that leads the Up next list: Live TV, one tap away, red only while we are on air.
-const liveOn = (live) => !!(live && live.on && (live.src || ytOk(live.youtubeId) || live.hlsUrl));
+const liveOn = (live) => !!(live && live.on && (live.src || youtubeId(live.youtubeId) || live.hlsUrl));
 function liveCard(site) {
   const live = site.live || {};
   const on = liveOn(live);
@@ -137,8 +158,8 @@ ${shortsRow(site, videos.filter(isShort).slice(0, 12), { id: 'wb-shorts', h: 'h3
 // that opens the Shorts viewer, never a tall player in the middle of the text. The viewer moves on to more shorts.
 function shortInline(site, v, text) {
   const pic = v.poster ? art(v, { ratio: '9x16', label: 'short' }) : blank('9x16');
-  const label = ['Short', v.duration ? esc(dur(v.duration)) : '', v.strand ? esc(v.strand) : ''].filter(Boolean).join(' <span aria-hidden="true">·</span> ');
-  return `<figure class="iv iv-short"><div class="ivs" data-shorts data-shorts-more="${json(moreShorts(site, v.id))}"><a class="ivs-card" href="${url.video(v)}" data-short="${json(info(site, v))}" aria-label="${esc(shortLabel(v))}"><span class="ivs-art">${pic}<span class="ivs-play" aria-hidden="true"></span>${v.duration ? `<span class="ivs-len" aria-hidden="true">${esc(dur(v.duration))}</span>` : ''}</span><span class="ivs-body" aria-hidden="true"><span class="iv-label">${label}</span><span class="ivs-title">${esc(v.title)}</span>${text ? `<span class="iv-text">${esc(text)}</span>` : ''}<span class="ivs-go">Watch the short <span>→</span></span></span></a></div></figure>`;
+  const label = esc(['Short', v.duration ? dur(v.duration) : '', v.strand || ''].filter(Boolean).join(' · '));
+  return `<figure class="iv iv-short"><div class="ivs" data-shorts data-shorts-more="${json(moreShorts(site, v.id))}"><a class="ivs-card" href="${url.video(v)}" data-short="${json(info(site, v))}" aria-label="${esc(shortLabel(v))}"><span class="ivs-art">${pic}<span class="ivs-play" aria-hidden="true"></span>${v.duration ? `<span class="ivs-len" aria-hidden="true">${esc(dur(v.duration))}</span>` : ''}</span><span class="ivs-body" aria-hidden="true"><span class="iv-label"><span>${label}</span></span><span class="ivs-title">${esc(v.title)}</span>${text ? `<span class="iv-text">${esc(text)}</span>` : ''}<span class="ivs-go"><span class="ivs-go-t">Watch the short</span> →</span></span></a></div></figure>`;
 }
 
 function figure(site, v, { caption = '' } = {}) {
@@ -162,5 +183,5 @@ module.exports = {
   videoRail: (site, n, opt) => rail(site, n, opt),
   // For the video and live templates, which load the scripts through the page layout instead.
   scripts, usable, isShort, info, player, playable, copyBtn, arrows, shortCard, shortsRow, row, rowInner, watchModule, liveCard, liveOn, spoken, json, ytOk, isHls,
-  moreShorts, picture, blank,
+  moreShorts, picture, blank, youtubeId, vimeoId,
 };

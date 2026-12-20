@@ -10,8 +10,12 @@
 #   build.js turns them into the short form the templates read.
 # - admin/editor.js tidies each file just before it is saved (times, paragraphs, video links, update ids).
 
+# Signing in: with GitHub. Each change is saved to the site's GitHub repository as a commit by the
+# person who made it, and Netlify rebuilds the site. Only people with write access to the repository
+# can sign in. The sign-in window is Netlify's GitHub sign-in (Netlify > the site > OAuth), see README.
 backend:
-  name: git-gateway
+  name: github
+  repo: OWNER/REPO # <<< REPLACE with the site's repository, written owner/name, like zspan-news/zspan
   branch: main
   commit_messages:
     create: 'New {{collection}}: {{slug}} (by {{author-name}})'
@@ -678,7 +682,7 @@ collections:
             name: now
             widget: string
             required: false
-            hint: "Optional. What is on right now, like: The Morning Span. Shown on the home page while you are live."
+            hint: "Optional. What is on right now, like: The Morning Span. Leave it empty and the page shows whichever show the schedule says is on."
           - label: Message while off air
             name: note
             widget: text
@@ -688,30 +692,39 @@ collections:
             name: youtubeId
             widget: string
             required: false
-            hint: Paste the link to the YouTube live stream (or the channel's ID, which starts with UC). Fill in this one, or a stream address, or a video file.
+            hint: >-
+              Paste the link to the YouTube live video, or your channel's ID (it starts with UC) to show whatever the
+              channel is streaming. Fill in one of YouTube, a stream address or a video file. If more than one is
+              filled in, YouTube is used first, then the stream address, then the video file.
           - label: Stream address (.m3u8)
             name: hlsUrl
             widget: string
             required: false
             pattern: ['^https://\S+$', 'Paste the full stream address. It starts with https://']
-            hint: Only if your streaming service gives you an HLS address ending in .m3u8. Leave empty when you use YouTube.
+            hint: Only if your streaming service gives you an address ending in .m3u8 for your own player. Leave it empty when you use YouTube.
           - label: Video file to play
             name: src
             widget: file
             required: false
             choose_url: true
-            hint: Optional. A video file to show on the Live TV page instead of a live stream.
-          - label: Play the video file on a loop
+            hint: Optional. A video file that plays on the Live TV page when there is no YouTube link or stream address.
+          - label: Start the video file again when it ends
             name: loop
             widget: boolean
             required: false
-            default: false
-          - label: Show the sample stream
+            default: true
+          - label: Captions file
+            name: captions
+            widget: file
+            required: false
+            choose_url: true
+            hint: Optional. A .vtt captions file for the video file or the stream address.
+          - label: The video file is a sample
             name: sample
             widget: boolean
             required: false
             default: false
-            hint: For testing only. Leave off on the real site.
+            hint: While on, the page says Sample stream as the video file plays. Switch it off once your real stream is set up.
           - label: Schedule
             name: schedule
             widget: list
@@ -719,7 +732,7 @@ collections:
             required: false
             collapsed: true
             summary: '{{fields.time}} · {{fields.show}}'
-            hint: The day's shows, in New York time. They are listed on the Live TV page, and the one on now is marked.
+            hint: The day's shows, written in New York time. Readers see them in their own time, and the one on now is marked.
             fields:
               - label: Start time
                 name: time
@@ -769,8 +782,15 @@ collections:
               - label: Topic
                 name: topic
                 widget: string
+                required: false
                 pattern: ['^[a-z0-9-]+$', 'The topic as it appears in its web address: lower case, with dashes, like local-government.']
                 hint: "The topic's words as they appear in its web address, like local-government for the page /topic/local-government/."
+              - label: Or a link
+                name: href
+                widget: string
+                required: false
+                pattern: ['^(/\S*|https?://\S+)$', 'Start with / for a zspan page or with https:// for another site.']
+                hint: Optional. Instead of a topic, any zspan page, like /live-updates/name-of-page/. Leave empty to use the topic.
           - label: Topic names
             name: topicNames
             widget: list
@@ -780,8 +800,26 @@ collections:
             summary: '{{fields.name}}'
             hint: Optional. How a topic's name is written on its page, when it should be different from the topic word on stories.
             fields:
-              - label: Topic
+              - label: Topic, as in its web address
                 name: slug
                 widget: string
                 pattern: ['^[a-z0-9-]+$', 'Lower case, with dashes, like local-government.']
               - { label: Name shown, name: name, widget: string }
+          - label: Newsletter
+            name: newsletter
+            widget: object
+            required: false
+            collapsed: true
+            hint: The sign-up box at the bottom of every page, and the newsletter page.
+            fields:
+              - { label: Name, name: name, widget: string, required: false, hint: "Like: The Morning Span" }
+              - { label: What it is, name: pitch, widget: text, required: false, hint: One or two sentences at the top of the sign-up page. }
+              - { label: Label on the email box, name: label, widget: string, required: false, hint: "Like: Your email" }
+              - label: What you get
+                name: points
+                widget: list
+                label_singular: point
+                required: false
+                collapsed: false
+                field: { label: Point, name: point, widget: string }
+                hint: A short list on the sign-up page. Keep at least one.

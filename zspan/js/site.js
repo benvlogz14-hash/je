@@ -56,6 +56,10 @@
   }
   window.zspan.onPage(showTab);
 
+  // The trending row scrolls sideways when tabbed through; put it back when focus leaves it.
+  var tr = document.querySelector('.trend-links');
+  if (tr) tr.addEventListener('focusout', function (e) { if (!tr.contains(e.relatedTarget)) tr.scrollLeft = 0; });
+
   // Header: the three lines open the full menu, each tab's arrow opens its panel.
   var mast = document.querySelector('.mast');
   // The big logo sits across two rows at the top of the page and tucks into the bar once you scroll.

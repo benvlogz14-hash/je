@@ -14,7 +14,7 @@
 
   var sv = null, track = null, count = null, muteBtn = null, ccBtn = null, prevBtn = null, nextBtn = null, live = null;
   var list = [], items = [], cur = -1, opener = null, hist = false, skipPop = 0, blocked = [];
-  var video = null, frame = null, text = null, hls = null, waitT = 0, settleT = 0, raf = 0, wasPlaying = false;
+  var video = null, frame = null, text = null, hls = null, waitT = 0, settleT = 0, raf = 0;
 
   function remember(key, value) {
     try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { /* private mode */ }
@@ -48,7 +48,7 @@
     var top = make('div', 'sv-top');
     count = make('span', 'sv-count'); count.setAttribute('aria-hidden', 'true');
     ccBtn = button('sv-cc-btn', 'Captions', '<span aria-hidden="true">CC</span>');
-    muteBtn = button('sv-mute', 'Sound', icon('on'));
+    muteBtn = button('sv-mute', 'Mute', icon('on'));
     var close = button('sv-close', 'Close shorts', icon('close'));
     top.appendChild(count); top.appendChild(ccBtn); top.appendChild(muteBtn); top.appendChild(close);
     stage.appendChild(track); stage.appendChild(top);
@@ -64,17 +64,20 @@
     video = make('video', 'sv-media');
     video.playsInline = true; video.setAttribute('playsinline', ''); video.setAttribute('webkit-playsinline', '');
     video.preload = 'auto'; video.disablePictureInPicture = true; video.setAttribute('disableremoteplayback', '');
-    video.addEventListener('playing', function () { var it = items[cur]; if (it) { it.classList.add('is-ready'); it.classList.remove('is-paused'); } unwait(); label(); tick(); });
-    video.addEventListener('pause', function () { var it = items[cur]; if (it && !video.ended) it.classList.add('is-paused'); label(); });
-    video.addEventListener('waiting', function () { clearTimeout(waitT); waitT = setTimeout(function () { var it = items[cur]; if (it && !video.paused) it.classList.add('is-wait'); }, 300); });
+    // The video's events only count for the short it is in now (a pause from leaving the last one comes in late).
+    var mine = function () { var it = video._item; return it && it === items[cur] ? it : null; };
+    video.addEventListener('play', function () { var it = mine(); if (it) it.classList.remove('is-paused', 'is-end'); label(); });
+    video.addEventListener('playing', function () { var it = mine(); if (it) { it.classList.add('is-ready'); it.classList.remove('is-paused'); } unwait(); label(); tick(); });
+    video.addEventListener('pause', function () { var it = mine(); if (it && !video.ended) it.classList.add('is-paused'); label(); });
+    video.addEventListener('waiting', function () { clearTimeout(waitT); waitT = setTimeout(function () { var it = mine(); if (it && !video.paused) it.classList.add('is-wait'); }, 300); });
     video.addEventListener('canplay', unwait);
     video.addEventListener('ended', function () {
       if (cur < list.length - 1) go(cur + 1);
-      else { var it = items[cur]; if (it) it.classList.add('is-paused', 'is-end'); label(); }
+      else { var it = mine(); if (it) it.classList.add('is-paused', 'is-end'); label(); }
     });
     video.addEventListener('error', function () {
-      if (!isOpen() || !video.getAttribute('src') || !items[cur]) return;
-      note(items[cur], 'This short could not be loaded. Check your connection and try again.', true);
+      if (!isOpen() || !video.getAttribute('src') || !mine()) return;
+      note(mine(), 'This short could not be loaded. Check your connection and try again.', true);
     });
 
     track.addEventListener('scroll', settleSoon, { passive: true });
@@ -131,26 +134,29 @@
   function open(shorts, at, from) {
     if (!shorts || !shorts.length) return false;
     if (!sv) build();
-    if (isOpen()) stopAll();
-    list = shorts; opener = from || document.activeElement; cur = -1;
+    var again = isOpen();
+    if (again) stopAll(); else opener = from || document.activeElement;
+    list = shorts; cur = -1;
     track.textContent = '';
     items = list.map(itemFor);
     items.forEach(function (it) { track.appendChild(it); });
-    // Everything else on the page plays no more and sits behind the viewer, out of reach of the keyboard.
-    if (P() && P().pauseAll) P().pauseAll();
-    [].forEach.call(document.querySelectorAll('video, audio'), function (m) { if (m !== video) { try { m.pause(); } catch (e) {} } });
-    blocked = [].filter.call(document.body.children, function (el) { return el !== sv && el.tagName !== 'SCRIPT' && !el.hasAttribute('inert'); });
-    blocked.forEach(function (el) { el.setAttribute('inert', ''); });
-    document.documentElement.classList.add('sv-locked');
-    sv.hidden = false;
-    sv.classList.add('is-open');
+    if (!again) {
+      // Everything else on the page plays no more and sits behind the viewer, out of reach of the keyboard.
+      if (P() && P().pauseAll) P().pauseAll();
+      [].forEach.call(document.querySelectorAll('video, audio'), function (m) { if (m !== video) { try { m.pause(); } catch (e) {} } });
+      blocked = [].filter.call(document.body.children, function (el) { return el !== sv && el.tagName !== 'SCRIPT' && !el.hasAttribute('inert'); });
+      blocked.forEach(function (el) { el.setAttribute('inert', ''); });
+      document.documentElement.classList.add('sv-locked');
+      sv.hidden = false;
+      sv.classList.add('is-open');
+      document.addEventListener('keydown', keys, true);
+      // The phone's Back closes the viewer instead of leaving the page (not in the click-around preview, whose
+      // address belongs to its own page switcher).
+      if (!window.ZSPAN_ROUTES && window.history && history.pushState) { try { history.pushState({ zspanShorts: 1 }, ''); hist = true; } catch (e) { hist = false; } }
+    }
     muteUi(); ccUi();
     track.scrollTop = at * track.clientHeight;
     activate(at, true);
-    document.addEventListener('keydown', keys, true);
-    // The phone's Back closes the viewer instead of leaving the page (not in the click-around preview, whose
-    // address belongs to its own page switcher).
-    if (!window.ZSPAN_ROUTES && window.history && history.pushState) { try { history.pushState({ zspanShorts: 1 }, ''); hist = true; } catch (e) { hist = false; } }
     return true;
   }
   function close(how) {
@@ -212,6 +218,8 @@
     it.classList.add('is-on');
     if (first || hadFocus || !sv.contains(document.activeElement)) focusIn(it);
     if (old && old !== it) { old.setAttribute('inert', ''); old.classList.remove('is-on'); }
+    // A short from YouTube or another player has its own sound and caption buttons.
+    sv.classList.toggle('on-frame', !v.src && !!(v.yt || v.vimeo || v.embed));
     count.textContent = (i + 1) + ' / ' + list.length;
     prevBtn.setAttribute('aria-disabled', String(i === 0));
     nextBtn.setAttribute('aria-disabled', String(i === list.length - 1));
@@ -229,6 +237,7 @@
     if (v.src) {
       if (v.hls && !canHls() && !hlsLib()) { note(it, 'This short can\'t play in this browser. Open the video page to watch it.'); return; }
       view.insertBefore(video, view.querySelector('.sv-tap'));
+      video._item = it;
       if (v.poster) video.poster = v.poster; else video.removeAttribute('poster');
       video.muted = muted;
       [].forEach.call(video.querySelectorAll('track'), function (t) { t.parentNode.removeChild(t); });
@@ -300,6 +309,7 @@
   function quiet(it) {
     cancelAnimationFrame(raf); clearTimeout(waitT);
     if (video && video.parentNode === it.querySelector('.sv-view')) {
+      video._item = null;
       try { video.pause(); } catch (e) {}
       video.parentNode.removeChild(video);
     }
@@ -315,6 +325,7 @@
       try { video.pause(); } catch (e) {}
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
       [].forEach.call(video.querySelectorAll('track'), function (t) { t.parentNode.removeChild(t); });
+      video._item = null;
       video.removeAttribute('src'); video.removeAttribute('poster');
       try { video.load(); } catch (e) {}
       if (video.parentNode) video.parentNode.removeChild(video);
@@ -351,6 +362,7 @@
   function press(e) {
     var t = e.target, x;
     if (!t.closest) return;
+    if (t === sv || t.classList.contains('sv-shell')) { close(); return; } // the space around the stage on a computer
     if (t.closest('.sv-tap')) { toggle(); return; }
     if (t.closest('.sv-close')) { close(); return; }
     if ((x = t.closest('.sv-prev, .sv-next'))) { if (x.getAttribute('aria-disabled') !== 'true') go(cur + (x.classList.contains('sv-next') ? 1 : -1)); return; }

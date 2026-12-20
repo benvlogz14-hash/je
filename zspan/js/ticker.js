@@ -215,7 +215,9 @@
     if (bar) away();
     store('zspan.bk.live', String(b.id));
     bar = el('div', 'bk-bar');
-    bar.setAttribute('role', 'alert');
+    // Read out once, when the news comes in; on the next pages of the visit it is simply there to see.
+    if (arrived[b.id]) bar.setAttribute('role', 'alert');
+    else { bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Breaking news'); }
     bar.setAttribute('data-id', b.id);
     var inner = el('div', 'wrap bk-in'), a = el('a', 'bk-text'), x = el('button', 'bk-x');
     a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));

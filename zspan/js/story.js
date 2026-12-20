@@ -15,9 +15,9 @@
   function share(box) {
     if (box.getAttribute('data-st-on')) return; // already set up
     box.setAttribute('data-st-on', '1');
-    var copy = box.querySelector('[data-copy]');
-    var label = box.querySelector('[data-copy-label]');
-    var status = box.querySelector('[data-copy-status]');
+    var copy = box.querySelector('[data-st-copy]'); // not [data-copy]: js/player.js answers every press on one of those
+    var label = box.querySelector('[data-st-copy-label]');
+    var status = box.querySelector('[data-st-copy-status]');
 
     // The button's words stay short so the row never jumps; screen readers hear the full line.
     function say(ok) {

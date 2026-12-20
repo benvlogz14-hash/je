@@ -19,19 +19,34 @@
     "Placeholder: a new building is planned but not started."
   ],
   "body": [
-    "Placeholder paragraph. A college that does not exist began its term with more students than rooms in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "Some students in this example were placed in converted study lounges. Others were offered a spot farther from campus, with a shuttle.",
     {
-      "video": "sample-housing-explainer"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. A college that does not exist began its term with more students than rooms in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
     {
-      "h": "How it got here"
+      "type": "paragraph",
+      "text": "Some students in this example were placed in converted study lounges. Others were offered a spot farther from campus, with a shuttle."
     },
-    "Placeholder explanation. Enrollment grew faster than planned and a building project fell behind. Any figure in a real story would come from the college. Here it is a placeholder: 000 students.",
     {
-      "quote": "Placeholder quote. I am sharing a lounge with three people and a vending machine.",
+      "type": "video",
+      "id": "sample-housing-explainer"
+    },
+    {
+      "type": "subhead",
+      "text": "How it got here"
+    },
+    {
+      "type": "paragraph",
+      "text": "Placeholder explanation. Enrollment grew faster than planned and a building project fell behind. Any figure in a real story would come from the college. Here it is a placeholder: 000 students."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. I am sharing a lounge with three people and a vending machine.",
       "by": "a first-year student"
     },
-    "Placeholder closing paragraph on what the college has promised and by when."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph on what the college has promised and by when."
+    }
   ]
 }

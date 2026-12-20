@@ -14,16 +14,27 @@
     "labor"
   ],
   "body": [
-    "Placeholder paragraph. Ferries to a small island that does not exist stayed in port in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "Shops on the island began to run low on fresh food by the second day. Crews said they would return to work once talks on pay made progress.",
     {
-      "quote": "Placeholder quote. We do not want to be here on the dock. We want a fair offer.",
+      "type": "paragraph",
+      "text": "Placeholder paragraph. Ferries to a small island that does not exist stayed in port in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
+    },
+    {
+      "type": "paragraph",
+      "text": "Shops on the island began to run low on fresh food by the second day. Crews said they would return to work once talks on pay made progress."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. We do not want to be here on the dock. We want a fair offer.",
       "by": "a ferry worker"
     },
     {
-      "quote": "Placeholder quote. I understand why they are doing it. I also need my delivery.",
+      "type": "quote",
+      "text": "Placeholder quote. I understand why they are doing it. I also need my delivery.",
       "by": "a shop owner"
     },
-    "Placeholder closing paragraph. A real report would give the time of the next round of talks and any emergency service still running."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph. A real report would give the time of the next round of talks and any emergency service still running."
+    }
   ]
 }

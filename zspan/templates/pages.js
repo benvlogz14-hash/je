@@ -1,6 +1,10 @@
 // The small pages: About, the "not found" page, the RSS feed, the sitemap and robots.txt.
 const { esc, url, storyCard } = require('../lib/h');
 const { FORMATS } = require('./story'); // the labels story pages put on anything that is not plain news
+const fs = require('fs');
+const path = require('path');
+// Pages other templates make, listed in the sitemap while their template is there (the search page keeps itself out).
+const OTHER_PAGES = [['/newsletter/', 'newsletter.js'], ['/corrections/', 'trust.js'], ['/privacy/', 'trust.js']];
 
 // Text made safe for XML (also drops the few control characters XML does not allow).
 const xml = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
@@ -105,6 +109,7 @@ function sitemap(site) {
   const events = Array.isArray(site.events) && url.event ? site.events : [];
   const rows = [
     ['/'], [url.latest()], ...(events.length && url.events ? [[url.events()]] : []), [url.videos()], [url.live()], ['/about/'],
+    ...OTHER_PAGES.filter(([, tpl]) => fs.existsSync(path.join(__dirname, tpl))).map(([p]) => [p]),
     ...site.sections.map((s) => [url.section(s.id), changed(site.bySection(s.id)[0])]),
     ...events.map((e) => [url.event(e), firstDate(e.updated, e.started)]),
     ...site.articles.map((a) => [url.story(a), changed(a)]),

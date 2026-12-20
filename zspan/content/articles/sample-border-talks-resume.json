@@ -19,26 +19,42 @@
     "Placeholder: no agreement is expected this week."
   ],
   "body": [
-    "Placeholder paragraph. Two neighboring places that are deliberately not named sat down for talks in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
-    "A real version would say who is at the table, where the meeting is held and what each side has said in public.",
     {
-      "h": "The sticking points"
+      "type": "paragraph",
+      "text": "Placeholder paragraph. Two neighboring places that are deliberately not named sat down for talks in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place."
     },
     {
-      "list": [
+      "type": "paragraph",
+      "text": "A real version would say who is at the table, where the meeting is held and what each side has said in public."
+    },
+    {
+      "type": "subhead",
+      "text": "The sticking points"
+    },
+    {
+      "type": "list",
+      "items": [
         "Placeholder issue: rules for crossing the border.",
         "Placeholder issue: fees on goods.",
         "Placeholder issue: a shared water source."
       ]
     },
-    "Observers in this made-up account described the mood as careful. Both sides agreed to meet again, which in a story like this is often the main news.",
     {
-      "quote": "Placeholder quote. Nobody expects a breakthrough, but talking is better than not talking.",
+      "type": "paragraph",
+      "text": "Observers in this made-up account described the mood as careful. Both sides agreed to meet again, which in a story like this is often the main news."
+    },
+    {
+      "type": "quote",
+      "text": "Placeholder quote. Nobody expects a breakthrough, but talking is better than not talking.",
       "by": "a regional analyst"
     },
     {
-      "h": "Why it matters"
+      "type": "subhead",
+      "text": "Why it matters"
     },
-    "Placeholder closing paragraph on what a deal, or no deal, would mean for people who live near the border."
+    {
+      "type": "paragraph",
+      "text": "Placeholder closing paragraph on what a deal, or no deal, would mean for people who live near the border."
+    }
   ]
 }

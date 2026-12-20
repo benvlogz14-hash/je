@@ -154,11 +154,10 @@
 .lv-ev-vid strong { font-weight: 800; font-stretch: 90%; font-size: 17px; letter-spacing: -.01em; }
 .lv-ev-inline { max-width: 560px; }
 .lv-ev-sub { margin-top: 1em; font-weight: 800; font-stretch: 90%; font-size: 18px; line-height: 1.2; letter-spacing: -.005em; overflow-wrap: break-word; }
-.lv-ev-fig { max-width: 680px; }
+.lv-ev-fig, .lv-ev-embed { max-width: 680px; margin-inline: 0; margin-bottom: 0; } /* the top margin comes from the body's spacing */
 .lv-ev-fig img { width: 100%; height: auto; background: var(--lav); }
 .lv-ev-fig figcaption { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.4; overflow-wrap: break-word; }
 .lv-ev-credit { color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.lv-ev-embed { margin: 0; }
 .lv-ev-embed-note { color: var(--ink-3); font-size: 13px; font-weight: 500; }
 .lv-ev-post .lv-ev-vid-body { padding-left: 14px; border-left: 4px solid var(--lav); }
 .lv-ev-frame { position: relative; max-width: 560px; aspect-ratio: 16 / 9; background: var(--ink); }

@@ -159,7 +159,10 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
   .st-rail > :last-child, .sx-rail > :last-child { position: sticky; top: calc(var(--sticky-top, 60px) + 20px); } /* the last box stays in view while you read */
 }
 @media (min-width: 761px) and (max-width: 1060px) {
+  /* Tablets: live coverage across the top, then the live updates and more stories side by side, the ad last */
   .st-rail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .st-rail-live { grid-column: 1 / -1; }
+  .st-rail .st-ad { grid-column: 1 / -1; order: 1; } /* nothing in it to tab to, so moving it changes no reading order */
   .st-more-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 761px) {
@@ -250,6 +253,8 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 .sx:not(.sx-kickers) :is(.sx-block, .sx-older):not(.sx-fill) .kicker { display: none; } /* the page already names the section; "More news" comes from everywhere */
 /* "More news" under a short section or topic: the top stories from the rest of the site, under a heavier rule */
 .sx-block.sx-fill { margin-top: 40px; padding-top: 22px; border-top: 4px solid var(--ink); }
+.sx-fill .sx-list { grid-template-columns: minmax(0, 1fr); max-width: 700px; } /* one or two stories: a plain list, one per line */
+.sx-fill .sx-list .card:last-child { padding-bottom: 0; border-bottom: 0; }
 .sx-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 40px; }
 .sx-list .card-title { font-size: 18px; }
 .sx-older { padding-top: 4px; }
@@ -296,6 +301,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 }
 @media (min-width: 761px) and (max-width: 1060px) {
   .sx-rail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; align-items: start; }
+  .sx-rail-live { grid-column: 1 / -1; } /* live coverage across the top, then the updates beside the ad */
 }
 @media (max-width: 760px) {
   /* Phones: a small name (the tab row above already says where you are), topics as one swipe row,
@@ -315,11 +321,13 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
   .sx-pkg-title { font-size: clamp(25px, 7vw, 28px); line-height: 1.07; }
   .sx-pkg-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; padding-bottom: 14px; margin-bottom: -14px; } /* never more than four lines; a one-line headline is still 44px to tap */
   .sx-pkg-pic .art { aspect-ratio: 2 / 1; } /* wide and short: the next headlines stay on the first screen */
+  .sx-pkg-nopic { display: none; } /* no picture yet: no stand-in block on a phone, the headlines move up instead */
   .sx-pkg-dek { display: none; }
   .sx-pkg-body { gap: 8px; }
   .sx-more { margin-top: 6px; padding-top: 12px; }
   .sx-more li a { font-size: 17.5px; }
   .sx-block { margin-top: 20px; padding-top: 6px; }
+  .sx-block.sx-fill { margin-top: 28px; padding-top: 6px; }
   .sx-block > .sx-label { margin: 10px 0 2px; }
   .sx-grid { grid-template-columns: 1fr; gap: 0; }
   .sx-list { grid-template-columns: 1fr; gap: 14px; margin-top: 10px; }
