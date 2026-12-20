@@ -1,5 +1,6 @@
 // The small pages: About, the "not found" page, the RSS feed, the sitemap and robots.txt.
-const { esc, url, storyCard, sectionHead } = require('../lib/h');
+const { esc, url, storyCard } = require('../lib/h');
+const { FORMATS } = require('./story'); // the labels story pages put on anything that is not plain news
 
 // Text made safe for XML (also drops the few control characters XML does not allow).
 const xml = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
@@ -11,12 +12,19 @@ function about(site, layout) {
   <header class="pg-head">
     <h1 class="pg-title">About ${esc(site.name)}</h1>
     <p class="pg-dek">${esc(site.tagline)}</p>
-    <nav class="pg-jump" aria-label="On this page"><a href="#standards">Standards and corrections</a><a href="#contact">Contact and tips</a></nav>
+    <nav class="pg-jump" aria-label="On this page"><a href="#labels">What the labels mean</a><a href="#standards">Standards and corrections</a><a href="#contact">Contact and tips</a></nav>
   </header>
   <div class="pg-body">
     <p class="pg-draft" role="note"><b>Draft</b> This page is placeholder text. The founders still need to replace it with the real details before launch.</p>
     <p>${esc(site.description)}</p>
     <p>Draft: say here who runs ${esc(site.name)}, where it is based, how it is paid for, and what readers can expect from it every day.</p>
+
+    <h2 id="labels">What the labels mean</h2>
+    <p>Most of what you read here is news reporting. Anything else carries a label right under its headline:</p>
+    <ul>
+      ${Object.values(FORMATS || {}).map((f) => `<li><b>${esc(f.label)}.</b> ${esc(f.says)}</li>`).join('\n      ')}
+    </ul>
+    <p>Every story shows when it was published, when it was last updated and about how long it takes to read. Red is only used for live coverage and breaking news.</p>
 
     <h2 id="standards">Standards and corrections</h2>
     <p>Draft: the editorial standards go here. The points below are a suggested outline, not a published policy.</p>
@@ -24,7 +32,7 @@ function about(site, layout) {
       <li>How facts are checked before a story or a live update is published.</li>
       <li>How sources are named, and when a source may stay anonymous.</li>
       <li>How news reporting is kept apart from opinion and from paid content.</li>
-      <li>How a mistake is corrected, and where the correction is shown on the story.</li>
+      <li>How a mistake is corrected. The site already shows a dated correction note at the bottom of a corrected story.</li>
     </ul>
     <p>Draft: tell readers how to report an error and how quickly they can expect an answer.</p>
 
@@ -43,13 +51,10 @@ function about(site, layout) {
 function notFound(site, layout) {
   const latest = site.articles.slice(0, 4);
   const body = `<div class="wrap pg pg-404">
-  <header class="pg-head">
-    <p class="pg-code" aria-hidden="true">404</p>
-    <h1 class="pg-title">We can't find that page</h1>
-    <p class="pg-dek">The link may be old, or the address may have a typo. The news is still here.</p>
-    <p class="pg-links"><a class="btn" href="/">Front page</a><a class="btn btn-ghost" href="${url.latest()}">Live updates</a></p>
-  </header>
-  ${latest.length ? `<section class="pg-latest">${sectionHead('Latest stories')}<div class="st-more-grid">${latest.map((a) => storyCard(site, a, 'std')).join('')}</div></section>` : ''}
+  <div class="pg-lost"><p class="pg-code" aria-hidden="true">404</p><h1 class="pg-title">We can't find that page</h1></div>
+  <p class="pg-dek">The link may be old, or the address may have a typo. The news is still here.</p>
+  <p class="pg-links"><a class="btn" href="/">Front page</a><a class="btn btn-ghost" href="${url.latest()}">Live updates</a><a class="btn btn-ghost" href="/search/">Search</a></p>
+  ${latest.length ? `<section class="pg-latest" aria-labelledby="pg-latest-h"><h2 class="st-more-h" id="pg-latest-h">Latest stories</h2><div class="st-more-grid">${latest.map((a) => storyCard(site, a, 'std')).join('')}</div></section>` : ''}
 </div>`;
   return { path: '404.html', html: layout(site, { title: 'Page not found', path: '/404.html', body, head: '<meta name="robots" content="noindex">' }) };
 }

@@ -17,6 +17,7 @@ const PKG_MORE = 4;    // "More coverage" headlines in a section package
 const MOST_READ = 5;   // headlines in the "Most read" list
 const FULL = 4;        // full-length videos in the Watch band (the first one is shown big)
 const SHORTS = 12;     // shorts in the scrolling row
+const PHONE_SECTIONS = 4; // on phones, sections after about this many sit behind "Show more sections"
 
 const list = (x) => (Array.isArray(x) ? x : []);
 
@@ -93,7 +94,7 @@ function top(site, lead, more, moreLabel) {
     pack = `<section class="hm-lead" aria-labelledby="hm-lead-h">
 ${subRow(main, links)}
 <div class="hm-lead-grid">
-<div class="hm-lead-head"><h2 class="hm-lead-title" id="hm-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
+<div class="hm-lead-head"><h2 class="hm-lead-title${String(lead.title || '').length > 84 ? ' is-long' : ''}" id="hm-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
 <div class="hm-lead-pic"><a class="hm-lead-art" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '4x3', eager: true })}</a>${flag}</div>
 <div class="hm-lead-body">${lead.dek ? `<p class="hm-lead-dek">${esc(lead.dek)}</p>` : ''}${meta(lead)}${moreList('hm-lead-more', moreLabel, more)}</div>
 </div>
@@ -168,6 +169,7 @@ ${subRow({ label: s.name, href: url.section(s.id) }, topicLinks(topics), { id: `
 <a class="hm-pkg-pic" href="${url.story(first)}" tabindex="-1" aria-hidden="true">${art(first, { ratio: '16x9' })}</a>
 <div class="hm-pkg-body">${!small && more.length < 2 && first.dek ? `<p class="hm-pkg-dek">${esc(first.dek)}</p>` : ''}${meta(first)}${moreList(`hm-m-${s.id}`, 'More coverage', more)}</div>
 </div>
+<a class="more hm-pkg-all" href="${url.section(s.id)}">More ${esc(s.name)} <span aria-hidden="true">→</span></a>
 </section>`;
 }
 
@@ -208,12 +210,19 @@ function packages(site, used) {
   const head = rows.length > 1 ? draw(rows[0], true) : '';
   const rest = rows.length > 1 ? rows.slice(1) : rows;
   const side = sideRail(site, rest.length);
+  // Phones: after about PHONE_SECTIONS sections the rest wait behind "Show more sections".
+  // It is a checkbox and its label, so it works without a script; wide screens never see it.
+  let seen = head ? rows[0].length : 0, foldAt = -1;
+  rest.forEach((r, i) => { if (foldAt < 0 && i > 0 && seen >= PHONE_SECTIONS) foldAt = i; seen += r.length; });
+  const folded = foldAt < 0 ? 0 : rest.slice(foldAt).reduce((n, r) => n + r.length, 0);
+  if (folded < 2) foldAt = -1;
+  const fold = `<input class="hm-fold-box" type="checkbox" id="hm-fold"><label class="hm-fold-btn" for="hm-fold">Show ${folded} more sections</label>`;
   return `<div class="wrap hm-pkgs">
 ${head}
 <div class="hm-rest${side ? '' : ' hm-rest-plain'}">
 ${draw(rest[0], false)}
 ${side}
-${rest.slice(1).map((r) => draw(r, false)).join('\n')}
+${rest.slice(1).map((r, i) => (i + 1 === foldAt ? fold : '') + (foldAt > 0 && i + 1 >= foldAt ? draw(r, false).replace('class="hm-row', 'class="hm-fold hm-row') : draw(r, false))).join('\n')}
 </div>
 </div>`;
 }

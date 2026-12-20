@@ -45,7 +45,7 @@ module.exports = function (site, layout) {
 <label class="sr-label" for="sr-q">Search ${esc(site.name)}</label>
 <div class="sr-box">
 <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-<input class="sr-input" id="sr-q" name="q" type="search" placeholder="Search stories, topics, video and updates" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus>
+<input class="sr-input" id="sr-q" name="q" type="search" placeholder="Search the news" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus>
 <button class="sr-clear" type="button" data-sr-clear aria-label="Clear the search" hidden></button>
 </div>
 </form>

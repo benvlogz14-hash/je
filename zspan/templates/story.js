@@ -294,3 +294,4 @@ function page(site, a, layout) {
 module.exports = function (site, layout) {
   return list(site.articles).map((a) => page(site, a, layout));
 };
+module.exports.FORMATS = FORMATS; // the About page explains the same labels

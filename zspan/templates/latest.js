@@ -1,11 +1,18 @@
 // /latest/: the live updates page (AP style). The wire feed: every brief, newest first, grouped by day.
 // The page carries the newest PAGE briefs; js/latest.js loads older ones on demand from /data/briefs.json
 // and adds the section filter, "N new updates", copy link and the jump to #b-<id>.
+const fs = require('fs');
+const path = require('path');
 const { esc, url, time, fmtTime, sectionName, storyCard, sectionHead } = require('../lib/h');
 
-// Live coverage cards come from lib/event.js when it is there; a plain list is used when it is not.
+// Live coverage cards come from lib/event.js (eventCard) when it and its look are there; a plain list is used when not.
+// The cards' look is in another stylesheet (classes lv-ev-ecard...): without it they would come out as bare text.
 let eventCard = null;
-try { eventCard = require('../lib/event').eventCard || null; } catch (e) { eventCard = null; }
+try {
+  const cssDir = path.join(__dirname, '..', 'css');
+  const styled = fs.readdirSync(cssDir).some((f) => f.endsWith('.css') && fs.readFileSync(path.join(cssDir, f), 'utf8').includes('.lv-ev-ecard'));
+  if (styled) eventCard = require('../lib/event').eventCard || null;
+} catch (e) { eventCard = null; }
 
 const PAGE = 30;        // briefs in the page itself, and how many "Show older updates" adds
 const COVERAGE = 4;     // live coverage events in the side column (live ones first)
@@ -90,7 +97,7 @@ module.exports = function (site, layout) {
 <div class="lt-main">
 <header class="lt-head">
 <h1 class="lt-title"><i aria-hidden="true"></i>Live updates</h1>
-<p class="lt-sub">Short, confirmed updates as the news comes in. This page refreshes by itself. <span class="lt-checked" data-lt-checked></span></p>
+<p class="lt-sub"><span class="lt-sub-long">Short, confirmed updates as the news comes in. This page refreshes by itself.</span><span class="lt-sub-short">Refreshes by itself.</span> <span class="lt-checked" data-lt-checked></span></p>
 </header>
 <div class="lt-chips" role="group" aria-label="Show one section" data-lt-chips hidden>${chips}</div>
 <div class="lt-new-wrap" aria-live="polite"><button class="lt-new" type="button" data-lt-new hidden></button></div>
@@ -105,7 +112,7 @@ ${older > 0 ? `<noscript><p class="lt-older-note">These are the newest ${PAGE} u
 </div>
 <aside class="lt-side" aria-label="More from ${esc(site.name)}">
 ${coverage(site)}
-<a class="lt-watch" href="${url.live()}"><span class="lt-watch-tag${live.on ? ' is-on' : ''}"><i aria-hidden="true"></i>${live.on ? 'Live now' : 'Live TV'}</span><b class="lt-watch-name">${esc(live.title || `${site.name} Live`)}</b><span class="lt-watch-go">${live.on ? 'Watch live' : 'Open the live page'} <span aria-hidden="true">→</span></span></a>
+<a class="lt-watch" href="${url.live()}"><span class="lt-watch-tag${live.on ? ' is-on' : ''}"><i aria-hidden="true"></i>${live.on ? 'Live now' : 'Live TV'}</span><b class="lt-watch-name">${esc(live.title || `${site.name} Live`)}</b><span class="lt-watch-go">${live.on ? 'Watch' : 'Open'} <span aria-hidden="true">→</span></span></a>
 ${top.length ? `<section class="lt-top-wrap" aria-label="Top stories">${sectionHead('Top stories', url.home(), 'Home')}<div class="lt-top-list">${top.map((a) => storyCard(site, a, 'text')).join('')}</div></section>` : ''}
 </aside>
 </div>`;

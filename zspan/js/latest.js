@@ -59,7 +59,13 @@
     text.appendChild(document.createTextNode(b.text));
     li.appendChild(text);
     var acts = el('p', 'lt-acts'), link = safe(b.link);
-    if (link) { var more = el('a', 'lt-more', 'Read more \u2192'); more.setAttribute('href', link); acts.appendChild(more); }
+    if (link) {
+      var more = el('a', 'lt-more', 'Read more '), arrow = el('span', '', '\u2192');
+      arrow.setAttribute('aria-hidden', 'true');
+      more.appendChild(arrow);
+      more.setAttribute('href', link);
+      acts.appendChild(more);
+    }
     var copy = el('a', 'lt-copy', 'Copy link');
     copy.setAttribute('href', '#b-' + b.id);
     copy.setAttribute('aria-label', 'Copy a link to this update');

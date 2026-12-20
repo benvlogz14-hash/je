@@ -1,16 +1,53 @@
-// A page per topic (a story's tags): /topic/<name>/. The trending line and the section menus link here.
-const { esc, url, storyCard, sectionHead } = require('../lib/h');
+// One page per topic (the tags on stories): /topic/<name>/. The trending line, the section menus and story pages link here.
+// Same build as a section page (templates/section.js): the name with related topics beside it, the top story as a
+// package with "More coverage", a grid, a plain list, and the side column. Older stories go on /topic/<name>/page/2/.
+const { esc, url, sectionName } = require('../lib/h');
+const { indexPages, topRow, count, list, has } = require('./section');
+
+const RELATED = 8; // related topics in the row beside the name
+
+// Topics that appear on the same stories come first (the most shared first), then the other topics of the same sections.
+function relatedTopics(site, t, sections) {
+  const tally = new Map();
+  for (const a of list(t.articles)) for (const o of list(a.topics)) if (o && has(o.slug) && o.slug !== t.slug) tally.set(o.slug, { topic: o, n: (tally.get(o.slug) || { n: 0 }).n + 1 });
+  const near = [...tally.values()].sort((x, y) => y.n - x.n).map((x) => x.topic);
+  const seen = new Set([t.slug, ...near.map((o) => o.slug)]);
+  const wider = typeof site.sectionTopics === 'function'
+    ? sections.flatMap((id) => list(site.sectionTopics(id))).filter((o) => o && has(o.slug) && !seen.has(o.slug) && seen.add(o.slug))
+    : [];
+  return [...near, ...wider].slice(0, RELATED);
+}
 
 module.exports = function (site, layout) {
-  return Object.values(site.topics).map((t) => {
-    const [lead, ...rest] = t.articles;
-    const sections = [...new Set(t.articles.map((a) => a.section))];
-    const body = `<div class="wrap tp">
-<header class="tp-head"><p class="kicker">Topic</p><h1 class="tp-title">${esc(t.name)}</h1><p class="tp-count">${t.articles.length} ${t.articles.length === 1 ? 'story' : 'stories'}</p></header>
-<div class="tp-lead">${storyCard(site, lead, 'lead')}</div>
-${rest.length ? `<div class="tp-grid">${rest.map((a) => storyCard(site, a, 'std', { dek: true })).join('')}</div>` : ''}
-${sections.length ? `<nav class="tp-more" aria-label="Related sections">${sections.map((id) => `<a class="btn btn-ghost" href="${url.section(id)}">More ${esc((site.sections.find((s) => s.id === id) || { name: id }).name)} <span aria-hidden="true">→</span></a>`).join('')}</nav>` : ''}
-</div>`;
-    return { path: `topic/${t.slug}/index.html`, html: layout(site, { title: t.name, description: `The latest on ${t.name} from ${site.name}.`, path: url.topic(t), body, active: sections[0] || '' }) };
-  });
+  const out = [];
+  for (const t of Object.values(site.topics || {})) {
+    const stories = list(t && t.articles);
+    if (!t || !has(t.slug) || !stories.length) continue;
+    const name = has(t.name) ? t.name : t.slug;
+    const sections = [...new Set(stories.map((a) => a.section).filter(has))];
+    const known = sections.filter((id) => list(site.sections).some((s) => s.id === id)); // sections that have a page
+    const related = relatedTopics(site, t, sections);
+    const slugs = new Set(stories.map((a) => a.slug));
+    out.push(...indexPages(site, layout, {
+      base: url.topic(t),
+      name,
+      description: `The latest on ${name} from ${site.name}.`,
+      active: known[0] || '',
+      stories,
+      kickers: sections.length > 1,
+      head: (n, pages) => topRow({
+        kick: `<span class="sx-label">Topic</span>${known.length ? `<span class="sx-kick-in">in ${known.map((id) => `<a href="${url.section(id)}">${esc(sectionName(site, id))}</a>`).join(', ')}</span>` : ''}`,
+        name,
+        links: n === 1 ? related.map((o) => ({ label: o.name || o.slug, href: url.topic(o) })) : [],
+        linksLabel: 'Related topics',
+        note: n > 1 ? `Page ${n} of ${pages}` : count(stories.length),
+      }),
+      foot: known.length ? `<nav class="sx-back" aria-label="Sections"><span class="sx-label">More from</span>${known.map((id) => `<a class="btn btn-ghost" href="${url.section(id)}">All ${esc(sectionName(site, id))} <span aria-hidden="true">→</span></a>`).join('')}</nav>` : '',
+      // Live updates carry a section, not a topic: a topic that lives in one section shows that section's updates.
+      briefs: known.length === 1 ? { id: known[0], name: sectionName(site, known[0]) } : {},
+      // Live coverage that one of these stories belongs to.
+      events: list(site.liveEvents).filter((e) => e && (slugs.has(e.story) || list(e.stories).some((s) => slugs.has(s)) || stories.some((a) => a.event === e.slug))),
+    }));
+  }
+  return out;
 };

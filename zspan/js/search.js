@@ -1,20 +1,25 @@
 // The search page: reads /data/search.json once, then finds matches as you type.
+// Start-up is in init(), registered with zspan.onPage: it runs on a normal page load and again whenever
+// the page is swapped in without a reload (the click-around preview), and does nothing on other pages.
 (function () {
-  var input = document.getElementById('sr-q'), out = document.querySelector('[data-sr-results]');
-  if (!input || !out) return;
-  var form = document.querySelector('[data-sr-form]'), status = document.querySelector('[data-sr-status]');
-  var idle = document.querySelector('[data-sr-idle]'), hint = document.querySelector('[data-sr-hint]'), clear = document.querySelector('[data-sr-clear]');
-  var z = window.zspan || {};
-  var index = null, failed = false, open = {};
-  var GROUPS = [['stories', 'Stories', 8], ['videos', 'Video', 4], ['briefs', 'Updates', 6]];
+  var z = window.zspan = window.zspan || {};
+  if (z.searchPage) return; // loaded twice: once is enough
+  z.searchPage = true;
+  var index = null, failed = false, loading = false; // the index is kept for as long as the tab is open
+  var S = null; // the search box that is on the page right now (null on other pages)
+  // What a search shows, in this order: [key in the index, heading, how many before "Show all"].
+  var GROUPS = [['stories', 'Stories', 8], ['events', 'Live coverage', 4], ['topics', 'Topics', 12], ['videos', 'Video', 4], ['briefs', 'Updates', 6]];
+  var HINT = 'Type a word or two. Results show up as you type.';
+  var DOWN = 'Search could not load just now. Check your connection and try again.';
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function onePage() { return !!window.ZSPAN_ROUTES; } // the click-around preview: its address bar belongs to the preview
   function fold(s) { s = String(s || '').toLowerCase(); return s.normalize ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : s; }
   function wordsOf(q) {
     var seen = {};
     return fold(q).split(/[^a-z0-9\u00c0-\uffff]+/).filter(function (w) { if (!w || seen[w]) return false; seen[w] = 1; return true; }).slice(0, 8);
   }
-  // How well one word matches one piece of text: whole word, start of a word, or anywhere in it.
+  // How well one word matches one piece of text: whole word (3), start of a word (2), or anywhere in it (1).
   function hit(text, w) {
     var i = text.indexOf(w), best = 0;
     while (i > -1 && best < 3) {
@@ -35,9 +40,10 @@
     if (words.length > 1 && it._t.indexOf(words.join(' ')) > -1) total += 8; // the phrase as typed, in the title
     return total;
   }
+  // Best match first; then anything live or breaking; then the newest.
   function find(list, words) {
     return list.map(function (it) { return { it: it, s: score(it, words) }; }).filter(function (r) { return r.s > 0; })
-      .sort(function (a, b) { return b.s - a.s || new Date(b.it.at) - new Date(a.it.at); }).map(function (r) { return r.it; });
+      .sort(function (a, b) { return b.s - a.s || (b.it.x || 0) - (a.it.x || 0) || new Date(b.it.at || 0) - new Date(a.it.at || 0); }).map(function (r) { return r.it; });
   }
 
   // Text with the matched words in <mark>, built from text nodes only (nothing is read as HTML).
@@ -63,8 +69,9 @@
     if (at < src.length) box.appendChild(document.createTextNode(src.slice(at)));
     return box;
   }
-  // A short piece of the story text around the first matched word, for when the match is not in the title or dek.
+  // A short piece of the text around the first matched word, for when the match is not in the title or dek.
   function snippet(it, words) {
+    if (!it.b) return '';
     for (var i = 0; i < words.length; i++) {
       if (it._t.indexOf(words[i]) > -1 || it._d.indexOf(words[i]) > -1) continue;
       var at = it._b.indexOf(words[i]);
@@ -77,44 +84,62 @@
   }
   function dur(sec) { return Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2); }
   function safe(u) { return typeof u === 'string' && /^\/(?!\/)/.test(u) ? u : '/'; }
+  function link(it, words, cls) { var a = el('a', cls); a.setAttribute('href', safe(it.u)); a.appendChild(marked(it.t, words)); return a; }
 
   function row(kind, it, words) {
-    var li = el('li', 'sr-item sr-' + kind), meta = el('p', 'sr-meta');
-    if (it.s) meta.appendChild(el('span', 'kicker', it.s));
-    if (kind === 'videos') meta.appendChild(el('span', 'sr-kind', 'Video' + (it.n ? ' · ' + dur(it.n) : '')));
-    if (it.x) meta.appendChild(el('b', 'tag-breaking', 'Breaking'));
-    if (it.at && z.briefTime) meta.appendChild(z.briefTime(it.at, 'sr-time'));
-    var a = el('a', 'sr-link');
-    a.href = safe(it.u);
-    a.appendChild(marked(it.t, words));
-    if (kind === 'briefs') {
-      li.appendChild(meta);
-      var p = el('p', 'sr-brief'); p.appendChild(a); li.appendChild(p);
-    } else {
-      li.appendChild(meta);
-      var h = el('h3', 'sr-head'); h.appendChild(a); li.appendChild(h);
-      var more = it.d || '', snip = kind === 'stories' ? snippet(it, words) : '';
-      if (more) { var d = el('p', 'sr-dek'); d.appendChild(marked(more, words)); li.appendChild(d); }
-      if (snip) { var s = el('p', 'sr-snip'); s.appendChild(marked(snip, words)); li.appendChild(s); }
+    var li = el('li', 'sr-item sr-' + kind);
+    if (kind === 'topics') { // a topic is a chip: its name and how many stories it holds
+      var chip = link(it, words, 'sr-chip sr-topic');
+      if (it.n) chip.appendChild(el('span', 'sr-topic-n', it.n === 1 ? '1 story' : it.n + ' stories'));
+      li.appendChild(chip);
+      return li;
     }
+    var meta = el('p', 'sr-meta');
+    if (kind === 'events') {
+      var tag = el('span', 'sr-tag' + (it.x ? ' is-live' : ''));
+      if (it.x) { var dot = el('i'); dot.setAttribute('aria-hidden', 'true'); tag.appendChild(dot); }
+      tag.appendChild(document.createTextNode(it.x ? 'Live' : 'Ended'));
+      meta.appendChild(tag);
+    }
+    if (kind === 'briefs' && it.x) meta.appendChild(el('b', 'tag-breaking', 'Breaking'));
+    if (it.s) meta.appendChild(el('span', 'kicker', it.s));
+    if (kind === 'videos') meta.appendChild(el('span', 'sr-kind', 'Video' + (it.n ? ' \u00b7 ' + dur(it.n) : '')));
+    if (it.at && z.briefTime) {
+      if (kind === 'events') meta.appendChild(el('span', 'sr-when', it.x ? 'Updated' : 'Ended'));
+      meta.appendChild(z.briefTime(it.at, 'sr-time'));
+    }
+    li.appendChild(meta);
+    if (kind === 'briefs') {
+      var p = el('p', 'sr-brief');
+      p.appendChild(link(it, words, 'sr-link'));
+      li.appendChild(p);
+      return li;
+    }
+    var h = el('h3', 'sr-head');
+    h.appendChild(link(it, words, 'sr-link'));
+    li.appendChild(h);
+    if (it.d) { var d = el('p', 'sr-dek'); d.appendChild(marked(it.d, words)); li.appendChild(d); }
+    var snip = snippet(it, words);
+    if (snip) { var s = el('p', 'sr-snip'); s.appendChild(marked(snip, words)); li.appendChild(s); }
     return li;
   }
 
   function show() {
-    var q = input.value.trim(), words = wordsOf(q);
-    if (clear) clear.hidden = !input.value;
-    try { history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname); } catch (e) { /* fine */ }
-    out.textContent = '';
+    if (!S) return;
+    var q = S.input.value.trim(), words = wordsOf(q);
+    if (S.clear) S.clear.hidden = !S.input.value;
+    if (!onePage()) { try { history.replaceState(null, '', q ? '?q=' + encodeURIComponent(q) : location.pathname); } catch (e) { /* fine */ } }
+    S.out.textContent = '';
     if (!words.length) {
-      status.textContent = '';
-      idle.hidden = false;
-      hint.textContent = failed ? 'Search could not load just now. Check your connection and try again.' : 'Type a word or two. Results show up as you type.';
+      S.status.textContent = '';
+      S.idle.hidden = false;
+      S.hint.textContent = failed ? DOWN : HINT;
       return;
     }
     if (!index) {
-      status.textContent = failed ? '' : 'Searching...';
-      idle.hidden = !failed;
-      if (failed) hint.textContent = 'Search could not load just now. Check your connection and try again.';
+      S.status.textContent = failed ? '' : 'Searching...';
+      S.idle.hidden = !failed;
+      if (failed) S.hint.textContent = DOWN;
       return;
     }
     var total = 0, box = document.createDocumentFragment();
@@ -122,43 +147,87 @@
       var found = find(index[g[0]] || [], words);
       if (!found.length) return;
       total += found.length;
-      var sec = el('section', 'sr-group'), head = el('h2', 'sr-group-h', g[1] + ' '), list = el('ol', 'sr-list');
+      var sec = el('section', 'sr-group sr-group-' + g[0]), head = el('h2', 'sr-group-h', g[1] + ' '), list = el('ol', 'sr-list');
       head.appendChild(el('span', 'sr-count', String(found.length)));
-      var all = open[g[0]] || found.length <= g[2] + 2;
+      var all = S.open[g[0]] || found.length <= g[2] + 2;
       found.slice(0, all ? found.length : g[2]).forEach(function (it) { list.appendChild(row(g[0], it, words)); });
       sec.appendChild(head);
       sec.appendChild(list);
       if (!all) {
         var btn = el('button', 'btn btn-ghost sr-more', 'Show all ' + found.length);
         btn.type = 'button';
-        btn.addEventListener('click', function () { open[g[0]] = 1; show(); });
+        btn.addEventListener('click', function () {
+          if (!S) return;
+          S.open[g[0]] = 1;
+          show();
+          var next = S.out.querySelectorAll('.sr-group-' + g[0] + ' .sr-item')[g[2]], a = next && next.querySelector('a');
+          if (a) a.focus({ preventScroll: true }); // the keyboard carries on from the first result that was hidden
+        });
         sec.appendChild(btn);
       }
       box.appendChild(sec);
     });
-    out.appendChild(box);
-    if (z.times) z.times(out);
-    idle.hidden = total > 0;
-    status.textContent = total ? (total === 1 ? '1 result' : total + ' results') + ' for \u201c' + q + '\u201d' : '';
-    if (!total) hint.textContent = 'Nothing found for \u201c' + q + '\u201d. Check the spelling, or try fewer or different words.';
+    S.out.appendChild(box);
+    if (z.times) z.times(S.out);
+    S.idle.hidden = total > 0;
+    S.status.textContent = total ? (total === 1 ? '1 result' : total + ' results') + ' for \u201c' + q + '\u201d' : '';
+    if (!total) S.hint.textContent = 'Nothing found for \u201c' + q + '\u201d. Check the spelling, or try fewer or different words.';
   }
 
   function prep(list) {
-    (list || []).forEach(function (it) { it._t = fold(it.t); it._d = fold(it.d); it._s = fold(it.s); it._k = fold(it.k); it._b = fold(it.b); });
-    return list || [];
+    (Array.isArray(list) ? list : []).forEach(function (it) { it._t = fold(it.t); it._d = fold(it.d); it._s = fold(it.s); it._k = fold(it.k); it._b = fold(it.b); });
+    return Array.isArray(list) ? list : [];
+  }
+  function load() {
+    if (index || loading || !window.fetch) return;
+    loading = true;
+    failed = false;
+    fetch('/data/search.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
+      var made = {};
+      GROUPS.forEach(function (g) { made[g[0]] = prep(data && data[g[0]]); });
+      index = made;
+    }).catch(function () { failed = true; }).then(function () { loading = false; show(); });
   }
 
-  var timer;
-  input.addEventListener('input', function () { open = {}; clearTimeout(timer); timer = setTimeout(show, 70); });
-  if (form) form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(timer); show(); input.blur(); });
-  if (clear) clear.addEventListener('click', function () { input.value = ''; open = {}; show(); input.focus(); });
+  function stop() { if (S) clearTimeout(S.timer); S = null; }
 
-  var q = '';
-  try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) { /* old browser */ }
-  if (q) input.value = q.slice(0, 200);
-  show();
-  fetch('/data/search.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
-    index = { stories: prep(data.stories), videos: prep(data.videos), briefs: prep(data.briefs) };
+  function init() {
+    var input = document.getElementById('sr-q'), out = document.querySelector('[data-sr-results]');
+    if (!input || !out) { stop(); return; }  // another page
+    if (S && S.input === input) return;      // this box is already set up
+    stop();
+    var root = input.closest('.sr') || document;
+    S = {
+      input: input, out: out, form: root.querySelector('[data-sr-form]'), status: root.querySelector('[data-sr-status]') || el('p'),
+      idle: root.querySelector('[data-sr-idle]') || el('div'), hint: root.querySelector('[data-sr-hint]') || el('p'),
+      clear: root.querySelector('[data-sr-clear]'), open: {}, timer: 0
+    };
+    var me = S;
+    input.addEventListener('input', function () {
+      if (S !== me) return;
+      S.open = {};
+      if (failed) load(); // the index did not arrive last time: try again
+      clearTimeout(S.timer);
+      S.timer = setTimeout(function () { if (S === me) show(); }, 70);
+    });
+    if (S.form) S.form.addEventListener('submit', function (e) {
+      e.preventDefault(); // the results are already on the page
+      if (S !== me) return;
+      clearTimeout(S.timer);
+      show();
+      input.blur(); // puts a phone's keyboard away so the results can be seen
+    });
+    if (S.clear) S.clear.addEventListener('click', function () { if (S !== me) return; input.value = ''; S.open = {}; show(); input.focus(); });
+
+    var q = '';
+    if (!onePage()) { try { q = new URLSearchParams(location.search).get('q') || ''; } catch (e) { /* old browser */ } }
+    if (q) input.value = q.slice(0, 200);
     show();
-  }).catch(function () { failed = true; show(); });
+    load();
+    // A page swapped in without a reload does not get the box's autofocus: put the cursor there.
+    var at = document.activeElement;
+    if (!at || at === document.body || !document.contains(at) || (at.closest && at.closest('.mast, .tabbar'))) { try { input.focus({ preventScroll: true }); } catch (e) { /* fine */ } }
+  }
+
+  if (z.onPage) z.onPage(init); else init();
 })();

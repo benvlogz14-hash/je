@@ -55,7 +55,7 @@ shell = shell
   .replace(/<script src="\/js\/[^"]+"[^>]*><\/script>\s*/g, '')
   .replace(/<link rel="canonical"[^>]*>\s*/, '').replace(/<link rel="alternate"[^>]*>\s*/, '')
   .replace(/<title>[\s\S]*?<\/title>/, '<title>Zspan news site mock-up</title>\n<meta name="claude:search" content="A click-around mock-up of the zspan news site: a white news front page with lavender accents, a live updates ticker, stories, live coverage pages, a video hub and a live TV page. Open stories, sections, video and search from the menu. All stories are sample filler.">')
-  .replace('</body>', `<style>.pv-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14121a;color:#fff;font-weight:700;font-size:14px;padding:10px 16px;border-radius:99px;z-index:200}.is-target{scroll-margin-top:130px}</style>
+  .replace('</body>', `<style>.pv-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#14121a;color:#fff;font-weight:800;font-size:13px;letter-spacing:.04em;padding:12px 18px;z-index:200}.is-target{scroll-margin-top:130px}</style>
 <script>window.ZSPAN_ROUTES=${JSON.stringify(routes)};window.ZSPAN_HOME_NAV=${JSON.stringify(homeNav)};</script>
 ${order.map((s) => `<script src="js/${s}" defer></script>`).join('\n')}
 <script src="js/preview-router.js" defer></script>
