@@ -105,6 +105,7 @@ collections:
       - label: Breaking
         name: breaking
         widget: boolean
+        required: false
         default: false
         hint: Only for major news confirmed in the last few minutes. It adds a red Breaking label. Use it rarely.
       # Updates moved from the old single list keep their old id, so links to them still work.
@@ -483,6 +484,7 @@ collections:
             name: body
             widget: list
             label_singular: part
+            required: false
             collapsed: false
             hint: Usually one or two Paragraph parts. Add a Quote, a List, a Picture or a video when it helps. One paragraph per Paragraph part.
             types: *blocks
@@ -672,6 +674,7 @@ collections:
           - label: We are live now
             name: 'on'
             widget: boolean
+            required: false
             default: false
             hint: Switch on when the stream starts, and off when it ends. The Live TV page, the header and the home page switch over within about a minute of publishing.
           - label: Name of the stream

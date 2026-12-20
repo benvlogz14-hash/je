@@ -9,7 +9,9 @@
     "published": "2026-12-20T06:14:00Z",
     "youtubeId": "",
     "src": "/assets/video/sample-wide.mp4",
-    "poster": "",
+    "poster": "/assets/photos/sample-lead-story.webp",
+    "posterAlt": "An empty council chamber with rows of chairs around long wooden tables.",
+    "posterCredit": "Mertbiol / Wikimedia Commons (CC0)",
     "captions": "/assets/video/sample-wide.vtt",
     "strand": "Explainers"
   },

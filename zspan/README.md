@@ -88,8 +88,16 @@ pitch and points are in `content/site.json` under `newsletter` (draft wording: c
 
 ## Going live on video
 
-In `content/live.json` set `"on": true` and put the YouTube live video id in `"youtubeId"` (or a stream address in `"hlsUrl"`).
-The Live TV page, the pill in the header and the home page switch over.
+The Live TV page (`/live/`) plays what `content/live.json` points at (or Site settings > Live stream in the browser editor).
+Today it plays a 16-second sample loop (`"src"` with `"sample": true`).
+
+- **On YouTube:** paste the live stream's link or video id into `"youtubeId"` (or your channel id starting with UC; a link with
+  your @handle will not work). It plays when the reader presses Watch live.
+- **Your own stream:** paste the address from your streaming service (it ends in `.m3u8`) into `"hlsUrl"`. It starts by itself
+  with the sound off and a Tap for sound button.
+- Either one replaces the sample. Set `"now"` to what is on, or leave it empty to use the schedule.
+- `"on": false` shows the off-air screen with `"note"`.
+- Schedule times are New York time, 24-hour (`"18:00"`); readers see them in their own time zone, with what is on now and next.
 
 ## Share a click-around preview
 

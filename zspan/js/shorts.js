@@ -388,7 +388,7 @@
   // ---- Keys while the viewer is open ----
   function focusables() {
     return [].filter.call(sv.querySelectorAll('a[href], button, [tabindex]:not([tabindex="-1"])'), function (el) {
-      return !el.closest('[inert]') && !el.disabled && el.getClientRects().length;
+      return !el.closest('[inert]') && !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
     });
   }
   function keys(e) {

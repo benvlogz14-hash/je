@@ -318,6 +318,8 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 @media (max-width: 560px) {
   body { font-size: 16px; }
   .more { min-height: 44px; }
+  /* Section labels are links: give them a taller tap area without moving anything. */
+  .kicker, .brief-sec { padding-block: 8px; margin-block: -8px; }
   .foot-nav { grid-template-columns: 1fr 1fr; }
   .logo, .mast.is-stuck .logo { font-size: 38px; }
   .live-pill { height: 40px; padding: 0 12px; font-size: 12px; }

@@ -137,7 +137,7 @@ function build() {
 
 function serve(port = 4173) {
   const http = require('http');
-  const types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', xml: 'application/xml', mp4: 'video/mp4', txt: 'text/plain' };
+  const types = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', woff2: 'font/woff2', webp: 'image/webp', jpg: 'image/jpeg', png: 'image/png', xml: 'application/xml', mp4: 'video/mp4', webm: 'video/webm', vtt: 'text/vtt', m3u8: 'application/vnd.apple.mpegurl', ts: 'video/mp2t', webmanifest: 'application/manifest+json', yml: 'text/yaml', txt: 'text/plain' };
   http.createServer((req, res) => {
     // Form posts (the newsletter) only work once the site is on Netlify. Say so instead of pretending.
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { 'content-type': 'text/plain', allow: 'GET, HEAD' }); return res.end('Forms work once the site is on Netlify.'); }
