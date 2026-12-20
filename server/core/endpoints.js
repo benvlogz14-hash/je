@@ -19,6 +19,7 @@ const OUTWARD = [
   /\/credentials$/, /\/youtube\/connect$/, /\/phone\/(un)?link$/, /\/voice\/(clone|callbacks)$/, /\/agentnet\/agents\/[^/]+\/(key|token|login)$/,
   /\/agentnet\/approvals\/[^/]+\/decide$/, /\/agentnet\/pause$/, /\/bots\/computer\/install$/, /\/bots\/[^/]+\/screen$/, /\/bots\/[^/]+\/computer\/run$/,
   /\/publishing\/hold$/, /\/posts\/[^/]+\/publish-now$/, /\/send-to-approved$/,
+  /^\/api\/posting(\/[^/]+)?$/, /\/comms\//, /\/invoices\/[^/]+\/remind$/, /^\/api\/comms\/on$/,
   /\/calendar\/google\/(connect|disconnect|settings)$/, /\/calendar\/(events(\/[^/]+)?|quick|feeds)$/,
 ];
 function kindOf(method, pattern) {
@@ -32,7 +33,8 @@ let notes = null;
 function readNotes() {
   if (notes) return notes;
   notes = {};
-  for (const f of [path.join(__dirname, '..', 'api.js'), path.join(__dirname, '..', 'agents', 'routes.js')]) {
+  const manage = (() => { try { const d = path.join(__dirname, '..', 'manage'); return fs.readdirSync(d).filter((x) => x.endsWith('.js')).map((x) => path.join(d, x)); } catch { return []; } })();
+  for (const f of [path.join(__dirname, '..', 'api.js'), path.join(__dirname, '..', 'agents', 'routes.js'), ...manage]) {
     let lines; try { lines = fs.readFileSync(f, 'utf8').split('\n'); } catch { continue; }
     const at = []; lines.forEach((l, i) => { const m = /^\s*r\.(get|post|put|patch|del)\('([^']+)'/.exec(l); if (m) at.push({ i, method: m[1] === 'del' ? 'DELETE' : m[1].toUpperCase(), path: m[2] }); });
     at.forEach((x, n) => {

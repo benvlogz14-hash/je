@@ -14,26 +14,30 @@ export function Clients() {
 
 function ClientList() {
   const { data, loading } = useApi('/api/clients', ['clients', 'clips', 'posts']);
+  const { data: hl } = useApi('/api/home/clients', ['clients', 'posts', 'invoices', 'message', 'assets']);
+  const health = Object.fromEntries((hl || []).map((x) => [x.id, x]));
   const [creating, setCreating] = useState(false); const [removing, setRemoving] = useState(null);
   const [filter, setFilter] = useState('active');
   const list = (data || []).filter((c) => filter === 'all' || (filter === 'active' ? c.status === 'active' : c.status !== 'active'));
   const mrr = (data || []).filter((c) => c.status === 'active').reduce((t, c) => t + (c.monthly || 0), 0);
   const isOwner = useStore((s) => s.boot?.user?.role === 'owner');
   return html`<div class="page">
-    <div class="page-head"><div class="grow"><h1>Clients</h1><div class="sub">${(data || []).filter((c) => c.status === 'active').length} active · ${money(mrr)} monthly recurring</div></div>
+    <div class="page-head"><div class="grow"><h1>Clients</h1><div class="sub">${(data || []).filter((c) => c.status === 'active').length} active · ${money(mrr)} monthly recurring${(hl || []).some((x) => x.overdue) ? ` · ${money((hl || []).reduce((t, x) => t + (x.overdue ? x.outstanding : 0), 0))} overdue` : ''} · click one for their money, messages, notes and history</div></div>
       <${Seg} value=${filter} onChange=${setFilter} options=${[{ value: 'active', label: 'Active' }, { value: 'other', label: 'Leads & past' }, { value: 'all', label: 'All' }]} />
       ${isOwner ? html`<${Button} kind="primary" icon="plus" onClick=${() => setCreating(true)}>New client</${Button}>` : null}</div>
     ${loading ? html`<${Loading} />` : !list.length ? html`<div class="panel"><${Empty} icon="clients" title="No clients here" action=${isOwner ? html`<${Button} kind="soft" icon="plus" onClick=${() => setCreating(true)}>Add your first client</${Button}>` : null}>Each client gets an isolated workspace: their own footage, style, memory, schedule and portal link.</${Empty}></div>` : html`
-      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th>Type</th><th>Status</th><th>Production</th><th>Next ${2} days</th><th class="num">Retainer</th><th>Approval</th>${isOwner ? html`<th></th>` : null}</tr></thead><tbody>
-        ${list.map((c) => html`<tr class="click" onClick=${() => navigate(`/clients/${c.id}`)}>
-          <td><div class="row"><${Avatar} name=${c.name} size="sm" /><b>${c.name}</b></div></td>
-          <td><span class=${'badge ' + (c.type === 'political' ? 'slate' : 'teal')}>${c.type === 'political' ? 'Political' : 'Creator'}</span></td>
+      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th>Needs</th><th class="num">Pays</th><th class="num">Owes</th><th class="num">Posts 7d</th><th class="num">Views 7d</th><th>Last post</th><th>Last heard from</th><th>Status</th>${isOwner ? html`<th></th>` : null}</tr></thead><tbody>
+        ${list.map((c) => { const h = health[c.id]; return html`<tr class="click" onClick=${() => navigate(`/clients/${c.id}`)}>
+          <td><div class="row"><${Avatar} name=${c.name} size="sm" /><div class="col" style="gap:1px"><b>${c.name}</b><span class="faint" style="font-size:var(--fs-xs)">${c.type === 'political' ? 'Political' : 'Creator'}${c.package ? ` · ${c.package}` : ''}</span></div></div></td>
+          <td>${h ? (h.flags.length ? h.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone} style="margin:0 4px 2px 0">${f.text}</span>`) : html`<span class="badge moss">All good</span>`) : html`<span class="faint">—</span>`}</td>
+          <td class="num tnum">${money(c.monthly)}</td>
+          <td class=${'num tnum' + (h?.overdue ? ' hm-bad' : '')}>${h?.outstanding ? money(h.outstanding) : '—'}</td>
+          <td class="num tnum">${h ? h.publishedWeek : '—'}</td>
+          <td class="num tnum">${h?.weekViews ? h.weekViews.toLocaleString() : '—'}</td>
+          <td class="faint">${h?.lastPost ? ago(h.lastPost) : '—'}</td>
+          <td class="faint">${h?.lastReply ? ago(h.lastReply) : h?.lastMessage ? `wrote ${ago(h.lastMessage)}` : '—'}</td>
           <td><${StatusBadge} status=${c.status} /></td>
-          <td>${c.schedule?.autopilot ? html`<span class="badge moss"><${Icon} name="bolt" size=${11} />${c.schedule.shortsPerDay}/day</span>` : html`<span class="faint">Manual</span>`}</td>
-          <td>${c.quota ? html`<${QuotaBar} q=${c.quota} />` : html`<span class="faint">—</span>`}</td>
-          <td class="num">${money(c.monthly)}</td>
-          <td class="muted">${{ founder: 'Founder', 'founder+client': 'Founder + client', auto: 'Auto after QC' }[c.approval?.mode]}</td>
-          ${isOwner ? html`<td class="num" onClick=${(e) => e.stopPropagation()}><${Button} size="sm" kind="ghost" icon="trash" title=${`Remove ${c.name}`} onClick=${() => setRemoving(c)} /></td>` : null}</tr>`)}
+          ${isOwner ? html`<td class="num" onClick=${(e) => e.stopPropagation()}><${Button} size="sm" kind="ghost" icon="trash" title=${`Remove ${c.name}`} onClick=${() => setRemoving(c)} /></td>` : null}</tr>`; })}
       </tbody></table></div></div>`}
     ${creating ? html`<${NewClient} onClose=${() => setCreating(false)} />` : null}
     ${removing ? html`<${RemoveClient} c=${removing} onClose=${() => setRemoving(null)} />` : null}
