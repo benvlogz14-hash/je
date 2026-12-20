@@ -28,6 +28,11 @@ function list() {
   const inboxLast = ctx.store.settings._inboxLast || null; const watchLast = ctx.store.settings._halWatchLast || null;
   const LANES = [['political', 'Politics'], ['creators', 'Creators']];
   return [
+    // ---- Clients
+    (() => { const t = (() => { try { return require('../manage/comms').settings(); } catch { return {}; } })(); const onN = Object.values(t).filter((x) => x.on).length; const auto = Object.values(t).filter((x) => x.on && x.auto).length; const last = Object.values(ctx.store.all('clients').map((c) => c._comms || {}).reduce((a, m) => ({ ...a, ...m }), {})).map((x) => x.at).sort().pop() || null;
+      return { id: 'comms', group: 'Clients', name: 'Client messages', route: '/automations', edit: 'comms', what: 'Welcome, footage requests, invoice sent / due / overdue, renewal and check-in messages written for each client from templates. Drafts that wait in Approvals unless a template is switched to send by itself.', on: S('comms.on', true) !== false, toggle: true, outward: auto > 0,
+        detail: `${onN} of ${Object.keys(t).length} templates on${auto ? ` · ${auto} send by themselves` : ' · all wait in Approvals'}`, last }; })(),
+    { id: 'reminders', group: 'Clients', name: 'Reminders that ring', route: '/calendar', what: 'Calendar events and reminders ring on time, even while everything else is paused.', on: true, always: true, detail: (() => { try { const r = require('../manage/reminders'); const n = r.list({ days: 7 }).length; return `${n} in the next 7 days · ${r.dueCount()} due today`; } catch { return ''; } })() },
     // ---- Making videos
     { id: 'ads', group: 'Making videos', name: 'Ad machine autopilot', route: '/politics', what: 'Makes politicians\' videos by itself when their new footage arrives or every week.', on: S('political.autopilot', true) !== false, toggle: true,
       detail: pols.length ? `On for ${pols.map((p) => p.name).slice(0, 4).join(', ')}${pols.length > 4 ? ` and ${pols.length - 4} more` : ''}` : 'Not set up for anyone yet. Ad machine → Do this automatically…', last: pols.map((p) => p.auto.lastRun).filter(Boolean).sort().pop() || null },
@@ -72,6 +77,7 @@ function list() {
 }
 
 const SWITCH = {
+  comms: (on) => set('comms.on', on),
   ads: (on) => set('political.autopilot', on), watch: (on) => set('hal.watch.on', on), bots: (on) => set('bots.autoRun', on),
   analytics: (on) => set('analytics.publicStats', on), reports: (on) => set('reports.weekly.on', on), 'scout-political': (on) => set('outreach.political.scout', on), 'scout-creators': (on) => set('outreach.creators.scout', on),
 };

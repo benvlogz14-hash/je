@@ -54,3 +54,18 @@
 .cp-thread { height: 600px; display: flex; flex-direction: column; overflow: hidden; }
 .cp-thread .thread { flex: 1; min-height: 0; }
 @media (max-width: 760px) { .cp-thread { height: 70vh; } }
+
+/* Post a video */
+.pv-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 760px) { .pv-grid { grid-template-columns: minmax(0, 1fr); } }
+.pv-drop { display: flex; align-items: center; gap: 12px; padding: 18px; border: 2px dashed var(--line-strong); border-radius: 14px; cursor: pointer; color: var(--ink-2); background: var(--surface-2); }
+.pv-drop.on, .pv-drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+.pv-drop.has { border-style: solid; border-color: var(--moss); }
+.pv-drop .faint { display: block; font-size: var(--fs-xs); }
+.pv-plats { display: flex; flex-direction: column; gap: 6px; }
+.pv-plat { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.pv-plat.on { border-color: var(--accent); background: var(--accent-soft); }
+.pv-box { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; flex: none; background: var(--surface); color: var(--accent-ink); }
+.pv-note { display: block; font-size: var(--fs-xs); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-tip { display: flex; gap: 6px; align-items: flex-start; font-size: var(--fs-xs); color: var(--ink-2); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+.pv-tip.gold { background: var(--gold-soft); color: var(--gold-ink); }

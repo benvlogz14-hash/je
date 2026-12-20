@@ -11,7 +11,7 @@
 .notif-body { font-size: var(--fs-sm); color: var(--muted, #555); overflow-wrap: anywhere; }
 .notif-kind { font-size: var(--fs-xs); color: var(--muted, #777); }
 .notif-kinds { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
-.notif-k { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; gap: 8px; align-items: center; }
+.notif-k { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 52px; gap: 8px; align-items: center; }
 .notif-k.hdr { font-size: var(--fs-xs); color: var(--muted, #777); }
 .notif-k.hdr span { text-align: center; }
 .notif-k.dim { opacity: 0.5; }

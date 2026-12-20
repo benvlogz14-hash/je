@@ -6,6 +6,7 @@ import { Icon } from '../lib/icons.js';
 import { money, ago, dateTime } from '../lib/format.js';
 import { Thread } from './messages.js';
 import { NotesPanel } from './notes.js';
+import { PostVideo } from './postvideo.js';
 
 const KIND_ICON = { money: 'finance', message: 'messages', post: 'send', clip: 'film', footage: 'upload', contract: 'edit', note: 'book', report: 'analytics', reminder: 'bell', system: 'info' };
 
@@ -16,6 +17,7 @@ export function ClientOverview({ c, reload, go }) {
   const { data: log, reload: reLog } = useApi(`/api/clients/${c.id}/log?limit=8`, ['clientlog']);
   const { data: posts } = useApi(`/api/posts?clientId=${c.id}&status=scheduled,held`, ['posts']);
   const { data: clips } = useApi(`/api/clips?clientId=${c.id}&limit=6`, ['clips']);
+  const [posting, setPosting] = useState(false);
   const logLine = async () => { const v = await promptDialog({ title: `Log something about ${c.name}`, label: 'Called them, what they said, what you agreed...', confirm: 'Log it', multiline: true }); if (v) act(() => api.post(`/api/clients/${c.id}/log`, { text: v }), { ok: 'Logged' }).then(reLog); };
   const remind = async () => { const v = await promptDialog({ title: `Reminder about ${c.name}`, label: 'When and what ("Friday 10am send the invoice")', confirm: 'Remind me' }); if (v) act(() => api.post('/api/reminders', { text: `${v} (${c.name})`, clientId: c.id }), { ok: (r) => `Reminder set: ${r.date}${r.time ? ` ${r.time}` : ''}` }); };
   const flags = [];
@@ -29,6 +31,7 @@ export function ClientOverview({ c, reload, go }) {
       <${Button} size="sm" kind="soft" icon="edit" onClick=${logLine}>Log a call or note</${Button}>
       <${Button} size="sm" kind="soft" icon="messages" onClick=${() => go('messages')}>Text or email them</${Button}>
       <${Button} size="sm" kind="soft" icon="bell" onClick=${remind}>Remind me</${Button}>
+      <${Button} size="sm" kind="soft" icon="send" onClick=${() => setPosting(true)}>Post a video</${Button}>
       <${Button} size="sm" kind="soft" icon="finance" onClick=${() => go('money')}>Money</${Button}>
       <${Button} size="sm" kind="ghost" icon="production" onClick=${() => { try { localStorage.setItem('eu.prodClient', c.id); } catch { /* ignore */ } navigate('/production'); }}>Make clips</${Button}>
     </div>
@@ -48,6 +51,7 @@ export function ClientOverview({ c, reload, go }) {
         <div class="panel"><div class="panel-head"><h4 class="grow">Recent clips</h4><a href="#/production">Production</a></div><div class="list">${(clips || []).map((x) => html`<div class="list-row click" onClick=${() => navigate(`/production?clip=${x.id}`)}><span class="tnum faint" style="width:40px">#${x.ref}</span><span class="grow ellipsis">${x.title}</span><${StatusBadge} status=${x.status} /></div>`)}${clips && !clips.length ? html`<div class="list-row faint">No clips yet</div>` : null}</div></div>
       </div>
     </div>
+    ${posting ? html`<${PostVideo} clientId=${c.id} onClose=${() => setPosting(false)} />` : null}
   </div>`;
 }
 

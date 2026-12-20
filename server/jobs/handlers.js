@@ -786,9 +786,16 @@ queue.register('publish.post', {
     const post = ctx.store.get('posts', job.payload.postId);
     if (!post) throw permanent('Post no longer exists');
     if (post.status === 'published' || post.status === 'canceled') return { skipped: post.status };
-    const client = ctx.store.get('clients', post.clientId); const clip = ctx.store.get('clips', post.clipId);
-    if (clip.status !== 'scheduled' && clip.status !== 'approved') throw permanent(`Clip is ${clip.status}; only approved content is published`);
-    const v = clip.versions[(post.version || clip.currentVersion) - 1];
+    const client = ctx.store.get('clients', post.clientId); const clip = post.clipId ? ctx.store.get('clips', post.clipId) : null;
+    // A video posted straight from a file (Calendar → Post a video, no clip behind it) uses its own file; it was approved by the person who scheduled it.
+    let v;
+    if (clip) {
+      if (clip.status !== 'scheduled' && clip.status !== 'approved') throw permanent(`Clip is ${clip.status}; only approved content is published`);
+      v = clip.versions[(post.version || clip.currentVersion) - 1];
+    } else {
+      if (!post.videoPath) throw permanent('This post has no video');
+      v = { path: post.videoPath };
+    }
     if (!v || !fs.existsSync(v.path)) throw permanent('Rendered video file is missing');
     // The safety hold (publishing.hold, on by default): nothing is uploaded while it's on; the post waits as "held".
     if (require('../automation/youtube-posts').holdIfOn(post)) return { held: true };
@@ -797,8 +804,9 @@ queue.register('publish.post', {
     try {
       const r = await publishing.publish({ client, post: { ...post, videoPath: v.path }, videoPath: v.path });
       ctx.store.update('posts', post.id, { status: 'published', publishedAt: now(), results: r.results, mode: r.mode, providerId: r.providerId || null, packagePath: r.path || null, note: r.note || null });
-      ctx.store.update('clips', clip.id, { status: 'published' });
-      audit.log('system', 'post.published', { postId: post.id, clientId: client.id, mode: r.mode, platforms: post.platforms });
+      if (clip) ctx.store.update('clips', clip.id, { status: 'published' });
+      audit.log('system', 'post.published', { postId: post.id, clientId: client.id, mode: r.mode, platforms: post.platforms, title: post.yt?.title || post.title });
+      events.publish('notify', { title: `Posted: ${post.yt?.title || post.title}`, body: `${client.name} · ${(post.platforms || []).join(', ')}${r.note ? ` · ${r.note}` : ''}`, kind: 'videos', route: '/calendar' });
       events.publish('posts', { id: post.id });
       return r;
     } catch (e) {

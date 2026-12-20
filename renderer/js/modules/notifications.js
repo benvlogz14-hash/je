@@ -38,14 +38,15 @@ export function Notifications() {
         <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>What makes a sound</b>
           <label class="row" style="gap:6px;align-items:center"><span class="faint" style="font-size:var(--fs-xs)">Mute all</span><${Toggle} on=${data.prefs.muted} label="Mute all" onChange=${(v) => pref({ muted: v }, v ? 'All notification sounds off' : 'Sounds back on')} /></label></div>
         <div class="notif-kinds">
-          <div class="notif-k hdr"><span /><span>Sound</span><span>Pop-up</span></div>
+          <div class="notif-k hdr"><span /><span>Sound</span><span>Pop-up</span><span title="Keeps chiming until you click it">Ring</span></div>
           ${data.kinds.map((k) => { const p = data.prefs.kinds[k.id]; return html`<div class=${`notif-k${data.prefs.muted ? ' dim' : ''}`}>
             <div class="col" style="gap:1px;min-width:0"><span>${k.name}</span><span class="faint" style="font-size:var(--fs-xs)">${k.hint}</span></div>
             <${Toggle} on=${p.sound} label=${`${k.name}: sound`} onChange=${(v) => { if (v) play('receive'); pref({ kind: k.id, sound: v }, `${k.name}: sound ${v ? 'on' : 'off'}`); }} />
             <${Toggle} on=${p.popup} label=${`${k.name}: pop-up`} onChange=${(v) => pref({ kind: k.id, popup: v }, `${k.name}: pop-up ${v ? 'on' : 'off'}`)} />
+            <${Toggle} on=${!!p.ring} label=${`${k.name}: ring until clicked`} onChange=${(v) => { if (v) play('ring'); pref({ kind: k.id, ring: v }, `${k.name}: ${v ? 'rings until clicked' : 'one chime'}`); }} />
           </div>`; })}
         </div>
-        <p class="faint" style="font-size:var(--fs-xs);margin-top:10px">Off still keeps it in this list. Button clicks and send sounds are separate (Settings → Appearance).</p>
+        <p class="faint" style="font-size:var(--fs-xs);margin-top:10px">Ring keeps chiming (and shows a desktop notification) until you click the pop-up. <a href="#" onClick=${(e) => { e.preventDefault(); api.post('/api/reminders/test', {}); }}>Hear a test ring</a>. Off still keeps it in this list. Button clicks and send sounds are separate (Settings → Appearance).</p>
       </aside>
     </div>
   </div>`;

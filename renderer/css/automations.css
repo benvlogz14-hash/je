@@ -22,3 +22,13 @@
 @media (max-width: 640px) { .auto-row { flex-wrap: wrap; } .auto-acts { width: 100%; justify-content: flex-end; } }
 .auto-when { font-size: var(--fs-xs); margin-top: 2px; }
 .auto-when select, .auto-when input { font-size: var(--fs-xs); padding: 3px 8px; height: auto; width: auto; }
+
+/* Client message templates */
+.cm-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .cm-grid { grid-template-columns: minmax(0, 1fr); } }
+.cm-list { display: flex; flex-direction: column; gap: 4px; }
+.cm-item { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.cm-item:hover { background: var(--surface-2); }
+.cm-item.on { background: var(--accent-soft); }
+.cm-when { display: block; font-size: var(--fs-xs); color: var(--ink-3); }
+.cm-prev { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }

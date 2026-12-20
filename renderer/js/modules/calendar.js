@@ -9,6 +9,7 @@ import { Icon } from '../lib/icons.js';
 import { dateTime, PLATFORM_LABEL } from '../lib/format.js';
 import { play } from '../lib/sound.js';
 import { YouTubePost, HoldBanner } from './ytpost.js';
+import { PostVideo } from './postvideo.js';
 
 const HOUR = 48; const SNAP = 15; const GUTTER = 56;
 const pad = (n) => String(n).padStart(2, '0');
@@ -58,6 +59,7 @@ export function Calendar() {
   const [undo, setUndo] = useState(null);
   const [settings, setSettings] = useState(false);
   const [openPost, setOpenPost] = useState(null);
+  const [posting, setPosting] = useState(false);
   const [quick, setQuick] = useState('');
   useEffect(() => { try { localStorage.setItem('eu.calView', view); localStorage.setItem('eu.calLayers', JSON.stringify(layers)); } catch { /* ignore */ } }, [view, layers]);
 
@@ -151,6 +153,7 @@ export function Calendar() {
       <form class="cal-quick" onSubmit=${(e) => { e.preventDefault(); addQuick(); }}><${Icon} name="plus" size=${15} /><input class="input sm" value=${quick} placeholder='Add: "Lunch with Ben Friday 1pm for 30 min"' onInput=${(e) => setQuick(e.target.value)} aria-label="Add an event in words" /></form>
       <${Seg} value=${view} onChange=${setView} options=${[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} />
       <${Button} kind="primary" size="sm" icon="plus" title="New event (C)" onClick=${(e) => { const n = new Date(); const d = view === 'day' || (n >= days[0] && n <= addDays(days[days.length - 1], 1)) ? n : days[0]; newAt(ymd(d), tOf(Math.ceil((n.getHours() * 60 + n.getMinutes()) / 60) * 60), e.clientX, e.clientY + 20); }}>Create</${Button}>
+      <${Button} kind="soft" size="sm" icon="send" title="Schedule any video to YouTube and the other platforms" onClick=${() => setPosting(true)}>Post a video</${Button}>
       <${Button} kind=${gs?.on ? (gs.error ? 'gold' : 'soft') : 'ghost'} size="sm" icon=${gs?.on && !gs.error ? 'check' : 'link'} onClick=${() => setSettings(true)}>${gLabel}</${Button}>
     </div>
     ${layers.posts && (posts || []).some((p) => ['scheduled', 'held'].includes(p.status)) ? html`<div style="margin-bottom:10px"><${HoldBanner} compact /></div>` : null}
@@ -165,7 +168,8 @@ export function Calendar() {
     ${pop ? html`<${Pop} pop=${pop} setPop=${setPop} save=${save} del=${del} />` : null}
     ${undo ? html`<div class="cal-undo"><span>${undo.text}</span>${undo.event ? html`<button class="btn ghost sm" onClick=${restore}>Undo</button>` : null}<button class="btn ghost sm icon" aria-label="Close" onClick=${() => setUndo(null)}><${Icon} name="x" size=${14} /></button></div>` : null}
     ${settings ? html`<${CalSettings} gs=${gs} reG=${reG} reload=${reload} onClose=${() => setSettings(false)} />` : null}
-    ${openPost ? (openPost.clipId && openPost.status !== 'published' ? html`<${YouTubePost} clipId=${openPost.clipId} onClose=${() => { setOpenPost(null); rePosts(); }} />` : html`<${PostModal} p=${openPost} onClose=${() => { setOpenPost(null); rePosts(); }} />`) : null}
+    ${openPost ? (openPost.clipId && openPost.status !== 'published' ? html`<${YouTubePost} clipId=${openPost.clipId} onClose=${() => { setOpenPost(null); rePosts(); }} />` : !openPost.clipId && openPost.kind === 'upload' && openPost.status !== 'published' ? html`<${PostVideo} post=${openPost} onClose=${() => { setOpenPost(null); rePosts(); }} />` : html`<${PostModal} p=${openPost} onClose=${() => { setOpenPost(null); rePosts(); }} />`) : null}
+    ${posting ? html`<${PostVideo} onClose=${() => { setPosting(false); rePosts(); }} />` : null}
   </div>`;
 }
 
