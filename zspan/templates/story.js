@@ -1,107 +1,268 @@
 // One page per story: /story/<slug>/
-const { esc, url, time, dur, art, kicker, sectionName, storyCard, briefItem, sectionHead, readTime } = require('../lib/h');
+// Top to bottom: section, headline, a label when it is not plain news, summary, byline and times, share,
+// the lead picture, "What to know", the story, then what is not known yet, sources, how it was reported,
+// any correction, its topics, and "More coverage". A side column carries live updates and one ad slot.
+const h = require('../lib/h');
+const { esc, url, time, dur, art, kicker, sectionName, storyCard, briefItem, sectionHead, fmtDate } = h;
 
-const abs = (site, p) => (/^https?:/.test(p) ? p : site.url + p);
-const has = (v) => typeof v === 'string' ? v.trim() !== '' : v != null;
+const SHOW_AD_SLOT = true; // the grey "Advertisement" box in the side column. Set to false to take it off story pages.
+const MORE = 4;            // stories under "More coverage"
+const RAIL_BRIEFS = 5;     // newest live updates in the side column
+const RAIL_STORIES = 4;    // "More in <section>" headlines in the side column
+
+// Parts other people own (live coverage cards, the video player). The page works without them.
+function optional(name) {
+  try { return require(name); } catch (e) {
+    if (e.code !== 'MODULE_NOT_FOUND' || !String(e.message).includes(name.replace('../', ''))) console.warn(`story: could not load ${name}: ${e.message}`);
+    return {};
+  }
+}
+const attempt = (what, fn) => { try { return fn() || ''; } catch (e) { console.warn(`story: ${what} failed: ${e.message}`); return ''; } };
+const eventLib = optional('../lib/event');
+const watchLib = optional('../lib/watch');
+
+const list = (x) => (Array.isArray(x) ? x : []);
+const has = (v) => (typeof v === 'string' ? v.trim() !== '' : v != null && v !== false);
+const texts = (x) => (Array.isArray(x) ? x : has(x) ? [x] : []).filter((s) => typeof s === 'string' && s.trim());
 const okDate = (iso) => (has(iso) && !isNaN(new Date(iso)) ? iso : '');
+const abs = (site, p) => (/^https?:/.test(p) ? p : site.url + p);
+// Only a web address, or a path on this site, may become a link.
+function safeUrl(u) {
+  if (typeof u !== 'string') return '';
+  const s = u.trim();
+  if (/^\/(?!\/)/.test(s)) return s;
+  try { const x = new URL(s); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : ''; } catch (e) { return ''; }
+}
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+const newTab = 'target="_blank" rel="noopener noreferrer"';
+const opens = '<span class="st-sr"> (opens in a new tab)</span>';
 
-// The story's body: a list of blocks (see content/articles/*.json).
+// Stories that are not plain news say so under the headline ("format" in the story file).
+const FORMATS = {
+  explainer: { label: 'Explainer', says: 'The background you need to follow this story.', type: 'BackgroundNewsArticle' },
+  analysis: { label: 'Analysis', says: "A reporter's reading of the facts.", type: 'AnalysisNewsArticle' },
+  opinion: { label: 'Opinion', says: "The writer's own view, not our news reporting.", type: 'OpinionNewsArticle' },
+  'fact-check': { label: 'Fact check', says: 'A claim, tested against the evidence.', type: 'NewsArticle' },
+};
+const formatOf = (a) => FORMATS[String(a.format || '').toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/^factcheck$/, 'fact-check')] || null;
+
+const icon = {
+  link: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>',
+  share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+  out: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></svg>',
+};
+
+// ---- Things from other sites: nothing loads from them until the reader asks ----
+
+// A YouTube or Vimeo id, taken from the id itself or from a pasted link.
+function youtubeId(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (/^[\w-]{6,20}$/.test(s)) return s;
+  try {
+    const u = new URL(s), host = u.hostname.replace(/^(www|m|music)\./, '');
+    const ok = (x) => (/^[\w-]{6,20}$/.test(x || '') ? x : '');
+    if (host === 'youtu.be') return ok(u.pathname.split('/')[1]);
+    if (/^youtube(-nocookie)?\.com$/.test(host)) return ok(u.searchParams.get('v')) || ok((u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]+)/) || [])[1]);
+  } catch (e) { /* not a link */ }
+  return '';
+}
+function vimeoId(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (/^\d{4,12}$/.test(s)) return s;
+  try { const u = new URL(s); if (/(^|\.)vimeo\.com$/.test(u.hostname)) return (u.pathname.match(/\/(\d{4,12})(?:\/|$)/) || [])[1] || ''; } catch (e) { /* not a link */ }
+  return '';
+}
+
+// A video from YouTube or Vimeo. It is a plain link until the reader presses play; js/story.js then puts the player in its place.
+function player(kind, id, b) {
+  const p = kind === 'vimeo'
+    ? { name: 'Vimeo', open: `https://vimeo.com/${id}`, src: `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1` }
+    : { name: 'YouTube', open: `https://www.youtube.com/watch?v=${id}`, src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0` };
+  const cap = has(b.caption) ? String(b.caption) : '';
+  const poster = typeof b.poster === 'string' && /^\/(?!\/)/.test(b.poster.trim()) ? b.poster.trim() : ''; // a picture of our own, never one fetched from the video site
+  return `<figure class="st-embed st-embed-video" data-st-embed data-src="${esc(p.src)}" data-title="${esc(cap || `${p.name} video`)}">
+<div class="st-embed-frame">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ''}<a class="st-embed-go" href="${esc(p.open)}" ${newTab} data-st-embed-go aria-label="${esc(`Play the ${p.name} video${cap ? `: ${cap}` : ''}`)}"><span class="st-embed-name">${p.name}</span><span class="st-embed-btn" aria-hidden="true"></span><span class="st-embed-hint">Press play to load the video</span></a></div>
+<figcaption>${cap ? `<span class="st-embed-cap">${esc(cap)}</span>` : ''}<span class="st-embed-note">Nothing loads from ${p.name} until you press play. After that, ${p.name} may set cookies.</span><a class="st-embed-open" href="${esc(p.open)}" ${newTab}>Open on ${p.name}${opens}</a></figcaption>
+</figure>`;
+}
+
+// A post on a social site: a labelled card that opens the post in a new tab. Their scripts are never loaded.
+const SOCIAL = [
+  [/(^|\.)(x|twitter)\.com$/, 'X', 'Post on X'],
+  [/(^|\.)tiktok\.com$/, 'TikTok', 'Video on TikTok'],
+  [/(^|\.)instagram\.com$/, 'Instagram', 'Post on Instagram'],
+  [/(^|\.)threads\.(net|com)$/, 'Threads', 'Post on Threads'],
+  [/(^|\.)bsky\.app$/, 'Bluesky', 'Post on Bluesky'],
+  [/(^|\.)facebook\.com$/, 'Facebook', 'Post on Facebook'],
+  [/(^|\.)reddit\.com$/, 'Reddit', 'Post on Reddit'],
+];
+function postCard(link, b) {
+  const host = hostOf(link);
+  const known = SOCIAL.find((s) => s[0].test(host));
+  const name = known ? known[1] : host;
+  const cap = has(b.caption) ? String(b.caption) : '';
+  return `<figure class="st-embed st-embed-post">
+<a class="st-embed-card" href="${esc(link)}" ${newTab}><span class="st-embed-ic" aria-hidden="true">${icon.out}</span><span class="st-embed-text"><span class="st-embed-name">${esc(known ? known[2] : `On ${host}`)}</span>${cap ? `<strong class="st-embed-cap">${esc(cap)}</strong>` : ''}<span class="st-embed-open">Open on ${esc(name)}${opens}</span><span class="st-embed-note">Opens in a new tab. Nothing from ${esc(name)} loads on this page.</span></span></a>
+</figure>`;
+}
+
+// Our own video, inside the story. lib/watch draws the player when it is there; otherwise a card that links to the video's page.
+function ownVideo(site, v) {
+  if (typeof watchLib.inlineVideo === 'function') {
+    const html = attempt('inlineVideo', () => watchLib.inlineVideo(site, v));
+    if (html) return `<div class="st-watch">${html}</div>`;
+  }
+  return `<a class="st-video" href="${url.video(v)}"><span class="st-video-art">${art(v, { label: 'video' })}<span class="play" aria-hidden="true"></span></span><span class="st-video-body"><span class="st-video-label">Watch <span aria-hidden="true">·</span> ${esc(dur(v.duration))}</span><strong>${esc(v.title)}</strong>${has(v.dek) ? `<span class="st-video-dek">${esc(v.dek)}</span>` : ''}</span></a>`;
+}
+
+// ---- The story's body: a list of blocks (see content/articles/*.json) ----
 function block(site, b) {
   if (typeof b === 'string') return b.trim() ? `<p>${esc(b)}</p>` : '';
   if (!b || typeof b !== 'object') return '';
   if (has(b.h)) return `<h2>${esc(b.h)}</h2>`;
   if (has(b.quote)) return `<figure class="st-quote"><blockquote><p>${esc(b.quote)}</p></blockquote>${has(b.by) ? `<figcaption>${esc(b.by)}</figcaption>` : ''}</figure>`;
+  if (has(b.youtube)) { const id = youtubeId(b.youtube); return id ? player('youtube', id, b) : ''; }
+  if (has(b.vimeo)) { const id = vimeoId(b.vimeo); return id ? player('vimeo', id, b) : ''; }
+  if (has(b.embed)) {
+    const link = safeUrl(b.embed);
+    if (!link || link.charAt(0) === '/') return '';
+    const yt = /(^|\.)(youtube(-nocookie)?\.com|youtu\.be)$/.test(hostOf(link)) ? youtubeId(link) : '';
+    if (yt) return player('youtube', yt, b);
+    const vm = vimeoId(link);
+    return vm ? player('vimeo', vm, b) : postCard(link, b);
+  }
   if (has(b.video)) {
-    const v = site.videos.find((x) => x.id === b.video);
-    if (!v) return '';
-    return `<a class="st-video" href="${url.video(v)}"><span class="st-video-art">${art(v, { label: 'video' })}<span class="play" aria-hidden="true"></span></span><span class="st-video-body"><span class="st-video-label">Watch <span aria-hidden="true">·</span> ${esc(dur(v.duration))}</span><strong>${esc(v.title)}</strong>${has(v.dek) ? `<span class="st-video-dek">${esc(v.dek)}</span>` : ''}</span></a>`;
+    const v = list(site.videos).find((x) => x.id === b.video);
+    return v ? ownVideo(site, v) : '';
   }
   if (Array.isArray(b.list)) {
-    const items = b.list.filter(has);
+    const items = texts(b.list);
     return items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
   }
   if (has(b.image)) {
-    const cap = [has(b.caption) ? `<span>${esc(b.caption)}</span>` : '', has(b.credit) ? `<span class="st-credit">${esc(b.credit)}</span>` : ''].join(' ');
-    return `<figure class="st-fig"><img src="${esc(b.image)}" alt="${esc(b.alt || '')}" loading="lazy" decoding="async">${cap.trim() ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
+    const cap = [has(b.caption) ? `<span>${esc(b.caption)}</span>` : '', has(b.credit) ? `<span class="st-credit">${esc(b.credit)}</span>` : ''].filter(Boolean).join(' ');
+    return `<figure class="st-fig"><img src="${esc(b.image)}" alt="${esc(b.alt || '')}" loading="lazy" decoding="async">${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
   }
   return '';
 }
 
-const icon = {
-  link: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>',
-  share: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
-};
+// ---- After the story: what is not known, sources, how it was reported, corrections ----
+function afterStory(a) {
+  const unknowns = texts(a.unknowns);
+  const sources = list(a.sources).map((s) => (typeof s === 'string' ? { label: s } : s)).filter((s) => s && typeof s === 'object')
+    .map((s) => ({ link: safeUrl(s.url), label: has(s.label) ? String(s.label) : hostOf(safeUrl(s.url)) })).filter((s) => has(s.label));
+  const method = texts(a.method);
+  const fixes = (Array.isArray(a.correction) ? a.correction : has(a.correction) ? [a.correction] : [])
+    .map((c) => (typeof c === 'string' ? { text: c } : c)).filter((c) => c && has(c.text)).map((c) => ({ text: String(c.text), date: okDate(c.date) }));
+  const html = [
+    unknowns.length ? `<section class="st-after st-unknowns" aria-labelledby="st-unk-h"><h2 id="st-unk-h">What we don't know yet</h2><ul>${unknowns.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></section>` : '',
+    sources.length ? `<section class="st-after st-sources" aria-labelledby="st-src-h"><h2 id="st-src-h">Sources</h2><ul>${sources.map((s) => {
+      const host = s.link && s.link.charAt(0) !== '/' ? hostOf(s.link) : ''; // set when the link leaves this site
+      return `<li>${s.link ? `<a href="${esc(s.link)}"${host ? ` ${newTab}` : ''}>${esc(s.label)}${host ? opens : ''}</a>${host && host !== s.label ? ` <span class="st-src-site">${esc(host)}</span>` : ''}` : esc(s.label)}</li>`;
+    }).join('')}</ul></section>` : '',
+    method.length ? `<section class="st-after st-method" aria-labelledby="st-how-h"><h2 id="st-how-h">How we reported this</h2>${method.map((m) => `<p>${esc(m)}</p>`).join('')}</section>` : '',
+    fixes.length ? `<aside class="st-fix" id="correction" aria-labelledby="st-fix-h"><h2 id="st-fix-h">${fixes.length > 1 ? 'Corrections' : 'Correction'}</h2>${fixes.map((c) => `<p>${c.date ? `<time datetime="${esc(c.date)}">${esc(fmtDate(c.date))}</time> ` : ''}${esc(c.text)}</p>`).join('')}</aside>` : '',
+  ].filter(Boolean).join('\n');
+  return { html, fixes };
+}
+
+// Stories about the same thing: sharing a topic first, then the same section.
+function related(site, a) {
+  const seen = new Set([a.slug]), out = [];
+  const add = (x) => { if (x && x.slug && !seen.has(x.slug)) { seen.add(x.slug); out.push(x); } };
+  for (const t of list(a.topics)) list(t.articles).forEach(add);
+  if (has(a.section)) list(site.articles).filter((x) => x.section === a.section).forEach(add);
+  return out;
+}
+// The live coverage a story belongs to: the story names it ("event": "<event url-name>") or the event lists the story.
+const liveEventOf = (site, a) => list(site.liveEvents).find((e) => e && (a.event === e.slug || e.story === a.slug || list(e.stories).includes(a.slug))) || null;
+
+const adSlot = () => (SHOW_AD_SLOT ? '<div class="st-ad" role="complementary" aria-label="Advertisement"><p class="st-ad-label">Advertisement</p><div class="st-ad-box"></div></div>' : '');
 
 function page(site, a, layout) {
   const link = site.url + url.story(a);
-  const secName = a.section ? sectionName(site, a.section) : '';
+  const secName = has(a.section) ? sectionName(site, a.section) : '';
   const published = okDate(a.published) || okDate(a.updated);
   const modified = okDate(a.updated) || published;
   const updated = okDate(a.published) && new Date(modified) - new Date(published) > 60000 ? modified : ''; // shown only when it really changed
+  const format = formatOf(a);
   const q = encodeURIComponent;
 
   const share = `<div class="st-share" role="group" aria-label="Share this story" data-share data-url="${esc(link)}" data-title="${esc(a.title)}">
       <button type="button" class="st-share-btn st-share-main" data-native hidden>${icon.share}<span>Share</span></button>
       <button type="button" class="st-share-btn" data-copy>${icon.link}<span data-copy-label>Copy link</span></button>
-      <a class="st-share-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" target="_blank" rel="noopener noreferrer">X<span class="st-sr"> (opens in a new tab)</span></a>
-      <a class="st-share-btn" href="https://wa.me/?text=${q((a.title || '') + ' ' + link)}" target="_blank" rel="noopener noreferrer">WhatsApp<span class="st-sr"> (opens in a new tab)</span></a>
+      <a class="st-share-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" ${newTab}>X${opens}</a>
+      <a class="st-share-btn" href="https://wa.me/?text=${q(`${a.title || ''} ${link}`)}" ${newTab}>WhatsApp${opens}</a>
       <span class="st-sr" role="status" aria-live="polite" data-copy-status></span>
     </div>`;
 
+  const picNote = [has(a.imageCaption) ? `<span>${esc(a.imageCaption)}</span>` : '', has(a.imageCredit) ? `<span class="st-credit">${esc(a.imageCredit)}</span>` : ''].filter(Boolean).join(' ');
   const lead = has(a.image)
-    ? `<figure class="st-lead">${art(a, { eager: true })}${has(a.imageCredit) ? `<figcaption><span class="st-credit">${esc(a.imageCredit)}</span></figcaption>` : ''}</figure>`
+    ? `<figure class="st-lead">${art(a, { eager: true })}${picNote ? `<figcaption>${picNote}</figcaption>` : ''}</figure>`
     : `<div class="st-lead st-lead-ph">${art(a, { label: secName || site.name })}</div>`;
 
-  const points = (Array.isArray(a.keyPoints) ? a.keyPoints : []).filter(has);
-  const key = points.length ? `<aside class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">Key points</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></aside>` : '';
+  const points = texts(a.keyPoints);
+  const key = points.length ? `<aside class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">What to know</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></aside>` : '';
   const blocks = Array.isArray(a.body) ? a.body : typeof a.body === 'string' ? a.body.split(/\n\s*\n/) : [];
   const body = blocks.map((b) => block(site, b)).filter(Boolean).join('\n');
-  const tags = (Array.isArray(a.tags) ? a.tags : []).filter(has);
+  const after = afterStory(a);
+  const tags = texts(a.tags);
   // Topic pages (/topic/<name>/) come from the tags in build.js; without them a tag opens the search page.
   const topics = Array.isArray(a.topics) && url.topic
-    ? a.topics.map((t) => ({ name: t.name, href: url.topic(t) }))
-    : tags.map((t) => ({ name: t, href: `/search/?q=${encodeURIComponent(t)}` }));
-  const mins = Number(a.readMins) > 0 ? Math.round(a.readMins) : 0;
-  const read = !mins ? '' : typeof readTime === 'function' ? readTime(a) : `<span class="read">${mins} min read</span>`; // the same "3 min read" the cards show
+    ? a.topics.filter((t) => t && has(t.slug)).map((t) => ({ name: t.name || t.slug, href: url.topic(t) }))
+    : tags.map((t) => ({ name: t, href: `/search/?q=${q(t)}` }));
+  const read = !(Number(a.readMins) > 0) ? '' : typeof h.readTime === 'function' ? h.readTime(a) : `<span class="read">${Math.round(a.readMins)} min read</span>`; // the same "3 min read" the cards show
+  const fixed = after.fixes.length ? `<a class="st-fixed" href="#correction">Corrected${after.fixes[0].date ? ` ${esc(fmtDate(after.fixes[0].date))}` : ''}</a>` : '';
 
-  // Right rail: live updates, then more from the same section (or the newest stories when there are none).
-  const others = site.articles.filter((x) => x.slug !== a.slug);
-  const same = others.filter((x) => a.section && x.section === a.section);
-  const railList = (same.length ? same : others).slice(0, 4);
-  const shown = new Set(railList.map((x) => x.slug));
-  const keep = [...same, ...others.filter((x) => !same.includes(x))].filter((x) => !shown.has(x.slug)).slice(0, 4);
-  const briefs = site.briefs.slice(0, 5);
-
-  const rail = briefs.length || railList.length ? `<aside class="st-rail" aria-label="More news">
-      ${briefs.length ? `<section class="st-rail-box">${sectionHead('Live updates', url.latest())}<ol class="briefs" data-briefs data-limit="5">${briefs.map((b) => briefItem(site, b)).join('')}</ol></section>` : ''}
-      ${railList.length ? `<section class="st-rail-box">${same.length ? sectionHead('More in ' + secName, url.section(a.section)) : sectionHead('Latest stories')}<div class="st-rail-list${same.length ? ' st-rail-same' : ''}">${railList.map((x) => storyCard(site, x, 'text')).join('')}</div></section>` : ''}
-    </aside>` : '';
+  // "More coverage": stories that share a topic, then the same section. With next to nothing related, the top stories instead.
+  const rel = related(site, a);
+  let more = rel.slice(0, MORE), moreLabel = 'More coverage';
+  if (more.length < 2) {
+    moreLabel = 'More top stories';
+    more = [...more, ...list(site.front || site.articles).filter((x) => x.slug !== a.slug && !more.includes(x))].slice(0, MORE);
+  }
+  // Side column: live coverage this story belongs to, live updates, the ad slot, then more from the same section.
+  const shown = new Set([a.slug, ...more.map((x) => x.slug)]);
+  const same = list(site.articles).filter((x) => has(a.section) && x.section === a.section && !shown.has(x.slug)).slice(0, RAIL_STORIES);
+  const latest = same.length ? [] : list(site.articles).filter((x) => !shown.has(x.slug)).slice(0, RAIL_STORIES);
+  const ev = liveEventOf(site, a);
+  const evCard = ev && typeof eventLib.eventCard === 'function' ? attempt('eventCard', () => eventLib.eventCard(site, ev)) : '';
+  const briefs = list(site.briefs).slice(0, RAIL_BRIEFS);
+  const boxes = [
+    evCard ? `<section class="st-rail-box st-rail-live" aria-label="Live coverage">${evCard}</section>` : '',
+    briefs.length ? `<section class="st-rail-box">${sectionHead('Live updates', url.latest())}<ol class="briefs" data-briefs data-limit="${RAIL_BRIEFS}">${briefs.map((b) => briefItem(site, b)).join('')}</ol></section>` : '',
+    adSlot(),
+    same.length || latest.length ? `<section class="st-rail-box st-rail-stories">${same.length ? sectionHead(`More in ${secName}`, url.section(a.section)) : sectionHead('Latest stories')}<div class="st-rail-list${same.length ? ' st-rail-same' : ''}">${(same.length ? same : latest).map((x) => storyCard(site, x, 'text')).join('')}</div></section>` : '',
+  ].filter(Boolean);
+  const rail = boxes.length ? `<aside class="st-rail" aria-label="More news">\n      ${boxes.join('\n      ')}\n    </aside>` : '';
 
   const html = `<div class="wrap st">
   <div class="st-grid${rail ? '' : ' st-solo'}">
     <article class="st-main">
       <header class="st-head">
-        ${kicker(site, a.section)}
+        <p class="st-kick">${kicker(site, a.section)}${ev && url.event ? `<a class="st-live" href="${url.event(ev)}"><i aria-hidden="true"></i>Live updates<span class="st-sr">: ${esc(ev.shortTitle || ev.title || '')}</span></a>` : ''}</p>
         <h1 class="st-title">${esc(a.title)}</h1>
+        ${format ? `<p class="st-format"><b>${esc(format.label)}</b> <span>${esc(format.says)}</span></p>` : ''}
         ${has(a.dek) ? `<p class="st-dek">${esc(a.dek)}</p>` : ''}
         <div class="st-meta">
-          <p class="st-by">${has(a.author) ? `<span class="st-author">By ${esc(a.author)}</span>` : ''}${published || read ? `<span class="st-times">${published ? `<span>Published ${time(published)}</span>` : ''}${updated ? `<span>Updated ${time(updated)}</span>` : ''}${read}</span>` : ''}</p>
+          <p class="st-by">${has(a.author) ? `<span class="st-author">By ${esc(a.author)}</span>` : ''}${published || read || fixed ? `<span class="st-times">${published ? `<span>Published ${time(published)}</span>` : ''}${updated ? `<span>Updated ${time(updated)}</span>` : ''}${read}${fixed}</span>` : ''}</p>
           ${share}
         </div>
       </header>
       ${lead}
       ${key}
       ${body ? `<div class="st-body">\n${body}\n      </div>` : ''}
+      ${after.html}
       ${topics.length ? `<nav class="st-tags" aria-label="Topics in this story"><span class="st-tags-label">Topics</span>${topics.map((t) => `<a href="${esc(t.href)}">${esc(t.name)}</a>`).join('')}</nav>` : ''}
     </article>
+    ${more.length ? `<section class="st-more" aria-labelledby="st-more-h"><h2 class="st-more-h" id="st-more-h">${moreLabel}</h2><div class="st-more-grid">${more.map((x) => storyCard(site, x, 'std')).join('')}</div></section>` : ''}
     ${rail}
   </div>
-</div>
-${keep.length ? `<section class="wrap st-more" aria-label="Keep reading">${sectionHead('Keep reading')}<div class="st-more-grid">${keep.map((x) => storyCard(site, x, 'std')).join('')}</div></section>` : ''}`;
+</div>`;
 
   const ld = {
     '@context': 'https://schema.org',
-    '@type': 'NewsArticle',
+    '@type': format ? format.type : 'NewsArticle',
     headline: a.title || '',
     mainEntityOfPage: link,
     url: link,
@@ -113,8 +274,9 @@ ${keep.length ? `<section class="wrap st-more" aria-label="Keep reading">${secti
   if (has(a.image)) ld.image = [abs(site, a.image)];
   if (secName) ld.articleSection = secName;
   if (topics.length) ld.keywords = topics.map((t) => t.name).join(', ');
-  if (mins) ld.timeRequired = `PT${mins}M`;
+  if (Number(a.readMins) > 0) ld.timeRequired = `PT${Math.round(a.readMins)}M`;
   if (has(a.author)) ld.author = { '@type': /\b(staff|newsroom|team|desk)\b/i.test(a.author) || a.author === site.name ? 'Organization' : 'Person', name: a.author };
+  if (after.fixes.length) ld.correction = after.fixes.map((c) => ({ '@type': 'CorrectionComment', text: c.text, ...(c.date ? { datePublished: c.date } : {}) }));
   const head = [
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
     published ? `<meta property="article:published_time" content="${esc(published)}">` : '',
@@ -130,5 +292,5 @@ ${keep.length ? `<section class="wrap st-more" aria-label="Keep reading">${secti
 }
 
 module.exports = function (site, layout) {
-  return site.articles.map((a) => page(site, a, layout));
+  return list(site.articles).map((a) => page(site, a, layout));
 };

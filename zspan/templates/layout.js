@@ -43,6 +43,23 @@ module.exports = function layout(site, { title, description, path = '/', body, a
 <div class="dr-sec dr-open"><div class="dr-head"><a href="/about/">${esc(site.name)}</a></div><div class="dr-links"><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/search/">Search</a></div></div>`;
 
   const nav = site.sections.map((s) => `<a href="${url.section(s.id)}">${esc(s.name)}</a>`).join('');
+
+  // Phones and tablets: the sections as a row of tabs you can swipe, always in reach under the logo.
+  const mtabs = [
+    `<a href="/"${cur(path === '/')}>Top</a>`,
+    ...(site.liveEvents || []).map((e) => `<a class="mtab-live" href="${url.event(e)}"${cur(path === url.event(e))}><i aria-hidden="true"></i>Live: ${esc(e.short || e.title)}</a>`),
+    ...site.sections.map((s) => `<a href="${url.section(s.id)}"${cur(active === s.id)}>${esc(s.name)}</a>`),
+  ].join('');
+  // Phones: an app-style bar at the thumb. One tap to the news, the updates, video, live TV and search.
+  const at = (...starts) => cur(starts.some((p) => (p === '/' ? path === '/' : path.startsWith(p))));
+  const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const tabbar = `<nav class="tabbar" aria-label="Quick links">
+<a href="/"${at('/')}>${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>')}<span>Home</span></a>
+<a href="${url.latest()}"${at('/latest/', '/live-updates/')}>${icon('<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>')}<span>Updates</span></a>
+<a href="${url.videos()}"${at('/video/')}>${icon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor"/>')}<span>Watch</span></a>
+<a class="tabbar-live${live.on ? ' is-on' : ''}" href="${url.live()}"${at('/live/')}>${icon('<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/>')}<span>Live TV</span></a>
+<a href="/search/"${at('/search/')}>${icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>')}<span>Search</span></a>
+</nav>`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -76,7 +93,8 @@ ${head}
       <a class="live-pill${live.on ? ' is-on' : ''}" href="${url.live()}"${cur(active === 'live')}><i aria-hidden="true"></i>${live.on ? 'Watch live' : 'Live TV'}</a>
     </div>
   </div>
-  <div class="drawer" id="drawer" hidden><div class="wrap drawer-in">${drawer}</div></div>
+  <nav class="mtabs" aria-label="Sections"><div class="mtabs-in" data-mtabs>${mtabs}</div></nav>
+  <div class="drawer" id="drawer" hidden><div class="wrap drawer-in"><div class="dr-trend"><span class="np-label">Trending</span>${trend}</div>${drawer}</div></div>
 </header>
 <div class="trend">
   <div class="wrap trend-in">
@@ -104,6 +122,7 @@ ${body}
   </div>
   <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. All rights reserved.</div>
 </footer>
+${tabbar}
 <script src="/js/site.js?v=${site.buildId}" defer></script>
 <script src="/js/ticker.js?v=${site.buildId}" defer></script>
 ${scripts.map((s) => `<script src="/js/${s}?v=${site.buildId}" defer></script>`).join('\n')}

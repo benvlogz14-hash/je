@@ -31,8 +31,22 @@
     runPage: function () { times(); fns.forEach(run); }
   };
 
+  // Phone tabs: bring the current section's tab into view (without moving the page).
+  function showTab() {
+    var row = document.querySelector('[data-mtabs]');
+    var on = row && row.querySelector('[aria-current]');
+    if (on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+  }
+  window.zspan.onPage(showTab);
+
   // Header: the three lines open the full menu, each tab's arrow opens its panel.
   var mast = document.querySelector('.mast');
+  // The big logo sits across two rows at the top of the page and tucks into the bar once you scroll.
+  if (mast) {
+    var stuck = function () { mast.classList.toggle('is-stuck', window.scrollY > 6); };
+    window.addEventListener('scroll', stuck, { passive: true });
+    stuck();
+  }
   var btn = document.querySelector('.menu-btn'), drawer = document.getElementById('drawer');
   function closeTabs(except) {
     document.querySelectorAll('.nav-item.is-open').forEach(function (it) {

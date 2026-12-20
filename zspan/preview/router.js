@@ -38,7 +38,7 @@
   }
 
   function markNav(hrefs) {
-    document.querySelectorAll('.nav a, .drawer a').forEach(function (a) {
+    document.querySelectorAll('.nav-link, .live-pill, .mtabs a, .tabbar a').forEach(function (a) {
       if (hrefs.indexOf(a.getAttribute('href')) !== -1) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
@@ -47,6 +47,7 @@
   function settle(extra) {
     var drawer = document.getElementById('drawer'), btn = document.querySelector('.menu-btn');
     if (drawer && !drawer.hidden) { drawer.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
+    document.querySelectorAll('.nav-item.is-open').forEach(function (it) { it.classList.remove('is-open'); });
     if (extra && extra.q != null) {
       var box = main.querySelector('input[type="search"], input[name="q"]');
       if (box) { box.value = extra.q; box.dispatchEvent(new Event('input', { bubbles: true })); }

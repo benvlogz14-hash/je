@@ -38,8 +38,9 @@ for (const f of walk(src).filter((f) => f.endsWith('.html'))) {
   const m = html.match(/<main id="main">([\s\S]*)<\/main>/);
   if (!m) continue;
   const title = (html.match(/<title>([\s\S]*?)<\/title>/) || [, 'zspan'])[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-  const head = html.slice(0, html.indexOf('<main id="main">'));
-  const current = [...head.matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]);
+  // Which menu links are marked as the current page, anywhere in the frame around <main>.
+  const frame = html.slice(0, html.indexOf('<main id="main">')) + html.slice(html.lastIndexOf('</main>'));
+  const current = [...new Set([...frame.matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]))];
   for (const s of html.matchAll(/<script src="\/js\/([^"?]+)[^"]*"[^>]*><\/script>/g)) scripts.add(s[1]);
   fs.writeFileSync(path.join(out, 'p', name + '.json'), '[\n' + JSON.stringify({ title, current, html: relHtml(m[1]) }) + '\n]\n');
   routes.push(name);
@@ -49,7 +50,7 @@ if (!shell) throw new Error('The home page is missing from dist/.');
 
 // The one page: the home page, with every page script loaded once and the router last.
 const order = ['site.js', 'ticker.js', ...[...scripts].filter((s) => s !== 'site.js' && s !== 'ticker.js')];
-const homeNav = [...shell.slice(0, shell.indexOf('<main id="main">')).matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]);
+const homeNav = [...new Set([...(shell.slice(0, shell.indexOf('<main id="main">')) + shell.slice(shell.lastIndexOf('</main>'))).matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]))];
 shell = shell
   .replace(/<script src="\/js\/[^"]+"[^>]*><\/script>\s*/g, '')
   .replace(/<link rel="canonical"[^>]*>\s*/, '').replace(/<link rel="alternate"[^>]*>\s*/, '')

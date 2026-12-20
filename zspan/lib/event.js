@@ -2,9 +2,10 @@
 // and by any other page that wants to point at a live event.
 //
 // Three helpers for other templates. Each returns an HTML string, or '' when there is nothing to show:
-//   liveStrip(site)      a full-width band for the top of the home page while an event is live
+//   liveStrip(site)      the lavender band for the home page while an event is live:
+//                        LIVE badge, the event's title, its newest three updates
 //   eventCard(site, e)   a compact card (badge, title, updated time, newest update) for lists and rails
-//   tickerChip(site)     a small red "LIVE: <short title>" link for the ticker bar
+//   tickerChip(site)     a small red "LIVE: <short name>" link for the ticker bar
 // Their look is in css/50-event.css. Every class starts with lv-ev- (the live channel page owns the rest of lv-).
 const { esc, url, time, fmtTime, fmtDate, sectionName } = require('./h');
 
@@ -12,12 +13,16 @@ const TZ = 'America/New_York';
 const list = (x) => (Array.isArray(x) ? x : []);
 const has = (v) => (typeof v === 'string' ? v.trim() !== '' : v != null && v !== false);
 const okDate = (iso) => has(iso) && !isNaN(new Date(iso));
+// A link we are willing to print: one of our own pages, or an ordinary web address.
+const okLink = (u) => typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(u);
 const isLive = (e) => !!e && e.status === 'live';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
 // An update's body as a list of blocks: a string (paragraph), { quote, by }, { list: [] } or { video: id }.
 const blocks = (x) => (Array.isArray(x && x.body) ? x.body : typeof (x && x.body) === 'string' ? x.body.split(/\n\s*\n/) : []);
-const kindOf = (x) => (x.kind === 'key' ? 'key' : x.kind === 'correction' ? 'fix' : '');
+// kind in the file -> the short name used in class names: 'key', 'catchup', 'fix' (a correction) or ''.
+const kindOf = (x) => (x.kind === 'key' ? 'key' : x.kind === 'catchup' ? 'catchup' : x.kind === 'correction' ? 'fix' : '');
+const KIND_LABEL = { key: 'Key moment', catchup: 'Catch up', fix: 'Correction' };
 const clip = (s, n) => {
   s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '\u2026';
@@ -108,7 +113,8 @@ function prepare(site) {
 }
 
 const entries = (e) => list(e && e.entries);
-const shortTitle = (e) => (has(e.shortTitle) ? e.shortTitle : clip(e.title, 48));
+// Two or three words for tight places (the trending line in the header uses the same field).
+const shortName = (e) => (has(e.short) ? e.short : clip(e.title, 40));
 const entryUrl = (e, x) => `${url.event(e)}#e-${encodeURIComponent(x.id)}`;
 
 // The badge: red with a pulsing dot while live, grey once coverage has ended.
@@ -117,28 +123,33 @@ function badge(e, { short = false } = {}) {
     ? '<span class="lv-ev-badge is-live"><i aria-hidden="true"></i>Live</span>'
     : `<span class="lv-ev-badge is-ended">${short ? 'Ended' : 'Coverage ended'}</span>`;
 }
-const kick = (site, e) => (has(e.section) ? `<span class="kicker">${esc(sectionName(site, e.section))}</span>` : '');
 
-// Home page band, shown only while at least one event is live:
-// the badge, the event's title, and its newest three updates side by side (a swipe row on phones).
-function liveStrip(site) {
-  prepare(site);
-  const live = list(site && site.liveEvents).filter((e) => e && has(e.title));
-  if (!live.length) return '';
-  const e = live[0];
+// The lavender band for one live event: the badge and the title in heavy white, then its newest three
+// updates on white cards (a swipe row on phones). block: a rounded block inside the page (the Live
+// coverage page uses it) instead of a band across the whole width.
+function band(site, e, { block = false, h = 'h2', more = 0 } = {}) {
   const newest = entries(e).slice(0, 3);
-  const more = live.length - 1;
-  const items = newest.map((x) => `<li><a class="lv-ev-strip-item" href="${esc(entryUrl(e, x))}">${time(x.time, 'lv-ev-strip-time')}<span class="lv-ev-strip-line">${esc(line(x, 120))}</span></a></li>`).join('');
-  return `<section class="lv-ev-strip" aria-label="Live coverage">
-<div class="wrap lv-ev-strip-in">
+  const items = newest.map((x) => {
+    const kind = kindOf(x);
+    return `<li><a class="lv-ev-strip-item" href="${esc(entryUrl(e, x))}"><span class="lv-ev-strip-when">${time(x.time, 'lv-ev-strip-time')}${kind === 'key' || kind === 'catchup' ? `<span class="lv-ev-strip-kind">${KIND_LABEL[kind]}</span>` : ''}</span><span class="lv-ev-strip-line">${esc(line(x, 120))}</span></a></li>`;
+  }).join('');
+  return `<section class="lv-ev-strip${block ? ' is-block' : ''}" aria-label="Live coverage: ${esc(shortName(e))}">
+<div class="${block ? '' : 'wrap '}lv-ev-strip-in">
 <div class="lv-ev-strip-main">
-<p class="lv-ev-strip-top">${badge(e)}${e.updated ? `<span class="lv-ev-strip-upd">Updated ${time(e.updated)}</span>` : ''}</p>
-<h2 class="lv-ev-strip-title"><a href="${url.event(e)}">${esc(e.title)}</a></h2>
-<p class="lv-ev-strip-links"><a class="more" href="${url.event(e)}">Follow live <span aria-hidden="true">→</span></a>${more > 0 ? `<a class="lv-ev-strip-also" href="${url.events()}">${more} more live</a>` : ''}</p>
+<p class="lv-ev-strip-top">${badge(e)}</p>
+<${h} class="lv-ev-strip-title"><a href="${url.event(e)}">${esc(e.title)}</a></${h}>
+<p class="lv-ev-strip-go"><a class="lv-ev-strip-btn" href="${url.event(e)}">Follow live <span aria-hidden="true">→</span></a>${more > 0 ? `<a class="lv-ev-strip-btn is-quiet" href="${url.events()}">${more} more live</a>` : ''}</p>
 </div>
 ${items ? `<ol class="lv-ev-strip-list" role="list" aria-label="Newest updates">${items}</ol>` : ''}
 </div>
 </section>`;
+}
+
+// Home page band, shown only while at least one event is live.
+function liveStrip(site) {
+  prepare(site);
+  const live = list(site && site.liveEvents).filter((e) => e && has(e.title) && has(e.slug));
+  return live.length ? band(site, live[0], { more: live.length - 1 }) : '';
 }
 
 // A compact card for lists and rails. opt.h: the heading tag (h3 unless told otherwise).
@@ -150,23 +161,23 @@ function eventCard(site, e, opt = {}) {
   const newest = all[0];
   const live = isLive(e);
   return `<article class="lv-ev-ecard${live ? ' is-live' : ''}">
-<p class="lv-ev-ecard-top">${badge(e, { short: true })}${kick(site, e)}</p>
+<p class="lv-ev-ecard-top">${badge(e, { short: true })}${has(e.section) ? `<span class="kicker">${esc(sectionName(site, e.section))}</span>` : ''}</p>
 <${H} class="lv-ev-ecard-title"><a href="${url.event(e)}">${esc(e.title)}</a></${H}>
 <p class="lv-ev-ecard-meta">${e.updated ? `<span>${live ? 'Updated' : 'Ended'} ${time(e.updated)}</span>` : ''}${all.length ? `<span>${plural(all.length, 'update')}</span>` : ''}</p>
 ${newest ? `<p class="lv-ev-ecard-line">${live ? time(newest.time, 'lv-ev-ecard-time') : ''}<span>${esc(line(newest, 120))}</span></p>` : ''}
 </article>`;
 }
 
-// The small red link for the ticker bar: "LIVE: <short title>".
+// The small red link for the ticker bar: "LIVE: <short name>".
 function tickerChip(site) {
   prepare(site);
-  const e = list(site && site.liveEvents).filter((e) => e && has(e.title))[0];
+  const e = list(site && site.liveEvents).filter((e) => e && has(e.title) && has(e.slug))[0];
   if (!e) return '';
-  return `<a class="lv-ev-tchip" href="${url.event(e)}"><i aria-hidden="true"></i><b>Live:</b> <span>${esc(shortTitle(e))}</span></a>`;
+  return `<a class="lv-ev-tchip" href="${url.event(e)}"><i aria-hidden="true"></i><b>Live:</b> <span>${esc(shortName(e))}</span></a>`;
 }
 
 module.exports = {
   liveStrip, eventCard, tickerChip,
   // shared with templates/event.js
-  prepare, entries, blocks, kindOf, text, line, clip, sig, badge, shortTitle, entryUrl, isLive, has, list, okDate, plural, clock, dayKey, dayName, fmtDate,
+  prepare, band, entries, blocks, kindOf, KIND_LABEL, text, line, clip, sig, badge, shortName, entryUrl, isLive, has, list, okDate, okLink, plural, clock, dayKey, dayName, fmtDate,
 };

@@ -1,6 +1,6 @@
 {
   "title": "Sample: Power is out across a made-up city as crews work through the night",
-  "shortTitle": "Sample: Citywide power outage",
+  "short": "Power outage",
   "dek": "Placeholder live coverage of an event that never happened. It shows how short, timestamped updates arrive at the top of this page while a story is still developing.",
   "section": "us",
   "status": "live",
@@ -45,7 +45,26 @@
       "by": "Sample Reporter",
       "body": [
         "Placeholder update. The utility says about 00 percent of affected homes are back on. Crews are now working on the lines that feed the west side, where the repair is more complicated.",
-        { "quote": "Placeholder quote. We expect steady progress from here, one area at a time.", "by": "a utility spokesperson" }
+        {
+          "quote": "Placeholder quote. We expect steady progress from here, one area at a time.",
+          "by": "a utility spokesperson"
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "time": "2026-12-20T07:05:00Z",
+      "kind": "catchup",
+      "title": "Sample: Just joining us? Here is where things stand",
+      "body": [
+        {
+          "list": [
+            "Placeholder: power went out across much of a made-up city late in the evening.",
+            "Placeholder: the utility blames a fault at one substation. Nobody is reported hurt.",
+            "Placeholder: the first neighborhoods are back on, and more are due through the night.",
+            "Placeholder: both hospitals are open on backup power. Buses are replacing night trains."
+          ]
+        }
       ]
     },
     {
@@ -55,11 +74,13 @@
       "title": "Sample: Where to charge a phone or warm up",
       "body": [
         "Placeholder update. The city has opened centers where people can charge phones, warm up and get information.",
-        { "list": [
-          "Placeholder: a community hall on the north side.",
-          "Placeholder: a library near the main station.",
-          "Placeholder: a school gym on the west side, open until power returns."
-        ] }
+        {
+          "list": [
+            "Placeholder: a community hall on the north side.",
+            "Placeholder: a library near the main station.",
+            "Placeholder: a school gym on the west side, open until power returns."
+          ]
+        }
       ]
     },
     {
@@ -78,7 +99,9 @@
       "by": "Second Sample Reporter",
       "body": [
         "Placeholder update with a video. A short clip like this one would show what the outage looks like on the ground. Any footage would be checked before it is posted here.",
-        { "video": "sample-short" }
+        {
+          "video": "sample-short"
+        }
       ]
     },
     {
@@ -116,7 +139,10 @@
       "by": "Second Sample Reporter",
       "body": [
         "Placeholder update from a reporter in one neighborhood. Streets are quiet, shops have closed early and neighbors are checking on each other with phone flashlights.",
-        { "quote": "Placeholder quote. The whole block went dark at once. We are fine, just cold and a bit bored.", "by": "a resident" }
+        {
+          "quote": "Placeholder quote. The whole block went dark at once. We are fine, just cold and a bit bored.",
+          "by": "a resident"
+        }
       ]
     },
     {
@@ -136,11 +162,13 @@
       "by": "Sample Reporter",
       "body": [
         "Placeholder update. The city is asking drivers to treat every dark signal as a stop sign and to stay off the roads if they can.",
-        { "list": [
-          "Placeholder: officers are directing traffic at 0 major crossings.",
-          "Placeholder: one tunnel is closed until its fans are back on.",
-          "Placeholder: emergency calls are being answered as normal."
-        ] }
+        {
+          "list": [
+            "Placeholder: officers are directing traffic at 0 major crossings.",
+            "Placeholder: one tunnel is closed until its fans are back on.",
+            "Placeholder: emergency calls are being answered as normal."
+          ]
+        }
       ]
     },
     {
@@ -149,7 +177,10 @@
       "kind": "update",
       "body": [
         "Placeholder update. The utility says it is aware of an outage affecting about 000 homes and has sent crews to find the cause. It has not given a time for power to return.",
-        { "quote": "Placeholder quote. We know this is hard on people and we are working as fast as we safely can.", "by": "a utility spokesperson" }
+        {
+          "quote": "Placeholder quote. We know this is hard on people and we are working as fast as we safely can.",
+          "by": "a utility spokesperson"
+        }
       ]
     },
     {

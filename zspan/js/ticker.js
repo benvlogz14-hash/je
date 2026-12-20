@@ -1,12 +1,15 @@
 // Runs on every page: keeps the live ticker and any [data-briefs] list fresh without a reload,
 // and shows a red "Breaking" bar when a breaking brief arrives while the page is open.
-// Other scripts can listen for the "zspan:briefs" event on document (detail: { briefs, fresh, changed, at }).
+// Nothing on the page is remembered between refreshes: the ticker and the lists are looked up each time,
+// so it also works when a page is swapped in without a reload (the click-around preview).
+// Other scripts can listen for "zspan:briefs" on document (detail: { briefs, fresh, changed, at }).
 (function () {
-  var DATA = '/data/briefs.json', EVERY = 60000, SPEED = 60; // px a second
   var z = window.zspan = window.zspan || {};
-  var track = document.querySelector('[data-ticker]');
-  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var known = null, fresh = {}, last = null, lastAt = 0, busy = false;
+  if (z.checkBriefs) return; // already running: one timer is enough
+  var DATA = '/data/briefs.json', EVERY = 60000, SPEED = 60; // SPEED: px a second
+  var NEW_FOR = 120000; // how long a brief that arrived while the page was open counts as new
+  var calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var known = null, arrived = {}, last = null, lastAt = 0, busy = false, data = null, dirty = false, waiting = false;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -14,6 +17,8 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  function track() { return document.querySelector('[data-ticker]'); }
+  function isNew(id) { return !!arrived[id] && Date.now() - arrived[id] < NEW_FOR; }
   // Same words as time() in lib/h.js; site.js then turns it into "12 min ago".
   function stamp(iso) {
     var d = new Date(iso);
@@ -42,39 +47,108 @@
   }
 
   // ---- Ticker ----
+  // The set is in the track twice so the slide can loop. The second copy is only for the eye:
+  // keyboards and screen readers get each brief once. With "reduce motion" there is no slide and no copy.
+  function tidy() {
+    var tr = track();
+    if (!tr) return;
+    var ticks = tr.querySelectorAll('.tick');
+    if (calm) {
+      if (!tr.hasAttribute('data-once')) for (var i = Math.ceil(ticks.length / 2); i < ticks.length; i++) ticks[i].remove();
+      tr.setAttribute('data-once', '');
+      return;
+    }
+    for (var j = Math.ceil(ticks.length / 2); j < ticks.length; j++) {
+      ticks[j].setAttribute('aria-hidden', 'true');
+      ticks[j].setAttribute('tabindex', '-1');
+    }
+  }
+  function slide(tr) { return !calm && tr && tr.getAnimations ? tr.getAnimations()[0] : null; }
+  // A steady speed whatever the length of the briefs.
   function pace() {
-    if (!track || calm) return;
-    var secs = Math.max(20, Math.round(track.scrollWidth / 2 / SPEED));
-    if (Math.abs((parseFloat(track.style.animationDuration) || 0) - secs) > 1) track.style.animationDuration = secs + 's';
+    var tr = track();
+    if (!tr || calm) return;
+    var secs = Math.max(20, Math.round(tr.scrollWidth / 2 / SPEED));
+    if (Math.abs((parseFloat(tr.style.animationDuration) || 0) - secs) > 1) tr.style.animationDuration = secs + 's';
   }
   function tickerIds() {
-    if (!track) return null;
-    var ids = [].map.call(track.querySelectorAll('.tick'), function (a) { return (a.getAttribute('href') || '').split('#b-')[1] || ''; });
-    return ids.slice(0, calm && track.hasAttribute('data-once') ? ids.length : ids.length / 2).join('|');
+    var tr = track();
+    if (!tr) return null;
+    var ids = [].map.call(tr.querySelectorAll('.tick'), function (a) { return (a.getAttribute('href') || '').split('#b-')[1] || ''; });
+    return ids.slice(0, tr.hasAttribute('data-once') ? ids.length : ids.length / 2).join('|');
   }
-  function drawTicker(list) {
-    if (!track) return;
+  function inUse(tr) { // someone is reading it (mouse over it) or is inside it with the keyboard
+    var view = tr.parentNode;
+    try { return !!view && (view.matches(':hover') || view.contains(document.activeElement)); } catch (e) { return false; }
+  }
+  function drawTicker(list, restart) {
+    var tr = track();
+    if (!tr) return;
+    if (inUse(tr)) { waiting = true; return; } // never pull a link away from under a hand: do it when they leave
+    waiting = false;
     var box = document.createDocumentFragment(), top = list.slice(0, 10);
     for (var pass = 0; pass < (calm ? 1 : 2); pass++) top.forEach(function (b) {
       var a = el('a', 'tick');
-      a.href = '/latest/#b-' + encodeURIComponent(b.id);
+      a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));
       a.appendChild(timeEl(b.time, 'tick-time'));
       a.appendChild(el('span', '', b.text));
       box.appendChild(a);
     });
-    track.textContent = '';
-    track.appendChild(box);
-    if (calm) track.setAttribute('data-once', '');
+    tr.textContent = '';
+    tr.appendChild(box);
+    tidy();
+    if (z.times) z.times(tr);
+    pace();
+    var anim = slide(tr);
+    if (anim && restart) { // news just came in: start again from the newest brief
+      try { anim.currentTime = 0; } catch (e) { /* older browser: it carries on from where it was */ }
+      var view = tr.parentNode;
+      view.classList.remove('bk-swap');
+      void view.offsetWidth;
+      view.classList.add('bk-swap');
+    }
   }
+  // Tabbing into the ticker: the slide is paused by the CSS; this brings the chosen brief to the front
+  // instead of letting the browser scroll the band sideways (which would leave the loop out of step).
+  document.addEventListener('focusin', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('.ticker-view .tick') : null;
+    if (!a || calm) return;
+    var tr = a.parentNode, view = tr.parentNode, keys = false;
+    view.scrollLeft = 0;
+    try { keys = a.matches(':focus-visible'); } catch (err) { keys = false; }
+    if (!keys) return; // a mouse press: the link is already under the pointer
+    var box = view.getBoundingClientRect(), at = a.getBoundingClientRect();
+    if (at.left >= box.left + 20 && at.right <= box.right - 36) return; // already in full view
+    var anim = slide(tr), half = tr.scrollWidth / 2;
+    if (!anim || !anim.effect || !half) return;
+    var x = at.left - tr.getBoundingClientRect().left - 26, length = anim.effect.getComputedTiming().duration;
+    try { anim.currentTime = Math.max(0, Math.min(.999, x / half)) * length; } catch (err) { /* leave it where it is */ }
+  });
+  function later() { var tr = track(); if (waiting && data && tr && !inUse(tr)) drawTicker(data, false); }
+  document.addEventListener('focusout', function () { if (waiting) setTimeout(later, 0); });
+  document.addEventListener('mouseout', function () { if (waiting) setTimeout(later, 0); });
+  // If anything else scrolls the band sideways (find-in-page does), put it back so the loop stays whole.
+  document.addEventListener('scroll', function (e) {
+    var v = e.target;
+    if (!calm && v && v.classList && v.classList.contains('ticker-view') && v.scrollLeft) v.scrollLeft = 0;
+  }, true);
 
   // ---- Lists: <ol class="briefs" data-briefs data-limit="6" data-section="world"> ----
+  // The same markup as briefItem() in lib/h.js, built from plain text only.
   function briefItem(b) {
-    var li = el('li', 'brief' + (b.breaking ? ' is-breaking' : '') + (fresh[b.id] ? ' is-new' : ''));
+    var li = el('li', 'brief' + (b.breaking ? ' is-breaking' : '') + (isNew(b.id) ? ' is-new' : ''));
     li.id = 'b-' + b.id;
-    li.appendChild(timeEl(b.time, 'brief-time'));
+    var top = el('p', 'brief-top');
+    top.appendChild(timeEl(b.time, 'brief-time'));
+    if (b.section) {
+      var sec = el('a', 'brief-sec', b.sectionName || b.section);
+      sec.setAttribute('href', '/section/' + encodeURIComponent(b.section) + '/');
+      top.appendChild(sec);
+    }
+    li.appendChild(top);
     var p = el('p', 'brief-text'), link = safeLink(b.link);
     if (b.breaking) { p.appendChild(el('b', 'tag-breaking', 'Breaking')); p.appendChild(document.createTextNode(' ')); }
-    if (link) { var a = el('a', '', b.text); a.href = link; p.appendChild(a); } else p.appendChild(document.createTextNode(b.text));
+    if (link) { var a = el('a', '', b.text); a.setAttribute('href', link); p.appendChild(a); } else p.appendChild(document.createTextNode(b.text));
     li.appendChild(p);
     return li;
   }
@@ -83,32 +157,39 @@
       var want = ol.getAttribute('data-section'), limit = parseInt(ol.getAttribute('data-limit'), 10) || 0;
       var rows = want ? list.filter(function (b) { return b.section === want; }) : list;
       if (limit > 0) rows = rows.slice(0, limit);
+      var sig = rows.map(function (b) { return [b.id, b.time, b.section, b.text, b.link || '', b.breaking ? 1 : 0, isNew(b.id) ? 1 : 0].join('\u0001'); }).join('\u0002');
+      if (ol.zspanSig === sig) return; // already showing exactly this
       var box = document.createDocumentFragment();
       rows.forEach(function (b) { box.appendChild(briefItem(b)); });
       ol.textContent = '';
       ol.appendChild(box);
+      ol.zspanSig = sig;
+      if (z.times) z.times(ol);
     });
   }
 
-  // ---- Breaking bar ----
+  // ---- Breaking bar (sits right under the ticker band) ----
   function breaking(list) {
     var off = store('zspan.bk.off') || [], live = store('zspan.bk.live');
     var b = list.filter(function (x) {
-      return x.breaking && off.indexOf(String(x.id)) < 0 && (fresh[x.id] || String(x.id) === live) && Date.now() - new Date(x.time) < 3 * 3600000;
+      return x.breaking && off.indexOf(String(x.id)) < 0 && (arrived[x.id] || String(x.id) === live) && Date.now() - new Date(x.time) < 3 * 3600000;
     })[0];
     var bar = document.querySelector('.bk-bar');
     if (!b) { if (bar) bar.remove(); return; }
-    if (bar && bar.getAttribute('data-id') === String(b.id)) return;
+    if (bar && bar.getAttribute('data-id') === String(b.id)) {
+      var shown = bar.querySelector('.bk-text');
+      if (shown && shown.textContent !== b.text) shown.textContent = b.text; // corrected since it went up
+      return;
+    }
     if (bar) bar.remove();
     store('zspan.bk.live', String(b.id));
     bar = el('div', 'bk-bar');
     bar.setAttribute('role', 'alert');
     bar.setAttribute('data-id', b.id);
     var inner = el('div', 'wrap bk-in'), a = el('a', 'bk-text', b.text), x = el('button', 'bk-x');
-    a.href = '/latest/#b-' + encodeURIComponent(b.id);
+    a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));
     x.type = 'button';
     x.setAttribute('aria-label', 'Dismiss breaking news');
-    x.textContent = '\u00d7';
     x.addEventListener('click', function () {
       var gone = store('zspan.bk.off') || [];
       gone.push(String(b.id));
@@ -136,20 +217,19 @@
       var list = clean(JSON.parse(text)), first = known === null, changed = !first && text !== last, added = [];
       if (first) known = {};
       list.forEach(function (b) {
-        if (!known[b.id]) { known[b.id] = 1; if (!first) { fresh[b.id] = 1; added.push(b.id); } }
+        if (!known[b.id]) { known[b.id] = 1; if (!first) { arrived[b.id] = Date.now(); added.push(b.id); } }
       });
       // On the first look, redraw only if the page itself is older than the data.
-      var stale = first && tickerIds() !== null && tickerIds() !== list.slice(0, 10).map(function (b) { return b.id; }).join('|');
+      var ids = first ? tickerIds() : null;
+      var stale = first && ids !== null && ids !== list.slice(0, 10).map(function (b) { return String(b.id); }).join('|');
       last = text;
-      z.briefs = list;
-      if (changed || stale) {
-        drawTicker(list);
-        drawLists(list);
-        if (z.times) z.times(document);
-        pace();
-      }
+      data = z.briefs = list;
+      z.briefsAt = new Date();
+      if (changed || stale) dirty = true;
+      if (changed || stale || waiting) drawTicker(list, added.length > 0);
+      if (dirty) drawLists(list);
       breaking(list);
-      document.dispatchEvent(new CustomEvent('zspan:briefs', { detail: { briefs: list, fresh: added, changed: changed || stale, at: new Date() } }));
+      document.dispatchEvent(new CustomEvent('zspan:briefs', { detail: { briefs: list, fresh: added, changed: changed || stale, at: z.briefsAt } }));
     }).catch(function () { /* offline or a bad file: keep what is on the page */ }).then(function () { busy = false; });
   }
 
@@ -157,13 +237,11 @@
   z.safeLink = safeLink;
   z.checkBriefs = check;
 
-  if (track && calm) { // no sliding: show the set once, so it can be scrolled by hand without repeats
-    var ticks = track.querySelectorAll('.tick');
-    for (var i = ticks.length / 2; i < ticks.length; i++) ticks[i].remove();
-    track.setAttribute('data-once', '');
-  }
+  tidy();
   pace();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(pace);
+  // A page swapped in later comes with the lists it was built with: bring them up to date with what we already know.
+  if (z.onPage) z.onPage(function () { if (data && dirty) drawLists(data); });
   check();
   setInterval(function () { if (!document.hidden) check(); }, EVERY);
   document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastAt > 10000) check(); });

@@ -1,72 +1,94 @@
-// The live updates page: section filter, "N new updates", copy link, jump to #b-<id>.
-// The briefs themselves arrive through js/ticker.js (the "zspan:briefs" event).
+// The live updates page (/latest/): section filter, "N new updates", Show older, copy link, jump to #b-<id>.
+// The briefs themselves arrive through js/ticker.js (the "zspan:briefs" event, and zspan.briefs for a page opened later).
+// Start-up is in init(), registered with zspan.onPage: it runs on a normal page load and again whenever
+// a page is swapped in without a reload (the click-around preview), and does nothing on other pages.
 (function () {
-  var feed = document.querySelector('[data-lt-feed]');
-  if (!feed) return;
-  var z = window.zspan || {};
-  var chips = document.querySelector('[data-lt-chips]'), newBtn = document.querySelector('[data-lt-new]');
-  var none = document.querySelector('[data-lt-none]'), checked = document.querySelector('[data-lt-checked]');
-  var filter = '', pending = [], names = {};
+  var z = window.zspan = window.zspan || {};
+  if (z.latestPage) return; // loaded twice: once is enough
+  z.latestPage = true;
   var TZ = 'America/New_York';
+  var S = null;    // everything about the feed that is on the page right now (null on other pages)
+  var want = null; // a brief asked for just before this page opened: { id, at }
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  function byId(id) { return document.getElementById('b-' + id); }
-  function dayKey(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: TZ }); }
-  function dayName(key) {
-    if (!key) return 'Earlier';
-    var name = new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-    if (key === dayKey(Date.now())) return 'Today · ' + name;
-    if (key === dayKey(Date.now() - 86400000)) return 'Yesterday · ' + name;
-    return name;
+  function onePage() { return !!window.ZSPAN_ROUTES; } // the click-around preview: its address bar belongs to the preview
+  function calm() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function okTime(iso) { return !!iso && !isNaN(new Date(iso)); }
+  function safe(link) { return z.safeLink ? z.safeLink(link) : ''; }
+  function byId(id) { var n = document.getElementById('b-' + id); return n && S && S.feed.contains(n) ? n : null; }
+  function idOf(li) { return li.id.slice(2); }
+  function items() { return [].slice.call(S.feed.querySelectorAll('.lt-item')); }
+  function match(section) { return !S.filter || section === S.filter; }
+  function times() { if (z.times) z.times(S.feed); }
+
+  function dayKey(iso) { return okTime(iso) ? new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ }) : ''; }
+  // ["Today", "Sunday, December 20"], ["Yesterday", ...], or ["Friday", "December 18, 2026"] for older days.
+  function dayParts(key) {
+    if (!key) return ['Earlier', ''];
+    var d = new Date(key + 'T12:00:00Z');
+    var near = key === dayKey(Date.now()) ? 'Today' : key === dayKey(Date.now() - 86400000) ? 'Yesterday' : '';
+    if (near) return [near, d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })];
+    return [d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })];
   }
-  function nameDays() { feed.querySelectorAll('.lt-day').forEach(function (s) { s.querySelector('.lt-day-h').textContent = dayName(s.getAttribute('data-day')); }); }
+  function dayHead(h, key) {
+    var parts = dayParts(key);
+    h.textContent = '';
+    h.appendChild(el('span', 'lt-day-name', parts[0]));
+    if (parts[1]) { h.appendChild(document.createTextNode(' ')); h.appendChild(el('span', 'lt-day-date', parts[1])); }
+  }
+  function nameDays() { S.feed.querySelectorAll('.lt-day').forEach(function (s) { dayHead(s.querySelector('.lt-day-h'), s.getAttribute('data-day')); }); }
 
   // The same markup templates/latest.js writes, built from plain text only.
   function item(b) {
     var li = el('li', 'brief lt-item' + (b.breaking ? ' is-breaking' : ''));
     li.id = 'b-' + b.id;
     li.setAttribute('data-section', b.section || '');
-    var when = el('div', 'lt-when'), d = new Date(b.time);
-    if (!isNaN(d)) {
-      when.appendChild(el('span', 'lt-clock', d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'));
-      if (z.briefTime) when.appendChild(z.briefTime(b.time, 'lt-ago'));
+    var top = el('p', 'brief-top lt-top');
+    if (okTime(b.time)) {
+      top.appendChild(el('span', 'lt-clock', new Date(b.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'));
+      if (z.briefTime) top.appendChild(z.briefTime(b.time, 'brief-time lt-ago'));
     }
-    var body = el('div', 'lt-body');
     if (b.section) {
-      var kick = el('p', 'lt-kick'), k = el(names[b.section] ? 'a' : 'span', 'kicker', names[b.section] || b.section);
-      if (names[b.section]) k.href = '/section/' + encodeURIComponent(b.section) + '/';
-      kick.appendChild(k);
-      body.appendChild(kick);
+      var name = S.names[b.section] || b.sectionName, sec = el(S.names[b.section] ? 'a' : 'span', 'brief-sec lt-sec', name || b.section);
+      if (S.names[b.section]) sec.setAttribute('href', '/section/' + encodeURIComponent(b.section) + '/');
+      top.appendChild(sec);
     }
+    li.appendChild(top);
     var text = el('p', 'brief-text lt-text');
     if (b.breaking) { text.appendChild(el('b', 'tag-breaking', 'Breaking')); text.appendChild(document.createTextNode(' ')); }
     text.appendChild(document.createTextNode(b.text));
-    body.appendChild(text);
-    var acts = el('p', 'lt-acts'), link = z.safeLink ? z.safeLink(b.link) : '';
-    if (link) { var more = el('a', 'lt-more', 'Read more \u2192'); more.href = link; acts.appendChild(more); }
+    li.appendChild(text);
+    var acts = el('p', 'lt-acts'), link = safe(b.link);
+    if (link) { var more = el('a', 'lt-more', 'Read more \u2192'); more.setAttribute('href', link); acts.appendChild(more); }
     var copy = el('a', 'lt-copy', 'Copy link');
-    copy.href = '#b-' + b.id;
+    copy.setAttribute('href', '#b-' + b.id);
     copy.setAttribute('aria-label', 'Copy a link to this update');
     acts.appendChild(copy);
-    body.appendChild(acts);
-    li.appendChild(when);
-    li.appendChild(body);
+    li.appendChild(acts);
     return li;
   }
-  function textOf(li) { var t = li.querySelector('.lt-text'); return t && t.lastChild ? t.lastChild.textContent : ''; }
+  // What an entry says, to spot one that was corrected after it went up.
+  function said(b) { return [b.text, b.breaking ? 1 : 0, b.section || '', safe(b.link), okTime(b.time) ? b.time : ''].join('\u0001'); }
+  function shows(li) {
+    var t = li.querySelector('.lt-text'), more = li.querySelector('.lt-more'), time = li.querySelector('time');
+    return [t && t.lastChild ? t.lastChild.textContent : '', li.classList.contains('is-breaking') ? 1 : 0, li.getAttribute('data-section') || '',
+      more ? more.getAttribute('href') : '', time ? time.getAttribute('datetime') : ''].join('\u0001');
+  }
 
   // Put a brief in its day, keeping newest first.
   function place(b, fresh) {
-    var key = dayKey(b.time), day = null, days = feed.querySelectorAll('.lt-day');
+    var key = dayKey(b.time), day = null, days = S.feed.querySelectorAll('.lt-day');
     for (var i = 0; i < days.length; i++) if (days[i].getAttribute('data-day') === key) day = days[i];
     if (!day) {
       day = el('section', 'lt-day');
       day.setAttribute('data-day', key);
-      day.appendChild(el('h2', 'lt-day-h', dayName(key)));
+      var h = el('h2', 'lt-day-h');
+      dayHead(h, key);
+      day.appendChild(h);
       day.appendChild(el('ol', 'briefs lt-list'));
       var before = null;
       for (var j = 0; j < days.length && !before; j++) if (days[j].getAttribute('data-day') < key) before = days[j];
-      feed.insertBefore(day, before);
+      S.feed.insertBefore(day, before);
     }
     var list = day.querySelector('.lt-list'), li = item(b), at = new Date(b.time).getTime(), next = null, rows = list.children;
     for (var r = 0; r < rows.length && !next; r++) {
@@ -75,112 +97,258 @@
     }
     if (fresh) li.classList.add('is-new');
     list.insertBefore(li, next);
-    var chip = chips && b.section ? chips.querySelector('[data-section="' + (window.CSS && CSS.escape ? CSS.escape(b.section) : b.section) + '"]') : null;
+    var chip = S.chips && b.section ? [].filter.call(S.chips.children, function (c) { return c.getAttribute('data-section') === b.section; })[0] : null;
     if (chip) chip.hidden = false;
     return li;
   }
+  function drop(li) { var ol = li.parentNode; li.remove(); if (ol && !ol.children.length && ol.parentNode) ol.parentNode.remove(); }
 
-  function applyFilter() {
+  // From the newest data: what is waiting to be shown (newer than the page's oldest brief) and what is older than the page.
+  function sortOut() {
+    var list = S.data || [], lastOn = -1;
+    list.forEach(function (b, i) { if (byId(b.id)) lastOn = i; });
+    S.pending = [];
+    S.rest = [];
+    list.forEach(function (b, i) { if (!byId(b.id)) (i > lastOn ? S.rest : S.pending).push(b); });
+  }
+
+  // Shows what fits the chosen section, then sets every control around the feed to match.
+  function refresh() {
     var shown = 0;
-    feed.querySelectorAll('.lt-day').forEach(function (day) {
+    S.feed.querySelectorAll('.lt-day').forEach(function (day) {
       var any = 0;
       day.querySelectorAll('.lt-item').forEach(function (li) {
-        var on = !filter || li.getAttribute('data-section') === filter;
+        var on = match(li.getAttribute('data-section'));
         li.hidden = !on;
         if (on) any++;
       });
       day.hidden = !any;
       shown += any;
     });
-    if (none) { none.hidden = shown > 0; if (!shown) none.textContent = filter ? 'No updates in this section yet.' : 'No updates yet. Check back soon.'; }
-    if (chips) chips.querySelectorAll('.lt-chip').forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-section') === filter)); });
-  }
-  function showButton() {
-    if (!newBtn) return;
-    var n = pending.filter(function (b) { return !filter || b.section === filter; }).length;
-    if (!n && pending.length) return flush(false); // nothing the reader can see would move
-    newBtn.hidden = !n;
-    newBtn.textContent = n === 1 ? '1 new update' : n + ' new updates';
-  }
-  function flush(scroll) {
-    var first = null;
-    pending.sort(function (a, b) { return new Date(a.time) - new Date(b.time); }).forEach(function (b) { if (!byId(b.id)) first = place(b, true); });
-    pending = [];
-    if (newBtn) newBtn.hidden = true;
-    if (z.times) z.times(feed);
-    applyFilter();
-    if (scroll && first) {
-      var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-      var top = feed.getBoundingClientRect().top + window.pageYOffset - 150;
-      window.scrollTo({ top: Math.max(0, top), behavior: calm ? 'auto' : 'smooth' });
+    if (S.chips) [].forEach.call(S.chips.children, function (c) { c.setAttribute('aria-pressed', String((c.getAttribute('data-section') || '') === S.filter)); });
+
+    var waiting = S.pending.filter(function (b) { return match(b.section); }).length;
+    if (!waiting && S.pending.length) return release(false); // nothing the reader can see would move: just add them
+    if (S.newBtn) {
+      S.newBtn.hidden = !waiting;
+      if (waiting) S.newBtn.textContent = waiting === 1 ? '1 new update' : waiting + ' new updates';
+    }
+    var older = S.rest.filter(function (b) { return match(b.section); }).length;
+    if (S.data) { // until the data is in, the page's own Show older button stays as it was built
+      if (S.older) S.older.hidden = !older;
+      if (S.olderBtn && older) S.olderBtn.textContent = 'Show ' + Math.min(older, S.page) + ' older ' + (Math.min(older, S.page) === 1 ? 'update' : 'updates');
+      if (S.end) S.end.hidden = !!older || !shown;
+    }
+    if (S.none) {
+      S.none.hidden = shown > 0 || waiting > 0 || older > 0;
+      if (!shown) S.none.textContent = S.filter ? 'No updates in this section yet.' : 'No updates yet. Check back soon.';
     }
   }
 
-  // Arriving on /latest/#b-<id> (or pressing a ticker item on this page): show that brief.
-  function jump(smooth) {
-    var id = decodeURIComponent((location.hash || '').replace(/^#b-/, ''));
-    if (!/^#b-/.test(location.hash) || !id) return;
-    if (pending.some(function (b) { return String(b.id) === id; })) flush(false);
+  // The "N new updates" button: put the waiting briefs in, newest on top.
+  function release(scroll) {
+    var first = null;
+    S.pending.slice().sort(function (a, b) { return new Date(a.time) - new Date(b.time); }).forEach(function (b) { if (!byId(b.id)) first = place(b, true); });
+    S.pending = [];
+    times();
+    refresh();
+    if (scroll && first) {
+      first.setAttribute('tabindex', '-1');
+      first.focus({ preventScroll: true }); // the keyboard carries on from the newest update
+      var top = S.feed.getBoundingClientRect().top + window.pageYOffset - 150;
+      window.scrollTo({ top: Math.max(0, top), behavior: calm() ? 'instant' : 'smooth' });
+    }
+  }
+
+  // "Show older updates": the next page of briefs that fit the chosen section. Returns the first one added.
+  function older() {
+    var added = 0, first = null;
+    while (S.rest.length && added < S.page) {
+      var b = S.rest.shift(), li = place(b, false);
+      if (match(b.section)) { added++; if (!first) first = li; }
+    }
+    times();
+    refresh();
+    return first;
+  }
+  // A section with only a few briefs on the page: bring in older ones until it has a page's worth.
+  function fill() {
+    var guard = 0;
+    while (guard++ < 200 && S.rest.some(function (b) { return match(b.section); }) &&
+      items().filter(function (li) { return !li.hidden; }).length < S.page) older();
+  }
+
+  // Makes sure one brief is on the page and in view of the filter. Returns it, or null when there is no such brief.
+  function reveal(id) {
+    id = String(id);
+    if (S.pending.some(function (b) { return String(b.id) === id; })) release(false);
     var li = byId(id);
-    if (!li) return;
-    if (li.hidden) { filter = ''; applyFilter(); }
-    feed.querySelectorAll('.is-target').forEach(function (x) { x.classList.remove('is-target'); });
+    if (!li) {
+      var at = -1;
+      S.rest.forEach(function (b, i) { if (String(b.id) === id) at = i; });
+      if (at < 0) return null;
+      S.rest.splice(0, at + 1).forEach(function (b) { place(b, false); }); // everything down to it, so there are no holes
+      times();
+      li = byId(id);
+    }
+    if (li && !match(li.getAttribute('data-section'))) S.filter = '';
+    refresh();
+    return li;
+  }
+  function mark(li) {
+    S.feed.querySelectorAll('.is-target').forEach(function (x) { if (x !== li) x.classList.remove('is-target'); });
     li.classList.add('is-target');
-    var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    li.scrollIntoView({ block: 'start', behavior: smooth && !calm ? 'smooth' : 'auto' });
+  }
+  function jump(id, smooth) {
+    var li = reveal(id);
+    if (!li) { if (!S.data) S.wantId = id; return; } // not in the page: look again when the data is in
+    mark(li);
+    li.scrollIntoView({ block: 'start', behavior: smooth && !calm() ? 'smooth' : 'instant' });
+  }
+  // Arriving on /latest/#b-<id>. Any other hash is not ours and is left alone.
+  function fromHash(smooth) {
+    if (!S || onePage()) return;
+    var m = /^#b-(.+)$/.exec(location.hash || '');
+    if (!m) return;
+    var id = m[1];
+    try { id = decodeURIComponent(id); } catch (e) { /* use it as written */ }
+    jump(id, smooth);
   }
 
-  if (chips) {
-    chips.querySelectorAll('.lt-chip').forEach(function (c) { if (c.getAttribute('data-section')) names[c.getAttribute('data-section')] = c.textContent; });
-    chips.hidden = false;
-    chips.addEventListener('click', function (e) {
-      var c = e.target.closest('.lt-chip');
-      if (!c) return;
-      filter = c.getAttribute('data-section') || '';
-      if (pending.length) flush(false); else applyFilter();
+  function onBriefs(list, at) {
+    if (!S || !Array.isArray(list)) return;
+    S.data = list;
+    if (S.checked && at && at.toLocaleTimeString) S.checked.textContent = 'Last checked ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.';
+    var here = {};
+    list.forEach(function (b) { here[b.id] = b; });
+    items().forEach(function (li) {
+      var b = here[idOf(li)];
+      if (!b) return drop(li); // withdrawn
+      if (shows(li) !== said(b)) { // corrected after it was posted: swap it in place
+        var fresh = item(b);
+        fresh.hidden = li.hidden;
+        if (li.classList.contains('is-target')) fresh.classList.add('is-target');
+        li.parentNode.replaceChild(fresh, li);
+      }
     });
+    sortOut();
+    if (!items().length && S.rest.length) older(); // the page came with no briefs: show the first page now
+    if (S.wantOlder) { clearTimeout(S.olderTimer); S.wantOlder = false; if (S.olderNote) S.olderNote.textContent = ''; focusOn(older()); }
+    times();
+    refresh();
+    if (S.wantId != null) { var id = S.wantId; S.wantId = null; var li = reveal(id); if (li) { mark(li); li.scrollIntoView({ block: 'start', behavior: 'instant' }); } }
   }
-  if (newBtn) newBtn.addEventListener('click', function () { flush(true); });
+  function focusOn(li) { if (li) { li.setAttribute('tabindex', '-1'); li.focus({ preventScroll: true }); } }
 
-  feed.addEventListener('click', function (e) {
-    var a = e.target.closest('.lt-copy');
-    if (!a) return;
-    e.preventDefault();
-    var hash = a.getAttribute('href'), link = location.origin + location.pathname + hash;
-    try { history.replaceState(null, '', hash); } catch (err) { /* fine */ }
+  function copyLink(a) {
+    var li = a.closest('.lt-item'), hash = a.getAttribute('href');
+    var link = onePage() ? location.href.split('#')[0] + '#latest' : location.origin + location.pathname + hash;
+    if (!onePage()) { try { history.replaceState(null, '', hash); } catch (err) { /* fine */ } }
+    if (li) mark(li);
     var done = function (ok) {
-      a.textContent = ok ? 'Link copied' : 'Link is in the address bar';
-      setTimeout(function () { a.textContent = 'Copy link'; }, 2200);
+      if (!S) return;
+      if (S.copied && S.copied !== a) S.copied.textContent = 'Copy link';
+      clearTimeout(S.copyTimer);
+      S.copied = a;
+      a.textContent = ok ? 'Link copied' : onePage() ? 'Not copied' : 'Link is in the address bar';
+      S.copyTimer = setTimeout(function () { a.textContent = 'Copy link'; }, 2200);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); });
-    else done(false);
+    var old = function () { // browsers without the clipboard permission
+      var t = document.createElement('textarea'), ok = false;
+      t.value = link; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(t);
+      a.focus({ preventScroll: true });
+      done(ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(function () { done(true); }, old);
+    else old();
+  }
+
+  function stop() {
+    if (!S) return;
+    clearInterval(S.dayTimer);
+    clearTimeout(S.copyTimer);
+    clearTimeout(S.olderTimer);
+    S = null;
+  }
+
+  function init() {
+    var feed = document.querySelector('[data-lt-feed]');
+    if (!feed) { stop(); return; }       // another page
+    if (S && S.feed === feed) return;    // this feed is already set up
+    stop();
+    var root = feed.closest('.lt') || document;
+    S = {
+      feed: feed, chips: root.querySelector('[data-lt-chips]'), newBtn: root.querySelector('[data-lt-new]'), none: root.querySelector('[data-lt-none]'),
+      checked: root.querySelector('[data-lt-checked]'), older: root.querySelector('[data-lt-older]'), olderBtn: root.querySelector('[data-lt-older-btn]'),
+      olderNote: root.querySelector('[data-lt-older-note]'), end: root.querySelector('[data-lt-end]'),
+      page: parseInt(feed.getAttribute('data-page'), 10) || 30, filter: '', pending: [], rest: [], data: null, names: {},
+      wantId: null, wantOlder: false, dayTimer: 0, copyTimer: 0, olderTimer: 0, copied: null
+    };
+    var me = S;
+
+    if (S.chips) {
+      [].forEach.call(S.chips.children, function (c) { if (c.getAttribute('data-section')) S.names[c.getAttribute('data-section')] = c.textContent; });
+      S.chips.hidden = false;
+      S.chips.addEventListener('click', function (e) {
+        var c = e.target.closest('.lt-chip');
+        if (!c || S !== me) return;
+        S.filter = c.getAttribute('data-section') || '';
+        if (S.pending.length) release(false); else refresh();
+        fill();
+      });
+    }
+    if (S.newBtn) S.newBtn.addEventListener('click', function () { if (S === me) release(true); });
+    if (S.olderBtn) S.olderBtn.addEventListener('click', function () {
+      if (S !== me) return;
+      if (S.data) { focusOn(older()); return; }
+      // The data has not arrived yet (slow or lost connection): ask again and wait for it.
+      S.wantOlder = true;
+      if (S.olderNote) S.olderNote.textContent = 'Loading older updates...';
+      if (z.checkBriefs) z.checkBriefs();
+      clearTimeout(S.olderTimer);
+      S.olderTimer = setTimeout(function () {
+        if (S !== me || !S.wantOlder) return;
+        S.wantOlder = false;
+        if (S.olderNote) S.olderNote.textContent = 'Older updates could not load. Check your connection and try again.';
+      }, 6000);
+    });
+    feed.addEventListener('click', function (e) {
+      var a = e.target.closest('.lt-copy');
+      if (!a || S !== me) return;
+      e.preventDefault();
+      copyLink(a);
+    });
+
+    nameDays();
+    S.dayTimer = setInterval(function () { // "Today" becomes "Yesterday" at midnight
+      if (S !== me || !document.contains(feed)) { if (S === me) stop(); else clearInterval(me.dayTimer); return; }
+      nameDays();
+    }, 600000);
+
+    if (z.briefs) onBriefs(z.briefs, z.briefsAt); // the ticker already has the data (a page opened later)
+    if (want && Date.now() - want.at < 8000) { var li = reveal(want.id); if (li) mark(li); else if (!S.data) S.wantId = want.id; }
+    else if (!onePage() && location.hash) setTimeout(function () { if (S === me) fromHash(false); }, 60);
+    want = null;
+  }
+
+  // These three listen on the document, once, and do nothing unless the feed is on the page.
+  document.addEventListener('zspan:briefs', function (e) { var d = e.detail || {}; onBriefs(d.briefs, d.at); });
+  window.addEventListener('hashchange', function () { fromHash(true); });
+  // A link to one brief (the ticker, the Breaking bar): make sure that brief is on the page before the browser
+  // or the preview goes looking for it. Opening the page from elsewhere, remember which one was asked for.
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    var m = a ? /^\/latest\/#b-(.+)$/.exec(a.getAttribute('href') || '') : null;
+    if (!m) return;
+    var id = m[1];
+    try { id = decodeURIComponent(id); } catch (err) { /* use it as written */ }
+    if (S && document.contains(S.feed)) { var li = reveal(id); if (li) mark(li); }
+    else want = { id: id, at: Date.now() };
   });
 
-  document.addEventListener('zspan:briefs', function (e) {
-    var d = e.detail || {}, list = d.briefs || [], here = {};
-    if (checked && d.at) checked.textContent = 'Last checked ' + d.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.';
-    list.forEach(function (b) {
-      here[b.id] = 1;
-      var li = byId(b.id);
-      if (li) { // corrected after it was posted: swap the words in place
-        if (textOf(li) !== b.text || li.classList.contains('is-breaking') !== !!b.breaking) {
-          var fresh = item(b);
-          fresh.hidden = li.hidden;
-          li.parentNode.replaceChild(fresh, li);
-        }
-      } else if (!pending.some(function (p) { return p.id === b.id; })) pending.push(b);
-    });
-    pending = pending.filter(function (b) { return here[b.id]; });
-    feed.querySelectorAll('.lt-item').forEach(function (li) { // withdrawn briefs go
-      if (!here[li.id.slice(2)]) { var ol = li.parentNode; li.remove(); if (!ol.children.length) ol.parentNode.remove(); }
-    });
-    if (z.times) z.times(feed);
-    applyFilter();
-    showButton();
-  });
-
-  nameDays();
-  setInterval(nameDays, 600000);
-  window.addEventListener('hashchange', function () { jump(true); });
-  if (location.hash) setTimeout(function () { jump(false); }, 60);
+  if (z.onPage) z.onPage(init); else init();
 })();

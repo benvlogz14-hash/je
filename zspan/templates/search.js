@@ -2,35 +2,51 @@
 const { esc, url, sectionName } = require('../lib/h');
 
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') : s; };
-const words = (body) => (Array.isArray(body) ? body : [body]).map((p) => (typeof p === 'string' ? p : p && (p.h || p.quote || p.text || ''))).filter(Boolean).join(' ');
+const list = (x) => (Array.isArray(x) ? x : []);
+// The words of a story body or a live update: paragraphs, subheads, quotes and list items.
+const words = (body) => list(typeof body === 'string' ? [body] : body).map((p) => (typeof p === 'string' ? p : p && [p.h, p.quote, p.text, ...list(p.list)].filter((x) => typeof x === 'string').join(' '))).filter(Boolean).join(' ');
 
 module.exports = function (site, layout) {
   const sec = (id) => (id ? sectionName(site, id) : '');
-  // Short keys keep the file small: t title, d dek, s section, k tags and author, b body text, at time, u address, n length (s).
+  // Short keys keep the file small: t title, d dek, s section, k extra words (tags, author), b body text,
+  // at time, u address, n a number (video length in seconds, stories in a topic), x 1 for live or breaking.
   const index = {
-    stories: (site.articles || []).filter((a) => a && a.title).map((a) => ({
+    stories: list(site.articles).filter((a) => a && a.title && a.slug).map((a) => ({
       t: a.title, d: a.dek || '', s: sec(a.section), k: [].concat(a.tags || [], a.author || []).join(' '),
-      b: clip([].concat(a.keyPoints || []).join(' ') + ' ' + words(a.body), 600), at: a.updated || a.published || '', u: url.story(a),
+      b: clip(list(a.keyPoints).join(' ') + ' ' + words(a.body), 600), at: a.updated || a.published || '', u: url.story(a),
     })),
-    videos: (site.videos || []).filter((v) => v && v.title && v.id).map((v) => ({
-      t: v.title, d: v.dek || '', s: sec(v.section), at: v.published || '', u: url.video(v), n: Math.round(v.duration || 0),
+    // Live coverage: pages that follow one event (/live-updates/<name>/).
+    events: (typeof url.event === 'function' ? list(site.events) : []).filter((e) => e && e.title && e.slug).map((e) => ({
+      t: e.title, d: e.dek || '', s: sec(e.section), at: e.updated || e.started || '', u: url.event(e), x: e.status === 'live' ? 1 : 0,
+      b: clip([...list(e.summary), ...list(e.entries).map((x) => (x && x.title) || '')].filter((x) => typeof x === 'string' && x).join(' ') + ' ' + list(e.entries).map((x) => words(x && x.body)).join(' '), 600),
     })),
-    briefs: (site.briefs || []).filter((b) => b && b.text && b.id != null).map((b) => ({
+    topics: (typeof url.topic === 'function' ? Object.values(site.topics || {}) : []).filter((t) => t && t.name && t.slug).map((t) => ({
+      t: t.name, k: String(t.slug).replace(/-/g, ' '), u: url.topic(t), n: list(t.articles).length,
+    })),
+    videos: list(site.videos).filter((v) => v && v.title && v.id).map((v) => ({
+      t: v.title, d: v.dek || '', s: sec(v.section), k: v.kind === 'short' ? 'short shorts' : '', at: v.published || '', u: url.video(v), n: Math.round(v.duration || 0),
+    })),
+    briefs: list(site.briefs).filter((b) => b && b.text && b.id != null).map((b) => ({
       t: b.text, s: sec(b.section), at: b.time || '', u: `${url.latest()}#b-${encodeURIComponent(b.id)}`, x: b.breaking ? 1 : 0,
     })),
   };
 
-  const browse = site.sections.map((s) => `<a class="sr-chip" href="${url.section(s.id)}">${esc(s.name)}</a>`).join('') +
-    `<a class="sr-chip" href="${url.videos()}">Video</a><a class="sr-chip" href="${url.latest()}">Live updates</a>`;
+  // What to offer before anything is typed: what is live and trending, then every section.
+  const chip = (href, label, live) => `<a class="sr-chip${live ? ' is-live' : ''}" href="${esc(href)}">${live ? '<i aria-hidden="true"></i>' : ''}${esc(label)}</a>`;
+  const trending = [
+    ...list(site.liveEvents).filter((e) => e && e.title && e.slug && typeof url.event === 'function').map((e) => chip(url.event(e), `Live: ${e.shortTitle || e.short || e.title}`, true)),
+    ...list(site.trending).filter((t) => t && t.label && t.href).map((t) => chip(t.href, t.label)),
+  ].join('');
+  const browse = site.sections.map((s) => chip(url.section(s.id), s.name)).join('') + chip(url.videos(), 'Video') + chip(url.latest(), 'Live updates');
 
   const body = `<div class="wrap sr">
 <h1 class="sr-title">Search</h1>
 <form class="sr-form" role="search" action="/search/" method="get" data-sr-form>
-<label class="sr-label" for="sr-q">Search zspan</label>
+<label class="sr-label" for="sr-q">Search ${esc(site.name)}</label>
 <div class="sr-box">
-<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-<input class="sr-input" id="sr-q" name="q" type="search" placeholder="Search stories, video and updates" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus>
-<button class="sr-clear" type="button" data-sr-clear aria-label="Clear the search" hidden>×</button>
+<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+<input class="sr-input" id="sr-q" name="q" type="search" placeholder="Search stories, topics, video and updates" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" autofocus>
+<button class="sr-clear" type="button" data-sr-clear aria-label="Clear the search" hidden></button>
 </div>
 </form>
 <p class="sr-status" data-sr-status role="status" aria-live="polite"></p>
@@ -38,13 +54,14 @@ module.exports = function (site, layout) {
 <div class="sr-idle" data-sr-idle>
 <p class="sr-hint" data-sr-hint>Type a word or two. Results show up as you type.</p>
 <noscript><p class="sr-hint">Search needs JavaScript switched on. You can still browse by section below.</p></noscript>
-<p class="sr-browse-h">Or browse</p>
+${trending ? `<p class="sr-browse-h">Trending</p>\n<div class="sr-browse">${trending}</div>` : ''}
+<p class="sr-browse-h">Browse</p>
 <div class="sr-browse">${browse}</div>
 </div>
 </div>`;
 
   return [
-    { path: 'search/index.html', html: layout(site, { title: 'Search', description: 'Search zspan stories, video and live updates.', path: '/search/', body, scripts: ['search.js'], head: '<meta name="robots" content="noindex">' }) },
+    { path: 'search/index.html', html: layout(site, { title: 'Search', description: `Search ${site.name} stories, live coverage, topics, video and live updates.`, path: '/search/', body, scripts: ['search.js'], head: '<meta name="robots" content="noindex">' }) },
     { path: 'data/search.json', html: JSON.stringify(index) },
   ];
 };
