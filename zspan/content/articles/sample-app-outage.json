@@ -1,0 +1,34 @@
+{
+  "title": "Sample: A popular app went down for hours. What happened?",
+  "dek": "Placeholder for a quick tech story that explains an outage in plain words.",
+  "section": "tech",
+  "author": "zspan staff",
+  "published": "2026-12-19T19:45:00Z",
+  "updated": "2026-12-19T21:30:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "outage",
+    "explainer"
+  ],
+  "keyPoints": [
+    "Placeholder: the app stopped loading for many users.",
+    "Placeholder: service returned later the same day.",
+    "Placeholder: the cause was a routine update."
+  ],
+  "body": [
+    "Placeholder paragraph. A made-up app stopped working for part of a day in this sample story. No real product or company is described. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    "Users in this example saw a blank screen and an error message. The app came back in stages, with messaging returning first and video last.",
+    {
+      "h": "Why outages spread"
+    },
+    "Placeholder explanation. Many services depend on the same few systems behind the scenes. When one of those has a problem, several unrelated apps can fail at the same moment.",
+    {
+      "quote": "Placeholder quote. A small change went out, something unexpected broke, and it took time to undo.",
+      "by": "a software engineer"
+    },
+    "Placeholder closing paragraph. A real story would link to the official status page and say whether any user data was affected."
+  ]
+}

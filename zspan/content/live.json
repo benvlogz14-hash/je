@@ -1,0 +1,13 @@
+{
+  "on": false,
+  "title": "zspan Live",
+  "note": "Our 24/7 stream is on its way. Until then, catch the latest video and live updates.",
+  "youtubeId": "",
+  "hlsUrl": "",
+  "schedule": [
+    { "time": "07:00", "show": "The Morning Span", "about": "The overnight news in 30 minutes." },
+    { "time": "12:00", "show": "Midday Brief", "about": "What changed since this morning." },
+    { "time": "18:00", "show": "The Span", "about": "The day's main stories, with the reporters who covered them." },
+    { "time": "21:00", "show": "After Hours", "about": "Interviews and long conversations." }
+  ]
+}

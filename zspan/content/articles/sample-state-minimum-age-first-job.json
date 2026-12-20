@@ -1,0 +1,35 @@
+{
+  "title": "Sample: Lawmakers weigh new rules for teens with after-school jobs",
+  "dek": "Placeholder national story about a proposal on working hours for teenagers, with voices on both sides.",
+  "section": "us",
+  "author": "zspan staff",
+  "published": "2026-12-20T00:30:00Z",
+  "updated": "2026-12-20T04:10:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "work",
+    "teens"
+  ],
+  "body": [
+    "Placeholder paragraph. In this sample, lawmakers in an unnamed state are debating how late teenagers can work on school nights. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    {
+      "h": "What the proposal says"
+    },
+    "Placeholder summary. The made-up bill would set a latest finishing time on school nights and require a break on longer shifts. The exact hours would be listed here in a real story.",
+    {
+      "quote": "Placeholder quote. I like my job. I also fell asleep in first period twice last week.",
+      "by": "a high school student"
+    },
+    {
+      "quote": "Placeholder quote. We rely on student workers and we want rules that are simple to follow.",
+      "by": "a small business owner"
+    },
+    {
+      "h": "The timeline"
+    },
+    "Placeholder closing paragraph. It would say when a committee votes and how long the process usually takes."
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "title": "Sample: Small music venues are filling up again",
+  "dek": "Placeholder culture story about a made-up neighborhood venue and the people keeping it open.",
+  "section": "culture",
+  "author": "zspan staff",
+  "published": "2026-12-18T20:15:00Z",
+  "updated": "2026-12-18T20:15:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "music",
+    "nightlife"
+  ],
+  "body": [
+    "Placeholder paragraph. A small venue that does not exist sold out three nights in a row in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    "The room in this example holds a few hundred people. Tickets cost less than a big arena show, and the band sells its own shirts at a table by the door.",
+    {
+      "quote": "Placeholder quote. You can see the faces in the back row from the stage. That is the whole point.",
+      "by": "a venue manager"
+    },
+    {
+      "h": "Why now"
+    },
+    {
+      "list": [
+        "Placeholder reason: lower ticket prices.",
+        "Placeholder reason: new acts found online first.",
+        "Placeholder reason: people want a night out close to home."
+      ]
+    },
+    "Placeholder closing paragraph listing what is on next month, which in a real story would link to the schedule."
+  ]
+}

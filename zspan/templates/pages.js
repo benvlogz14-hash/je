@@ -1,0 +1,116 @@
+// The small pages: About, the "not found" page, the RSS feed, the sitemap and robots.txt.
+const { esc, url, storyCard, sectionHead } = require('../lib/h');
+
+// Text made safe for XML (also drops the few control characters XML does not allow).
+const xml = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+const okDate = (iso) => Boolean(iso) && !isNaN(new Date(iso));
+const firstDate = (...list) => list.find(okDate) || '';
+
+function about(site, layout) {
+  const body = `<div class="wrap pg">
+  <header class="pg-head">
+    <h1 class="pg-title">About ${esc(site.name)}</h1>
+    <p class="pg-dek">${esc(site.tagline)}</p>
+    <nav class="pg-jump" aria-label="On this page"><a href="#standards">Standards and corrections</a><a href="#contact">Contact and tips</a></nav>
+  </header>
+  <div class="pg-body">
+    <p class="pg-draft" role="note"><b>Draft</b> This page is placeholder text. The founders still need to replace it with the real details before launch.</p>
+    <p>${esc(site.description)}</p>
+    <p>Draft: say here who runs ${esc(site.name)}, where it is based, how it is paid for, and what readers can expect from it every day.</p>
+
+    <h2 id="standards">Standards and corrections</h2>
+    <p>Draft: the editorial standards go here. The points below are a suggested outline, not a published policy.</p>
+    <ul>
+      <li>How facts are checked before a story or a live update is published.</li>
+      <li>How sources are named, and when a source may stay anonymous.</li>
+      <li>How news reporting is kept apart from opinion and from paid content.</li>
+      <li>How a mistake is corrected, and where the correction is shown on the story.</li>
+    </ul>
+    <p>Draft: tell readers how to report an error and how quickly they can expect an answer.</p>
+
+    <h2 id="contact">Contact and tips</h2>
+    <p>Draft: contact details are not set up yet. Add the newsroom's real contact address here, and a safe way to send a tip.</p>
+    <ul>
+      <li>General questions: to be added.</li>
+      <li>News tips: to be added.</li>
+      <li>Corrections: to be added.</li>
+    </ul>
+  </div>
+</div>`;
+  return { path: 'about/index.html', html: layout(site, { title: 'About', description: `About ${site.name}, our standards and how to reach us.`, path: '/about/', body }) };
+}
+
+function notFound(site, layout) {
+  const latest = site.articles.slice(0, 4);
+  const body = `<div class="wrap pg pg-404">
+  <header class="pg-head">
+    <p class="pg-code" aria-hidden="true">404</p>
+    <h1 class="pg-title">We can't find that page</h1>
+    <p class="pg-dek">The link may be old, or the address may have a typo. The news is still here.</p>
+    <p class="pg-links"><a class="btn" href="/">Front page</a><a class="btn btn-ghost" href="${url.latest()}">Live updates</a></p>
+  </header>
+  ${latest.length ? `<section class="pg-latest">${sectionHead('Latest stories')}<div class="st-more-grid">${latest.map((a) => storyCard(site, a, 'std')).join('')}</div></section>` : ''}
+</div>`;
+  return { path: '404.html', html: layout(site, { title: 'Page not found', path: '/404.html', body, head: '<meta name="robots" content="noindex">' }) };
+}
+
+function feed(site) {
+  const items = site.articles.slice(0, 30).map((a) => {
+    const link = site.url + url.story(a);
+    const when = firstDate(a.published, a.updated);
+    const sec = site.sections.find((s) => s.id === a.section);
+    const cats = [sec && sec.name, ...(Array.isArray(a.topics) ? a.topics.map((t) => t.name) : [])].filter(Boolean);
+    return `    <item>
+      <title>${xml(a.title)}</title>
+      <link>${xml(link)}</link>
+      <guid isPermaLink="true">${xml(link)}</guid>${when ? `\n      <pubDate>${new Date(when).toUTCString()}</pubDate>` : ''}${a.dek ? `\n      <description>${xml(a.dek)}</description>` : ''}${cats.map((c) => `\n      <category>${xml(c)}</category>`).join('')}${a.author ? `\n      <dc:creator>${xml(a.author)}</dc:creator>` : ''}
+    </item>`;
+  }).join('\n');
+  const newest = site.articles.map((a) => firstDate(a.updated, a.published)).filter(Boolean).sort((x, y) => new Date(y) - new Date(x))[0];
+  return {
+    path: 'feed.xml',
+    html: `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>${xml(site.name)}</title>
+    <link>${xml(site.url + '/')}</link>
+    <description>${xml(site.description)}</description>
+    <language>en-us</language>
+    <atom:link href="${xml(site.url + '/feed.xml')}" rel="self" type="application/rss+xml"/>${newest ? `\n    <lastBuildDate>${new Date(newest).toUTCString()}</lastBuildDate>` : ''}
+${items}
+  </channel>
+</rss>
+`,
+  };
+}
+
+function sitemap(site) {
+  const day = (iso) => (okDate(iso) ? new Date(iso).toISOString() : '');
+  const changed = (x) => (x ? firstDate(x.updated, x.published) : '');
+  // Topic pages and live coverage pages are listed when the site has them (see build.js and lib/h.js).
+  const topics = site.topics && url.topic ? Object.values(site.topics) : [];
+  const events = Array.isArray(site.events) && url.event ? site.events : [];
+  const rows = [
+    ['/'], [url.latest()], ...(events.length && url.events ? [[url.events()]] : []), [url.videos()], [url.live()], ['/about/'],
+    ...site.sections.map((s) => [url.section(s.id), changed(site.bySection(s.id)[0])]),
+    ...events.map((e) => [url.event(e), firstDate(e.updated, e.started)]),
+    ...site.articles.map((a) => [url.story(a), changed(a)]),
+    ...topics.map((t) => [url.topic(t), changed((t.articles || [])[0])]),
+    ...site.videos.map((v) => [url.video(v), v.published]),
+  ];
+  return {
+    path: 'sitemap.xml',
+    html: `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${rows.map(([p, mod]) => `  <url><loc>${xml(site.url + p)}</loc>${day(mod) ? `<lastmod>${day(mod)}</lastmod>` : ''}</url>`).join('\n')}
+</urlset>
+`,
+  };
+}
+
+// The search page keeps itself out of search engines with its own "noindex" tag, so nothing is blocked here.
+const robots = (site) => ({ path: 'robots.txt', html: `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n` });
+
+module.exports = function (site, layout) {
+  return [about(site, layout), notFound(site, layout), feed(site), sitemap(site), robots(site)];
+};

@@ -1,0 +1,87 @@
+{
+  "title": "Sample: Launch day for a satellite that does not exist",
+  "shortTitle": "Sample: Satellite launch day",
+  "dek": "Placeholder coverage that has finished. It shows how a live page looks once the event is over and the updates have stopped.",
+  "section": "tech",
+  "status": "ended",
+  "started": "2026-12-18T13:05:00Z",
+  "image": "",
+  "summary": [
+    "Placeholder: the rocket lifted off after one short hold in the countdown.",
+    "Placeholder: the satellite reached its planned orbit about 00 minutes after launch.",
+    "Placeholder: mission control says it has received the first signal from the satellite."
+  ],
+  "entries": [
+    {
+      "id": "s7",
+      "time": "2026-12-18T16:20:00Z",
+      "kind": "update",
+      "title": "Sample: First signal received, and what happens next",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder final update. Mission control says it has received the first signal from the satellite. Testing would take about 00 days before it starts work. This is where live coverage would end, with a link to the full story."
+      ]
+    },
+    {
+      "id": "s6",
+      "time": "2026-12-18T15:36:00Z",
+      "kind": "key",
+      "title": "Sample: The satellite reaches orbit",
+      "body": [
+        "Placeholder update. The satellite has separated from the rocket and is in its planned orbit, mission control says. Its solar panels would open next, followed by the first radio check.",
+        { "quote": "Placeholder quote. That is exactly where we wanted it. Now the real work starts.", "by": "a mission director" }
+      ]
+    },
+    {
+      "id": "s5",
+      "time": "2026-12-18T15:07:00Z",
+      "kind": "update",
+      "body": [
+        "Placeholder update. Mission control has confirmed the early steps of the flight.",
+        { "list": [
+          "Placeholder: the first stage shut down and separated.",
+          "Placeholder: the second stage engine started.",
+          "Placeholder: the nose cone covering the satellite fell away."
+        ] }
+      ]
+    },
+    {
+      "id": "s4",
+      "time": "2026-12-18T14:58:00Z",
+      "kind": "key",
+      "title": "Sample: Liftoff",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder update. The rocket has left the pad. The first minutes of flight are the riskiest part of any launch, and this page would follow each step as mission control confirms it."
+      ]
+    },
+    {
+      "id": "s3",
+      "time": "2026-12-18T14:15:00Z",
+      "kind": "update",
+      "title": "Sample: The count resumes",
+      "body": [
+        "Placeholder update. The winds have eased and the countdown is running again. Fueling is complete, the launch team says, and the weather is now within limits.",
+        { "quote": "Placeholder quote. We are go for launch.", "by": "a launch director" }
+      ]
+    },
+    {
+      "id": "s2",
+      "time": "2026-12-18T13:42:00Z",
+      "kind": "update",
+      "body": [
+        "Placeholder update. The count is on hold while the launch team looks at high winds above the pad. Holds like this are common. The team has about 00 minutes of spare time before the launch would move to another day."
+      ]
+    },
+    {
+      "id": "s1",
+      "time": "2026-12-18T13:10:00Z",
+      "kind": "key",
+      "title": "Sample: The countdown begins",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder first update. The countdown has started for the launch of a satellite that does not exist, from a spaceport that does not exist. This sample shows how coverage of a planned event opens: what is about to happen, when, and how to follow it."
+      ]
+    }
+  ]
+}

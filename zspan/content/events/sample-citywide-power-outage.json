@@ -1,0 +1,166 @@
+{
+  "title": "Sample: Power is out across a made-up city as crews work through the night",
+  "shortTitle": "Sample: Citywide power outage",
+  "dek": "Placeholder live coverage of an event that never happened. It shows how short, timestamped updates arrive at the top of this page while a story is still developing.",
+  "section": "us",
+  "status": "live",
+  "started": "2026-12-20T03:12:00Z",
+  "image": "",
+  "summary": [
+    "Placeholder: a large part of a made-up city lost power late in the evening.",
+    "Placeholder: the utility says a fault at one substation is the likely cause. No injuries have been reported.",
+    "Placeholder: about 00 percent of affected homes have power again. Both hospitals stayed open on backup power.",
+    "Placeholder: centers for charging phones and warming up are open in 0 neighborhoods."
+  ],
+  "unknowns": [
+    "Placeholder: what caused the fault at the substation.",
+    "Placeholder: when the last neighborhoods will be reconnected.",
+    "Placeholder: whether schools and trains will run as normal later today."
+  ],
+  "videoId": "sample-explainer",
+  "entries": [
+    {
+      "id": "u14",
+      "time": "2026-12-20T08:11:00Z",
+      "kind": "update",
+      "title": "Sample: Full power expected later this morning, the utility says",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder update. The utility says it expects to reconnect the last neighborhoods later this morning if the repair holds. It has not given an exact time. Crews will then inspect the substation to find out what went wrong."
+      ]
+    },
+    {
+      "id": "u13",
+      "time": "2026-12-20T07:49:00Z",
+      "kind": "update",
+      "body": [
+        "Placeholder update. The school district says it will decide by early morning whether classes start on time. Families would get a message either way, and this page would carry the decision as soon as it is confirmed."
+      ]
+    },
+    {
+      "id": "u12",
+      "time": "2026-12-20T07:21:00Z",
+      "kind": "key",
+      "title": "Sample: About half the city has power again",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder update. The utility says about 00 percent of affected homes are back on. Crews are now working on the lines that feed the west side, where the repair is more complicated.",
+        { "quote": "Placeholder quote. We expect steady progress from here, one area at a time.", "by": "a utility spokesperson" }
+      ]
+    },
+    {
+      "id": "u11",
+      "time": "2026-12-20T06:58:00Z",
+      "kind": "update",
+      "title": "Sample: Where to charge a phone or warm up",
+      "body": [
+        "Placeholder update. The city has opened centers where people can charge phones, warm up and get information.",
+        { "list": [
+          "Placeholder: a community hall on the north side.",
+          "Placeholder: a library near the main station.",
+          "Placeholder: a school gym on the west side, open until power returns."
+        ] }
+      ]
+    },
+    {
+      "id": "u10",
+      "time": "2026-12-20T06:34:00Z",
+      "kind": "correction",
+      "body": [
+        "An update earlier on this page gave the wrong placeholder for the number of homes without power. The utility's figure is 000 homes, not 0,000. The earlier entry has been fixed."
+      ]
+    },
+    {
+      "id": "u09",
+      "time": "2026-12-20T06:10:00Z",
+      "kind": "update",
+      "title": "Sample: Watch one street in the dark",
+      "by": "Second Sample Reporter",
+      "body": [
+        "Placeholder update with a video. A short clip like this one would show what the outage looks like on the ground. Any footage would be checked before it is posted here.",
+        { "video": "sample-short" }
+      ]
+    },
+    {
+      "id": "u08",
+      "time": "2026-12-20T05:47:00Z",
+      "kind": "update",
+      "body": [
+        "Placeholder update. Night trains are not running. Replacement buses are leaving from the main stations about every 00 minutes, and the transit agency says tickets bought for tonight will be accepted tomorrow."
+      ]
+    },
+    {
+      "id": "u07",
+      "time": "2026-12-20T05:25:00Z",
+      "kind": "key",
+      "title": "Sample: The first neighborhoods get power back",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder update. Lights are back on in 0 neighborhoods on the east side, the utility says. It is bringing power back in stages so the network is not overloaded, which means some streets may flicker on and off for a while."
+      ]
+    },
+    {
+      "id": "u06",
+      "time": "2026-12-20T05:02:00Z",
+      "kind": "update",
+      "title": "Sample: Hospitals switch to backup power",
+      "body": [
+        "Placeholder update. Both hospitals in this made-up city say their backup generators started as planned and that care has not been interrupted. Planned appointments for the morning are under review.",
+        "In a real story, this entry would name each hospital and give the number to call."
+      ]
+    },
+    {
+      "id": "u05",
+      "time": "2026-12-20T04:40:00Z",
+      "kind": "update",
+      "by": "Second Sample Reporter",
+      "body": [
+        "Placeholder update from a reporter in one neighborhood. Streets are quiet, shops have closed early and neighbors are checking on each other with phone flashlights.",
+        { "quote": "Placeholder quote. The whole block went dark at once. We are fine, just cold and a bit bored.", "by": "a resident" }
+      ]
+    },
+    {
+      "id": "u04",
+      "time": "2026-12-20T04:18:00Z",
+      "kind": "key",
+      "title": "Sample: The utility points to a fault at a substation",
+      "body": [
+        "Placeholder update. The utility now says a fault at one substation is the likely cause of the outage. It says there is no sign of damage from weather and no sign that anyone tampered with the equipment. A real entry would name the source and link to the statement."
+      ]
+    },
+    {
+      "id": "u03",
+      "time": "2026-12-20T03:52:00Z",
+      "kind": "update",
+      "title": "Sample: Traffic signals are dark at busy crossings",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder update. The city is asking drivers to treat every dark signal as a stop sign and to stay off the roads if they can.",
+        { "list": [
+          "Placeholder: officers are directing traffic at 0 major crossings.",
+          "Placeholder: one tunnel is closed until its fans are back on.",
+          "Placeholder: emergency calls are being answered as normal."
+        ] }
+      ]
+    },
+    {
+      "id": "u02",
+      "time": "2026-12-20T03:31:00Z",
+      "kind": "update",
+      "body": [
+        "Placeholder update. The utility says it is aware of an outage affecting about 000 homes and has sent crews to find the cause. It has not given a time for power to return.",
+        { "quote": "Placeholder quote. We know this is hard on people and we are working as fast as we safely can.", "by": "a utility spokesperson" }
+      ]
+    },
+    {
+      "id": "u01",
+      "time": "2026-12-20T03:15:00Z",
+      "kind": "key",
+      "title": "Sample: Power goes out across much of the city",
+      "by": "Sample Reporter",
+      "body": [
+        "Placeholder first update. Lights went out across a large part of a city that does not exist, late in the evening. This is sample text for testing the layout. In real coverage, this entry would say what is confirmed, who confirmed it and where the report came from."
+      ]
+    }
+  ]
+}

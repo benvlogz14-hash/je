@@ -1,0 +1,36 @@
+{
+  "title": "Sample: What first-time voters need to know before the deadline",
+  "dek": "Placeholder explainer. A short guide format with steps, written for readers voting for the first time.",
+  "section": "politics",
+  "author": "zspan staff",
+  "published": "2026-12-19T15:30:00Z",
+  "updated": "2026-12-19T16:05:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "voting",
+    "explainer"
+  ],
+  "body": [
+    "Placeholder paragraph. This sample stands in for a practical guide, the kind of story that answers one question clearly. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    {
+      "h": "The short version"
+    },
+    {
+      "list": [
+        "Placeholder step one: check that you are registered.",
+        "Placeholder step two: find out where and when you can vote.",
+        "Placeholder step three: bring whatever your area asks for.",
+        "Placeholder step four: make a plan for getting there."
+      ]
+    },
+    "A real guide would link to the official election office for each area. No dates, rules or deadlines appear here because this is filler.",
+    {
+      "quote": "Placeholder quote. The most common problem we see is people leaving it until the last day.",
+      "by": "an election office worker"
+    },
+    "Placeholder closing paragraph. It would point readers to the official source and remind them that rules differ from place to place."
+  ]
+}

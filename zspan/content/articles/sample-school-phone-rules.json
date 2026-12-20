@@ -1,0 +1,40 @@
+{
+  "title": "Sample: Schools test new phone rules, and students have thoughts",
+  "dek": "Placeholder story about a made-up school district trying different limits on phones in class.",
+  "section": "tech",
+  "author": "zspan staff",
+  "published": "2026-12-20T03:15:00Z",
+  "updated": "2026-12-20T06:20:00Z",
+  "featured": 4,
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "education",
+    "phones"
+  ],
+  "body": [
+    "Placeholder paragraph. In this sample, a school district that does not exist is trying three different phone rules in three different schools. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    {
+      "h": "The three approaches"
+    },
+    {
+      "list": [
+        "Placeholder rule: phones stay in lockers all day.",
+        "Placeholder rule: phones are allowed at lunch only.",
+        "Placeholder rule: each teacher decides."
+      ]
+    },
+    "A real report would compare what happened in each school after a term. It would use results from the district, and none are shown here because none exist.",
+    {
+      "quote": "Placeholder quote. The first week was rough. By the third week I stopped reaching for it.",
+      "by": "a student"
+    },
+    {
+      "quote": "Placeholder quote. The rule only works if every classroom applies it the same way.",
+      "by": "a teacher"
+    },
+    "Placeholder closing paragraph on when the district will decide which rule to keep."
+  ]
+}

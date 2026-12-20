@@ -1,0 +1,40 @@
+{
+  "title": "Sample: Volunteers pull a record haul of trash from a city river",
+  "dek": "Placeholder for a short, upbeat local climate story with a list of what was found.",
+  "section": "climate",
+  "author": "zspan staff",
+  "published": "2026-12-18T22:20:00Z",
+  "updated": "2026-12-18T23:02:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "community",
+    "water"
+  ],
+  "keyPoints": [
+    "Placeholder: a weekend cleanup draws a large crowd.",
+    "Placeholder: organizers plan to repeat it each season.",
+    "Placeholder: the city agrees to add more bins."
+  ],
+  "body": [
+    "Placeholder paragraph. A river that is not real got a weekend cleanup from volunteers who are not real either. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    {
+      "h": "What came out of the water"
+    },
+    {
+      "list": [
+        "Placeholder item: shopping carts.",
+        "Placeholder item: bottles and cans.",
+        "Placeholder item: one very old bicycle."
+      ]
+    },
+    "Organizers in this sample weighed the bags at the end of the day. The total would appear here in a real story. For now it is a placeholder: 000 kilograms.",
+    {
+      "quote": "Placeholder quote. We expected twenty people and ran out of gloves in the first hour.",
+      "by": "a cleanup organizer"
+    },
+    "Placeholder closing paragraph with the date of the next event and how to sign up."
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "title": "Sample: After the storm",
+  "dek": "Placeholder story with a very short headline. A coastal town that does not exist starts to clean up.",
+  "section": "climate",
+  "author": "zspan staff",
+  "published": "2026-12-20T04:40:00Z",
+  "updated": "2026-12-20T06:55:00Z",
+  "featured": 3,
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "weather",
+    "recovery"
+  ],
+  "keyPoints": [
+    "Placeholder: power is back for most homes.",
+    "Placeholder: two roads are still closed.",
+    "Placeholder: shelters stay open through the weekend."
+  ],
+  "body": [
+    "Placeholder paragraph. A made-up coastal town spent the morning clearing streets after a storm that never happened. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    "In a real report, this paragraph would give the official count of homes without power and the name of the agency that supplied it. The numbers here would read \"000 homes\" until then.",
+    {
+      "video": "sample-storm-short"
+    },
+    {
+      "h": "On the ground"
+    },
+    "Volunteers in this sample handed out water and charged phones at a community hall. Crews worked from the harbor inward, one block at a time.",
+    {
+      "quote": "Placeholder quote. We lost the fence and the shed, but everyone on this street is fine.",
+      "by": "a resident"
+    },
+    {
+      "h": "What to watch"
+    },
+    "Placeholder closing paragraph. It would say when the next forecast is due and where people can find help."
+  ]
+}

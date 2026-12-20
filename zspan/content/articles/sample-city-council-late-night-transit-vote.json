@@ -1,0 +1,45 @@
+{
+  "title": "Sample: City council votes on a late-night transit plan after months of debate",
+  "dek": "Placeholder story about a made-up council meeting. It shows how a politics report with a quote and a list will look.",
+  "section": "politics",
+  "author": "zspan staff",
+  "published": "2026-12-20T05:52:00Z",
+  "updated": "2026-12-20T07:18:00Z",
+  "featured": 2,
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "transit",
+    "local government"
+  ],
+  "keyPoints": [
+    "Placeholder: a council approves later bus and train service.",
+    "Placeholder: the plan starts with a trial period.",
+    "Placeholder: funding still needs a second vote."
+  ],
+  "body": [
+    "Placeholder paragraph. A city council that does not exist voted late in the evening to run buses and trains for longer at night. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    "The plan in this sample would start as a trial on a few routes. The vote count shown in a real story would go here, written as a placeholder for now: 0 to 0.",
+    {
+      "h": "Who it helps"
+    },
+    "Supporters in this made-up debate said the change matters most to people who work late shifts and to students. Opponents asked how the service would be paid for after the trial ends.",
+    {
+      "quote": "Placeholder quote. People finish work after midnight and they still need a way home.",
+      "by": "a transit planner"
+    },
+    {
+      "h": "What happens next"
+    },
+    {
+      "list": [
+        "Placeholder step: the budget committee reviews the cost.",
+        "Placeholder step: a second vote on funding.",
+        "Placeholder step: the trial routes are announced."
+      ]
+    },
+    "Placeholder closing paragraph. A real version would name the date of the next meeting and say how residents can comment."
+  ]
+}

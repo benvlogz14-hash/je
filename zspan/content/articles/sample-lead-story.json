@@ -1,0 +1,48 @@
+{
+  "title": "Sample: The main headline of the day goes here, and it is long enough to wrap onto a second line",
+  "dek": "Placeholder text. One or two sentences that say what happened and why it matters to the people reading.",
+  "section": "politics",
+  "author": "zspan staff",
+  "published": "2026-12-20T07:14:00Z",
+  "updated": "2026-12-20T07:40:00Z",
+  "featured": 1,
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "placeholder",
+    "lead"
+  ],
+  "keyPoints": [
+    "Placeholder key point one: the single most important fact.",
+    "Placeholder key point two: who is affected and how.",
+    "Placeholder key point three: what happens next and when."
+  ],
+  "body": [
+    "Placeholder paragraph. This is sample text for testing the layout. Nothing in it describes a real event, person or place. In a real story, this first paragraph says what happened in plain words.",
+    "A second placeholder paragraph adds the detail a reader needs right away. It would say who made the decision, when it takes effect and who it touches first.",
+    {
+      "h": "What we know"
+    },
+    "Placeholder paragraph with the confirmed facts, each one tied to a source. Any figure shown here, such as \"00 percent\" or \"000 people\", is a stand-in and not a real number.",
+    {
+      "quote": "Placeholder quote. This is where a short, clear line from someone involved would go.",
+      "by": "a local official"
+    },
+    {
+      "video": "sample-explainer"
+    },
+    {
+      "h": "What we do not know yet"
+    },
+    {
+      "list": [
+        "Placeholder open question one.",
+        "Placeholder open question two.",
+        "Placeholder open question three."
+      ]
+    },
+    "Placeholder closing paragraph: what happens next, when to expect it, and how this page will be updated."
+  ]
+}

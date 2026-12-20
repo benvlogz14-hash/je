@@ -1,0 +1,44 @@
+{
+  "title": "Sample: Talks resume between two neighbors after a long pause",
+  "dek": "Placeholder world story. Two unnamed neighbors return to the table, with a summary of where things stand.",
+  "section": "world",
+  "author": "zspan staff",
+  "published": "2026-12-20T02:05:00Z",
+  "updated": "2026-12-20T05:35:00Z",
+  "featured": 5,
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "diplomacy"
+  ],
+  "keyPoints": [
+    "Placeholder: negotiators meet for the first time in months.",
+    "Placeholder: trade and travel are on the agenda.",
+    "Placeholder: no agreement is expected this week."
+  ],
+  "body": [
+    "Placeholder paragraph. Two neighboring places that are deliberately not named sat down for talks in this sample story. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    "A real version would say who is at the table, where the meeting is held and what each side has said in public.",
+    {
+      "h": "The sticking points"
+    },
+    {
+      "list": [
+        "Placeholder issue: rules for crossing the border.",
+        "Placeholder issue: fees on goods.",
+        "Placeholder issue: a shared water source."
+      ]
+    },
+    "Observers in this made-up account described the mood as careful. Both sides agreed to meet again, which in a story like this is often the main news.",
+    {
+      "quote": "Placeholder quote. Nobody expects a breakthrough, but talking is better than not talking.",
+      "by": "a regional analyst"
+    },
+    {
+      "h": "Why it matters"
+    },
+    "Placeholder closing paragraph on what a deal, or no deal, would mean for people who live near the border."
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "name": "zspan",
+  "tagline": "News for the generation that has to live with it.",
+  "description": "zspan is a news network built by and for Gen Z: live updates, clear reporting, video and a 24/7 live stream.",
+  "url": "https://zspan.example",
+  "sections": [
+    {
+      "id": "world",
+      "name": "World"
+    },
+    {
+      "id": "us",
+      "name": "U.S."
+    },
+    {
+      "id": "politics",
+      "name": "Politics"
+    },
+    {
+      "id": "climate",
+      "name": "Climate"
+    },
+    {
+      "id": "tech",
+      "name": "Tech"
+    },
+    {
+      "id": "money",
+      "name": "Money"
+    },
+    {
+      "id": "culture",
+      "name": "Culture"
+    }
+  ],
+  "trending": [
+    {
+      "label": "Storm recovery",
+      "topic": "recovery"
+    },
+    {
+      "label": "Late-night transit",
+      "topic": "transit"
+    },
+    {
+      "label": "Phone rules in schools",
+      "topic": "phones"
+    },
+    {
+      "label": "Rent and pay",
+      "topic": "rent"
+    },
+    {
+      "label": "First-time voters",
+      "topic": "voting"
+    }
+  ],
+  "topicNames": {
+    "recovery": "Storm recovery",
+    "transit": "Late-night transit",
+    "phones": "Phone rules in schools",
+    "rent": "Rent and pay",
+    "voting": "First-time voters",
+    "local-government": "Local government"
+  }
+}

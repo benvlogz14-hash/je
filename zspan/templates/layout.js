@@ -1,0 +1,112 @@
+// The frame around every page: top strip, logo, sections, the live ticker, footer.
+const { esc, url, time, art } = require('../lib/h');
+
+module.exports = function layout(site, { title, description, path = '/', body, active = '', type = 'website', image = '', scripts = [], head = '' }) {
+  const full = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
+  const live = site.live || {};
+  const cur = (on) => (on ? ' aria-current="page"' : '');
+
+  // One tab per section. Each opens a panel: its topics on the left, its newest stories on the right.
+  const tab = (s) => {
+    const stories = site.bySection(s.id).slice(0, 3);
+    const topics = site.sectionTopics(s.id).slice(0, 6);
+    return `<li class="nav-item">
+<a class="nav-link" href="${url.section(s.id)}"${cur(active === s.id)}>${esc(s.name)}</a><button class="nav-caret" type="button" aria-expanded="false" aria-controls="panel-${s.id}" aria-label="Open the ${esc(s.name)} menu"></button>
+<div class="nav-panel" id="panel-${s.id}"><div class="wrap nav-panel-in">
+<div class="np-topics"><a class="np-all" href="${url.section(s.id)}">All ${esc(s.name)} <span aria-hidden="true">→</span></a>${topics.map((t) => `<a href="${url.topic(t)}">${esc(t.name)}</a>`).join('')}</div>
+<div class="np-stories">${stories.map((a) => `<a class="np-story" href="${url.story(a)}">${art(a, { ratio: '16x9' })}<span class="np-title">${esc(a.title)}</span></a>`).join('') || '<p class="np-empty">Stories in this section will show up here.</p>'}</div>
+</div></div>
+</li>`;
+  };
+  const more = `<li class="nav-item nav-more">
+<a class="nav-link" href="${url.videos()}"${cur(active === 'video' || active === 'live')}>More</a><button class="nav-caret" type="button" aria-expanded="false" aria-controls="panel-more" aria-label="Open the More menu"></button>
+<div class="nav-panel" id="panel-more"><div class="wrap nav-panel-in np-more">
+<div class="np-topics"><span class="np-label">Watch</span><a href="${url.live()}">Live TV</a><a href="${url.videos()}">Video</a></div>
+<div class="np-topics"><span class="np-label">Follow</span><a href="${url.latest()}">Live updates</a><a href="${url.events()}">Live coverage</a><a href="/search/">Search</a></div>
+<div class="np-topics"><span class="np-label">${esc(site.name)}</span><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a></div>
+</div></div>
+</li>`;
+
+  // The trending line: anything live first (red dot), then the topics picked in content/site.json.
+  const trend = [
+    ...(site.liveEvents || []).map((e) => `<a class="trend-live" href="${url.event(e)}"><i aria-hidden="true"></i>Live: ${esc(e.short || e.title)}</a>`),
+    ...(site.trending || []).map((t) => `<a href="${esc(t.href)}">${esc(t.label)}</a>`),
+  ].join('');
+
+  const tick = site.briefs.slice(0, 10).map((b) => `<a class="tick" href="${url.latest()}#b-${esc(b.id)}">${time(b.time, 'tick-time')}<span>${esc(b.text)}</span></a>`).join('');
+
+  // The full menu (the three lines button): every section with its topics, plus Watch and About.
+  const drawer = site.sections.map((s) => {
+    const topics = site.sectionTopics(s.id).slice(0, 6);
+    return `<div class="dr-sec"><div class="dr-head"><a href="${url.section(s.id)}">${esc(s.name)}</a>${topics.length ? `<button class="dr-toggle" type="button" aria-expanded="false" aria-label="Show ${esc(s.name)} topics"></button>` : ''}</div>${topics.length ? `<div class="dr-links">${topics.map((t) => `<a href="${url.topic(t)}">${esc(t.name)}</a>`).join('')}</div>` : ''}</div>`;
+  }).join('') + `<div class="dr-sec dr-open"><div class="dr-head"><a href="${url.videos()}">Watch</a></div><div class="dr-links"><a href="${url.live()}">Live TV</a><a href="${url.videos()}">Video</a><a href="${url.latest()}">Live updates</a><a href="${url.events()}">Live coverage</a></div></div>
+<div class="dr-sec dr-open"><div class="dr-head"><a href="/about/">${esc(site.name)}</a></div><div class="dr-links"><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/search/">Search</a></div></div>`;
+
+  const nav = site.sections.map((s) => `<a href="${url.section(s.id)}">${esc(s.name)}</a>`).join('');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(full)}</title>
+<meta name="description" content="${esc(description || site.description)}">
+<link rel="canonical" href="${esc(site.url + path)}">
+<meta property="og:site_name" content="${esc(site.name)}">
+<meta property="og:type" content="${esc(type)}">
+<meta property="og:title" content="${esc(title || site.name)}">
+<meta property="og:description" content="${esc(description || site.description)}">
+${image ? `<meta property="og:image" content="${esc(image.startsWith('http') ? image : site.url + image)}">` : ''}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#b5a4e2">
+<link rel="preload" href="/assets/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css?v=${site.buildId}">
+<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/rss+xml" title="${esc(site.name)}" href="/feed.xml">
+${head}
+</head>
+<body>
+<a class="skip" href="#main">Skip to the news</a>
+<header class="mast">
+  <div class="wrap mast-in">
+    <a class="logo" href="/" aria-label="${esc(site.name)} home">zspan<b>.</b></a>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="drawer" aria-label="All sections"><i></i><i></i><i></i></button>
+    <nav class="nav" aria-label="Sections"><ul>${site.sections.map(tab).join('')}${more}</ul></nav>
+    <div class="mast-tools">
+      <a class="search-link" href="/search/" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></a>
+      <a class="live-pill${live.on ? ' is-on' : ''}" href="${url.live()}"${cur(active === 'live')}><i aria-hidden="true"></i>${live.on ? 'Watch live' : 'Live TV'}</a>
+    </div>
+  </div>
+  <div class="drawer" id="drawer" hidden><div class="wrap drawer-in">${drawer}</div></div>
+</header>
+<div class="trend">
+  <div class="wrap trend-in">
+    <nav class="trend-links" aria-label="Trending"><span class="trend-label">Trending</span>${trend}</nav>
+    <span class="trend-date" data-today></span>
+  </div>
+</div>
+<div class="ticker" role="region" aria-label="Live updates">
+  <div class="wrap ticker-in">
+    <a class="ticker-label" href="${url.latest()}"><i aria-hidden="true"></i>Live updates</a>
+    <div class="ticker-view"><div class="ticker-track" data-ticker>${tick}${tick}</div></div>
+  </div>
+</div>
+<main id="main">
+${body}
+</main>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand"><a class="logo" href="/">zspan<b>.</b></a><p>${esc(site.tagline)}</p></div>
+    <nav class="foot-nav" aria-label="Footer">
+      <div><h3>Sections</h3>${nav}</div>
+      <div><h3>Watch</h3><a href="${url.live()}">Live 24/7</a><a href="${url.videos()}">Video</a><a href="${url.latest()}">Live updates</a></div>
+      <div><h3>zspan</h3><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/feed.xml">RSS</a></div>
+    </nav>
+  </div>
+  <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. All rights reserved.</div>
+</footer>
+<script src="/js/site.js?v=${site.buildId}" defer></script>
+<script src="/js/ticker.js?v=${site.buildId}" defer></script>
+${scripts.map((s) => `<script src="/js/${s}?v=${site.buildId}" defer></script>`).join('\n')}
+</body>
+</html>`;
+};

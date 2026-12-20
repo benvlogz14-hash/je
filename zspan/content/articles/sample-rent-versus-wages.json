@@ -1,0 +1,36 @@
+{
+  "title": "Sample: Rent keeps rising faster than pay. Three charts that would explain it",
+  "dek": "Placeholder money story. It shows where data and charts would go once the newsroom has real figures.",
+  "section": "money",
+  "author": "zspan staff",
+  "published": "2026-12-19T22:40:00Z",
+  "updated": "2026-12-20T01:25:00Z",
+  "image": "",
+  "imageAlt": "",
+  "imageCredit": "",
+  "tags": [
+    "sample",
+    "rent",
+    "wages"
+  ],
+  "body": [
+    "Placeholder paragraph. This sample stands in for a data story about the cost of renting compared with what people earn. This is sample text for testing the layout. Nothing in it describes a real event, person or place.",
+    {
+      "h": "Chart one: rent"
+    },
+    "Placeholder description of a chart. Every number in this story is a stand-in, written as \"00 percent\" or \"000 a month\", until real data from a named source replaces it.",
+    {
+      "h": "Chart two: pay"
+    },
+    "Placeholder description of a second chart. It would show typical pay for people in their first few years of work over the same period.",
+    {
+      "h": "Chart three: the gap"
+    },
+    "Placeholder description of a third chart that puts the first two side by side.",
+    {
+      "quote": "Placeholder quote. People are not imagining it. The share of income going to housing has changed.",
+      "by": "a housing economist"
+    },
+    "Placeholder closing paragraph with practical points: what renters can ask for, and where to check typical prices in their area."
+  ]
+}
