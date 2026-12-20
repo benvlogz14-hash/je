@@ -63,18 +63,25 @@ class PageBoundary extends Component {
 
 /** Loads the page module for a resolved route, then draws its default export. */
 function PageHost({ resolved, route, attempt }) {
-  const [state, setState] = useState({ mod: null, error: null, file: null });
+  const [state, setState] = useState({ mod: null, error: null, file: null, missing: false });
   useEffect(() => {
     let live = true;
-    setState((s) => (s.file === resolved.file && s.mod && !attempt ? s : { mod: null, error: null, file: resolved.file }));
+    setState((s) => (s.file === resolved.file && s.mod && !attempt ? s : { mod: null, error: null, file: resolved.file, missing: false }));
     resolved.load(attempt > 0).then(
-      (mod) => { if (live) setState({ mod, error: null, file: resolved.file }); },
-      (error) => { if (live) setState({ mod: null, error, file: resolved.file }); },
+      (mod) => { if (live) setState({ mod, error: null, file: resolved.file, missing: false }); },
+      (error) => {
+        // A page whose file is not there yet gets the calm "being built" panel, not an error.
+        fetch(resolved.file, { method: 'HEAD', cache: 'no-store' }).then(
+          (r) => { if (live) setState({ mod: null, error: r.status === 404 ? null : error, file: resolved.file, missing: r.status === 404 }); },
+          () => { if (live) setState({ mod: null, error, file: resolved.file, missing: false }); },
+        );
+      },
     );
     return () => { live = false; };
   }, [resolved.file, attempt]);
   const ready = state.mod && state.file === resolved.file;
-  useLayoutEffect(() => { if (ready) restoreScroll(); }, [ready, route.path]);
+  useLayoutEffect(() => { if (ready || state.missing) restoreScroll(); }, [ready, state.missing, route.path]);
+  if (state.missing && state.file === resolved.file && UI.BeingBuilt) return html`<${UI.BeingBuilt} area=${resolved.area} tab=${resolved.tab} />`;
   if (state.error && state.file === resolved.file) throw state.error;
   if (!ready) return html`<${Skeleton} />`;
   const Page = state.mod.default;

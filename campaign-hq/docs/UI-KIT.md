@@ -15,6 +15,55 @@ import { LineChart, BarChart, Donut } from '/js/lib/charts.js';
 
 All imports are absolute from the web root (`/js/...`, `/css/...`), so a file works wherever it sits.
 
+**The look is "Pastel rooms"** (picked by the founders on 2026-12-20, see `design-lab/DECISION.md`). Every area of the app is a
+softly coloured room: the shell puts `data-room="<tone>"` on `<html>` for the area you are in, and the page wall, the key card,
+selected rows, chips, primary buttons, switches and chart marks all take that tone (they cross-fade when you change area).
+Cards stay white so numbers read cleanly. `data-tone="<tone>"` on any element makes it a small room of its own (a card about
+another area, a toned badge). The kit gallery at **`/dev/kit.html`** shows every component and chart in every state, light and
+dark, in any room; `node tests/e2e/kit.mjs` checks it.
+
+## How to build a page
+
+```js
+// web/js/pages/fundraising/overview.js
+import { html, useState } from '/js/lib/html.js';
+import { Page, Grid, Stat, Card, Button, EmptyState, Skeleton, toast } from '/js/ui/index.js';
+import { LineChart } from '/js/lib/charts.js';
+import { useApi } from '/js/lib/api.js';
+import { money, moneyCompact } from '/js/lib/format.js';
+
+export default function FundraisingOverview() {
+  const [range, setRange] = useState('30d');
+  const { data, loading } = useApi('/api/fundraising/summary', { params: { range }, live: ['actblue.*'] });
+  return html`<${Page} title="Fundraising" subtitle="Your ActBlue money, copied here every few minutes."
+      actions=${html`<${Button} variant="primary" icon="link" onClick=${() => toast('Link copied')}>New link<//>`}>
+    <${Grid} min=${240} cols=${3}>
+      <!-- The key card: one per page, the tone of the area, the number that matters most. -->
+      <${Stat} filled size="lg" tone="mint" icon="hand-coins" label="Raised this cycle" loading=${loading}
+        value=${data && money(data.raised)} delta=${data && data.delta} deltaLabel="on the last cycle"
+        trend=${data && data.trend} style=${{ gridColumn: '1 / -1' }} />
+      <${Stat} icon="users" tone="mint" label="Donors this month" value=${data && data.donors} loading=${loading} href="/fundraising/donors" />
+    <//>
+    <${Card} title="Raised per day" subtitle="The dotted line is the daily pace for the goal">
+      ${loading ? html`<${Skeleton} h=${240} />`
+        : data.days.length ? html`<${LineChart} label="Raised per day" yFormat=${moneyCompact}
+            series=${[{ name: 'Raised', points: data.days }]} goal=${{ value: data.pace, label: 'Pace needed' }} />`
+        : html`<${EmptyState} icon="hand-coins" title="No gifts yet">Connect ActBlue on Settings, Connections.<//>`}
+    <//>
+  <//>`;
+}
+```
+
+- Inside the shell, `actions` move into the glass top bar, the area's tabs from the registry appear under the title by
+  themselves (do not draw them again), and the title collapses into the bar as the page scrolls.
+- Give the page a single `tone`d key card (a `Stat filled size="lg"` or a `Card tone`); everything else stays white.
+- Leave `tone` off badges, tags, progress bars, list tiles and empty states unless they belong to another area: they take
+  the room's tone.
+- Numbers in `style` objects are pixels (`style=${{ marginTop: 12 }}`): the kit puts back Preact 10's rule, which Preact 11
+  dropped. Prefer tokens (`var(--s-3)`) anyway.
+- A page file that does not exist yet shows a calm "This part is being built" panel (with the area's tabs still working),
+  not an error.
+
 ## What the founders asked for (the brief, in their words)
 
 - "I want the app to look like an iPhone. I want the whole thing to look like an Apple app. I want it to actually look like a solid app."
@@ -53,6 +102,13 @@ CSS custom properties on `:root`. Names are fixed; values belong to the kit. Dar
 | Glass | `--glass-bg`, `--glass-blur`, `--glass-sat`, `--glass-border`, `--glass-highlight`, `--glass-shadow` |
 | Motion | `--spring`, `--spring-soft` (CSS `linear()` springs), `--ease-out`, `--dur-1`, `--dur-2`, `--dur-3` |
 | Layout | `--nav-w`, `--topbar-h`, `--tabbar-h`, `--content-max`, `--page-pad` |
+| Rooms (kit extras) | `--room-softer`, `--room-soft`, `--room-solid`, `--room-ink` (the four room colours; registered with `@property` so a change of room cross-fades), `--fill`, `--fill-hover`, `--fill-press` (quiet controls and tracks, tinted by the room), `--accent-line` (thin strokes one step deeper than `--accent`, 3:1 on white), `--ink-on-soft-2` (second line of text on a key card), `--ink-on-line` (checks and numbers on `--accent-line`), `--focus`, `--glass-bg-strong` (sheets, menus, toasts), `--scrim`, `--series-other`, `--font-rounded` (big numbers), `--rail-w`, `--edge` (how far floating glass sits from the window edge), `--text-scale` and `--simple-scale` (Appearance text size and the simple view scale the whole type ramp) |
+
+The accent is the room: `--accent` is the current tone's solid, `--accent-ink` its ink, `--accent-soft` its fill. Primary
+buttons are the tone's solid with its ink on top. Meanings `good`, `warn`, `bad` and `info` work as tones too (`data-tone="bad"`
+is the rose room). Every pair the kit draws was checked for WCAG AA in all nine rooms, light and dark (normal text 4.5:1,
+strokes and icons 3:1). The only gradients in the kit are hard-stop fills that are not decoration: the slider's filled part,
+the zero line of a bar with negative numbers, and the stripes on a heatmap cell with no data.
 
 Font: `--font` is the system stack first (San Francisco on Apple devices) and the bundled Inter variable font (`/fonts/InterVariable.woff2`, open licence) everywhere else. Numbers that line up use `font-variant-numeric: tabular-nums`.
 
@@ -75,6 +131,16 @@ Tones are how colour carries meaning. Each area of the app owns one tone (its na
 - Phone widths (under 640 px): a floating glass tab bar with Home, Money, Inbox, Schedule and More; iOS large title at the top.
 - Sub-pages of an area are tabs under the title (a `Segmented`), never a second sidebar.
 - "Simple view" (the candidate's default): Home, Schedule, Approvals, Team chat, Call time, with larger type.
+- Phones: the signed-in person's avatar sits top left (their settings, simple view, appearance, sign out); "More" opens the
+  remaining areas plus the same settings. Tablets (640 to 1099 px) get a slim rail of room tiles instead of the sidebar.
+- Top bar: page actions, the "Sample data" pill (when `sampleData` is on; it explains itself when pressed), "Reconnecting"
+  while live updates are down, who is online, Search (also `/` or Ctrl+K: finds pages, plus anything a page adds) and the bell.
+- Hooks for the Home builder (or any page), from `/js/ui/index.js`. Each returns a function that puts the default back.
+  - `setShellBell({ count, render({ close }) })`: the bell's count badge and what its panel shows (default: "Nothing new").
+  - `setShellSearch({ placeholder, search(q) })`: `search` resolves to `[{ title, subtitle, href, icon, tone }]`, shown above
+    the matching pages.
+  - `setShellCounts({ inbox: 3 })`: small counts beside areas in the navigation.
+- `BeingBuilt({ area, tab })` is the panel main.js shows for a page whose file does not exist yet.
 
 ## Components (`/js/ui/index.js`)
 
@@ -87,8 +153,9 @@ Every component accepts `class` and `style` and passes unknown props to its root
 - `Stack({ gap, row, align, justify, wrap, children })`, `Divider()`, `Spacer()`
 
 ### Surfaces
-- `Card({ title, subtitle, action, footer, tone, glass, flush, onClick, href, children })`
-- `Stat({ label, value, delta, deltaLabel, goodWhen, sub, icon, tone, trend, href, onClick, loading })`: `delta` is a fraction (0.18 shows "+18%"); `goodWhen` is `'up'` (default) or `'down'`; `trend` is an array of numbers drawn as a sparkline.
+- `Card({ title, subtitle, action, footer, tone, glass, flush, onClick, href, icon, iconTone, children })`: `tone` makes it the room's key card (soft fill, ink text); `icon` (with `iconTone`) puts a tile in the header. A clickable card keeps its inner buttons working on their own.
+- `Stat({ label, value, delta, deltaLabel, goodWhen, sub, icon, tone, trend, href, onClick, loading, filled, size })`: `delta` is a fraction (0.18 shows "+18%"); `goodWhen` is `'up'` (default) or `'down'`; `trend` is an array of numbers drawn as a sparkline. `filled` makes it the key card in `tone`; `size="lg"` makes the number the hero of the page.
+- `Tile({ icon, tone, size })`: the small rounded square of colour behind an icon (kit extra).
 - `Banner({ tone, icon, title, action, onClose, children })`
 - `Callout({ tone, icon, title, children })`
 - `EmptyState({ icon, title, action, children })`
@@ -116,7 +183,7 @@ Every component accepts `class` and `style` and passes unknown props to its root
 - `Table({ columns, rows, rowKey, onRowClick, sort, onSort, empty, loading, dense, sticky, selectable, selected, onSelect })`: `columns` is `[{ key, label, align, width, num, sortable, render }]`; `sort` is `{ key, dir }`.
 - `LoadMore({ onClick, loading, done })`
 - `Badge({ tone, dot, children })`, `Tag({ tone, onRemove, children })`
-- `Avatar({ name, src, tone, size, presence })`, `AvatarStack({ people, max })`
+- `Avatar({ name, src, tone, size, presence })`, `AvatarStack({ people, max, size })`: `presence` is `online`, `away`, `busy` or `offline`; without `tone` a stable tone is picked from the name.
 - `Progress({ value, max, tone, label })`, `ProgressRing({ value, max, size, tone, children })`, `GoalBar({ value, goal, label, tone, markers })`
 - `KeyValue({ items, cols })`: `items` is `[{ label, value }]`.
 - `Timeline({ items })`: `items` is `[{ at, icon, tone, title, body }]`.
@@ -134,11 +201,14 @@ Every component accepts `class` and `style` and passes unknown props to its root
 - `ChatBubble({ side, text, image, buttons, quickReplies, card, time, status, by })`: `side` is `in` or `out`; `by` is `flow`, `ai`, `agent`, `broadcast` (shown as a small label under automated messages).
 
 ### Small things
-- `Icon({ name, size, stroke })`, `Kbd`, `Stepper({ steps, current, onStep })`, `Dot({ tone })`
+- `Icon({ name, size, stroke, label })`, `Kbd`, `Stepper({ steps, current, onStep })`, `Dot({ tone, label })`, `VisuallyHidden`, `Portal`, `usePhone()`, `useMedia(query)`, `cx(...)`, `TONES`, `toneColor(tone)`
 
 ## Icons
 
-`Icon` draws line icons from the Lucide set (ISC licence), stored as path data in `/js/lib/icons.js`. Names are Lucide's (`house`, `hand-coins`, `wallet`, `messages-square`, `workflow`, `calendar-days`, `users`, `settings`, `bell`, `search`, `plus`, `chevron-right`, `chevron-left`, `chevron-down`, `x`, `check`, `ellipsis`, `arrow-up-right`, `arrow-down-right`, `trending-up`, `trending-down`, `download`, `upload`, `link`, `qr-code`, `copy`, `pencil`, `trash-2`, `filter`, `refresh-cw`, `send`, `bot`, `sparkles`, `zap`, `tag`, `clock`, `map-pin`, `phone`, `mail`, `instagram`, `facebook`, `heart`, `eye`, `eye-off`, `lock`, `shield-check`, `circle-alert`, `info`, `circle-help`, `star`, `flag`, `megaphone`, `repeat`, `receipt`, `landmark`, `piggy-bank`, `chart-line`, `chart-column`, `chart-pie`, `list-checks`, `message-circle`, `at-sign`, `image`, `paperclip`, `smile`, `play`, `pause`, `git-branch`, `shuffle`, `timer`, `text-cursor-input`, `globe`, `log-out`, `user-plus`, `sun`, `moon`, `grip-vertical`, `maximize-2`, `external-link`, `file-text`, `printer`, `share-2`, and more as pages need them). Apple's SF Symbols are not used: their licence does not allow it outside Apple's platforms.
+`Icon` draws line icons from the Lucide set (ISC licence), stored as path data in `/js/lib/icons.js`. Names are Lucide's (`house`, `hand-coins`, `wallet`, `messages-square`, `workflow`, `calendar-days`, `users`, `settings`, `bell`, `search`, `plus`, `chevron-right`, `chevron-left`, `chevron-down`, `x`, `check`, `ellipsis`, `arrow-up-right`, `arrow-down-right`, `trending-up`, `trending-down`, `download`, `upload`, `link`, `qr-code`, `copy`, `pencil`, `trash-2`, `filter`, `refresh-cw`, `send`, `bot`, `sparkles`, `zap`, `tag`, `clock`, `map-pin`, `phone`, `mail`, `instagram`, `facebook`, `heart`, `eye`, `eye-off`, `lock`, `shield-check`, `circle-alert`, `info`, `circle-help`, `star`, `flag`, `megaphone`, `repeat`, `receipt`, `landmark`, `piggy-bank`, `chart-line`, `chart-column`, `chart-pie`, `list-checks`, `message-circle`, `at-sign`, `image`, `paperclip`, `smile`, `play`, `pause`, `git-branch`, `shuffle`, `timer`, `text-cursor-input`, `globe`, `log-out`, `user-plus`, `sun`, `moon`, `grip-vertical`, `maximize-2`, `external-link`, `file-text`, `printer`, `share-2`, and more as pages need them). Apple's SF Symbols are not used: their licence does not allow it outside Apple's platforms. About 320 icons are in the
+file (search them in the gallery); old names such as `trash-2`, `filter` and `circle-help` still work. To add one, fetch
+`raw.githubusercontent.com/lucide-icons/lucide/main/icons/<name>.svg` and add its elements to `ICONS` in the same
+`[tag, attributes]` form; never draw icons by hand in a page.
 
 ## Charts (`/js/lib/charts.js`)
 
@@ -151,7 +221,14 @@ Drawn as SVG, coloured from the tokens, with a shared tooltip and keyboard focus
 - `Heatmap({ rows, cols, values, tone, format })`: `values[row][col]`.
 - `Funnel({ steps, tone })`: `steps` is `[{ label, value }]`.
 - `StateTiles({ values, format, tone, onState })`: the US as a grid of rounded tiles; `values` is `{ CT: 1200, NY: 800 }`.
-- `Legend({ items })`
+- `Legend({ items })`: `items` is `[{ label, tone, value }]`.
+- `BarList({ data, selected, onSelect, format })` (kit extra): labelled bars you can pick, as on Home's "where the money came from"; `data` is `[{ label, value, tone, other }]`.
+
+Every chart also takes `label` (what a screen reader hears) and a formatter (`yFormat` on line and bar charts, `format` on the
+rest; the default writes 1.2K, 3.4M). Tones on charts: a tone name, a meaning, `series-3`, `other`, or nothing (the room's
+colour for one series, `--series-1..8` in order for several). Empty data shows "No numbers to show yet"; one point draws a
+dot; negative numbers go below a zero line; huge numbers get compact labels. Helpers: `compact(n)`, `niceTicks(lo, hi)`,
+`fillOf(tone)`, `lineOf(tone)`, `STATE_NAMES`.
 
 ## Formatting (`/js/lib/format.js`)
 

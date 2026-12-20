@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-room="sky">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Kit gallery - Campaign HQ</title>
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/kit.css">
+  <style>
+    /* Gallery-only layout. Everything inside the sections is the real kit. */
+    .kg { max-width: 1180px; margin: 0 auto; padding: 0 var(--page-pad) 96px; }
+    .kg-bar {
+      position: sticky; top: 12px; z-index: 30; margin: 12px auto 0; max-width: 1200px;
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px 8px 16px; border-radius: 28px;
+      background: var(--glass-bg); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+      border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow), var(--glass-highlight);
+    }
+    .kg-bar__title { font-weight: 720; font-size: var(--fs-headline); margin-right: auto; }
+    .kg-head { padding: 28px 0 8px; }
+    .kg-head h1 { font-size: var(--fs-large-title); line-height: var(--lh-large-title); font-weight: 760; letter-spacing: -0.028em; color: var(--accent-ink); }
+    .kg-head p { color: var(--ink-2); margin-top: 6px; max-width: 64ch; }
+    .kg-sections { display: flex; flex-direction: column; gap: 40px; margin-top: 28px; }
+    .kg-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .kg-note { font-size: var(--fs-footnote); color: var(--ink-2); }
+    .kg-states { display: grid; grid-template-columns: 90px repeat(6, minmax(0, 1fr)); gap: 10px 12px; align-items: center; overflow-x: auto; }
+    .kg-states > span { font-size: var(--fs-footnote); color: var(--ink-2); font-weight: 600; }
+    @media (max-width: 760px) { .kg-states { grid-template-columns: 76px repeat(6, 132px); } }
+    .kg-tones { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+    .kg-tone { border: 0; padding: 12px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 8px; color: var(--ink); font: inherit; }
+    .kg-tone.is-on { box-shadow: 0 0 0 2.5px var(--accent-line); }
+    .kg-tone__sw { height: 44px; border-radius: 12px; background: var(--accent-soft); display: flex; align-items: center; justify-content: flex-end; padding: 0 10px; gap: 6px; }
+    .kg-tone__sw i { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+    .kg-tone__sw b { color: var(--accent-ink); font-weight: 760; }
+    .kg-tone small { color: var(--ink-2); font-size: var(--fs-caption); }
+    .kg-type { display: grid; grid-template-columns: 140px 1fr; gap: 10px 20px; align-items: baseline; }
+    .kg-type span { font-size: var(--fs-footnote); color: var(--ink-2); }
+    .kg-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+    .kg-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 12px; font-size: 10.5px; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
+    .kg-icon:hover { background: var(--fill); color: var(--ink); }
+    .kg-radii { display: flex; flex-wrap: wrap; gap: 12px; }
+    .kg-radii div { width: 92px; height: 64px; background: var(--surface); box-shadow: var(--shadow-1); display: grid; place-items: end start; padding: 8px; font-size: var(--fs-caption); color: var(--ink-2); }
+    /* Forced states so every look can be seen at once */
+    .kg-hover .hq-btn--primary { background: color-mix(in srgb, var(--accent) 86%, var(--accent-ink)); }
+    .kg-hover .hq-btn--secondary { background: var(--fill-hover); }
+    .kg-hover .hq-btn--ghost { background: var(--fill); }
+    .kg-hover .hq-btn--danger { background: color-mix(in srgb, var(--bad-soft) 80%, var(--bad)); }
+    .kg-hover .hq-btn--glass { background: var(--glass-bg-strong); }
+    .kg-press .hq-btn { transform: scale(0.96); }
+    .kg-press .hq-btn--primary { background: color-mix(in srgb, var(--accent) 76%, var(--accent-ink)); }
+    .kg-press .hq-btn--secondary { background: var(--fill-press); }
+    .kg-press .hq-btn--ghost { background: var(--fill-press); }
+    .kg-press .hq-btn--danger { background: color-mix(in srgb, var(--bad-soft) 66%, var(--bad)); }
+    .kg-focus .hq-btn { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .kg-glassbed { padding: 6px; border-radius: 20px; background: var(--accent-soft); display: inline-flex; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/dev/kit.js"></script>
+</body>
+</html>
