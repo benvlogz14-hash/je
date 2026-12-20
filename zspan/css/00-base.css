@@ -334,7 +334,7 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 .nl-list li::before { content: ''; position: absolute; left: 0; top: 21px; width: 9px; height: 9px; background: var(--lav); }
 .foot-nl { margin-top: 26px; }
 .foot-nl-h { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; margin-bottom: 4px; }
-.foot-nl-h a { color: var(--on-lav); }
+.foot-nl-h a { color: var(--on-lav); display: inline-block; padding-block: 6px; margin-block: -6px; } /* a 26px tall tap area for a 12px label, without moving anything */
 .foot .nl-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .foot .nl-input { border-color: var(--on-lav); }
 .foot .nl-btn { background: var(--ink); border-color: var(--ink); }
