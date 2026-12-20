@@ -8,7 +8,9 @@
 #   repository, every folder and file path below needs that subfolder in front of it.
 # - Story and live-update bodies are saved as typed blocks ({ "type": "paragraph", "text": ... });
 #   build.js turns them into the short form the templates read.
-# - admin/editor.js tidies each file just before it is saved (times, paragraphs, video links, update ids).
+# - admin/editor.js tidies each file just before it is saved (times in UTC, pasted paragraphs split, YouTube and
+#   Vimeo links turned into ids, an id for each new live coverage update), re-opens an entry after it is published,
+#   gives uploads unique names, and draws the previews. admin/editor.css is the zspan look (Decap 3.19.0 is pinned).
 
 # Signing in: with GitHub. Each change is saved to the site's GitHub repository as a commit by the
 # person who made it, and Netlify rebuilds the site. Only people with write access to the repository
@@ -193,7 +195,7 @@ collections:
         required: false
         hint: Who took it and where it is from, like Photographer / Agency.
 
-      - label: What to know
+      - label: Key points (What to know)
         name: keyPoints
         widget: list
         label_singular: point
@@ -202,7 +204,7 @@ collections:
         field: { label: Point, name: point, widget: text }
         hint: Three to five short facts, most important first. Each one a full sentence. They show in a list above the story.
 
-      - label: The story
+      - label: Parts of the story
         name: body
         widget: list
         label_singular: part
@@ -292,7 +294,7 @@ collections:
                 hint: A public post on TikTok, Instagram, X, Threads, Bluesky, Facebook or Reddit. It shows as a card that opens the post; nothing loads from that site.
               - { label: Caption, name: caption, widget: string, required: false, hint: Who posted it and why it matters. }
 
-      - label: What we don't know yet
+      - label: Open questions (What we don't know yet)
         name: unknowns
         widget: list
         label_singular: open question
@@ -431,7 +433,7 @@ collections:
         name: started
         widget: datetime
         default: '{{now}}'
-      - label: What we know
+      - label: Facts (What we know)
         name: summary
         widget: list
         label_singular: fact
@@ -439,7 +441,7 @@ collections:
         collapsed: false
         field: { label: Fact, name: fact, widget: text }
         hint: Three to five short facts that are confirmed, most important first. Keep them up to date as the story moves.
-      - label: What we don't know yet
+      - label: Open questions (What we don't know yet)
         name: unknowns
         widget: list
         label_singular: open question
@@ -480,7 +482,7 @@ collections:
             widget: string
             required: false
             hint: Optional. A few words that say the news. Key moments should have one.
-          - label: The update
+          - label: Parts of the update
             name: body
             widget: list
             label_singular: part
@@ -699,7 +701,7 @@ collections:
             widget: file
             required: false
             choose_url: true
-            hint: Optional. A video file to loop, used only when there is no YouTube or stream address. Upload one, or type its path, like /assets/video/name.mp4.
+            hint: Optional. A video file to loop, used only when there is no YouTube or stream address. Upload one, or press Use a link instead and type its path, like /assets/video/name.mp4.
           - label: Loop the video file
             name: loop
             widget: boolean
@@ -731,7 +733,7 @@ collections:
             widget: text
             required: false
             hint: Shown on the off-air screen.
-          - label: Schedule
+          - label: Shows on the schedule
             name: schedule
             widget: list
             label_singular: show
@@ -776,7 +778,7 @@ collections:
                 name: id
                 widget: string
                 pattern: ['^[a-z0-9-]+$', 'Lower-case letters, numbers and dashes only, like world or local-news.']
-          - label: Trending
+          - label: Trending topics
             name: trending
             widget: list
             label_singular: trending topic
@@ -821,7 +823,7 @@ collections:
               - { label: Name, name: name, widget: string, required: false, hint: "Like: The Morning Span" }
               - { label: What it is, name: pitch, widget: text, required: false, hint: One or two sentences at the top of the sign-up page. }
               - { label: Label on the email box, name: label, widget: string, required: false, hint: "Like: Your email" }
-              - label: What you get
+              - label: Points (What you get)
                 name: points
                 widget: list
                 label_singular: point

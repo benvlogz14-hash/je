@@ -67,8 +67,8 @@
         deployButtonLabel: 'See it on the site',
       },
       editorWidgets: {
-        image: { choose: 'Choose a picture', chooseDifferent: 'Choose a different picture', remove: 'Remove picture' },
-        file: { choose: 'Choose a file', chooseUrl: 'Use a link instead', chooseDifferent: 'Choose a different file', remove: 'Remove file' },
+        image: { choose: 'Choose a picture', chooseDifferent: 'Choose a different picture', remove: 'Remove picture', chooseUrl: 'Use a link instead', replaceUrl: 'Use a link instead', promptUrl: 'Paste the address of the picture' },
+        file: { choose: 'Choose a file', chooseUrl: 'Use a link instead', replaceUrl: 'Use a link instead', promptUrl: 'Paste the address of the file, or its path on the site', chooseDifferent: 'Choose a different file', remove: 'Remove file' },
         datetime: { now: 'Now', clear: 'Clear' },
       },
     },

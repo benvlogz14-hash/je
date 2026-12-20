@@ -1,20 +1,20 @@
-// The front page, in AP's rhythm with zspan's weight:
-//   1. the lead package: topic row, headline with "More coverage", the big picture, the live updates feed
+// The front page, built from the same pieces as the section pages (templates/section.js), so they look alike:
+//   1. "Top stories": the title row (big italic name, topics beside it), the lead package (headline beside the picture,
+//      "More coverage" under both), more top stories as a grid, and the side column (live updates, one ad slot)
 //   2. live coverage strip (when an event is live)
-//   3. Top stories: a row of picture stories
-//   4. the Watch band (lavender). It comes after Top stories so it never sits straight on the lavender live strip.
-//   5. one package per section, AP style (topic row, headline beside the picture, "More coverage"),
-//      with a side rail beside them (Most read and an ad slot)
-// On phones the same page reads headline first: a low wide lead picture, then headlines in compact rows.
+//   3. the Watch band (lavender)
+//   4. one package per section, the same way: big italic section name with its topics, headline beside the picture,
+//      "More coverage", with Most read and an ad slot in a rail beside them
+// On phones it reads headline first: a low wide lead picture, More coverage, three live updates, then the rest.
 const h = require('../lib/h');
-const { esc, url, time, art, storyCard, videoCard, briefItem } = h;
-const readTime = h.readTime || (() => '');
+const sectionKit = require('./section'); // topRow, pack, rail: shared with the section pages
+const { esc, url, time, storyCard, videoCard } = h;
 
 const SHOW_AD_SLOT = true; // the grey "Advertisement" box in the side rail. Set to false to take it off the page.
 
 const BRIEFS = 6;         // newest briefs in the live updates feed (phones show the first three)
 const MORE = 4;           // "More coverage" headlines under the lead (phones show three)
-const ROW = 4;            // picture stories in the Top stories row
+const GRID = 6;           // picture stories under the lead package (two rows of three)
 const PKG_MORE = 4;       // "More coverage" headlines in a section package (phones show two)
 const MOST_READ = 5;      // headlines in the "Most read" list
 const FULL = 4;           // full-length videos in the stand-in Watch band (the first one is shown big)
@@ -39,33 +39,12 @@ const eventLib = optional('../lib/event');
 const watchLib = optional('../lib/watch');
 
 const sectionOf = (site, id) => list(site.sections).find((s) => s.id === id) || null;
-const meta = (a) => `<p class="hm-meta">${readTime(a)}${time(a.updated || a.published)}</p>`;
-// The live event a story belongs to, if any: the story names it ("event": "<event url-name>") or the event lists the story.
-const liveEventOf = (site, a) => list(site.liveEvents).find((e) => e && e.slug && (a.event === e.slug || e.story === a.slug || list(e.stories).includes(a.slug))) || null;
 // A small text link with room for a thumb around it.
 const go = (cls, href, words) => `<a class="hm-go ${cls}" href="${esc(href)}"><span class="more">${words} ${arrow}</span></a>`;
 // The heading of a titled block (Top stories, Most read): a heavy rule and the title in the logo's italic.
 const blockHead = (id, title) => `<header class="hm-head"><h2 id="${esc(id)}">${esc(title)}</h2></header>`;
 
-// AP's "sub indent" row: what the block is about in bold, then related links in regular weight. Plain text, no chips.
-// main: { label, href }; links: [{ label, href }]; id makes the bold part the block's heading.
-function subRow(main, links, { id = '', budget = 92 } = {}) {
-  const fit = [];
-  let used = main.label.length;
-  for (const l of links) { // keep it to one line: stop when the row is full
-    if (fit.length >= 5 || used + l.label.length + 3 > budget) break;
-    fit.push(l); used += l.label.length + 3;
-  }
-  const lead = `<a href="${esc(main.href)}">${esc(main.label)}</a>`;
-  return `<div class="hm-sub">${id ? `<h2 class="hm-sub-topic" id="${esc(id)}">${lead}</h2>` : `<p class="hm-sub-topic">${lead}</p>`}${fit.length ? `<ul aria-label="Related to ${esc(main.label)}">${fit.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}</div>`;
-}
 const topicLinks = (topics, skip = '') => { const seen = new Set([skip]); return list(topics).filter((t) => t && t.slug && !seen.has(t.slug) && seen.add(t.slug)).map((t) => ({ label: t.name, href: url.topic(t) })); };
-
-// "More coverage": a small label over a list of headlines.
-function moreList(id, label, stories) {
-  if (!stories.length) return '';
-  return `<div class="hm-more"><p class="hm-label" id="${esc(id)}">${esc(label)}</p><ul aria-labelledby="${esc(id)}">${stories.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>`;
-}
 
 // Stories about the same thing: sharing a topic first, then the same section.
 function relatedTo(site, a, max) {
@@ -76,42 +55,31 @@ function relatedTo(site, a, max) {
   return out.slice(0, max);
 }
 
-// 1. The lead package and the live updates feed
-function top(site, lead, more, moreLabel) {
-  const briefs = list(site.briefs).slice(0, BRIEFS);
-  // js/ticker.js keeps any [data-briefs] list fresh while the page is open.
-  const rail = `<aside class="hm-rail" aria-labelledby="hm-rail-h">
-<header class="hm-rail-head"><h2 id="hm-rail-h"><i aria-hidden="true"></i>Live updates</h2></header>
-<ol class="briefs" data-briefs data-limit="${BRIEFS}">${briefs.map((b) => briefItem(site, b)).join('')}</ol>
-<p class="hm-rail-none">No updates yet today.</p>
-${go('hm-rail-more', url.latest(), 'See all updates')}
-</aside>`;
-
-  let pack = '<section class="hm-lead hm-empty" aria-label="Top story"><p>No stories yet. Check back soon.</p></section>';
-  if (lead) {
-    const sec = sectionOf(site, lead.section);
-    const topics = list(lead.topics);
-    // The row over the package: the story's first topic in bold (its section when it has no topic), then related topics.
-    const main = topics[0] ? { label: topics[0].name, href: url.topic(topics[0]) } : sec ? { label: sec.name, href: url.section(sec.id) } : { label: 'Top story', href: url.story(lead) };
-    const links = topicLinks([...topics.slice(1), ...(sec && typeof site.sectionTopics === 'function' ? list(site.sectionTopics(sec.id)) : [])], topics[0] ? topics[0].slug : '');
-    for (const t of list(site.trending)) if (links.length < 3 && t && t.label && t.label !== main.label && t.href !== main.href && !links.some((l) => l.label === t.label || l.href === t.href)) links.push({ label: t.label, href: t.href });
-    // The solid block that overlaps the picture: red LIVE when the story is part of live coverage, else lavender.
-    const ev = liveEventOf(site, lead);
-    const flag = ev && url.event ? `<a class="hm-flag is-live" href="${url.event(ev)}"><i aria-hidden="true"></i>Live</a>`
-      : sec && topics[0] ? `<a class="hm-flag" href="${url.section(sec.id)}">${esc(sec.name)}</a>`
-        : '<span class="hm-flag">Top story</span>';
-    const len = String(lead.title || '').length;
-    // In the page the order is headline, picture, text (how it reads on a phone); the grid lays it out on wide screens.
-    pack = `<section class="hm-lead" aria-labelledby="hm-lead-h">
-${subRow(main, links)}
-<div class="hm-lead-grid">
-<div class="hm-lead-head"><h2 class="hm-lead-title${len > 120 ? ' is-long is-xlong' : len > 84 ? ' is-long' : ''}" id="hm-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
-<div class="hm-lead-pic"><a class="hm-lead-art" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '4x3', eager: true })}</a>${flag}</div>
-<div class="hm-lead-body">${lead.dek ? `<p class="hm-lead-dek">${esc(lead.dek)}</p>` : ''}${meta(lead)}${moreList('hm-lead-more', moreLabel, more)}</div>
+// 1. Top stories: the title row, the lead package, more top stories, and the side column with the live updates.
+// The same markup as a section page's top (templates/section.js), so the two always look alike.
+function top(site, lead, more, moreLabel, grid) {
+  // The topics beside the title: the lead story's topics, then what is trending.
+  const links = [];
+  const add = (label, href) => { if (label && href && links.length < 6 && !links.some((l) => l.label === label || l.href === href)) links.push({ label, href }); };
+  if (lead) for (const t of list(lead.topics)) add(t.name, url.topic(t));
+  for (const t of list(site.trending)) add(t && t.label, t && t.href);
+  const head = sectionKit.topRow({ name: 'Top stories', links, linksLabel: 'In the news' });
+  const main = lead
+    ? sectionKit.pack(site, lead, more, { id: 'hm-lead', label: moreLabel })
+    : '<section class="hm-empty" aria-label="Top story"><p>No stories yet. Check back soon.</p></section>';
+  const cards = grid.length >= 3
+    ? `<section class="sx-block hm-front-grid" aria-labelledby="hm-grid-h"><h2 class="sx-label" id="hm-grid-h">More top stories</h2><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>`
+    : '';
+  // Live coverage has its own lavender strip under this block, so the side column only carries the updates and the ad.
+  const side = sectionKit.rail(site, { briefs: {}, events: [] });
+  return `<div class="wrap sx sx-kickers hm-front">
+${head}
+<div class="sx-cols hm-front-cols">
+<div class="sx-main">${main}</div>
+${side}
+${cards}
 </div>
-</section>`;
-  }
-  return `<div class="wrap"><h1 class="hm-vh">${esc(site.name)}: the latest news</h1><div class="hm-top">${pack}${rail}</div></div>`;
+</div>`;
 }
 
 // 2. Live coverage of an event, right under the lead. lib/event draws it; the plain bar stands in if it is missing or fails.
@@ -124,15 +92,6 @@ function liveStrip(site) {
   const events = url.event ? list(site.liveEvents).filter((e) => e && e.slug && (e.short || e.title)).slice(0, 2) : [];
   if (!events.length) return '';
   return `<div class="wrap hm-slot hm-slot-live"><ul class="hm-livebar" aria-label="Live coverage">${events.map((e) => `<li><a href="${url.event(e)}"><span class="hm-livebar-tag"><i aria-hidden="true"></i>Live</span><strong>${esc(e.short || e.title)}</strong>${e.updated ? `<span class="hm-livebar-time">Updated ${time(e.updated)}</span>` : ''}<span class="hm-livebar-go" aria-hidden="true">→</span></a></li>`).join('')}</ul></div>`;
-}
-
-// 3. The next stories as a row of picture cards: picture, big headline, read time. No deks.
-function secondRow(site, stories) {
-  if (stories.length < 2) return '';
-  return `<section class="wrap hm-row2" aria-labelledby="hm-row2-h">
-${blockHead('hm-row2-h', 'Top stories')}
-<div class="hm-row2-grid hm-row2-${stories.length}">${stories.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div>
-</section>`;
 }
 
 // 4. Watch. lib/watch draws the band; this one stands in if it is missing or fails: a lavender band with one big
@@ -167,21 +126,16 @@ ${row}
 </div></section>`;
 }
 
-// 5. Section packages
-// One section, AP style: the topic row, then the top story's headline with "More coverage" under it, the picture beside it.
+// 5. Section packages, built like the top of a section page: the big italic section name with its topics beside it,
+// then the top story's headline beside its picture and "More coverage" under both.
 function pack(site, g, { folded = false } = {}) {
   const { s, stories } = g;
   const [first, ...rest] = stories;
   const more = rest.slice(0, PKG_MORE);
-  const topics = typeof site.sectionTopics === 'function' ? list(site.sectionTopics(s.id)) : [];
-  // A section with a single new story gets a smaller picture, so its short text column does not leave a hole beside it.
-  return `<section class="hm-pkg${more.length ? '' : ' hm-pkg-c'}${folded ? ' hm-fold' : ''}" aria-labelledby="hm-s-${esc(s.id)}">
-${subRow({ label: s.name, href: url.section(s.id) }, topicLinks(topics), { id: `hm-s-${s.id}`, budget: 84 })}
-<div class="hm-pkg-grid">
-<div class="hm-pkg-head"><h3 class="hm-pkg-title"><a href="${url.story(first)}">${esc(first.title)}</a></h3></div>
-<div class="hm-pkg-pic"><a class="hm-pkg-art" href="${url.story(first)}" tabindex="-1" aria-hidden="true">${art(first, { ratio: '16x9' })}</a></div>
-<div class="hm-pkg-body">${more.length < 2 && first.dek ? `<p class="hm-pkg-dek">${esc(first.dek)}</p>` : ''}${meta(first)}${moreList(`hm-m-${s.id}`, 'More coverage', more)}</div>
-</div>
+  const topics = typeof site.sectionTopics === 'function' ? topicLinks(list(site.sectionTopics(s.id))).slice(0, 5) : [];
+  return `<section class="hm-pkg${folded ? ' hm-fold' : ''}" aria-labelledby="hm-s-${esc(s.id)}">
+<header class="sx-top hm-sec-top"><div class="sx-top-row"><h2 class="sx-name hm-sec-name" id="hm-s-${esc(s.id)}"><a href="${url.section(s.id)}">${esc(s.name)}</a></h2>${topics.length ? `<ul class="sx-sub" aria-label="${esc(s.name)} topics">${topics.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}</div></header>
+${sectionKit.pack(site, first, more, { id: `hm-p-${s.id}`, tag: 'h3', eager: false })}
 ${go('hm-pkg-all', url.section(s.id), `More ${esc(s.name)}`)}
 </section>`;
 }
@@ -236,9 +190,11 @@ module.exports = function (site, layout) {
     }
     more.forEach((a) => used.add(a.slug));
   }
-  const row = front.filter((a) => !used.has(a.slug)).slice(0, ROW);
-  if (row.length >= 2) row.forEach((a) => used.add(a.slug));
+  // More top stories under the lead: whole rows of three only.
+  const next = front.filter((a) => !used.has(a.slug));
+  const grid = next.slice(0, next.length >= GRID ? GRID : next.length >= 3 ? 3 : 0);
+  grid.forEach((a) => used.add(a.slug));
 
-  const body = [top(site, lead, more, moreLabel), liveStrip(site), secondRow(site, row), watch(site), packages(site, used)].filter(Boolean).join('\n');
+  const body = [top(site, lead, more, moreLabel, grid), liveStrip(site), watch(site), packages(site, used)].filter(Boolean).join('\n');
   return [{ path: 'index.html', html: layout(site, { title: '', description: site.description, path: '/', body, active: 'home', image: (lead && lead.image) || '' }) }];
 };

@@ -53,15 +53,17 @@ function topRow({ name, links = [], linksLabel = '', kick = '', note = '' }) {
 // The top story: headline, picture, then summary and read time, then "More coverage".
 // In the page the order is headline, picture, text (how it reads on a phone); wide screens put the picture on the right
 // and run "More coverage" across the whole width under both, in as many columns as there are headlines (two for four).
-function pack(site, lead, more) {
-  return `<section class="sx-pkg" aria-labelledby="sx-lead-h">
-      <div class="sx-pkg-head"><h2 class="sx-pkg-title" id="sx-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
-      <a class="sx-pkg-pic${has(lead.image) ? '' : ' sx-pkg-nopic'}" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '16x9', eager: true })}</a>
+// opts (the home page uses it for each of its packages): id makes the ids unique, label names the headline list,
+// tag is the headline's heading level.
+function pack(site, lead, more, { id = 'sx-lead', label = 'More coverage', tag = 'h2', eager = true } = {}) {
+  return `<section class="sx-pkg" aria-labelledby="${esc(id)}-h">
+      <div class="sx-pkg-head"><${tag} class="sx-pkg-title" id="${esc(id)}-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></${tag}></div>
+      <a class="sx-pkg-pic${has(lead.image) ? '' : ' sx-pkg-nopic'}" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '16x9', eager })}</a>
       <div class="sx-pkg-body">
         ${has(lead.dek) ? `<p class="sx-pkg-dek">${esc(lead.dek)}</p>` : ''}
         ${meta(lead)}
       </div>
-      ${more.length ? `<div class="sx-more sx-more-${more.length === 4 ? 2 : more.length}"><h3 class="sx-label" id="sx-more-h">More coverage</h3><ul aria-labelledby="sx-more-h">${more.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>` : ''}
+      ${more.length ? `<div class="sx-more sx-more-${more.length === 4 ? 2 : more.length}"><p class="sx-label" id="${esc(id)}-more-h">${esc(label)}</p><ul aria-labelledby="${esc(id)}-more-h">${more.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>` : ''}
     </section>`;
 }
 
@@ -204,4 +206,4 @@ function sectionPages(site, layout) {
 
 module.exports = sectionPages;
 // Shared with templates/topic.js.
-Object.assign(module.exports, { indexPages, topRow, count, list, has });
+Object.assign(module.exports, { indexPages, topRow, pack, rail, count, list, has });

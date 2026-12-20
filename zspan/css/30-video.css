@@ -206,6 +206,7 @@ main:has(> .vd-hub), main:has(> .vd-page) { padding-top: 0; } /* the lavender ba
 /* ---------- Video page ---------- */
 .vd-stage { background: var(--lav); color: #fff; padding: 28px 0; }
 .vd-frame { width: 100%; max-width: 1120px; margin: 0 auto; }
+.vd-frame:not(.is-tall) { max-width: max(640px, min(1120px, (100vh - 330px) * 16 / 9)); } /* the title stays on the first screen */
 .vd-frame.is-tall .vp { height: min(64vh, 620px); width: auto; max-width: 100%; margin: 0 auto; } /* it plays full size in the Shorts viewer */
 .vd-cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 56px; padding-top: 30px; align-items: start; }
 .vd-info { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -354,7 +355,6 @@ html.sv-locked { overflow: hidden; scrollbar-gutter: stable; }
   .ivs-title { font-size: 18px; }
   /* Hub: the player, the Shorts, the strands, then the grid. */
   .vd-body { gap: 32px; padding-top: 28px; }
-  .vd-shorts { padding-top: 0; }
   .vd-strands { gap: 28px; }
   .vd-strand-row > li { flex-basis: 62vw; }
   .vd-strand-row .card-title { font-size: 16px; }

@@ -63,7 +63,7 @@ function info(site, v) {
   // A YouTube or Vimeo link pasted as "another player's link" still plays through YouTube's or Vimeo's own player.
   const yt = youtubeId(v.youtubeId) || (embedOk(v.embedUrl) ? youtubeId(v.embedUrl) : '');
   const vimeo = vimeoLink(v.vimeoId) || (embedOk(v.embedUrl) ? vimeoLink(v.embedUrl) : null);
-  if (fileOk(v.src)) { o.src = v.src; if (isHls(v.src)) o.hls = 1; if (v.captions) o.cc = v.captions; }
+  if (fileOk(v.src)) { o.src = v.src; if (isHls(v.src)) o.hls = 1; if (fileOk(v.captions)) o.cc = v.captions; }
   else if (yt) o.yt = yt;
   else if (vimeo) { o.vimeo = vimeo.id; if (/^[0-9a-f]+$/i.test(vimeo.h)) o.vh = vimeo.h; }
   else if (embedOk(v.embedUrl)) o.embed = v.embedUrl;
@@ -88,7 +88,7 @@ function player(site, v, { eager = false } = {}) {
   const pic = picture(v, isShort(v) ? '9x16' : '16x9', { eager });
   if (!playable(i)) return `<div class="${cls} is-soon">${pic}<span class="vp-soon">Video coming soon</span>${chips(v)}</div>`;
   const from = i.yt ? 'YouTube' : i.vimeo ? 'Vimeo' : '';
-  const plain = i.src && !i.hls ? `<noscript><video class="vp-media" controls playsinline preload="none"${v.poster ? ` poster="${esc(v.poster)}"` : ''} src="${esc(i.src)}"></video></noscript>` : '';
+  const plain = i.src && !i.hls ? `<noscript><video class="vp-media" controls playsinline preload="none"${v.poster ? ` poster="${esc(v.poster)}"` : ''} src="${esc(i.src)}">${i.cc ? `<track kind="captions" srclang="en" label="English" src="${esc(i.cc)}" default>` : ''}</video></noscript>` : '';
   return `<div class="${cls}" data-player="${json(i)}"><button class="vp-start" type="button" aria-label="${esc(`Play video: ${v.title}${v.duration ? `, ${spoken(v.duration)}` : ''}`)}">${pic}<span class="vp-play" aria-hidden="true"></span>${chips(v)}${from ? `<span class="vp-from">Plays from ${from}</span>` : ''}</button>${plain}</div>`;
 }
 

@@ -368,3 +368,41 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 @media (max-width: 760px) and (max-height: 760px) {
   .hm-lead-dek { display: none; }
 }
+
+/* ---------- The front page built from the section page's pieces (templates/section.js: sx-*) ----------
+   Top stories: title row, lead package, side column (live updates, ad), then more top stories as a grid.
+   Section packages: the big italic section name with its topics, then the same package as a section page. */
+.hm-front-grid .sx-grid .card-title { font-size: 20px; }
+.hm-sec-top { padding-bottom: 18px; }
+.hm-sec-name { font-size: clamp(30px, 3vw, 42px); }
+.hm-sec-name a:hover { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 4px; text-underline-offset: 5px; }
+.hm-pkg .sx-pkg-title { font-size: clamp(26px, 2.3vw, 34px); }
+@media (min-width: 1061px) {
+  /* The side column runs beside the lead package and the grid under it. */
+  .hm-front-cols { row-gap: 0; }
+  .hm-front-cols > .sx-main { grid-column: 1; grid-row: 1; }
+  .hm-front-cols > .sx-rail { grid-column: 2; grid-row: 1 / span 2; }
+  .hm-front-cols > .hm-front-grid { grid-column: 1; grid-row: 2; }
+}
+@media (max-width: 760px) {
+  /* Phones: the lead, then three live updates (Updates is one tap away in the bottom bar), then the grid.
+     No ad up here; the one ad sits further down the page. */
+  /* The TOP tab already says where you are: the title stays for screen readers, the topics row comes first. */
+  .hm-front > .sx-top .sx-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hm-front > .sx-top { padding-top: 0; }
+  .hm-front .sx-rail .brief:nth-child(n+4) { display: none; }
+  .hm-front .sx-ad { display: none; }
+  .hm-front .sx-more li:nth-child(n+4) { display: none; }
+  /* Section packages read as compact rows: headline beside a small picture, two more headlines. */
+  .hm-sec-top { padding-bottom: 4px; }
+  .hm-sec-name { font-size: 24px; }
+  .hm-pkg .sx-pkg { grid-template-columns: minmax(0, 1fr) 96px; grid-template-areas: 'head pic' 'body pic' 'more more'; column-gap: 14px; row-gap: 6px; }
+  .hm-pkg .sx-pkg-head { grid-area: head; }
+  .hm-pkg .sx-pkg-pic { grid-area: pic; }
+  .hm-pkg .sx-pkg-body { grid-area: body; }
+  .hm-pkg .sx-more { grid-area: more; }
+  .hm-pkg .sx-pkg-pic .art { aspect-ratio: 4 / 3; }
+  .hm-pkg .sx-pkg-title { font-size: 21px; line-height: 1.1; }
+  .hm-pkg .sx-pkg-title a { -webkit-line-clamp: 5; }
+  .hm-pkg .sx-more li:nth-child(n+3) { display: none; }
+}

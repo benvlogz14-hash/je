@@ -46,8 +46,11 @@ header [class*="AppHeaderSiteLink"] { color: #fff !important; }
 [class*="CollectionTopHeading"] { font-weight: 800; letter-spacing: -.01em; }
 [class*="ListCardTitle"] { font-weight: 600; line-height: 1.35; }
 
-/* ---- Fields: ink instead of blue when you are typing in one ---- */
+/* ---- Fields ---- */
 [class*="FieldLabel"] { letter-spacing: .04em; }
+/* On/off switches: no "(optional)" after the name (a switch is always on or off), and ink when on. */
+[aria-label="boolean field"] [class*="FieldLabel"] > span { display: none; }
+[class*="ToggleContainer"][aria-checked="true"] [class*="ToggleBackground"] { background-color: var(--ink) !important; }
 [class*="ControlHint"] { color: var(--ink-3); line-height: 1.45; }
 
 /* ---- Phones and small tablets: one column, no sideways scrolling ---- */
