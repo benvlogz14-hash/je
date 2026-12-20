@@ -199,12 +199,10 @@ function packages(site, used) {
   const groups = [];
   for (const s of list(site.sections)) {
     const all = list(typeof site.bySection === 'function' ? site.bySection(s.id) : []);
-    // New stories lead. A section whose stories are all higher up the page already (the lead package is often
-    // its section's package) gets no block of its own; one with a single new story borrows a shown one for "More coverage".
-    const fresh = all.filter((a) => !used.has(a.slug));
-    if (!fresh.length) continue;
-    const shown = all.filter((a) => used.has(a.slug));
-    groups.push({ s, stories: (fresh.length > 2 ? fresh : [...fresh, ...shown].slice(0, Math.max(2, fresh.length))).slice(0, 1 + PKG_MORE) });
+    // Only stories that are not higher up the page already, so no headline shows twice. A section whose stories are
+    // all higher up (the lead package is often its section's package) gets no block of its own.
+    const fresh = all.filter((a) => a && a.slug && !used.has(a.slug));
+    if (fresh.length) groups.push({ s, stories: fresh.slice(0, 1 + PKG_MORE) });
   }
   if (!groups.length) return '';
   // Phones: after PHONE_SECTIONS sections the rest wait behind "Show more sections" (only when that hides two or more).

@@ -158,7 +158,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-pkgs-plain { grid-template-columns: minmax(0, 1fr); }
 .hm-pkg { grid-column: 1; min-width: 0; }
 /* headline with More coverage on the left, the picture on the right */
-.hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr; column-gap: 32px; }
+.hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.36fr); grid-template-rows: auto 1fr; column-gap: 32px; }
 .hm-pkg-head { grid-column: 1; grid-row: 1; min-width: 0; }
 .hm-pkg-body { grid-column: 1; grid-row: 2; min-width: 0; padding-top: 12px; }
 .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: relative; min-width: 0; }
@@ -169,11 +169,12 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
    4:3 (1:1 for the lead). The grids measure their own width, so the limits follow the picture column. */
 @media (min-width: 761px) {
   .hm-pkg-grid { container-type: inline-size; }
-  .hm-pkg-pic { align-self: stretch; min-height: calc((100cqi - 32px) * .6 * 9 / 16); max-height: calc((100cqi - 32px) * .6 * 3 / 4); }
+  .hm-pkg-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 9 / 16); max-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); }
   .hm-pkg-art { position: absolute; inset: 0; }
   .hm-pkg-art .art { height: 100%; aspect-ratio: auto; }
 }
 @media (min-width: 1101px) {
+  .hm-rail .brief:nth-child(n+6) { display: none; } /* five beside the two-column lead, six beside the taller one-column lead */
   .hm-lead-grid { container-type: inline-size; }
   .hm-lead-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); max-height: calc((100cqi - 32px) * 1.36 / 2.36); }
   .hm-lead-art { position: absolute; inset: 0; }

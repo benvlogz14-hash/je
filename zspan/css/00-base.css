@@ -150,8 +150,8 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 .kicker::before { content: ''; width: 9px; height: 9px; background: var(--lav); flex: none; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-top: 4px solid var(--ink); padding: 12px 0 16px; }
 .sec-head h2 { font: italic 900 30px/1 var(--display); letter-spacing: -.03em; }
-.more { font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); white-space: nowrap; border-bottom: 3px solid var(--lav); padding-bottom: 2px; }
-.more:hover { text-decoration: none; border-bottom-color: var(--ink); }
+.more { display: inline-flex; align-items: center; font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.more:hover { text-decoration-color: var(--ink); }
 .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; padding: 12px 18px; border: 2px solid var(--ink); }
 .btn:hover { background: var(--lav); border-color: var(--lav); color: #fff; text-decoration: none; }
 .btn-ghost { background: #fff; color: var(--ink); }
@@ -317,6 +317,7 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 }
 @media (max-width: 560px) {
   body { font-size: 16px; }
+  .more { min-height: 44px; }
   .foot-nav { grid-template-columns: 1fr 1fr; }
   .logo, .mast.is-stuck .logo { font-size: 38px; }
   .live-pill { height: 40px; padding: 0 12px; font-size: 12px; }
