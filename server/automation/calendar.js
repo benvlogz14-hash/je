@@ -152,7 +152,8 @@ function quick(text, actor = 'user', extra = {}) {
   if (m) durMin = m[1] === 'half an hour' ? 30 : m[1] === 'an hour' ? 60 : Math.round(Number(m[1]) * (/^h/.test(m[2]) ? 60 : 1));
   const time = normTime(p.time);
   const title = String(p.title || '').replace(/\bfor\s+\d+(?:\.\d+)?\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/i, '').replace(/\bfor (half an hour|an hour)\b/i, '').replace(/\s+/g, ' ').trim().replace(/^(?:a|an|the)\s+(?=\S)/i, '') || 'New event';
-  return create({ title: title[0].toUpperCase() + title.slice(1), date: p.date, time, end: time ? fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin))) : '', ...extra, ...(extra.kind === 'reminder' && !time ? { time: ctx.setting('reminders.dayAt', '09:00') } : {}) }, actor);
+  const t2 = extra.kind === 'reminder' ? (title.replace(/^(?:to|about)\s+(?=\S)/i, '') || title) : title; // "remind me friday to call X" → "Call X"
+  return create({ title: t2[0].toUpperCase() + t2.slice(1), date: p.date, time, end: time ? fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin))) : '', ...extra, ...(extra.kind === 'reminder' && !time ? { time: ctx.setting('reminders.dayAt', '09:00') } : {}) }, actor);
 }
 
 // ------------------------------------------------------------ Google Calendar
