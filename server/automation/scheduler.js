@@ -125,6 +125,7 @@ function tick() {
   if (!held) try { require('../bots').routinesTick(); } catch { /* bot routines are best-effort */ }
   if (!held) try { require('./inbox').tick(); } catch { /* the Drive inbox is best-effort */ }
   if (!held) try { require('./reports').tick(); } catch (e) { audit.log('system', 'report.error', { error: e.message }, 'warn'); }
+  if (!held && every('comms', 10 * 60000)) try { require('../manage/comms').tick(); } catch (e) { audit.log('system', 'comms.error', { error: e.message }, 'warn'); } // client messages (drafts first)
   if (!held) try { require('../political/auto').tick(); } catch { /* the Ad machine's autopilot is best-effort */ }
   if (!held) try { require('../outreach/autopilot').tick(); } catch (e) { audit.log('system', 'outreach.autopilot_error', { error: e.message }, 'error'); }
   const tz = ctx.setting('agency.timezone', 'America/New_York');

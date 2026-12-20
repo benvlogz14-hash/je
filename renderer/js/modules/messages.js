@@ -72,7 +72,7 @@ function ConvRow({ c, on }) {
     </div></div>`;
 }
 
-function Thread({ conv, side, toggleSide }) {
+export function Thread({ conv, side, toggleSide }) {
   const { data: msgs, setData } = useApi(`/api/conversations/${conv.id}/messages`, []);
   const scroller = useRef(null);
   const [typing, setTyping] = useState(false);

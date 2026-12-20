@@ -104,3 +104,8 @@
 
 /* narrow windows and phones: no side column (last, so it wins over the rules above) */
 @media (max-width: 900px) { .cal-body { grid-template-columns: 1fr; } .cal-side { display: none; } .cal-quick { flex-basis: 100%; } }
+
+/* Reminders on the grid: a dashed edge and a bell; done ones fade. */
+.ev.rem { border-style: dashed; }
+.ev.rem::before { content: '\1F514'; font-size: 10px; margin-right: 3px; }
+.ev.done { opacity: 0.45; text-decoration: line-through; }

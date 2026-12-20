@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { money, dateTime, ago, dur, PLATFORM_LABEL } from '../lib/format.js';
 import { QuotaBar } from './cards.js';
+import { ClientOverview, ClientMoney, ClientMessages, ClientNotes, ClientLog } from './clientpage.js';
 
 export function Clients() {
   const route = useRoute();
@@ -88,10 +89,17 @@ function ClientWorkspace({ id }) {
       ${isOwner ? html`<${Button} kind="ghost" icon="trash" title="Archive or delete this client" onClick=${() => setRemoving(true)}>Remove</${Button}>` : null}
       <${Button} kind="soft" icon="link" onClick=${() => { navigator.clipboard?.writeText(c.portalUrl).then(() => toast('Portal link copied', { kind: 'ok' })).catch(() => promptDialog({ title: 'Client portal link', value: c.portalUrl, confirm: 'Done' })); }}>Copy portal link</${Button}>
     </div>
-    <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'overview', label: 'Overview' }, { value: 'schedule', label: 'Schedule & platforms' }, { value: 'style', label: 'Captions & graphics' }, { value: 'memory', label: 'Profile & memory' }, { value: 'footage', label: 'Footage & sources' }, { value: 'contacts', label: 'Contacts' }, ...(isOwner ? [{ value: 'billing', label: 'Billing & accounts' }] : [])]} />
-    ${tab === 'overview' ? html`<${Overview} c=${c} />` : tab === 'schedule' ? html`<${Schedule} c=${c} patch=${patch} />` : tab === 'style' ? html`<${StyleEditor} c=${c} patch=${patch} />` : tab === 'memory' ? html`<${Memory} c=${c} patch=${patch} reload=${reload} />` : tab === 'footage' ? html`<${Footage} c=${c} patch=${patch} />` : tab === 'contacts' ? html`<${Contacts} c=${c} reload=${reload} />` : html`<${Billing} c=${c} patch=${patch} reload=${reload} />`}
+    <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'overview', label: 'Overview' }, ...(isOwner ? [{ value: 'money', label: 'Money' }] : []), { value: 'messages', label: 'Messages' }, { value: 'notes', label: 'Notes' }, { value: 'log', label: 'Log' }, { value: 'contacts', label: 'Contacts' }, { value: 'schedule', label: 'Posting & platforms' }, { value: 'video', label: 'Video' }, ...(isOwner ? [{ value: 'contract', label: 'Contract & accounts' }] : [])]} />
+    ${tab === 'overview' ? html`<${ClientOverview} c=${c} reload=${reload} go=${setTab} />` : tab === 'money' ? html`<${ClientMoney} c=${c} reload=${reload} />` : tab === 'messages' ? html`<${ClientMessages} c=${c} reload=${reload} />` : tab === 'notes' ? html`<${ClientNotes} c=${c} />` : tab === 'log' ? html`<${ClientLog} c=${c} />` : tab === 'schedule' ? html`<${Schedule} c=${c} patch=${patch} />` : tab === 'video' ? html`<${VideoTab} c=${c} patch=${patch} reload=${reload} />` : tab === 'contacts' ? html`<${Contacts} c=${c} reload=${reload} />` : html`<${Billing} c=${c} patch=${patch} reload=${reload} />`}
     ${removing ? html`<${RemoveClient} c=${c} onClose=${() => setRemoving(false)} after=${reload} />` : null}
   </div>`;
+}
+
+/** The video side of a client, folded under one tab: look, profile and memory, footage and sources. */
+function VideoTab({ c, patch, reload }) {
+  const [sub, setSub] = useState('style');
+  return html`<div class="col" style="gap:12px"><${Seg} value=${sub} onChange=${setSub} options=${[{ value: 'style', label: 'Captions & graphics' }, { value: 'memory', label: 'Profile & memory' }, { value: 'footage', label: 'Footage & sources' }]} />
+    ${sub === 'style' ? html`<${StyleEditor} c=${c} patch=${patch} />` : sub === 'memory' ? html`<${Memory} c=${c} patch=${patch} reload=${reload} />` : html`<${Footage} c=${c} patch=${patch} />`}</div>`;
 }
 
 function Overview({ c }) {

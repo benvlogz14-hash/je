@@ -49,3 +49,8 @@
 .fn-month.on .rev { background: var(--teal); }
 .fn-month span { font-size: 11px; color: var(--ink-3); }
 .fn-month b { font-size: 11px; color: var(--ink-2); }
+
+.panel .pad { padding: 14px 16px; }
+.cp-thread { height: 600px; display: flex; flex-direction: column; overflow: hidden; }
+.cp-thread .thread { flex: 1; min-height: 0; }
+@media (max-width: 760px) { .cp-thread { height: 70vh; } }
