@@ -2,7 +2,7 @@
 
 Started 2026-12-20. Every agent runs on Opus. Work is saved to the branch `claude/exciting-goldberg-qihxrm` as each part finishes.
 
-**Update, 2026-12-20, 09:40 UTC:** to save usage, the parallel run below was stopped and replaced by one overnight run (`wf_3fed119d-d29`) that does the same steps in order with **at most two helpers at a time**, and without separate reviewers per module (each builder reviews its own work; two whole-app audits run at the end). Order: engine kernel and UI kit; ActBlue data and Team; Fundraising and Channels; Finance and Inbox; Flows engine and Schedule; Flow builder and Broadcasts plus Growth tools; AI; Home and sample data; integration; security and product audits; fixes; the Meta app review kit and deployment guides; the final check with `docs/STATUS.md`. The research fact-checks were dropped; builders check facts on the documentation sites themselves.
+**Update, 2026-12-20, 09:40 UTC:** to save usage, the parallel run below was stopped and replaced by one overnight run (`wf_1ffc67e8-756`; the look is Pastel rooms, picked by the founders, see design-lab/DECISION.md) that does the same steps in order with **at most two helpers at a time**, and without separate reviewers per module (each builder reviews its own work; two whole-app audits run at the end). Order: engine kernel and UI kit; ActBlue data and Team; Fundraising and Channels; Finance and Inbox; Flows engine and Schedule; Flow builder and Broadcasts plus Growth tools; AI; Home and sample data; integration; security and product audits; fixes; the Meta app review kit and deployment guides; the final check with `docs/STATUS.md`. The research fact-checks were dropped; builders check facts on the documentation sites themselves.
 
 ## Order
 
