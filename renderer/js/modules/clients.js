@@ -5,6 +5,7 @@ import { Icon } from '../lib/icons.js';
 import { money, dateTime, ago, dur, PLATFORM_LABEL } from '../lib/format.js';
 import { QuotaBar } from './cards.js';
 import { ClientOverview, ClientMoney, ClientMessages, ClientNotes, ClientLog } from './clientpage.js';
+import { QuickClient } from './quickclient.js';
 
 export function Clients() {
   const route = useRoute();
@@ -30,7 +31,7 @@ function ClientList() {
         ${list.map((c) => { const h = health[c.id]; return html`<tr class="click" onClick=${() => navigate(`/clients/${c.id}`)}>
           <td><div class="row"><${Avatar} name=${c.name} size="sm" /><div class="col" style="gap:1px"><b>${c.name}</b><span class="faint" style="font-size:var(--fs-xs)">${c.type === 'political' ? 'Political' : 'Creator'}${c.package ? ` · ${c.package}` : ''}</span></div></div></td>
           <td>${h ? (h.flags.length ? h.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone} style="margin:0 4px 2px 0">${f.text}</span>`) : html`<span class="badge moss">All good</span>`) : html`<span class="faint">—</span>`}</td>
-          <td class="num tnum">${money(c.monthly)}</td>
+          <td class="num tnum">${money(c.monthly)}${c.plan?.endsAt ? html`<div class="faint" style="font-size:var(--fs-xs)">→ ${money(c.plan.endsAt.amount)} by ${c.plan.endsAt.label}</div>` : null}</td>
           <td class=${'num tnum' + (h?.overdue ? ' hm-bad' : '')}>${h?.outstanding ? money(h.outstanding) : '—'}</td>
           <td class="num tnum">${h ? h.publishedWeek : '—'}</td>
           <td class="num tnum">${h?.weekViews ? h.weekViews.toLocaleString() : '—'}</td>
@@ -39,7 +40,7 @@ function ClientList() {
           <td><${StatusBadge} status=${c.status} /></td>
           ${isOwner ? html`<td class="num" onClick=${(e) => e.stopPropagation()}><${Button} size="sm" kind="ghost" icon="trash" title=${`Remove ${c.name}`} onClick=${() => setRemoving(c)} /></td>` : null}</tr>`; })}
       </tbody></table></div></div>`}
-    ${creating ? html`<${NewClient} onClose=${() => setCreating(false)} />` : null}
+    ${creating ? html`<${QuickClient} onClose=${(c) => { setCreating(false); if (c?.id) navigate(`/clients/${c.id}`); }} />` : null}
     ${removing ? html`<${RemoveClient} c=${removing} onClose=${() => setRemoving(null)} />` : null}
   </div>`;
 }

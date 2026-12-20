@@ -1,0 +1,57 @@
+// The money board (Finance and Home): switch clients on and off and every number and chart follows. MRR and ARR with
+// the planned expansions ahead, revenue by client month by month, how the money is split (by client, plan, kind),
+// revenue against costs, and the top clients.
+import { html, useState, useApi, useEvent, Button, Seg, act, navigate, promptDialog } from '../lib/ui.js';
+import { api } from '../lib/api.js';
+import { money } from '../lib/format.js';
+import { Trend, Stacked, Donut, HBars, colorOf, short } from '../lib/charts.js';
+
+export function MoneyBoard({ compact = false }) {
+  const { data: b, reload } = useApi('/api/finance/board?back=12&ahead=12', ['finance', 'invoices', 'clients', 'settings']);
+  const [metric, setMetric] = useState('arr'); const [split, setSplit] = useState('client'); const [range, setRange] = useState(compact ? 'mix' : 'mix');
+  if (!b) return html`<div class="panel pad faint">Loading the money…</div>`;
+  const hidden = new Set(b.hidden || []);
+  const toggle = (id) => { const next = hidden.has(id) ? [...hidden].filter((x) => x !== id) : [...hidden, id]; api.post('/api/finance/hidden', { ids: next }).then(reload); };
+  const only = (id) => api.post('/api/finance/hidden', { ids: b.clients.filter((c) => c.id !== id).map((c) => c.id) }).then(reload);
+  const all = () => api.post('/api/finance/hidden', { ids: [] }).then(reload);
+  const on = b.clients.filter((c) => !hidden.has(c.id));
+  const color = Object.fromEntries(b.clients.map((c, i) => [c.id, colorOf(i)]));
+  const months = range === 'past' ? b.months.filter((m) => m.month <= b.current) : range === 'ahead' ? b.months.filter((m) => m.month >= b.current) : b.months.filter((m, i) => i >= 6);
+  const sum = (m, key) => on.reduce((t, c) => t + (m.clients[c.id]?.[key] || 0), 0);
+  const cur = b.months.find((m) => m.current) || { clients: {} };
+  const mrrNow = sum(cur, 'mrr'); const arrNow = mrrNow * 12;
+  const last = b.months[b.months.length - 1]; const mrrEnd = sum(last, 'mrr');
+  const past12 = b.months.filter((m) => m.month <= b.current).slice(-12);
+  const rev12 = past12.reduce((t, m) => t + sum(m, 'rev'), 0); const cost12 = past12.reduce((t, m) => t + sum(m, 'cost') + (hidden.size ? 0 : m.overhead), 0);
+  const owed = on.reduce((t, c) => t + c.owed, 0); const goal = b.goal;
+  const setGoal = async () => { const v = await promptDialog({ title: 'Yearly recurring revenue goal (ARR)', label: 'US dollars a year. Empty to remove it.', value: goal ? String(goal) : '', confirm: 'Save' }); if (v != null) act(() => api.post('/api/finance/goal', { arr: v.trim() === '' ? null : v }), { ok: 'Goal saved' }).then(reload); };
+  const trend = months.map((m) => ({ label: m.label, value: sum(m, 'mrr') * (metric === 'arr' ? 12 : 1), future: m.month > b.current, sub: `${on.filter((c) => m.clients[c.id]?.mrr).length} paying clients` }));
+  const stackCols = months.map((m) => ({ label: m.label, future: m.month > b.current, parts: on.map((c) => ({ key: c.id, value: m.clients[c.id]?.[m.month > b.current ? 'mrr' : 'rev'] || 0 })) }));
+  const costLine = months.map((m) => ({ value: sum(m, 'cost') + (hidden.size ? 0 : m.overhead) }));
+  const groups = (key) => { const g = {}; for (const c of on) { const k = key === 'client' ? c.id : key === 'plan' ? c.package : c.type === 'political' ? 'Political' : 'Creators'; g[k] = (g[k] || 0) + c.mrr; } return Object.entries(g).map(([k, v], i) => ({ name: key === 'client' ? b.clients.find((c) => c.id === k)?.name : k, value: v, color: key === 'client' ? color[k] : colorOf(i + 2), id: key === 'client' ? k : null })); };
+  const changes = on.flatMap((c) => (c.plan?.steps || []).filter((s) => !s.past).map((s) => ({ ...s, client: c }))).sort((x, y) => x.from.localeCompare(y.from));
+  return html`<div class="col" style="gap:14px">
+    <div class="panel pad col" style="gap:10px">
+      <div class="row wrap" style="gap:10px;align-items:center"><b class="grow">Which clients count</b><span class="faint" style="font-size:var(--fs-xs)">Click to switch one off · double-click to see only that one</span>${hidden.size ? html`<${Button} size="sm" kind="ghost" onClick=${all}>Show all</${Button}>` : null}</div>
+      <div class="mb-toggles">${b.clients.map((c) => html`<button class=${'mb-chip' + (hidden.has(c.id) ? ' off' : '')} key=${c.id} title=${`${c.name}: ${money(c.mrr)} a month`} onClick=${() => toggle(c.id)} onDblClick=${() => only(c.id)}><i style=${{ background: color[c.id] }} />${c.name}<span class="faint">${short(c.mrr)}</span></button>`)}${!b.clients.length ? html`<span class="faint">No clients yet.</span>` : null}</div>
+      <div class="mb-kpis">
+        <div class="mb-kpi"><div class="l">ARR now</div><div class="v">${money(arrNow)}</div><div class="d">${money(mrrNow)} a month · ${on.filter((c) => c.mrr).length} paying</div></div>
+        <div class="mb-kpi"><div class="l">ARR in 12 months</div><div class="v">${money(mrrEnd * 12)}</div><div class="d">${mrrEnd > mrrNow ? `+${money((mrrEnd - mrrNow) * 12)} from planned growth` : 'no plan changes ahead'}</div></div>
+        <div class="mb-kpi"><div class="l">Revenue, last 12 months</div><div class="v">${money(rev12)}</div><div class="d">${money(rev12 - cost12)} after costs${rev12 ? ` · ${Math.round(((rev12 - cost12) / rev12) * 100)}%` : ''}</div></div>
+        <div class="mb-kpi"><div class="l">Owed to us</div><div class="v">${money(owed)}</div><div class="d">${on.reduce((t, c) => t + c.overdue, 0) ? `${on.reduce((t, c) => t + c.overdue, 0)} overdue invoice(s)` : 'nothing overdue'}</div></div>
+        <div class="mb-kpi row" style="gap:10px;align-items:center;cursor:pointer" title="Set the yearly goal" onClick=${setGoal}><div class="mb-ring" style=${{ '--p': goal ? Math.min(100, Math.round((arrNow / goal) * 100)) : 0 }}><b>${goal ? `${Math.round((arrNow / goal) * 100)}%` : '+'}</b></div><div class="col"><div class="l">ARR goal ✎</div><div class="d">${goal ? `${money(goal)} · ${money(Math.max(0, goal - arrNow))} to go` : 'Set a yearly goal'}</div></div></div>
+      </div>
+    </div>
+    <div class="mb-grid">
+      <div class="panel"><div class="panel-head"><h4 class="grow">${metric === 'arr' ? 'Annual recurring revenue (ARR)' : 'Monthly recurring revenue (MRR)'}</h4><${Seg} value=${metric} onChange=${setMetric} options=${[{ value: 'arr', label: 'ARR' }, { value: 'mrr', label: 'MRR' }]} /><${Seg} value=${range} onChange=${setRange} options=${[{ value: 'past', label: 'Past' }, { value: 'mix', label: 'Past + plan' }, { value: 'ahead', label: 'Ahead' }]} /></div><div class="pad"><${Trend} points=${trend} goal=${metric === 'arr' ? goal : goal ? goal / 12 : null} /></div><div class="list"><div class="list-row faint" style="font-size:var(--fs-xs)">Solid: what retainers were. Dashed: what the plans say it will be. Red line: your goal.</div></div></div>
+      <div class="panel"><div class="panel-head"><h4 class="grow">Where it comes from</h4><${Seg} value=${split} onChange=${setSplit} options=${[{ value: 'client', label: 'Client' }, { value: 'plan', label: 'Plan' }, { value: 'type', label: 'Kind' }]} /></div><div class="pad"><${Donut} slices=${groups(split)} center=${{ value: short(mrrNow), label: 'a month' }} onPick=${(s) => s.id && navigate(`/clients/${s.id}`)} /></div></div>
+    </div>
+    ${compact ? null : html`<div class="mb-grid">
+      <div class="panel"><div class="panel-head"><h4 class="grow">Revenue by client, month by month</h4><span class="faint" style="font-size:var(--fs-xs)">red dots: costs · faded: planned</span></div><div class="pad"><${Stacked} cols=${stackCols} series=${on.map((c) => ({ key: c.id, name: c.name, color: color[c.id] }))} line=${costLine} lineName="Costs" /></div></div>
+      <div class="col" style="gap:14px">
+        <div class="panel"><div class="panel-head"><h4 class="grow">Biggest clients</h4><span class="faint" style="font-size:var(--fs-xs)">by ARR</span></div><div class="pad"><${HBars} rows=${on.slice().sort((x, y) => y.mrr - x.mrr).slice(0, 8).map((c) => ({ name: c.name, value: c.mrr * 12, color: color[c.id], id: c.id, sub: `${money(c.lifetime)} paid so far${c.owed ? ` · owes ${money(c.owed)}` : ''}` }))} onPick=${(r) => navigate(`/clients/${r.id}`)} /></div></div>
+        <div class="panel"><div class="panel-head"><h4 class="grow">Planned changes</h4></div><div class="list">${changes.slice(0, 8).map((s) => html`<div class="list-row click" onClick=${() => navigate(`/clients/${s.client.id}`)}><i class="ch-key" style=${{ background: color[s.client.id] }} /><span class="tnum muted" style="width:64px">${s.label}</span><span class="grow ellipsis"><b>${s.client.name}</b>${s.note ? ` · ${s.note}` : ''}</span><b class="tnum">${money(s.amount)}/mo</b></div>`)}${!changes.length ? html`<div class="list-row faint">No plan changes ahead. On a client's Money tab, "Plan an expansion" notes things like $2,500 → $4,500 over 3 months.</div>` : null}</div></div>
+      </div>
+    </div>`}
+  </div>`;
+}

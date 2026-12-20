@@ -321,7 +321,7 @@ r.patch('/api/contacts/:id', (req, b, p) => {
 
 // ------------------------------------------------------------ clients
 function clientView(c, full = false) {
-  const v = { ...c, quota: c.status === 'active' ? pipeline.quotaStatus(c) : null, monthly: finance.monthly(c.retainer), portalUrl: pipeline.portalUrl(c), hasAyrshareProfile: secrets.has(`client.${c.id}.ayrshare.profileKey`), youtubeConnected: secrets.has(`client.${c.id}.youtube.token`) };
+  const v = { ...c, quota: c.status === 'active' ? pipeline.quotaStatus(c) : null, monthly: finance.monthly(c.retainer), plan: (() => { try { return require('./manage/plans').view(c); } catch { return null; } })(), portalUrl: pipeline.portalUrl(c), hasAyrshareProfile: secrets.has(`client.${c.id}.ayrshare.profileKey`), youtubeConnected: secrets.has(`client.${c.id}.youtube.token`) };
   if (!full) { delete v.portalToken; }
   return v;
 }

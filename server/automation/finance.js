@@ -8,7 +8,17 @@
 const ctx = require('../core/ctx');
 const { monthKey } = require('../core/util');
 
-const monthly = (r) => { const a = Number(r?.amount || 0); return { weekly: a * 52 / 12, monthly: a, quarterly: a / 3, annual: a / 12 }[r?.interval || 'monthly'] ?? a; };
+/**
+ * What a retainer comes to per month. A retainer can carry a plan of changes (`retainer.plan`: [{ from: 'YYYY-MM',
+ * amount, note }], e.g. Oliver $2,500 now, $3,150 → $3,850 → $4,500 over three months): with a month given, the
+ * amount in effect that month is used; without one, today's (`retainer.amount`, which plans.apply keeps in step).
+ */
+function amountAt(r, month) {
+  if (!r) return 0; let a = Number(r.amount || 0);
+  if (month && Array.isArray(r.plan)) for (const st of r.plan.slice().sort((x, y) => String(x.from).localeCompare(String(y.from)))) if (String(st.from) <= month) a = Number(st.amount || 0);
+  return a;
+}
+const monthly = (r, month = null) => { const a = amountAt(r, month); return { weekly: a * 52 / 12, monthly: a, quarterly: a / 3, annual: a / 12 }[r?.interval || 'monthly'] ?? a; };
 
 function summary(month = monthKey()) {
   const s = ctx.store; const agency = ctx.setting('agency', {});
@@ -76,10 +86,10 @@ function draftInvoices(actor = 'user') {
     if (ctx.store.find('invoices', (i) => i.clientId === c.id && i.period === month)) continue;
     const day = String(Math.min(28, c.retainer.billingDay || 1)).padStart(2, '0');
     const due = new Date(`${month}-${day}T12:00:00Z`); due.setUTCDate(due.getUTCDate() + 14);
-    out.push(ctx.store.insert('invoices', { clientId: c.id, number: `EM-${++seq}`, amount: Math.round(monthly(c.retainer) * 100) / 100, period: month, issuedAt: `${month}-${day}`, dueDate: due.toISOString().slice(0, 10), status: 'draft', createdBy: actor }));
+    out.push(ctx.store.insert('invoices', { clientId: c.id, number: `EM-${++seq}`, amount: Math.round(monthly(c.retainer, month) * 100) / 100, period: month, issuedAt: `${month}-${day}`, dueDate: due.toISOString().slice(0, 10), status: 'draft', createdBy: actor }));
   }
   ctx.store.settings._invoiceSeq = seq; ctx.store.touch();
   return out;
 }
 
-module.exports = { summary, draftInvoices, monthly };
+module.exports = { summary, draftInvoices, monthly, amountAt };

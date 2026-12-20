@@ -74,8 +74,45 @@ function client(id) {
   };
 }
 
+/**
+ * Everything the money charts need, per client, so the page can switch clients on and off without asking again:
+ * for each month (back … ahead): per client revenue (paid invoices for that period; with none, the retainer for past
+ * and current months), recurring (the plan's amount that month), costs charged to them; agency overhead costs; and
+ * each client's details (type, package, status, lifetime, owed, plan).
+ */
+function board({ back = 12, ahead = 12 } = {}) {
+  const s = ctx.store; const cur = thisMonth();
+  const list = []; const d = new Date(); d.setDate(1); for (let i = -back; i <= ahead; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); list.push(`${m.getFullYear()}-${pad(m.getMonth() + 1)}`); }
+  const clients = s.all('clients', (c) => c.status !== 'lead' && c.status !== 'archived' || s.find('invoices', (i) => i.clientId === c.id));
+  const today = new Date().toISOString().slice(0, 10);
+  const startOf = (c) => String(c.retainer?.startDate || c.createdAt || '').slice(0, 7);
+  const months = list.map((m) => {
+    const row = { month: m, label: label(m), past: m < cur, current: m === cur, clients: {}, overhead: 0 };
+    for (const c of clients) {
+      const inv = s.all('invoices', (i) => i.clientId === c.id && i.period === m && i.status !== 'void');
+      const paid = inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0);
+      const live = ['active', 'paused'].includes(c.status) && m >= startOf(c);
+      const mrr = live || (m > cur && c.status === 'active') ? finance.monthly(c.retainer, m) : 0;
+      const rev = m > cur ? mrr : inv.length ? paid : (c.status === 'active' && m >= startOf(c) ? mrr : 0);
+      const cost = s.all('usage', (u) => u.month === m && u.clientId === c.id).reduce((t, u) => t + (u.costUsd || 0), 0) + s.all('expenses', (e) => e.clientId === c.id && ((e.date || '').startsWith(m) || (e.recurring && (e.date || '').slice(0, 7) <= m && m <= cur))).reduce((t, e) => t + Number(e.amount || 0), 0);
+      if (rev || mrr || cost) row.clients[c.id] = { rev: round(rev), mrr: round(mrr), cost: round(cost), forecast: m > cur };
+    }
+    row.overhead = round(s.all('usage', (u) => u.month === m && !u.clientId).reduce((t, u) => t + (u.costUsd || 0), 0) + s.all('expenses', (e) => !e.clientId && ((e.date || '').startsWith(m) || (e.recurring && (e.date || '').slice(0, 7) <= m && m <= cur))).reduce((t, e) => t + Number(e.amount || 0), 0));
+    return row;
+  });
+  const info = clients.map((c) => {
+    const inv = s.all('invoices', (i) => i.clientId === c.id);
+    const plan = (() => { try { return require('./plans').view(c); } catch { return null; } })();
+    return { id: c.id, name: c.name, status: c.status, type: c.type || 'creator', package: c.package || (c.type === 'political' ? 'Political' : 'Creator retainer'), since: startOf(c), mrr: round(finance.monthly(c.retainer, cur)), lifetime: round(inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0)), owed: round(inv.filter((i) => i.status === 'sent').reduce((t, i) => t + Number(i.amount || 0), 0)), overdue: inv.filter((i) => i.status === 'sent' && (i.dueDate || '9999') < today).length, plan };
+  });
+  return { months, clients: info, current: cur, goal: ctx.setting('goals.arr', null), hidden: ctx.setting('finance.hiddenClients', []) || [] };
+}
+
 function routes(r) {
+  r.get('/api/finance/board', (req) => board({ back: Math.min(36, Number(req.query.back) || 12), ahead: Math.min(36, Number(req.query.ahead) || 12) }), { roles: OWNER });
+  // Which clients the money charts leave out (the toggles), shared by both founders.
+  r.post('/api/finance/hidden', (req, b) => { const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 200) : []; ctx.store.setSettings({ finance: { hiddenClients: ids } }); require('../core/events').publish('finance', { hidden: ids }); return { hidden: ids }; }, { roles: OWNER });
   r.get('/api/finance/months', (req) => months(Math.min(36, Number(req.query.n) || 12)), { roles: OWNER });
   r.get('/api/clients/:id/money', (req, b, p) => client(p.id), { roles: OWNER });
 }
-module.exports = { routes, months, month, client, revenueFor };
+module.exports = { routes, months, month, client, revenueFor, board };

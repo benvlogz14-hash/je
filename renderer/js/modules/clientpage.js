@@ -91,6 +91,7 @@ export function ClientMoney({ c, reload }) {
       <div class=${'panel kpi' + (m.overdue.length ? ' hm-tile coral' : '')}><div class="eyebrow">Outstanding</div><div class="v">${money(m.outstanding)}</div><div class="d">${m.overdue.length ? `${m.overdue.length} overdue, up to ${Math.max(...m.overdue.map((i) => i.daysLate))} days late` : m.open.length ? 'sent, not due yet' : 'all paid up'}</div></div>
       <div class="panel kpi"><div class="eyebrow">Last 12 months</div><div class="v">${money(m.last12.profit)}</div><div class="d">profit${m.last12.margin != null ? ` · ${m.last12.margin}% margin` : ''} · ${m.last12.hours} h · ${m.costPerPost != null ? `${money(m.costPerPost, 2)} a post` : `${m.last12.posts} posts`}</div></div>
     </div>
+    <${PlanPanel} c=${c} onChange=${() => { reM(); reload?.(); }} />
     <div class="panel"><div class="panel-head"><h4 class="grow">Month by month</h4><span class="faint" style="font-size:var(--fs-xs)"><i class="hm-dot moss" style="display:inline-block;vertical-align:middle" /> revenue · <i class="hm-dot coral" style="display:inline-block;vertical-align:middle" /> costs (AI + expenses)</span></div>
       <div class="cp-bars">${m.months.map((x) => html`<div class="cp-bar" title=${`${x.label}: ${money(x.revenue)} in, ${money(x.costs, 2)} out, ${x.posts} posts, ${x.hours} h`}><div style="display:flex;gap:2px;align-items:flex-end;width:100%;justify-content:center;height:100%"><i style=${{ height: `${Math.round((x.revenue / max) * 100)}%`, width: '45%' }} /><i class="cost" style=${{ height: `${Math.round((x.costs / max) * 100)}%`, width: '25%' }} /></div><span>${x.label}</span></div>`)}</div>
       <div class="list"><div class="list-row"><span class="grow faint">Revenue is paid invoices for the month; a month with no invoices counts the retainer. Click an invoice below to change it.</span></div></div></div>
@@ -157,4 +158,30 @@ export function ClientMessages({ c, reload }) {
 export function ClientNotes({ c }) {
   return html`<div class="cp-two"><div class="panel"><div class="panel-head"><h4 class="grow">Notes about ${c.name}</h4><a href=${`#/notes?clientId=${c.id}`}>Open in Notes</a></div><div class="pad"><${NotesPanel} clientId=${c.id} limit=${30} /></div></div>
     <div class="panel pad col" style="gap:8px"><h4>Profile</h4><div class="muted" style="font-size:var(--fs-sm)">The client's profile and what the AI remembers about them are under the Video tab → Profile & memory. Notes here are yours: calls, agreements, ideas, anything you'd put in a notebook.</div></div></div>`;
+}
+
+/** The client's plan over time: now, each step ahead, "Plan an expansion", add or remove a step. */
+function PlanPanel({ c, onChange }) {
+  const { data: p, reload } = useApi(`/api/clients/${c.id}/plan`, ['clients']);
+  const [open, setOpen] = useState(false);
+  const nextMonth = (() => { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); return d.toISOString().slice(0, 7); })();
+  const [f, setF] = useState({ to: '', months: '3', start: nextMonth, mode: 'even', note: '' });
+  const done = () => { reload(); onChange?.(); };
+  const expand = () => act(() => api.post(`/api/clients/${c.id}/plan/expand`, { ...f, to: Number(String(f.to).replace(/[^\d.]/g, '')), months: Number(f.months) }), { ok: 'Plan saved' }).then(() => { setOpen(false); done(); });
+  const addStep = async () => { const m = await promptDialog({ title: 'Change from which month?', label: 'YYYY-MM', value: nextMonth, confirm: 'Next' }); if (!m) return; const a = await promptDialog({ title: `What they pay from ${m}`, label: 'US dollars a month', confirm: 'Save' }); if (a) act(() => api.post(`/api/clients/${c.id}/plan`, { from: m.trim(), amount: a }), { ok: 'Saved' }).then(done); };
+  const del = (st) => act(() => api.del(`/api/clients/${c.id}/plan/${st.id}`), { ok: 'Step removed' }).then(done);
+  if (!p) return null;
+  const ahead = p.steps.filter((x) => !x.past);
+  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Their plan over time</h4>${ahead.length ? html`<span class="badge moss">→ ${money(p.endsAt.amount)} a month by ${p.endsAt.label} · ARR ${money(p.endsAt.arr)}</span>` : null}<${Button} size="sm" kind="soft" icon="growth" onClick=${() => setOpen(!open)}>Plan an expansion</${Button}><${Button} size="sm" kind="ghost" icon="plus" onClick=${addStep}>Step</${Button}></div>
+    ${open ? html`<div class="pad col" style="gap:10px;border-bottom:1px solid var(--line)"><div class="form-grid">
+      <${Field} label=${`From ${money(p.now)} a month to`} id="pl-to"><input id="pl-to" class="input tnum" inputmode="decimal" value=${f.to} onInput=${(e) => setF({ ...f, to: e.target.value })} placeholder="4500" /></${Field}>
+      <${Field} label="Over (months)" id="pl-m"><input id="pl-m" class="input tnum" type="number" min="1" max="24" value=${f.months} onInput=${(e) => setF({ ...f, months: e.target.value })} /></${Field}>
+      <${Field} label="Starting" id="pl-s"><input id="pl-s" class="input" type="month" value=${f.start} onInput=${(e) => setF({ ...f, start: e.target.value })} /></${Field}>
+      <${Field} label="Note" id="pl-n"><input id="pl-n" class="input" value=${f.note} onInput=${(e) => setF({ ...f, note: e.target.value })} placeholder="Adding long-form editing" /></${Field}></div>
+      <div class="row wrap" style="gap:10px;align-items:center"><${Seg} value=${f.mode} onChange=${(v) => setF({ ...f, mode: v })} options=${[{ value: 'even', label: 'Even steps' }, { value: 'jump', label: 'One jump at the end' }]} /><span class="grow" /><${Button} kind="primary" size="sm" disabled=${!Number(String(f.to).replace(/[^\d.]/g, ''))} onClick=${expand}>Save the plan</${Button}></div></div>` : null}
+    <div class="list">
+      <div class="list-row"><span class="tnum muted" style="width:90px">Now</span><span class="grow">${money(p.now)} a month</span><span class="faint">ARR ${money(p.arr)}</span></div>
+      ${ahead.map((st) => html`<div class="list-row" key=${st.id}><span class="tnum muted" style="width:90px">${st.label}</span><span class="grow"><b>${money(st.amount)} a month</b>${st.note ? html` <span class="faint">· ${st.note}</span>` : null}</span><span class="faint">ARR ${money(st.amount * 12)}</span><${Button} size="sm" kind="ghost" icon="trash" title="Remove this step" onClick=${() => del(st)} /></div>`)}
+      ${!ahead.length ? html`<div class="list-row faint">No changes planned. "Plan an expansion" notes growth like $2,500 → $4,500 over 3 months; each step applies by itself on the 1st of its month and shows in the forecast on Home and Finance.</div>` : null}
+    </div></div>`;
 }

@@ -3,6 +3,7 @@ import { html, useState, useApi, Button, Loading, Avatar, StatusBadge, Modal, Fi
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { money } from '../lib/format.js';
+import { MoneyBoard } from './moneyboard.js';
 
 export function Finance() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -26,6 +27,7 @@ export function Finance() {
       <${Button} kind="ghost" icon="clock" onClick=${() => setHours(true)}>Log hours</${Button}>
       <${Button} kind="soft" icon="mail" onClick=${() => act(() => api.post('/api/invoices/draft'), { ok: (r) => `${r.length} draft invoice${r.length === 1 ? '' : 's'} created` }).then(reloadInv)}>Draft invoices</${Button}></div>
     <div class="grid c4">${[['Monthly recurring', money(s.mrr), `${money(s.arr)} a year · ${s.activeClients} clients`, () => document.getElementById('fin-clients')?.scrollIntoView({ behavior: 'smooth' }), 'Click a retainer in Client profitability to change it'], ['Profit', money(s.profit), s.margin != null ? `${s.margin}% margin` : '—', () => override('revenue', 'Revenue this month', s.overrides?.revenue ? s.revenue : '', s.autoRevenue), 'Profit is revenue minus costs: click to set this month\'s revenue'], ['AI and compute', money(s.aiCost, 2), s.overrides?.aiCost ? 'Your number (click to change)' : Object.entries(s.aiByProvider).map(([k, v]) => `${{ anthropic: 'Claude', openai: 'GPT', xai: 'Grok' }[k] || k} ${money(v, 2)}`).join(' · ') || 'No usage yet', () => override('aiCost', 'AI and compute this month', s.overrides?.aiCost ? s.aiCost : '', s.autoAiCost), 'Click to enter your own number'], ['Founder hours / client', s.hoursPerClient, `${s.totalHours} h logged this month · target 2`, () => setHours(true), 'Click to log or edit hours']].map(([l, v, d, fn, tip]) => html`<div class="panel kpi" style=${click} title=${tip} onClick=${fn}><div class="eyebrow">${l} ✎</div><div class="v">${v}</div><div class="d">${d}</div></div>`)}</div>
+    <${MoneyBoard} />
     <${MonthsChart} month=${month} setMonth=${setMonth} />
     <div class="grid c2" style="margin-top:14px;align-items:start">
       <div class="panel"><div class="panel-head"><h4 class="grow">Where the money goes</h4></div><div class="list">

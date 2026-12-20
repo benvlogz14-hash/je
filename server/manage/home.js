@@ -42,6 +42,44 @@ function clientHealth() {
   }).sort((a, b) => b.flags.length - a.flags.length || b.monthly - a.monthly);
 }
 
+/**
+ * Things to do now, each with buttons that do it right there: overdue invoices (remind / paid), approvals waiting,
+ * unread client messages, hand-offs for me in the Team chat, clients with nothing scheduled or out of footage,
+ * renewals and plan steps coming up, drafts of client messages to check.
+ * An action is { label, post|patch: path, body, route, tone, confirm }.
+ */
+function todo(userId) {
+  const s = ctx.store; const today = ymd(new Date()); const out = [];
+  const money = (v) => `$${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  for (const i of s.all('invoices', (x) => x.status === 'sent' && (x.dueDate || '9999') < today)) {
+    const c = s.get('clients', i.clientId); const late = Math.round((Date.now() - new Date(`${i.dueDate}T12:00`)) / 864e5);
+    out.push({ id: `inv:${i.id}`, kind: 'money', tone: 'coral', icon: 'finance', title: `${c?.name || 'A client'} owes ${money(i.amount)}`, sub: `${i.number} · ${late} day${late === 1 ? '' : 's'} late`, rank: 100 + late, actions: [{ label: 'Paid', patch: `/api/invoices/${i.id}`, body: { status: 'paid' }, tone: 'moss', ok: 'Marked paid' }, { label: 'Remind them', post: `/api/invoices/${i.id}/remind`, ok: 'Reminder drafted (Approvals)' }, { label: 'Open', route: `/clients/${i.clientId}` }] });
+  }
+  const team = (() => { try { return require('./team').board(); } catch { return null; } })();
+  for (const m of (team?.handoffs || []).filter((x) => x.assignee === userId).slice(0, 6)) out.push({ id: `ho:${m.id}`, kind: 'team', tone: 'lav', icon: 'user', title: m.text.slice(0, 90), sub: `Hand-off from ${m.fromName || 'Team'}${m.due ? ` · due ${m.due}` : ''}`, rank: m.due && m.due <= today ? 90 : 60, actions: [{ label: 'Done', patch: `/api/team/messages/${m.id}`, body: { done: true }, tone: 'moss', ok: 'Done' }, { label: 'Open', route: '/team' }] });
+  const conv = s.all('conversations', (c) => c.kind === 'contact' && c.unread > 0);
+  for (const c of conv.slice(0, 6)) out.push({ id: `msg:${c.id}`, kind: 'message', tone: 'teal', icon: 'messages', title: `${c.title} wrote`, sub: String(c.preview || '').slice(0, 90), rank: 80, actions: [{ label: 'Reply', route: `/messages/${c.id}`, tone: 'primary' }, { label: 'Mark read', post: `/api/conversations/${c.id}/read`, ok: 'Marked read' }] });
+  const ap = s.all('approvals', (a) => a.status === 'pending');
+  const drafts = ap.filter((a) => a.kind === 'message'); const clips = ap.filter((a) => a.kind === 'clip');
+  for (const a of drafts.slice(0, 5)) { const m = s.get('messages', a.refId); if (!m) continue; out.push({ id: `ap:${a.id}`, kind: 'draft', tone: 'gold', icon: 'mail', title: a.title, sub: String(m.subject || m.body || '').slice(0, 90), rank: 70, actions: [{ label: 'Send', post: `/api/messages/${m.id}/approve`, tone: 'moss', ok: 'Sent', confirm: `Send this ${m.channel === 'sms' ? 'text' : 'email'} now?` }, { label: 'Discard', post: `/api/messages/${m.id}/discard`, ok: 'Discarded' }, { label: 'Read it', route: '/approvals' }] }); }
+  if (clips.length) out.push({ id: 'ap:clips', kind: 'review', tone: 'sky', icon: 'film', title: `${clips.length} video${clips.length > 1 ? 's' : ''} to review`, sub: clips.slice(0, 3).map((a) => a.title).join(' · ').slice(0, 90), rank: 50, actions: [{ label: 'Review', route: '/approvals', tone: 'primary' }] });
+  for (const c of s.all('clients', (x) => x.status === 'active')) {
+    const sched = s.all('posts', (p) => p.clientId === c.id && ['scheduled', 'held'].includes(p.status)).length;
+    if (!sched && (c.schedule?.shortsPerDay || 0) > 0) out.push({ id: `sch:${c.id}`, kind: 'client', tone: 'gold', icon: 'calendar', title: `Nothing scheduled for ${c.name}`, sub: 'Post a video or make some clips', rank: 40, actions: [{ label: 'Post a video', event: 'post-video', clientId: c.id, tone: 'primary' }, { label: 'Open', route: `/clients/${c.id}` }] });
+    const ren = c.retainer?.renewalDate; if (ren && ren >= today && ren <= ymd(new Date(Date.now() + 21 * 864e5))) out.push({ id: `ren:${c.id}`, kind: 'money', tone: 'lav', icon: 'finance', title: `${c.name} renews ${ren}`, sub: `${money(finance.monthly(c.retainer))} a month`, rank: 45, actions: [{ label: 'Draft renewal note', post: `/api/clients/${c.id}/comms/renewal`, ok: 'Drafted (Approvals)' }, { label: 'Open', route: `/clients/${c.id}` }] });
+    for (const st of (c.retainer?.plan || []).filter((x) => !x.applied && x.from <= ymd(new Date(Date.now() + 35 * 864e5)).slice(0, 7))) out.push({ id: `plan:${st.id}`, kind: 'money', tone: 'moss', icon: 'growth', title: `${c.name} goes to ${money(st.amount)} a month in ${st.from}`, sub: st.note || 'Planned expansion: check the next invoice', rank: 30, actions: [{ label: 'Open', route: `/clients/${c.id}` }] });
+  }
+  return out.sort((a, b) => b.rank - a.rank).slice(0, 14);
+}
+
+/** The next 7 days: events, reminders and posts per day. */
+function week() {
+  const cal = require('../automation/calendar'); const days = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(Date.now() + i * 864e5); days.push(ymd(d)); }
+  const evs = cal.list(days[0], days[6]); const posts = ctx.store.all('posts', (p) => ['scheduled', 'held'].includes(p.status));
+  return days.map((d) => ({ date: d, dow: new Date(`${d}T12:00`).toLocaleDateString('en-US', { weekday: 'short' }), day: Number(d.slice(8)), events: evs.filter((e) => e.date === d && e.kind !== 'reminder').length, reminders: evs.filter((e) => e.date === d && e.kind === 'reminder' && !e.done).length, posts: posts.filter((p) => String(p.scheduledAt || '').slice(0, 10) === d).length, first: evs.filter((e) => e.date === d).slice(0, 2).map((e) => e.title) }));
+}
+
 function home(userId) {
   const s = ctx.store; const today = ymd(new Date()); const tomorrow = ymd(new Date(Date.now() + 864e5));
   const cal = require('../automation/calendar');
@@ -60,7 +98,7 @@ function home(userId) {
     money: { mrr: fin.mrr, arr: fin.arr, outstanding: fin.outstandingTotal, overdue: fin.outstanding.filter((i) => i.overdue), open: fin.outstanding.filter((i) => !i.overdue).slice(0, 6), paidMonth: Math.round(paidMonth * 100) / 100, profit: fin.profit, renewals: fin.renewals, month: fin.month },
     clients: clientHealth(),
     waiting: { approvals, unread, postsToday, notices: s.all('notifications', (n) => !n.read).length, team: team.unread },
-    team,
+    team, todo: todo(userId), week: week(),
   };
 }
 
