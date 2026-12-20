@@ -20,7 +20,7 @@ function amountAt(r, month) {
 }
 const monthly = (r, month = null) => { const a = amountAt(r, month); return { weekly: a * 52 / 12, monthly: a, quarterly: a / 3, annual: a / 12 }[r?.interval || 'monthly'] ?? a; };
 
-function summary(month = monthKey()) {
+function summary(month = monthKey(), opts = {}) {
   const s = ctx.store; const agency = ctx.setting('agency', {});
   const clients = s.all('clients');
   const active = clients.filter((c) => c.status === 'active');
@@ -37,7 +37,11 @@ function summary(month = monthKey()) {
   const expenses = s.all('expenses', (e) => (e.date || '').startsWith(month) || (e.recurring && (e.date || '') <= `${month}-31`));
   const expenseTotal = expenses.reduce((t, e) => t + Number(e.amount || 0), 0);
   const profit = revenue - aiCost - expenseTotal;
-  const tax = Math.max(0, profit) * (agency.taxReservePct || 0) / 100;
+  // Tax set aside: the rate from the real estimate (self-employment tax, QBI and the other breaks, state; manage/tax.js),
+  // unless the founders chose a flat % (or there's nothing to estimate yet).
+  const est = opts.noTax ? null : require('../manage/tax').reserveRate();
+  const taxRate = est != null ? est : (agency.taxReservePct || 0) / 100;
+  const tax = Math.max(0, profit) * taxRate;
   const retained = Math.max(0, profit - tax) * (agency.retainedEarningsPct || 0) / 100;
   const distributable = Math.max(0, profit - tax - retained);
   const founders = (agency.founders || []).map((f) => ({ ...f, distribution: Math.round(distributable * (f.distributionPct || 0)) / 100 }));
@@ -69,7 +73,7 @@ function summary(month = monthKey()) {
     month, mrr: round(mrr), arr: round(mrr * 12), revenue: round(revenue), revenueSource: ov.revenue != null ? 'the number you entered' : revenue === mrr ? 'retainers (no invoices this month)' : 'paid invoices',
     overrides: { revenue: ov.revenue != null, aiCost: ov.aiCost != null }, autoRevenue: round(autoRevenue), autoAiCost: round(autoAi),
     aiCost: round(aiCost), aiByProvider, expenses: round(expenseTotal), expenseItems: expenses, profit: round(profit), margin: revenue ? Math.round((profit / revenue) * 100) : null,
-    taxReserve: round(tax), retained: round(retained), distributable: round(distributable), founders,
+    taxReserve: round(tax), taxRate: Math.round(taxRate * 1000) / 10, taxEstimated: est != null, retained: round(retained), distributable: round(distributable), founders,
     perClient, byService, outstanding, outstandingTotal: round(outstanding.reduce((t, i) => t + Number(i.amount || 0), 0)), renewals,
     activeClients: active.length, churn90: active.length + churned90 ? Math.round((churned90 / (active.length + churned90)) * 100) : 0,
     prospects: { total: prospects.length, contacted, won, conversion: contacted ? Math.round((won / contacted) * 100) : null },

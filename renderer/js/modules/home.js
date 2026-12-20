@@ -1,26 +1,45 @@
-// Home: the page Euclidean opens on. Quick actions, a "Do now" list where every row has buttons that do the thing,
-// the week ahead, today's reminders and events, the money board (ARR, plans, where it comes from, client toggles),
-// every client's health, the Team chat and what's waiting.
-import { html, useState, useStore, useApi, Button, act, toast, navigate, promptDialog, confirmDialog } from '../lib/ui.js';
+// Home: the page Euclidean opens on. Numbers that count up and charts you can click and drag: the projection (revenue,
+// profit, take-home after tax or ARR, 6-24 months ahead, with "what if we grow / win a client every N months"
+// sliders that move it live), the schedule (today as a timeline and the next six days), what needs you (with buttons
+// that do it), activity over 14 days, who pays you, the client messages that run by themselves (switch them here),
+// taxes, clients and the Team chat. The notepad opens on top from here and from every page.
+import { html, useState, useEffect, useRef, useStore, useApi, Button, Seg, Toggle, Sparkline, act, navigate, promptDialog, confirmDialog } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { money, ago } from '../lib/format.js';
 import * as teamMod from './team.js';
-import { MoneyBoard } from './moneyboard.js';
 import { PostVideo } from './postvideo.js';
 import { QuickClient } from './quickclient.js';
+import { Donut, colorOf, short } from '../lib/charts.js';
+import { TaxPanel } from './taxes.js';
+import { openNotepad } from './notepad.js';
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const longDate = () => new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
-const hm12 = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'pm' : 'am'}`; };
+const hm12 = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h >= 12 ? 'pm' : 'am'}`; };
+const mins = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+const calm = () => document.documentElement.hasAttribute('data-reduce-motion');
+
+/** A number that counts to its new value. */
+function Count({ value, fmt = money }) {
+  const [v, setV] = useState(calm() ? value : 0); const from = useRef(calm() ? value : 0);
+  useEffect(() => {
+    if (calm()) { setV(value); from.current = value; return undefined; }
+    const a = from.current, t0 = performance.now(); let raf;
+    const step = (t) => { const k = Math.min(1, (t - t0) / 700); setV(a + (value - a) * (1 - (1 - k) ** 3)); if (k < 1) raf = requestAnimationFrame(step); else from.current = value; };
+    raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); from.current = value; };
+  }, [value]);
+  return fmt(v);
+}
 
 export function Home() {
   const boot = useStore((s) => s.boot);
   const owner = boot?.user?.role === 'owner';
   const { data: h, reload } = useApi('/api/home', ['calendar', 'team', 'clients', 'invoices', 'posts', 'approval', 'message', 'conversation', 'assets', 'notification', 'finance']);
-  const [text, setText] = useState(''); const [modal, setModal] = useState(null);
+  const { data: b } = useApi(owner ? '/api/finance/board?back=12&ahead=24' : null, ['finance', 'invoices', 'clients', 'settings']);
+  const { data: tx } = useApi(owner ? '/api/finance/taxes' : null, ['finance', 'settings']);
+  const [text, setText] = useState(''); const [modal, setModal] = useState(null); const [metric, setMetric] = useState('revenue');
   const quick = () => { const t = text.trim(); if (!t) return; setText(''); act(() => api.post(/^\s*(\/?remind|reminder)/i.test(t) ? '/api/reminders' : '/api/calendar/quick', { text: t }), { ok: (r) => `${r.kind === 'reminder' ? 'Reminder' : 'On the calendar'}: ${r.title} · ${r.date}${r.time ? ` ${hm12(r.time)}` : ''}` }).then(reload); };
-  const note = async () => { const v = await promptDialog({ title: 'Quick note', label: 'It goes in Notes → Inbox', confirm: 'Save', multiline: true }); if (v) act(() => api.post('/api/notes', { title: v.split('\n')[0].slice(0, 80), body: v }), { ok: 'Saved to Notes' }); };
   const toBen = async () => { const v = await promptDialog({ title: 'Message the Team', label: 'idea: …, handoff: @ben …, or anything', confirm: 'Send' }); if (v) act(() => api.post('/api/team/messages', { text: v }), { ok: 'Sent' }).then(reload); };
   const doAction = async (a) => {
     if (a.route) return navigate(a.route);
@@ -31,57 +50,228 @@ export function Home() {
   if (!h) return html`<div class="page"><div class="hm-head"><h1>${hello()}</h1></div></div>`;
   const name = (boot?.user?.name || '').split(' ')[0];
   const w = h.waiting; const Team = teamMod.TeamWidget;
-  return html`<div class="page hm">
-    <div class="hm-head">
-      <div class="grow"><h1>${hello()}${name ? `, ${name}` : ''}</h1><div class="sub">${longDate()} · ${h.todo.length ? `${h.todo.length} thing${h.todo.length > 1 ? 's' : ''} to do` : 'nothing urgent'} · ${h.reminders.length} reminder${h.reminders.length === 1 ? '' : 's'} · ${h.events.length} on the calendar</div></div>
-      <div class="hm-quick"><${Icon} name="plus" size=${15} /><input class="input" placeholder="Remind me tomorrow 9am to invoice Oliver · Call with Ben Friday 1pm" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => e.key === 'Enter' && quick()} aria-label="Add a reminder or event" /><${Button} size="sm" kind="primary" disabled=${!text.trim()} onClick=${quick}>Add</${Button}></div>
-    </div>
-    <div class="hm-actions">
-      ${owner ? html`<button class="hm-act" onClick=${() => setModal({ kind: 'client' })}><${Icon} name="clients" size=${18} /><span>New client</span></button>` : null}
-      <button class="hm-act" onClick=${() => setModal({ kind: 'post' })}><${Icon} name="send" size=${18} /><span>Post a video</span></button>
-      <button class="hm-act" onClick=${() => navigate('/calendar')}><${Icon} name="calendar" size=${18} /><span>Calendar</span></button>
-      <button class="hm-act" onClick=${note}><${Icon} name="book" size=${18} /><span>Quick note</span></button>
-      <button class="hm-act" onClick=${toBen}><${Icon} name="user" size=${18} /><span>Message the Team</span></button>
-      ${owner ? html`<button class="hm-act" onClick=${() => navigate('/finance')}><${Icon} name="finance" size=${18} /><span>Invoices</span></button>` : null}
-      <button class="hm-act" onClick=${() => navigate('/claude')}><${Icon} name="sparkle" size=${18} /><span>Ask Claude</span></button>
-    </div>
-    <div class="hm-week">${h.week.map((d, i) => html`<button class=${'hm-day' + (i === 0 ? ' today' : '')} key=${d.date} onClick=${() => navigate(`/calendar?day=${d.date}`)} title=${d.first.join(' · ') || 'Nothing yet'}>
-      <span class="dow">${i === 0 ? 'Today' : d.dow}</span><b>${d.day}</b>
-      <span class="dots">${d.reminders ? html`<i class="r" title="Reminders">${d.reminders}</i>` : null}${d.events ? html`<i class="e" title="Events">${d.events}</i>` : null}${d.posts ? html`<i class="p" title="Posts">${d.posts}</i>` : null}</span>
-      <span class="first ellipsis">${d.first[0] || ''}</span></button>`)}</div>
-    <div class="hm-cols">
-      <div class="col" style="gap:14px;min-width:0">
-        <div class="panel"><div class="panel-head"><h4 class="grow">Do now</h4><span class="faint" style="font-size:var(--fs-xs)">the buttons do it right here</span></div>
-          <div class="list">${h.todo.map((t) => html`<div class="list-row hm-todo" key=${t.id}><span class=${'hm-ic ' + t.tone}><${Icon} name=${t.icon} size=${14} /></span><div class="grow" style="min-width:0"><div class="ellipsis"><b>${t.title}</b></div><div class="faint ellipsis" style="font-size:var(--fs-xs)">${t.sub}</div></div><div class="row" style="gap:4px;flex:none">${t.actions.map((a) => html`<${Button} size="sm" kind=${a.tone === 'moss' ? 'moss' : a.tone === 'primary' ? 'primary' : 'ghost'} onClick=${() => doAction(a)}>${a.label}</${Button}>`)}</div></div>`)}
-            ${!h.todo.length ? html`<div class="list-row faint">All caught up. Overdue invoices, unread messages, hand-offs, drafts and clients that need something show up here.</div>` : null}</div></div>
-        <div class="panel"><div class="panel-head"><h4 class="grow">Today</h4><a href="#/calendar">Calendar</a></div>
-          <div class="list">
-            ${h.reminders.map((x) => html`<${ReminderRow} key=${x.id} x=${x} reload=${reload} />`)}
-            ${h.events.map((e) => html`<div class="list-row click" key=${e.id} onClick=${() => navigate(`/calendar?day=${e.date}&event=${e.id}`)}><span class=${`hm-dot ${e.color}`} /><span class="tnum muted" style="width:110px">${e.allDay ? 'All day' : hm12(e.time)}</span><span class="grow ellipsis">${e.title}</span>${e.remind != null ? html`<span class="faint"><${Icon} name="bell" size=${13} /></span>` : null}</div>`)}
-            ${!h.reminders.length && !h.events.length ? html`<div class="list-row faint">Nothing today. Type a reminder above.</div>` : null}
-          </div></div>
-        ${owner ? html`<${MoneyBoard} compact=${true} />` : null}
-        <div class="panel"><div class="panel-head"><h4 class="grow">Clients</h4>${owner ? html`<${Button} size="sm" kind="ghost" icon="plus" onClick=${() => setModal({ kind: 'client' })}>New client</${Button}>` : null}<a href="#/clients">All clients</a></div>
-          <div class="table-wrap"><table class="table hm-clients"><thead><tr><th>Client</th><th>Needs</th><th class="num">Pays</th><th class="num">Owed</th><th class="num">Posts 7d</th><th class="num">Views 7d</th><th>Last post</th></tr></thead><tbody>
-            ${h.clients.map((c) => html`<tr class="click" key=${c.id} onClick=${() => navigate(`/clients/${c.id}`)}><td><b>${c.name}</b>${c.status !== 'active' ? html` <span class="badge">${c.status}</span>` : ''}</td><td>${c.flags.length ? c.flags.map((f) => html`<span class=${'badge ' + f.tone} style="margin-right:4px">${f.text}</span>`) : html`<span class="badge moss">All good</span>`}</td><td class="num tnum">${money(c.monthly)}</td><td class=${'num tnum' + (c.overdue ? ' hm-bad' : '')}>${c.outstanding ? money(c.outstanding) : '—'}</td><td class="num tnum">${c.publishedWeek}</td><td class="num tnum">${c.weekViews ? c.weekViews.toLocaleString() : '—'}</td><td class="faint">${c.lastPost ? ago(c.lastPost) : 'never'}</td></tr>`)}
-            ${!h.clients.length ? html`<tr><td colspan="7" class="faint">No clients yet. <a href="#" onClick=${(e) => { e.preventDefault(); setModal({ kind: 'client' }); }}>Add the first one.</a></td></tr>` : null}
-          </tbody></table></div></div>
+  const chips = [['Need you', h.todo.length, 'coral', null], ['From clients', w.unread, 'teal', '/messages'], ['Team', w.team, 'lav', '/team'], ['To review', w.approvals, 'gold', '/approvals'], ['Posting today', w.postsToday, 'sky', '/calendar'], ['Notifications', w.notices, 'slate', '/notifications']];
+  return html`<div class="page hm h2">
+    <div class="h2-hero">
+      <div class="grow" style="min-width:0"><h1>${hello()}${name ? `, ${name}` : ''}</h1><div class="sub">${longDate()}</div>
+        <div class="h2-chips">${chips.map(([l, n, tone, r]) => html`<button class=${'h2-chip ' + tone + (n ? '' : ' zero')} onClick=${() => (r ? navigate(r) : document.getElementById('h2-needs')?.scrollIntoView({ behavior: 'smooth' }))}><b>${n}</b>${l}</button>`)}</div></div>
+      <div class="col" style="gap:8px;min-width:min(440px,100%)">
+        <div class="hm-quick"><${Icon} name="plus" size=${15} /><input class="input" placeholder="Remind me tomorrow 9am to invoice Oliver · Call with Ben Friday 1pm" value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => e.key === 'Enter' && quick()} aria-label="Add a reminder or event" /><${Button} size="sm" kind="primary" disabled=${!text.trim()} onClick=${quick}>Add</${Button}></div>
+        <div class="h2-acts">
+          ${owner ? html`<button onClick=${() => setModal({ kind: 'client' })}><${Icon} name="clients" size=${15} />New client</button>` : null}
+          <button onClick=${() => setModal({ kind: 'post' })}><${Icon} name="send" size=${15} />Post a video</button>
+          <button onClick=${() => openNotepad()}><${Icon} name="book" size=${15} />Notepad</button>
+          <button onClick=${toBen}><${Icon} name="user" size=${15} />Team</button>
+          <button onClick=${() => navigate('/claude')}><${Icon} name="sparkle" size=${15} />Ask Claude</button>
+        </div>
       </div>
-      <div class="col" style="gap:14px;min-width:0">
-        ${Team ? html`<${Team} />` : null}
-        ${h.upcoming.length ? html`<div class="panel"><div class="panel-head"><h4 class="grow">Coming up</h4></div><div class="list">${h.upcoming.map((x) => html`<div class="list-row click" key=${x.id} onClick=${() => navigate(`/calendar?day=${x.date}&event=${x.id}`)}><span class="tnum muted" style="width:120px">${x.date.slice(5).replace('-', '/')} ${x.allDay ? '' : hm12(x.time)}</span><span class="grow ellipsis">${x.title}</span><span class="faint"><${Icon} name="bell" size=${13} /></span></div>`)}</div></div>` : null}
-        <div class="panel"><div class="panel-head"><h4 class="grow">Waiting</h4></div><div class="list">
-          <div class="list-row click" onClick=${() => navigate('/messages')}><span class="grow">Unread from clients</span><b class="tnum">${w.unread}</b></div>
-          <div class="list-row click" onClick=${() => navigate('/team')}><span class="grow">Unread in Team</span><b class="tnum">${w.team}</b></div>
-          <div class="list-row click" onClick=${() => navigate('/approvals')}><span class="grow">Drafts and videos to review</span><b class="tnum">${w.approvals}</b></div>
-          <div class="list-row click" onClick=${() => navigate('/calendar')}><span class="grow">Posts going out today</span><b class="tnum">${w.postsToday}</b></div>
-          <div class="list-row click" onClick=${() => navigate('/notifications')}><span class="grow">Unread notifications</span><b class="tnum">${w.notices}</b></div>
-        </div></div>
-      </div>
+    </div>
+    ${owner && b ? html`<${Kpis} h=${h} b=${b} tx=${tx} metric=${metric} setMetric=${setMetric} />` : html`<${StaffKpis} h=${h} />`}
+    ${owner && b ? html`<${Projection} b=${b} rate=${tx?.rate || 0} metric=${metric} setMetric=${setMetric} />` : null}
+    <${Schedule} week=${h.week} reload=${reload} />
+    <div class="h2-grid">
+      <${Needs} todo=${h.todo} reminders=${h.reminders} doAction=${doAction} reload=${reload} />
+      <${Activity} pulse=${h.pulse} />
+    </div>
+    <div class="h2-grid three">
+      ${owner && b ? html`<${WhoPays} b=${b} />` : null}
+      ${owner ? html`<${AutoMessages} />` : null}
+      ${owner ? html`<${TaxPanel} compact=${true} />` : null}
+    </div>
+    <div class="h2-grid">
+      <div class="panel"><div class="panel-head"><h4 class="grow">Clients</h4>${owner ? html`<${Button} size="sm" kind="ghost" icon="plus" onClick=${() => setModal({ kind: 'client' })}>New client</${Button}>` : null}<a href="#/clients">All</a></div>
+        <div class="list">${h.clients.map((c) => html`<div class="list-row click h2-client" key=${c.id} onClick=${() => navigate(`/clients/${c.id}`)}>
+          <span class="h2-av" style=${{ background: colorOf(h.clients.indexOf(c)) }}>${c.name.slice(0, 1)}</span>
+          <div class="grow" style="min-width:0"><b class="ellipsis">${c.name}</b><div class="row wrap" style="gap:4px;margin-top:2px">${c.flags.length ? c.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone}>${f.text}</span>`) : html`<span class="badge moss">All good</span>`}</div></div>
+          <div class="col h2-cnum"><b class="tnum">${money(c.monthly)}</b><span class="faint">${c.weekViews ? `${short(c.weekViews).replace('$', '')} views` : c.lastPost ? `posted ${ago(c.lastPost)}` : 'no posts yet'}</span></div></div>`)}
+          ${!h.clients.length ? html`<div class="list-row faint">No clients yet. <a href="#" onClick=${(e) => { e.preventDefault(); setModal({ kind: 'client' }); }}>Add the first one.</a></div>` : null}</div></div>
+      ${Team ? html`<div class="panel"><div class="panel-head"><h4 class="grow">Team chat</h4><a href="#/team">Open</a></div><div class="pad"><${Team} /></div></div>` : null}
     </div>
     ${modal?.kind === 'post' ? html`<${PostVideo} clientId=${modal.clientId || ''} onClose=${() => { setModal(null); reload(); }} />` : null}
     ${modal?.kind === 'client' ? html`<${QuickClient} onClose=${(c) => { setModal(null); reload(); if (c?.id) navigate(`/clients/${c.id}`); }} />` : null}
   </div>`;
+}
+
+/* ---------- the number tiles ---------- */
+function Kpis({ h, b, tx, metric, setMetric }) {
+  const hidden = new Set(b.hidden || []); const on = b.clients.filter((c) => !hidden.has(c.id));
+  const sum = (m, k) => on.reduce((t, c) => t + (m.clients[c.id]?.[k] || 0), 0);
+  const past = b.months.filter((m) => m.month <= b.current);
+  const cur = past[past.length - 1] || { clients: {}, overhead: 0 };
+  const ahead12 = b.months.filter((m) => m.month > b.current)[11] || cur;
+  const profit = (m) => sum(m, 'rev') - sum(m, 'cost') - m.overhead;
+  const views = h.pulse.map((d) => d.views);
+  const tiles = [
+    { id: 'revenue', l: 'Coming in each month', v: sum(cur, 'mrr'), d: `${on.filter((c) => cur.clients[c.id]?.mrr).length} paying clients`, sp: past.slice(-12).map((m) => sum(m, 'mrr')), c: 'var(--teal)' },
+    { id: 'arr', l: 'ARR in 12 months', v: sum(ahead12, 'mrr') * 12, d: `now ${short(sum(cur, 'mrr') * 12)}`, sp: b.months.filter((m) => m.month >= b.current).slice(0, 13).map((m) => sum(m, 'mrr') * 12), c: 'var(--lav)' },
+    { id: 'profit', l: 'Profit this month', v: profit(cur), d: `${short(past.slice(-12).reduce((t, m) => t + profit(m), 0))} in 12 months`, sp: past.slice(-12).map(profit), c: 'var(--moss)' },
+    { id: 'takehome', l: 'Taxes this year', v: tx?.total || 0, d: tx ? `${Math.round(tx.rate * 100)}% real rate · ${short(tx.monthly)}/mo` : 'working it out…', sp: null, c: 'var(--gold)', go: '/finance?taxes=1' },
+    { id: 'owed', l: 'Owed to us', v: on.reduce((t, c) => t + c.owed, 0), d: on.reduce((t, c) => t + c.overdue, 0) ? `${on.reduce((t, c) => t + c.overdue, 0)} overdue` : 'nothing overdue', sp: null, c: 'var(--coral)', go: '/finance' },
+    { id: 'views', l: 'Views, 14 days', v: views.reduce((t, x) => t + x, 0), d: `${h.pulse.reduce((t, x) => t + x.posts, 0)} videos posted`, sp: views, c: 'var(--sky)', fmt: (x) => Math.round(x).toLocaleString(), go: '/analytics' },
+  ];
+  return html`<div class="h2-kpis">${tiles.map((t) => html`<button class=${'h2-kpi' + (metric === t.id ? ' on' : '')} style=${{ '--c': t.c }} onClick=${() => (t.go ? navigate(t.go) : setMetric(t.id))} title=${t.go ? 'Open' : 'Show this on the projection'}>
+    <span class="l">${t.l}</span><b class="v tnum"><${Count} value=${t.v} fmt=${t.fmt || money} /></b><span class="d">${t.d}</span>
+    ${t.sp && t.sp.some((x) => x) ? html`<span class="sp"><${Sparkline} values=${t.sp} width=${120} height=${30} color=${t.c} /></span>` : null}</button>`)}</div>`;
+}
+function StaffKpis({ h }) {
+  const v = h.pulse.reduce((t, x) => t + x.views, 0);
+  return html`<div class="h2-kpis">${[['Views, 14 days', v, 'var(--sky)'], ['Videos posted', h.pulse.reduce((t, x) => t + x.posts, 0), 'var(--teal)'], ['Messages sent', h.pulse.reduce((t, x) => t + x.sent, 0), 'var(--lav)'], ['Reminders today', h.reminders.length, 'var(--gold)']].map(([l, n, c]) => html`<div class="h2-kpi" style=${{ '--c': c }}><span class="l">${l}</span><b class="v tnum"><${Count} value=${n} fmt=${(x) => Math.round(x).toLocaleString()} /></b></div>`)}</div>`;
+}
+
+/* ---------- the projection: drag the sliders and it moves ---------- */
+const METRICS = [{ value: 'revenue', label: 'Revenue' }, { value: 'profit', label: 'Profit' }, { value: 'takehome', label: 'Take-home' }, { value: 'arr', label: 'ARR' }];
+function Projection({ b, rate, metric, setMetric }) {
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('eu.proj') || '{}'); } catch { return {}; } })();
+  const [horizon, setHorizon] = useState(saved.horizon || 12); const [growth, setGrowth] = useState(saved.growth ?? 0);
+  const [every, setEvery] = useState(saved.every ?? 0); const [amt, setAmt] = useState(saved.amt || 0); const [pin, setPin] = useState(null);
+  useEffect(() => { try { localStorage.setItem('eu.proj', JSON.stringify({ horizon, growth, every, amt })); } catch {} }, [horizon, growth, every, amt]);
+  const m = METRICS.some((x) => x.value === metric) ? metric : 'revenue';
+  const hidden = new Set(b.hidden || []); const on = b.clients.filter((c) => !hidden.has(c.id));
+  const sum = (mo, k) => on.reduce((t, c) => t + (mo.clients[c.id]?.[k] || 0), 0);
+  const pastM = b.months.filter((x) => x.month <= b.current).slice(-6);
+  const futM = b.months.filter((x) => x.month > b.current).slice(0, horizon);
+  const avgCost = pastM.slice(-3).reduce((t, x) => t + sum(x, 'cost') + x.overhead, 0) / Math.max(1, pastM.slice(-3).length);
+  const avgRet = on.filter((c) => c.mrr).reduce((t, c) => t + c.mrr, 0) / Math.max(1, on.filter((c) => c.mrr).length);
+  const ticket = amt || Math.round(avgRet / 50) * 50 || 1500;
+  const val = (rev, mrr, cost) => (m === 'revenue' ? rev : m === 'profit' ? rev - cost : m === 'takehome' ? (rev - cost) * (1 - rate) : mrr * 12);
+  const pts = [
+    ...pastM.map((x) => { const rev = sum(x, 'rev'), cost = sum(x, 'cost') + x.overhead; return { label: x.label, month: x.month, rev, cost, mrr: sum(x, 'mrr'), v: val(rev, sum(x, 'mrr'), cost), fut: false }; }),
+    ...futM.map((x, i) => { const wins = every ? Math.floor(i / every) + 1 : 0; const g = (1 + growth / 100) ** (i + 1); const mrr = sum(x, 'mrr') * g + wins * ticket; return { label: x.label, month: x.month, rev: mrr, cost: avgCost, mrr, wins, v: val(mrr, mrr, avgCost), fut: true }; }),
+  ];
+  const W = 1000, H = 260, L = 64, R = 18, T = 18, B = 30;
+  const max = Math.max(1, ...pts.map((p) => p.v)) * 1.12; const min = Math.min(0, ...pts.map((p) => p.v));
+  const x = (i) => L + (i * (W - L - R)) / Math.max(1, pts.length - 1);
+  const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
+  const line = (a, z) => pts.slice(a, z).map((p, i) => `${i ? 'L' : 'M'}${x(a + i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const split = pastM.length - 1;
+  const area = (a, z) => `${line(a, z)} L${x(z - 1).toFixed(1)},${y(Math.max(0, min)).toFixed(1)} L${x(a).toFixed(1)},${y(Math.max(0, min)).toFixed(1)} Z`;
+  const last = pts[pts.length - 1] || { v: 0 }; const now = pts[split] || { v: 0 };
+  const up = now.v ? Math.round(((last.v - now.v) / Math.abs(now.v)) * 100) : 0;
+  const p = pin != null ? pts[pin] : null;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((k) => min + k * (max - min));
+  const lab = METRICS.find((x) => x.value === m).label;
+  return html`<div class="panel h2-proj">
+    <div class="panel-head"><h4 class="grow">Where it's heading</h4><${Seg} value=${m} onChange=${(v) => { setMetric(v); setPin(null); }} options=${METRICS} /><${Seg} value=${horizon} onChange=${(v) => { setHorizon(v); setPin(null); }} options=${[{ value: 6, label: '6 mo' }, { value: 12, label: '1 yr' }, { value: 24, label: '2 yrs' }]} /></div>
+    <div class="h2-proj-body">
+      <div class="h2-proj-chart" onMouseLeave=${() => setPin(null)}>
+        <svg viewBox=${`0 0 ${W} ${H}`} preserveAspectRatio="none">
+          <defs><linearGradient id="h2g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--teal)" stop-opacity="0.35" /><stop offset="1" stop-color="var(--teal)" stop-opacity="0.02" /></linearGradient>
+            <linearGradient id="h2f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--lav)" stop-opacity="0.35" /><stop offset="1" stop-color="var(--lav)" stop-opacity="0.02" /></linearGradient></defs>
+          ${ticks.map((t) => html`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} class="ch-grid" />`)}
+          <path class="h2-anim" d=${area(0, split + 1)} fill="url(#h2g)" />
+          <path class="h2-anim" d=${area(split, pts.length)} fill="url(#h2f)" />
+          <path class="h2-anim" d=${line(0, split + 1)} fill="none" stroke="var(--teal)" stroke-width="3" vector-effect="non-scaling-stroke" />
+          <path class="h2-anim" d=${line(split, pts.length)} fill="none" stroke="var(--lav)" stroke-width="3" stroke-dasharray="8 6" vector-effect="non-scaling-stroke" />
+          <line x1=${x(split)} x2=${x(split)} y1=${T} y2=${H - B} stroke="var(--rose)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke" />
+          ${pts.map((q, i) => html`<rect x=${x(i) - (W - L - R) / pts.length / 2} y=${T} width=${(W - L - R) / pts.length} height=${H - T - B} fill="transparent" style="cursor:pointer" onMouseEnter=${() => setPin(i)} onClick=${() => setPin(i)} />`)}
+          ${p ? html`<line x1=${x(pin)} x2=${x(pin)} y1=${T} y2=${H - B} class="ch-grid" />` : null}
+        </svg>
+        ${pts.map((q, i) => html`<i class=${'h2-dot' + (q.fut ? ' fut' : '') + (pin === i ? ' on' : '')} style=${{ left: `${(x(i) / W) * 100}%`, top: `${y(q.v)}px` }} />`)}
+        <span class="h2-today" style=${{ left: `${(x(split) / W) * 100}%` }}>today</span>
+        <div class="ch-ylab">${ticks.map((t) => html`<span style=${{ top: `${y(t)}px` }}>${short(t)}</span>`)}</div>
+        <div class="ch-xlab">${pts.map((q, i) => (pts.length <= 13 || i % 3 === 0 ? html`<span style=${{ left: `${(x(i) / W) * 100}%` }} class=${q.fut ? 'fut' : ''}>${q.label}</span>` : null))}</div>
+        ${p ? html`<div class="ch-tip" style=${{ left: `${(x(pin) / W) * 100}%` }}><b>${p.label}${p.fut ? ' · projected' : ''}</b><span>${lab}: ${money(p.v)}</span><span class="faint">Revenue ${money(p.rev)} · costs ${money(p.cost)}</span>${p.wins ? html`<span class="faint">incl. ${p.wins} new client${p.wins > 1 ? 's' : ''}</span>` : null}</div>` : null}
+      </div>
+      <div class="h2-proj-side">
+        <div class="h2-big"><span class="l">${lab}, ${last.label || ''}</span><b class="tnum"><${Count} value=${last.v} /></b><span class=${'d ' + (up >= 0 ? 'good' : 'bad')}>${up >= 0 ? '▲' : '▼'} ${Math.abs(up)}% vs now ${m === 'arr' ? '' : '(a month)'}</span></div>
+        <label class="h2-slider"><span>Each client grows <b>${growth > 0 ? '+' : ''}${growth}%</b> a month</span><input type="range" min="-5" max="15" step="1" value=${growth} onInput=${(e) => setGrowth(Number(e.target.value))} /></label>
+        <label class="h2-slider"><span>Win a new client ${every ? html`every <b>${every} month${every > 1 ? 's' : ''}</b>` : html`<b>(off)</b>`}</span><input type="range" min="0" max="6" step="1" value=${every} onInput=${(e) => setEvery(Number(e.target.value))} /></label>
+        ${every ? html`<label class="h2-slider"><span>…paying <b>${money(ticket)}</b> a month</span><input type="range" min="500" max="10000" step="250" value=${ticket} onInput=${(e) => setAmt(Number(e.target.value))} /></label>` : null}
+        <div class="faint" style="font-size:var(--fs-xs)">Solid: what happened. Dashed: what the plans${growth || every ? ' and your what-ifs' : ''} say. Take-home is after the real tax rate (${Math.round(rate * 100)}%). Costs ahead use the last 3 months.</div>
+        ${growth || every ? html`<button class="tx-more" onClick=${() => { setGrowth(0); setEvery(0); setAmt(0); }}>Back to the plan only</button>` : null}
+      </div>
+    </div></div>`;
+}
+
+/* ---------- the schedule: today as a timeline, then the next six days ---------- */
+const KIND = { event: 'var(--teal)', reminder: 'var(--gold)', post: 'var(--lav)' };
+function Schedule({ week, reload }) {
+  const today = week[0]; const timed = today.items.filter((x) => x.time);
+  const s0 = Math.min(8 * 60, ...timed.map((x) => mins(x.time))); const s1 = Math.max(21 * 60, ...timed.map((x) => mins(x.end || x.time) + 60));
+  const minDur = (s1 - s0) / 6; // wide enough to read the title; lanes keep them from overlapping
+  const lanes = []; const blocks = timed.map((it) => { const a = mins(it.time), z = Math.max(a + minDur, it.end ? mins(it.end) : a + 60); let lane = lanes.findIndex((e) => e <= a); if (lane < 0) { lane = lanes.length; lanes.push(z); } else lanes[lane] = z; return { it, a, z, lane }; });
+  const pct = (v) => `${((v - s0) / (s1 - s0)) * 100}%`;
+  const nowM = new Date().getHours() * 60 + new Date().getMinutes();
+  const hours = []; for (let t = Math.ceil((s0 + 30) / 60) * 60; t < s1 - 30; t += 120) hours.push(t);
+  const open = (d, it) => navigate(it && it.kind !== 'post' ? `/calendar?day=${d}&event=${it.id}` : `/calendar?day=${d}`);
+  const add = async (d) => {
+    const v = await promptDialog({ title: `Add to ${new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}`, label: 'What, and a time if it has one ("Call Oliver 3pm")', confirm: 'Add' });
+    if (!v) return; const tm = v.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+    const time = tm ? `${String((Number(tm[1]) % 12) + (tm[3].toLowerCase() === 'pm' ? 12 : 0)).padStart(2, '0')}:${tm[2] || '00'}` : '';
+    act(() => api.post('/api/calendar/events', { title: v.replace(tm?.[0] || '', '').replace(/\s+(at|@)\s*$/i, '').trim() || v, date: d, time }), { ok: 'Added' }).then(reload);
+  };
+  return html`<div class="panel h2-sched">
+    <div class="panel-head"><h4 class="grow">Schedule</h4><span class="h2-key"><i style="background:var(--teal)" />Events<i style="background:var(--gold)" />Reminders<i style="background:var(--lav)" />Posts</span><a href="#/calendar">Calendar</a></div>
+    <div class="pad col" style="gap:12px">
+      <div class="h2-today-row"><b>Today</b>${today.items.filter((x) => !x.time).map((it) => html`<button class="h2-allday" style=${{ '--c': KIND[it.kind] }} onClick=${() => open(today.date, it)}>${it.title}</button>`)}<button class="h2-addd" onClick=${() => add(today.date)}>+ Add</button></div>
+      <div class="h2-line" style=${{ height: `${Math.max(1, lanes.length) * 34 + 26}px` }}>
+        ${hours.map((t) => html`<span class="h2-hr" style=${{ left: pct(t) }}>${hm12(`${Math.floor(t / 60)}:00`)}</span>`)}
+        ${blocks.map(({ it, a, z, lane }) => html`<button class=${'h2-blk' + (z < nowM ? ' past' : '')} style=${{ left: pct(a), width: `calc(${pct(z)} - ${pct(a)} - 3px)`, top: `${lane * 34 + 22}px`, '--c': KIND[it.kind] }} title=${`${hm12(it.time)} ${it.title}`} onClick=${() => open(today.date, it)}><b>${hm12(it.time)}</b> ${it.title}</button>`)}
+        ${nowM >= s0 && nowM <= s1 ? html`<i class="h2-now" style=${{ left: pct(nowM) }} />` : null}
+        ${!timed.length ? html`<div class="faint h2-empty">Nothing with a time today. Type one in the box up top, or + Add.</div>` : null}
+      </div>
+      <div class="h2-days">${week.slice(1).map((d) => html`<div class="h2-dcol" key=${d.date}>
+        <button class="h2-dh" onClick=${() => open(d.date)}><span>${d.dow}</span><b>${new Date(`${d.date}T12:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</b></button>
+        ${d.items.slice(0, 4).map((it) => html`<button class="h2-it" style=${{ '--c': KIND[it.kind] }} onClick=${() => open(d.date, it)} title=${it.title}><span class="tnum">${it.time ? hm12(it.time) : 'all day'}</span>${it.title}</button>`)}
+        ${d.items.length > 4 ? html`<button class="h2-more" onClick=${() => open(d.date)}>+${d.items.length - 4} more</button>` : null}
+        ${!d.items.length ? html`<span class="h2-free">Free</span>` : null}
+        <button class="h2-addd" onClick=${() => add(d.date)}>+</button></div>`)}</div>
+    </div></div>`;
+}
+
+/* ---------- what needs you ---------- */
+function Needs({ todo, reminders, doAction, reload }) {
+  const [all, setAll] = useState(false);
+  const list = all ? todo : todo.slice(0, 5);
+  const done = (x) => act(() => api.post(`/api/reminders/${x.id}/done`, { done: true }), { sound: 'confirm' }).then(reload);
+  return html`<div class="panel" id="h2-needs"><div class="panel-head"><h4 class="grow">Needs you</h4><span class="faint" style="font-size:var(--fs-xs)">the buttons do it right here</span></div>
+    <div class="list">
+      ${reminders.slice(0, 4).map((x) => html`<div class="list-row h2-need" key=${x.id}><button class="hm-check" title="Done" onClick=${() => done(x)} /><div class="grow" style="min-width:0"><b class="ellipsis">${x.title}</b><div class="faint" style="font-size:var(--fs-xs)">${x.overdue ? 'Overdue reminder' : x.allDay ? 'Today' : `Today ${hm12(x.time)}`}</div></div><span class="badge gold"><${Icon} name="bell" size=${11} /></span></div>`)}
+      ${list.map((t) => html`<div class="list-row h2-need" key=${t.id}><span class=${'hm-ic ' + t.tone}><${Icon} name=${t.icon} size=${14} /></span><div class="grow" style="min-width:0"><b class="ellipsis">${t.title}</b><div class="faint ellipsis" style="font-size:var(--fs-xs)">${t.sub}</div></div><div class="row" style="gap:4px;flex:none">${t.actions.slice(0, 2).map((a) => html`<${Button} size="sm" kind=${a.tone === 'moss' ? 'moss' : a.tone === 'primary' ? 'primary' : 'ghost'} onClick=${() => doAction(a)}>${a.label}</${Button}>`)}</div></div>`)}
+      ${todo.length > 5 ? html`<button class="list-row h2-showall" onClick=${() => setAll(!all)}>${all ? 'Show fewer' : `Show all ${todo.length}`}</button>` : null}
+      ${!todo.length && !reminders.length ? html`<div class="list-row faint">All caught up. Overdue invoices, client messages, hand-offs and drafts show up here.</div>` : null}
+    </div></div>`;
+}
+
+/* ---------- 14 days of activity ---------- */
+function Activity({ pulse }) {
+  const [k, setK] = useState('views'); const [hov, setHov] = useState(null);
+  const opts = [{ value: 'views', label: 'Views' }, { value: 'posts', label: 'Posts' }, { value: 'msgs', label: 'Messages' }, { value: 'paid', label: 'Money in' }];
+  const v = (d) => (k === 'msgs' ? d.sent + d.received : d[k]);
+  const max = Math.max(1, ...pulse.map(v)); const tot = pulse.reduce((t, d) => t + v(d), 0);
+  const fmt = (n) => (k === 'paid' ? money(n) : Math.round(n).toLocaleString());
+  const d = hov != null ? pulse[hov] : null;
+  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Last 14 days</h4><${Seg} value=${k} onChange=${setK} options=${opts} /></div>
+    <div class="pad col" style="gap:8px">
+      ${!tot ? html`<div class="faint" style="font-size:var(--fs-xs)">Nothing yet in the last 14 days. Views come in as posts go out (Analytics refreshes them).</div>` : null}
+      <div class="row" style="align-items:baseline;gap:8px"><b class="tx-big tnum"><${Count} value=${d ? v(d) : tot} fmt=${fmt} /></b><span class="muted">${d ? d.label : 'in total'}${k === 'msgs' && d ? ` · ${d.sent} sent, ${d.received} in` : ''}</span></div>
+      <div class="h2-bars" onMouseLeave=${() => setHov(null)}>${pulse.map((x, i) => html`<div class=${'h2-bar' + (hov === i ? ' on' : '')} onMouseEnter=${() => setHov(i)}><i style=${{ height: `${(v(x) / max) * 100}%`, background: { views: 'var(--sky)', posts: 'var(--teal)', msgs: 'var(--lav)', paid: 'var(--moss)' }[k] }} /><span>${i % 2 === 1 ? x.label.split(' ')[1] : ''}</span></div>`)}</div>
+    </div></div>`;
+}
+
+/* ---------- who pays: click a client ---------- */
+function WhoPays({ b }) {
+  const hidden = new Set(b.hidden || []); const on = b.clients.filter((c) => !hidden.has(c.id) && c.mrr);
+  const [pick, setPick] = useState(null); const c = on.find((x) => x.id === pick);
+  const next = c?.plan?.steps?.find((s) => !s.past);
+  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Who pays you</h4><a href="#/finance">Money</a></div>
+    <div class="pad col" style="gap:10px">
+      <${Donut} slices=${on.map((x) => ({ name: x.name, value: x.mrr, color: colorOf(b.clients.indexOf(x)), id: x.id }))} size=${150} center=${{ value: short(on.reduce((t, x) => t + x.mrr, 0)), label: 'a month' }} onPick=${(s) => setPick(s.id === pick ? null : s.id)} />
+      ${c ? html`<div class="h2-pick"><b>${c.name}</b><span>${money(c.mrr)}/mo · ${money(c.mrr * 12)} a year</span><span class="faint">${money(c.lifetime)} paid so far${c.owed ? ` · owes ${money(c.owed)}` : ''}${next ? ` · ${money(next.amount)}/mo from ${next.label}` : ''}</span><${Button} size="sm" kind="ghost" onClick=${() => navigate(`/clients/${c.id}`)}>Open</${Button}></div>` : html`<div class="faint" style="font-size:var(--fs-xs)">Click a client for their numbers.</div>`}
+    </div></div>`;
+}
+
+/* ---------- client messages that run by themselves ---------- */
+function AutoMessages() {
+  const { data: d, reload } = useApi('/api/comms/templates', ['settings']);
+  if (!d) return html`<div class="panel pad faint">Loading messages…</div>`;
+  const patch = (id, body) => act(() => api.patch(`/api/comms/templates/${id}`, body), { ok: 'Saved' }).then(reload);
+  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Client messages on autopilot</h4><${Toggle} on=${d.on} onChange=${(v) => act(() => api.post('/api/comms/on', { on: v }), { ok: v ? 'On' : 'Off' }).then(reload)} /></div>
+    <div class="list h2-auto">${d.templates.map((t) => html`<div class=${'list-row' + (d.on ? '' : ' dim')} key=${t.id}>
+      <div class="grow" style="min-width:0"><b class="ellipsis">${t.name}</b><div class="faint ellipsis" style="font-size:var(--fs-xs)">${String(t.when || '').replace('{{days}}', t.days ?? 'N').replace('{{weeks}}', t.weeks ?? 'N')}${t.channel === 'sms' ? ' · text' : ' · email'}</div></div>
+      ${t.on ? html`<button class=${'h2-mode' + (t.auto && !d.draftsOnly ? ' auto' : '')} title=${d.draftsOnly ? 'Drafts only is on: everything waits in Review' : 'Click to switch'} onClick=${() => patch(t.id, { auto: !t.auto })}>${t.auto && !d.draftsOnly ? 'Sends itself' : 'Draft first'}</button>` : null}
+      <${Toggle} on=${t.on} onChange=${(v) => patch(t.id, { on: v })} /></div>`)}</div>
+    <div class="list-row faint" style="font-size:var(--fs-xs)">${d.draftsOnly ? 'Drafts only is on, so every one waits in Review for a yes. ' : ''}<a href="#/automations">Edit the words</a></div></div>`;
 }
 
 /** One reminder on Home or the calendar's list: Done, Snooze, open. */

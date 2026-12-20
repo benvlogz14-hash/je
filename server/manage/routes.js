@@ -8,11 +8,12 @@
  *   reminders.js Reminders on calendar events that ring
  *   clientlog.js The per-client log (everything that happened with a client)
  *   comms.js     Client communication templates and automatic messages (drafts first)
+ *   tax.js       Taxes per founder: self-employment tax, QBI and the other breaks, state, quarterly payments
  */
 const fs = require('fs');
 const path = require('path');
 module.exports = (r) => {
-  for (const m of ['home', 'team', 'notes', 'reminders', 'clientlog', 'money', 'plans', 'comms', 'posting', 'review']) {
+  for (const m of ['home', 'team', 'notes', 'reminders', 'clientlog', 'money', 'plans', 'comms', 'posting', 'review', 'tax']) {
     if (!fs.existsSync(path.join(__dirname, `${m}.js`))) continue;
     const mod = require(`./${m}`);
     if (typeof mod.routes === 'function') mod.routes(r);

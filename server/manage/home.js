@@ -72,12 +72,33 @@ function todo(userId) {
   return out.sort((a, b) => b.rank - a.rank).slice(0, 14);
 }
 
-/** The next 7 days: events, reminders and posts per day. */
+/** The next 7 days: events, reminders and posts per day, with each day's items in time order (the schedule preview). */
 function week() {
   const cal = require('../automation/calendar'); const days = [];
   for (let i = 0; i < 7; i++) { const d = new Date(Date.now() + i * 864e5); days.push(ymd(d)); }
   const evs = cal.list(days[0], days[6]); const posts = ctx.store.all('posts', (p) => ['scheduled', 'held'].includes(p.status));
-  return days.map((d) => ({ date: d, dow: new Date(`${d}T12:00`).toLocaleDateString('en-US', { weekday: 'short' }), day: Number(d.slice(8)), events: evs.filter((e) => e.date === d && e.kind !== 'reminder').length, reminders: evs.filter((e) => e.date === d && e.kind === 'reminder' && !e.done).length, posts: posts.filter((p) => String(p.scheduledAt || '').slice(0, 10) === d).length, first: evs.filter((e) => e.date === d).slice(0, 2).map((e) => e.title) }));
+  const hhmm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  return days.map((d) => {
+    const items = [
+      ...evs.filter((e) => e.date === d && !(e.kind === 'reminder' && e.done)).map((e) => ({ id: e.id, kind: e.kind === 'reminder' ? 'reminder' : 'event', title: e.title, time: e.time || '', end: e.end || '', color: e.color || '', allDay: !e.time })),
+      ...posts.filter((p) => p.scheduledAt && ymd(new Date(p.scheduledAt)) === d).map((p) => ({ id: p.id, kind: 'post', title: `${ctx.store.get('clients', p.clientId)?.name || 'Post'}: ${p.yt?.title || p.title || 'video'}`, time: hhmm(p.scheduledAt), held: p.status === 'held' })),
+    ].sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'));
+    return { date: d, dow: new Date(`${d}T12:00`).toLocaleDateString('en-US', { weekday: 'short' }), day: Number(d.slice(8)), events: items.filter((x) => x.kind === 'event').length, reminders: items.filter((x) => x.kind === 'reminder').length, posts: items.filter((x) => x.kind === 'post').length, first: items.slice(0, 2).map((e) => e.title), items: items.slice(0, 12) };
+  });
+}
+
+/** The last 14 days, day by day: videos posted, their views, messages in and out, money paid in. */
+function pulse() {
+  const s = ctx.store; const out = [];
+  const posts = s.all('posts', (p) => p.status === 'published' && p.publishedAt);
+  const msgs = s.all('messages', (m) => m.createdAt && m.createdAt >= ymd(new Date(Date.now() - 15 * 864e5)));
+  const paid = s.all('invoices', (i) => i.status === 'paid' && i.paidAt);
+  for (let i = 13; i >= 0; i--) {
+    const d = ymd(new Date(Date.now() - i * 864e5));
+    const ps = posts.filter((p) => String(p.publishedAt).startsWith(d));
+    out.push({ date: d, label: new Date(`${d}T12:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), posts: ps.length, views: ps.reduce((t, p) => t + Object.values(p.stats || {}).reduce((u, st) => u + Number(st?.views || 0), 0), 0), sent: msgs.filter((m) => m.direction === 'out' && m.status === 'sent' && String(m.sentAt || m.createdAt).startsWith(d)).length, received: msgs.filter((m) => m.direction === 'in' && String(m.createdAt).startsWith(d)).length, paid: Math.round(paid.filter((x) => String(x.paidAt).startsWith(d)).reduce((t, x) => t + Number(x.amount || 0), 0)) });
+  }
+  return out;
 }
 
 function home(userId) {
@@ -98,7 +119,7 @@ function home(userId) {
     money: { mrr: fin.mrr, arr: fin.arr, outstanding: fin.outstandingTotal, overdue: fin.outstanding.filter((i) => i.overdue), open: fin.outstanding.filter((i) => !i.overdue).slice(0, 6), paidMonth: Math.round(paidMonth * 100) / 100, profit: fin.profit, renewals: fin.renewals, month: fin.month },
     clients: clientHealth(),
     waiting: { approvals, unread, postsToday, notices: s.all('notifications', (n) => !n.read).length, team: team.unread },
-    team, todo: todo(userId), week: week(),
+    team, todo: todo(userId), week: week(), pulse: pulse(),
   };
 }
 
