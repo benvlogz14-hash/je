@@ -4,40 +4,40 @@ Research date: 2026-12-20. Audience: the engineers writing the Rust ingester and
 
 ## Bottom line
 
-1. **Read this first: ActBlue's own pages could not be opened from the research session.** `secure.actblue.com`, `support.actblue.com` and `help.actblue.com` are blocked by the session's network settings, and the shared web-search budget ran out part-way. So almost nothing below is tagged [VERIFIED]. The facts come from (a) search-engine extracts of ActBlue's pages and (b) open-source clients on GitHub that talk to ActBlue today, several of which say they checked against live ActBlue data in September to December 2026. Before code depends on a fact, run the 20-minute check in [Verification checklist](#verification-checklist). A founder with an ActBlue login can do it.
+1. **Read this first: what was checked on ActBlue's own pages.** The first draft could open none of ActBlue's sites. A fact-check pass on 2026-12-20 opened ActBlue's developer documentation on `secure.actblue.com` in a browser: [CSV API](https://secure.actblue.com/docs/csv_api) (including its field-description table), [Custom Integrations](https://secure.actblue.com/docs/custom_integrations) (the webhook spec, with ActBlue's own Donation, Refund and Cancellation example payloads), [Third Party Integrations](https://secure.actblue.com/docs/third_party_integrations) (the webhook-type dropdown) and the [Report Builder data dictionary](https://secure.actblue.com/docs/report_builder). Facts read there are now [VERIFIED]. `help.actblue.com`, `support.actblue.com` and `www.actblue.com` (pricing, terms) were still unreachable, so fees, payouts, ActBlue's terms and the dashboard's Statistics pages remain [REPORTED] or [UNSURE]. Run the remaining items in [Verification checklist](#verification-checklist) with a founder's ActBlue login before code depends on them. A record of every change is in [Fact-check](#fact-check-2026-12-20).
 2. **There are exactly three ways data comes out of ActBlue**, and we should use all three:
-   - the **CSV API** (ask for a CSV for a date range, poll, download). This is the complete record and the one to treat as the source of truth [REPORTED];
-   - **webhooks** (ActBlue POSTs JSON to our server for each contribution, refund and recurring cancellation). This is the real-time feed [REPORTED];
-   - **manual downloads** from the dashboard (Downloads tab, check reports, Report Builder). This is the fallback and the way to load history on day one [REPORTED].
-   There is no general REST API to list or fetch contributions. One implementer found `GET /api/v1/contributions` answers 404 [REPORTED] ([OhioPride PR 236](https://github.com/zachJCG/OhioPride/pull/236)).
-3. **The CSV API is small.** `POST https://secure.actblue.com/api/v1/csvs` with HTTP Basic auth (client UUID as the username, client secret as the password) and a JSON body `{csv_type, date_range_start, date_range_end}` returns `202` and an `id`. `GET https://secure.actblue.com/api/v1/csvs/{id}` returns `status` (`in_progress`, then `complete`) and a `download_url` that works for about 10 minutes with no auth [REPORTED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api), [Parsons client](https://github.com/move-coop/parsons/blob/main/parsons/actblue/actblue.py)).
-4. **Four `csv_type` values**: `paid_contributions`, `refunded_contributions`, `cancelled_recurring_contributions`, `managed_form_contributions` [REPORTED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)).
-5. **Limits to design around**: 10 successful create requests a minute, then a `429` and a 10-minute wait [REPORTED, from ActBlue's page]; one request covers at most 6 months [REPORTED, third-party only]; the start date is inclusive and the end date exclusive [REPORTED].
+   - the **CSV API** (ask for a CSV for a date range, poll, download). This is the complete record. ActBlue: "We recommend using CSV reports as the source of truth for reporting and compliance purposes" [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api));
+   - **webhooks** (ActBlue POSTs JSON to our server for each contribution, refund and recurring cancellation; "A notification is sent for each line item"). This is the real-time feed [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations));
+   - **manual downloads** from the dashboard (Downloads page, Reporting Center, Report Builder). This is the fallback and the way to load history on day one [VERIFIED that these exist; see section 3.3].
+   There is no general REST API to list or fetch contributions: the CSV API page says "There are currently two endpoints" [VERIFIED]. One implementer found `GET /api/v1/contributions` answers 404 [REPORTED] ([OhioPride PR 236](https://github.com/zachJCG/OhioPride/pull/236)).
+3. **The CSV API is small.** `POST https://secure.actblue.com/api/v1/csvs` with HTTP Basic auth (client UUID as the username, client secret as the password) and a JSON body `{csv_type, date_range_start, date_range_end}` returns `202` and an `id`. `GET https://secure.actblue.com/api/v1/csvs/{id}` returns `status` (`in_progress` or `complete`) and a presigned `download_url` (null until done) that is "valid for 10 minutes after retrieval" and must be fetched with no auth header [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)). **A generated report is cached for two hours**: asking for the same report again within two hours returns no new data [VERIFIED, same page].
+4. **Four `csv_type` values**: `paid_contributions`, `refunded_contributions`, `cancelled_recurring_contributions`, `managed_form_contributions` [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)).
+5. **Limits to design around**: 10 successful create requests a minute, then a `429` and a 10-minute wait [VERIFIED]; one request covers at most 6 months [UNSURE: third-party code says so, ActBlue's API page does not mention any maximum]; the start date is inclusive and the end date exclusive [REPORTED, third-party; ActBlue's page does not say, though its example range `2020-01-01` to `2020-02-01` and its sample script's end date of "tomorrow" fit an exclusive end].
 6. **The contribution CSV has 101 columns, seven of them all named `Reserved`**, and ActBlue adds columns at the end over time (91 columns in older fixtures, 101 in September 2026). Parse by header name, never by position, and handle the duplicate `Reserved` header [REPORTED] ([live header fixture](https://github.com/zachJCG/OhioPride/blob/HEAD/tests/fixtures/actblue-headers.mjs)).
-7. **The stable key is the line item.** `Lineitem ID` in the CSVs equals `lineitems[].lineitemId` in webhooks. `Receipt ID` in the CSVs equals `contribution.orderNumber` in webhooks. Make `lineitem_id` the primary key of the mirror and upsert on it; then webhook retries and overlapping CSV pulls can never double-count [REPORTED].
-8. **Timestamps in the CSVs are US Eastern wall-clock time with no offset** (`2026-05-09 17:33:08`); webhook timestamps are ISO 8601 with an offset (`2023-06-09T15:59:27-04:00`). Store UTC and convert the CSV values with the `America/New_York` zone, including both daylight-saving changes [REPORTED].
-9. **Webhooks are set up in the ActBlue dashboard** (Tools, Integrations, Webhooks), one webhook per event type: "ActBlue Default" (contributions), "ActBlue Default Refunds", "ActBlue Default Cancellations". They use HTTP Basic auth with a username and password we choose, need an `https://` URL, and a request has to be approved before it goes live [REPORTED] ([ActBlue webhook guide](https://secure.actblue.com/docs/webhooks_guide)).
+7. **The stable key is the line item.** ActBlue: `Lineitem ID` "Uniquely identifies contributions across recurrences and recipients; each recurrence of a contribution will have a different value as will each recipient of a split contribution" [VERIFIED]. It equals `lineitems[].lineitemId` in webhooks ("A unique integer identifier for the line item") [VERIFIED as the same concept; same name and description on both pages]. `Receipt ID` in the CSVs equals `contribution.orderNumber` in webhooks (both "The ActBlue order number (e.g. AB999999)") and **stays the same for every recurrence of a recurring contribution**, so it is not unique per row [VERIFIED] ([Report Builder](https://secure.actblue.com/docs/report_builder): "Order Number ... will remain the same for each recurrence ... Equivalent to the 'Receipt ID' field in other CSV downloads"). Make `lineitem_id` the primary key of the mirror and upsert on it; then webhook retries and overlapping CSV pulls can never double-count.
+8. **Timestamps in the CSVs are US Eastern wall-clock time with no offset** (`2026-05-09 17:33:08`) [VERIFIED: ActBlue describes `Payment Date` as "down to the second in Eastern Time", and the Report Builder's `Paid At`, "Equivalent to 'Date' in other CSV downloads", as using "the America/New_York database timezone"]; webhook timestamps are ISO 8601 with an offset (`2017-10-03T13:48:26-04:00`) [VERIFIED]. Store UTC and convert the CSV values with the `America/New_York` zone, including both daylight-saving changes.
+9. **Webhooks are requested in the ActBlue dashboard** ("the Integrations tab of your Dashboard"), one webhook per event type chosen from a dropdown: "ActBlue Default" (on that page "Default" means Donations), "ActBlue Default Refunds", "ActBlue Default Cancellations". They use HTTP Basic auth with a username and password we supply and need a URL that begins with `https://` [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations), [Third Party Integrations](https://secure.actblue.com/docs/third_party_integrations)). That a request needs approval before it goes live is [REPORTED] (help-centre and vendor guides; ActBlue's docs say only "let us know the username and password" and "Let us know when you are ready to receive a test notification").
 10. **Test the Rust HTTP client against ActBlue early.** One team found on 17 December 2026 that ActBlue's front door answered a correct request with an HTML "ActBlue — Forbidden" 403 purely because of the client's TLS fingerprint (Python urllib3's default context was refused, Python's standard-library context was accepted) [REPORTED, one source] ([Common Cause connector](https://github.com/common-cause/ccef_connections/blob/HEAD/src/ccef_connections/connectors/actblue.py)). Try `reqwest` with both `rustls` and `native-tls` before choosing.
 
 ## How to read the confidence tags
 
 | Tag | Meaning in this file |
 |---|---|
-| [VERIFIED] | Read in full this session on a primary source. Only ActBlue's own GitHub repository qualifies, because its websites were unreachable. |
+| [VERIFIED] | Read on a primary source: ActBlue's developer docs on `secure.actblue.com/docs` (opened in the 2026-12-20 fact-check) or ActBlue's own GitHub repository. |
 | [REPORTED] | From a search-engine extract of an ActBlue page, or from third-party code or docs read in full on GitHub. Where it matters the text says which. "Third-party" facts that several independent projects agree on are noted as such. |
-| [UNSURE] | From the researcher's prior knowledge or by inference from column names and sample values. Not confirmed this session. Treat as a hypothesis. |
+| [UNSURE] | From the researcher's prior knowledge, by inference from column names and sample values, or a third-party claim that ActBlue's own page does not support. Treat as a hypothesis. |
 
-A source link sits next to each claim. Links to `secure.actblue.com`, `support.actblue.com` and `help.actblue.com` were returned by web search this session; they were not opened.
+A source link sits next to each claim. Links to `secure.actblue.com/docs/*` were opened in the fact-check. Links to `support.actblue.com`, `help.actblue.com` and `www.actblue.com` were returned by web search; they could not be opened.
 
 ## 1. The three channels at a glance
 
 | Channel | What it gives | Latency | Completeness | Use it for |
 |---|---|---|---|---|
 | CSV API | Paid contributions, refunds, cancelled recurring series, contributions through forms we manage | Minutes (ask, poll, download) | Full row detail, including fee, disbursement, check, refund and recovery columns | Nightly reconcile, backfill, the financial dashboard |
-| Webhooks | One JSON POST per contribution, refund, recurring cancellation | Seconds | No fee column documented, no disbursement IDs, no donor ID (see section 9) | Live totals, thank-you flows, DM automation triggers |
+| Webhooks | One JSON POST per line item of each contribution, refund, recurring cancellation | Seconds | Fee only as `amountLessAbFees` (amount minus ActBlue fees); no disbursement IDs, no donor ID (see section 9) | Live totals, thank-you flows, DM automation triggers |
 | Manual downloads | The same CSVs by hand, plus check-level reports and custom reports | Manual | Same as CSV API for contributions | First import, recovery if credentials are lost |
 
-One research note that went to primary sources on 2026-12-02 states that ActBlue itself says to treat its CSVs, not its webhooks, as the source of truth for compliance [REPORTED] ([Patron research note](https://github.com/fubfrug/patron/blob/HEAD/docs/research/tec-actblue-square.md)).
+ActBlue itself says to treat its CSVs, not its webhooks, as the source of truth: "CSVs will provide the most thorough and accurate data about your fundraising, which is why they should be used for compliance instead of using webhooks" [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)).
 
 ## 2. The CSV API
 
@@ -45,27 +45,26 @@ One research note that went to primary sources on 2026-12-02 states that ActBlue
 
 | Item | Finding | Tag |
 |---|---|---|
-| What you get | A **client UUID** (acts as the username) and a **client secret** (acts as the password) | [REPORTED] ([ActBlue help: CSV API](https://help.actblue.com/hc/en-us/articles/16870067970455-CSV-API)) |
-| Where | An "API Credentials" tab in the entity's ActBlue dashboard | [REPORTED] (same article) |
-| Menu path | Sources disagree: "Admin, then API Credentials" ([kitworkflows guide](https://www.kitworkflows.com/guides/actblue-export-data-cleaning/actblue-export-data-cleaning-crm-integration/)) versus "Dashboard, Tools, API credentials" ([csc-filer-kit script](https://github.com/aina-votes/csc-filer-kit/blob/HEAD/.claude/skills/csc-filer/tools/actblue_pull.py)) | [UNSURE] |
-| Who can create them | Not confirmed. Expect it to need an admin on the entity's dashboard | [UNSURE] |
-| Scope | One credential belongs to one entity (one campaign committee or organization). A group with two entities needs two credentials; a credential for one entity returned no rows for the other | [REPORTED] ([Common Cause PR 5](https://github.com/common-cause/ccef_connections/pull/5)) |
+| What you get | A **client UUID** (used as the username) and a **client secret** (used as the password). "These credentials only give access to the API; they will not allow you to log in to secure.actblue.com" | [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)) |
+| Where | "Click on the 'API Credentials' link under 'Admin'" in the dashboard | [VERIFIED] (same page). A third-party script's "Dashboard, Tools, API credentials" path is wrong or out of date |
+| Who can create them | Not stated on ActBlue's API page. Expect it to need an admin on the entity's dashboard | [UNSURE] |
+| Scope | "A credential only gives you access to data for the campaign or organization you generated it for - it will not give you access to any other campaign or organization's data, even if you have access to them through your ActBlue admin user account." A group with two entities needs two credentials | [VERIFIED] (same page; also observed by [Common Cause PR 5](https://github.com/common-cause/ccef_connections/pull/5)) |
 | Is the secret shown only once? | Not confirmed. Assume yes: store it in the server's secret store the moment it is created | [UNSURE] |
 
 ### 2.2 Authentication and base URL
 
-- Base URL: `https://secure.actblue.com/api/v1` [REPORTED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api); also hard-coded in [Parsons](https://github.com/move-coop/parsons/blob/main/parsons/actblue/actblue.py), [4US](https://github.com/Schweitzer-Labs/4US-Backend/blob/HEAD/services/src/clients/actblue/actblue.client.ts) and [OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs)).
-- Auth: HTTP Basic. `Authorization: Basic base64(client_uuid + ":" + client_secret)` on both endpoints [REPORTED] (the ActBlue help article says the UUID is "your username" and the secret "your password", used "in the POST request Authorization header"; five independent clients do exactly this).
-- Send `Content-Type: application/json` and `Accept: application/json` [REPORTED, third-party clients].
+- Base URL: `https://secure.actblue.com/api/v1` ("All API endpoints start with https://secure.actblue.com/api/v1") [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)). Versioning is in the URL; only `v1` exists; ActBlue may add response properties without a new version, so tolerate unknown keys [VERIFIED].
+- Auth: HTTP Basic on all endpoints, `Authorization: Basic base64(client_uuid + ":" + client_secret)`; SSL is required [VERIFIED] (same page).
+- Send a JSON body with `Accept: application/json` (ActBlue's own sample script sets `accept: 'application/json'` and posts `json:`) [VERIFIED]. ActBlue's FAQ: a `404` on either endpoint usually means `http://` instead of `https://`, or the wrong method [VERIFIED].
 - There is no OAuth flow and no "who am I" endpoint. A cheap way to test a credential without starting an export: `GET /csvs/00000000-0000-0000-0000-000000000000` answers `404` "CSV request not found" when the credential is good and `401` (JSON body) when it is bad [REPORTED, one source] ([Common Cause connector](https://github.com/common-cause/ccef_connections/blob/HEAD/src/ccef_connections/connectors/actblue.py)).
 
 ### 2.3 Endpoints
 
 | Step | Request | Success | Tag |
 |---|---|---|---|
-| Create CSV | `POST https://secure.actblue.com/api/v1/csvs` with a JSON body | `202 Accepted`, JSON with `id` | [REPORTED] (ActBlue's page, via search extract: "Create CSV endpoint URL: https://secure.actblue.com/api/v1/csvs Method: POST Successful Response Code: 202 (Accepted)") |
-| Get CSV | `GET https://secure.actblue.com/api/v1/csvs/{id}` | `200`, JSON with `id`, `status`, `download_url` | [REPORTED] (four third-party clients) |
-| Download | `GET {download_url}` with **no** Authorization header | The CSV file | [REPORTED] |
+| Create CSV | `POST https://secure.actblue.com/api/v1/csvs` with a JSON body | `202 Accepted`, JSON with `id` (a UUID string) | [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)) |
+| Get CSV | `GET https://secure.actblue.com/api/v1/csvs/{id}`, no request body | `200 OK`, JSON with `id`, `download_url`, `status` | [VERIFIED] (same page) |
+| Download | `GET {download_url}` with **no** Authorization header ("the CSV download URL is presigned") | The CSV file | [VERIFIED] (same page, FAQ) |
 
 Request body:
 
@@ -77,67 +76,69 @@ Request body:
 }
 ```
 
-Response shapes. These are illustrations built from what the clients parse, not copied from ActBlue's page:
+Response shapes. The first and last are ActBlue's own examples [VERIFIED] (ActBlue's create example has a stray trailing comma, which is not valid JSON; real responses should not, but parse leniently). The middle one is built from the docs' statement that `download_url` is "Null until CSV has finished generating":
 
 ```json
-{ "id": "5f0c2a1e-0000-0000-0000-000000000000" }
+{ "id": "928759de-17a4-11eb-adc1-0242ac120002" }
 ```
 
 ```json
-{ "id": "5f0c2a1e-0000-0000-0000-000000000000", "status": "in_progress", "download_url": null }
+{ "id": "928759de-17a4-11eb-adc1-0242ac120002", "status": "in_progress", "download_url": null }
 ```
 
 ```json
-{ "id": "5f0c2a1e-0000-0000-0000-000000000000", "status": "complete", "download_url": "https://<signed storage link>" }
+{ "id": "928759de-17a4-11eb-adc1-0242ac120002", "download_url": "https://www.example.com/example.csv", "status": "complete" }
 ```
 
-- `status` values seen: `in_progress` and `complete` [REPORTED] ([OhioPride client, "verified live 2026-09-08"](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs), [csc-filer-kit](https://github.com/aina-votes/csc-filer-kit/blob/HEAD/.claude/skills/csc-filer/tools/actblue_pull.py)). No source documents a failure status. Treat any other value, or a missing `download_url` when the status is not `in_progress`, as failed.
-- `download_url` is reported to be a signed S3 link [REPORTED, one source] (OhioPride).
-- The id is a UUID-shaped string [REPORTED, third-party].
+- `status` is "either 'in_progress' or 'complete'" [VERIFIED]. No failure status is documented. Treat any other value, or a missing `download_url` when the status is not `in_progress`, as failed.
+- `download_url` is presigned [VERIFIED]; that it is an S3 link is [REPORTED, one source] (OhioPride). ActBlue's table labels its format "String (UUID)", which is evidently a copy error; it is a URL.
+- The id is a UUID string [VERIFIED].
 
 ### 2.4 `csv_type` values
 
 | `csv_type` | What the file contains | Columns | Tag |
 |---|---|---|---|
-| `paid_contributions` | "paid, non-refunded contributions to the entity (campaign or organization) you created the credential for, during the specified date range". One row per payment, so each monthly or weekly instalment is its own row | 101 (section 3.1) | [REPORTED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api); [Parsons docstring](https://github.com/move-coop/parsons/blob/main/parsons/actblue/actblue.py)) |
-| `refunded_contributions` | "contributions to your entity that were refunded, during the specified date range". Same columns as paid, with `Refund ID` and `Refund Date` filled | Same 101 | [REPORTED] (Parsons docstring; [OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs)) |
-| `managed_form_contributions` | "contributions made through any form that is managed by your entity, during the specified date range - including contributions to other entities via that form if it is a tandem form" | Same 101 [UNSURE]; the `Managed Entity Name` columns are filled | [REPORTED] (Parsons docstring) |
-| `cancelled_recurring_contributions` | One row per cancelled recurring series | 49, a different layout (section 3.2) | [REPORTED] (ActBlue's page lists the value; layout from [OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/tests/fixtures/actblue-headers.mjs) and [Common Cause PR 5](https://github.com/common-cause/ccef_connections/pull/5)) |
+| `paid_contributions` | ActBlue: "paid, non-refunded contributions to the campaign or organization you created the credential for. Equivalent to the 'Contributions over a specified time period' CSV on the Downloads page in your ActBlue dashboard." One row per line item, so each monthly or weekly instalment is its own row (each recurrence has its own `Lineitem ID`) | 101 (section 3.1) | [VERIFIED] wording ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)); column count [REPORTED, third-party fixture] |
+| `refunded_contributions` | ActBlue: "contributions to the requesting campaign or organization that were refunded during the date range you specified". Same columns as paid, with `Refund ID` and `Refund Date` filled | Same 101 [REPORTED] | [VERIFIED] wording; layout [REPORTED] ([OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs)) |
+| `managed_form_contributions` | ActBlue: "contributions made through any form that is managed by the requesting entity, including contributions to other entities on tandem forms" | Same 101 [UNSURE]; the `Managed Entity Name` columns are filled | [VERIFIED] wording |
+| `cancelled_recurring_contributions` | ActBlue: "recurring contributions that were cancelled between the dates you selected". One row per cancelled recurring series | 49, a different layout (section 3.2) | [VERIFIED] wording; layout [REPORTED] from [OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/tests/fixtures/actblue-headers.mjs) and [Common Cause PR 5](https://github.com/common-cause/ccef_connections/pull/5) |
 
-Not confirmed: whether "during the specified date range" for refunds means the refund date or the original contribution date, and the same question for cancellations [UNSURE]. Design for either: pull overlapping windows and upsert.
+ActBlue's wording ("refunded during the date range", "cancelled between the dates") indicates that refunds are filtered by refund date and cancellations by cancellation date [VERIFIED as wording; not tested on live data]. Still pull overlapping windows and upsert.
 
 ### 2.5 Dates, range and time zone
 
 | Item | Finding | Tag |
 |---|---|---|
-| Parameter names | `date_range_start`, `date_range_end` | [REPORTED] (ActBlue's page) |
-| Format | `YYYY-MM-DD`. A bad value returns an error that asks for "a valid date in YYYY-MM-DD format" | [REPORTED] (ActBlue's page, via search extract) |
-| Inclusive or exclusive | Start inclusive, end exclusive. To get all of January, send `2026-01-01` to `2026-02-01` | [REPORTED] (Parsons docstring; Common Cause connector) |
-| Maximum range | 6 months per request | [REPORTED, third-party only] ([OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs): "ActBlue caps a single CSV request at six months"; [csc-filer-kit](https://github.com/aina-votes/csc-filer-kit/blob/HEAD/.claude/skills/csc-filer/tools/actblue_pull.py): "The date range must be 6 months or less") |
-| Time zone of the timestamps inside the CSV | US Eastern wall clock, no offset. One team matched 145 exported rows against known instants "to the second" using `America/New_York` | [REPORTED, one source] ([OhioPride sync notes](https://github.com/zachJCG/OhioPride/blob/HEAD/docs/actblue-sync.md)) |
+| Parameter names | `date_range_start`, `date_range_end` | [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)) |
+| Format | "String, in YYYY-MM-DD format". A bad value returns `{"errors":[{"message":"date_range_start or date_range_end is invalid, please use a valid date with the format YYYY-MM-DD"}]}` | [VERIFIED] (same page) |
+| Inclusive or exclusive | Start inclusive, end exclusive. To get all of January, send `2026-01-01` to `2026-02-01` | [REPORTED] (Parsons docstring; Common Cause connector). ActBlue's page does not say; its example uses exactly `2020-01-01` to `2020-02-01` and its sample script ends the range at tomorrow's date, which fits an exclusive end |
+| Maximum range | 6 months per request | [UNSURE] Third-party only ([OhioPride](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs): "ActBlue caps a single CSV request at six months"; [csc-filer-kit](https://github.com/aina-votes/csc-filer-kit/blob/HEAD/.claude/skills/csc-filer/tools/actblue_pull.py): "The date range must be 6 months or less"). ActBlue's CSV API page, read in full on 2026-12-20, states no maximum. Keep windows at 180 days or less anyway; it costs nothing |
+| Time zone of the timestamps inside the CSV | US Eastern wall clock, no offset. ActBlue: `Payment Date` "Payment timestamp down to the second in Eastern Time"; Report Builder's `Paid At` (= CSV `Date`) "uses the America/New_York database timezone". One team also matched 145 exported rows "to the second" using `America/New_York` | [VERIFIED] ([CSV API field descriptions](https://secure.actblue.com/docs/csv_api), [Report Builder](https://secure.actblue.com/docs/report_builder)) |
+| Caching | "A generated report is cached for two hours, so if you retrieve the same report within two hours, you will not receive any new data." Whether a different date range counts as a different report is not stated | [VERIFIED] (CSV API page); the last point [UNSURE] |
 | Time zone the date range is cut in | Not confirmed. Assume Eastern | [UNSURE] |
 | Full ISO timestamps in the range fields | One client sends `2026-09-08T00:00:00.000Z` style values and reports that it works. Do not rely on it; send plain dates | [REPORTED, one source] |
 
 ### 2.6 Rate limits
 
-- The create endpoint allows **10 successful requests per minute**. Past that the API answers **`429`** and "you will need to wait 10 minutes before making further requests". ActBlue says the limits may change, so clients should handle `429` and slow down [REPORTED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api), via search extract; the same figures are in the [Patron research note](https://github.com/fubfrug/patron/blob/HEAD/docs/research/tec-actblue-square.md)).
+- The create endpoint allows **10 successful requests per minute**. Past that the API answers **`429` (Too Many Requests)** and you "will need to wait 10 minutes before making further requests". ActBlue says the limits may change, so clients should handle `429` and slow down [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)).
 - No limit on the status endpoint is documented in what was retrieved [UNSURE]. Poll every 3 to 5 seconds with backoff.
 - Every POST starts a real export job on ActBlue's side, so never retry a POST blindly; retry only on `429` or a network failure where no `id` came back [REPORTED] ([Common Cause connector](https://github.com/common-cause/ccef_connections/blob/HEAD/src/ccef_connections/connectors/actblue.py)).
 
 ### 2.7 Download URL lifetime
 
-The URL is "valid for 10 minutes after retrieval" and anyone holding it can download the file until it expires, so never log it [REPORTED] ([Parsons docstring](https://github.com/move-coop/parsons/blob/main/parsons/actblue/actblue.py); Common Cause and Patron notes say the same). If the download fails after expiry, call the status endpoint again or start a new export [UNSURE which].
+The URL is "valid for 10 minutes after retrieval" and "until it expires, it could be used by anyone to download the CSV", so never log it [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)). If it has expired, "you'll need to make another request to the Get CSV endpoint, which will return a new URL"; no new export is needed [VERIFIED] (same page, FAQ).
 
 ### 2.8 Errors
 
 | HTTP | When | Body | Tag |
 |---|---|---|---|
+| any `4xx`/`5xx` | ActBlue: "Requests that error will also have a response body with more details", shaped `{"errors":[{"message":"..."}]}` | JSON | [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)) |
 | `401` | Wrong UUID or secret, or a revoked credential | JSON | [REPORTED] (Common Cause connector; OhioPride notes) |
 | `403` with an HTML page titled "ActBlue — Forbidden" | The edge refused the client before auth (TLS fingerprint, see Bottom line 10) | HTML, not JSON | [REPORTED, one source] |
-| `404` "CSV request not found" | Unknown CSV id | JSON | [REPORTED, one source] |
-| `4xx` with a message that `date_range_start` or `date_range_end` is invalid | Bad date | Asks for `YYYY-MM-DD` | [REPORTED] (ActBlue's page; exact status code not retrieved) |
-| `429` | More than 10 creates in a minute | Wait 10 minutes | [REPORTED] (ActBlue's page) |
-| `5xx` | ActBlue side | Retry the status poll a few times | [UNSURE] |
+| `404` "CSV request not found" | Unknown CSV id | JSON | [REPORTED, one source]. ActBlue's FAQ also lists `404` for `http://` URLs and the wrong method [VERIFIED] |
+| `4xx` with "date_range_start or date_range_end is invalid, please use a valid date with the format YYYY-MM-DD" | Bad date | JSON `errors` array | [VERIFIED] message; exact status code not stated [UNSURE] |
+| `429` | More than 10 successful creates in a minute | Wait 10 minutes | [VERIFIED] |
+| `5xx` | ActBlue side ("should be rare") | Retry the status poll a few times | [VERIFIED] meaning; retry policy is ours |
 
 ### 2.9 File format
 
@@ -146,7 +147,7 @@ The URL is "valid for 10 minutes after retrieval" and anyone holding it can down
 | Encoding | UTF-8 with a byte-order mark; strip it | [REPORTED] (Common Cause decodes `utf-8-sig`) |
 | Line endings | CRLF | [REPORTED, one source] (OhioPride fixture notes) |
 | Quoting | Standard CSV: fields with commas, quotes or newlines are wrapped in double quotes, quotes doubled | [REPORTED] |
-| Booleans | `t` and `f`; blank means not applicable | [REPORTED] (Parsons and OhioPride fixtures) |
+| Booleans | `t` and `f`; blank means not applicable. ActBlue's field table describes most flags as "(true or false)" and `Recur Weekly` as `"t" if this contribution recurs weekly`, and lists an `Approved` column as `"y"`; so accept `t`/`f`/`true`/`false`/`y`/blank | [REPORTED] (Parsons and OhioPride fixtures); the wording [VERIFIED] ([CSV API field descriptions](https://secure.actblue.com/docs/csv_api)) |
 | Money | Decimal dollars as text, `25.00` | [REPORTED] |
 | Timestamps | `YYYY-MM-DD HH:MM:SS`, Eastern, no offset. `Check Date` is a bare date | [REPORTED] |
 | Duplicate headers | `Reserved` appears 7 times | [REPORTED] |
@@ -155,11 +156,11 @@ The URL is "valid for 10 minutes after retrieval" and anyone holding it can down
 ### 2.10 Recommended ingester behaviour (Rust)
 
 1. Keep a watermark per `csv_type`. Each run asks for `[watermark minus 7 days, tomorrow)` and upserts on `lineitem_id`. Overlap is free because the key is stable.
-2. Three or four POSTs per run (paid, refunded, cancelled, and managed forms if the campaign manages tandem forms). That stays far below 10 a minute.
+2. Three or four POSTs per run (paid, refunded, cancelled, and managed forms if the campaign manages tandem forms). That stays far below 10 a minute. Because ActBlue caches a generated report for two hours [VERIFIED], do not re-run the same `csv_type` and range more often than every two hours expecting new rows; for anything fresher, rely on webhooks.
 3. Backfill history in windows of at most 180 days, oldest first, no more than 8 creates a minute.
 4. On `429`, stop all ActBlue calls for 10 minutes.
-5. Poll the status endpoint until `download_url` is present; give up after 10 minutes and record the failure.
-6. Download immediately, without the auth header. Save the raw file (it holds donor PII: encrypt at rest, restrict access) and the `id` in a `csv_pulls` table before parsing.
+5. Poll the status endpoint until `download_url` is present (ActBlue's sample polls every second; "some CSVs may take several minutes to generate"); give up after 15 minutes and record the failure.
+6. Download immediately, without the auth header. If the URL has expired, GET the status endpoint again for a fresh URL [VERIFIED]. Save the raw file (it holds donor PII: encrypt at rest, restrict access) and the `id` in a `csv_pulls` table before parsing.
 7. Parse with the `csv` crate reading headers as a list, not a map, because of the repeated `Reserved`. Build `HashMap<header, first index>` for the non-reserved names. Log any header not known to the code instead of failing: ActBlue appends columns.
 8. Convert timestamps from `America/New_York` with `chrono-tz`.
 9. Run a credential check (the nil-UUID `GET`) from the Settings screen so a non-technical user sees "ActBlue is connected" or a plain reason.
@@ -178,20 +179,22 @@ Receipt ID,Date,Amount,Recurring Total Months,Recurrence Number,Recipient,Fundra
 
 A different project counted 96 columns in `paid_contributions` on 2026-09-29 [REPORTED] ([Common Cause PR 5](https://github.com/common-cause/ccef_connections/pull/5)). The two counts were not reconciled (the layout may differ by entity type, or the count was taken after duplicate headers collapsed). This is one more reason to read by name.
 
-**The header strings are [REPORTED]. The meanings are [UNSURE] unless marked**: ActBlue's own definitions page was not retrieved, so the "Meaning" column is the researcher's reading of the name plus the sample values in the fixtures. Examples come from fixture rows (fake people, realistic shapes).
+**The header strings and their order are [REPORTED]** (third-party fixture; ActBlue publishes descriptions, not the header order). **Meanings marked [VERIFIED] are quoted or closely paraphrased from ActBlue's own "CSV API Field Descriptions" table** at the bottom of [secure.actblue.com/docs/csv_api](https://secure.actblue.com/docs/csv_api) (read 2026-12-20); unmarked meanings are the researcher's reading and are [UNSURE]. Examples come from fixture rows (fake people, realistic shapes).
+
+**Columns ActBlue describes that are not in the 101-column header recorded in September 2026** [VERIFIED as described; whether and where they appear in a file is UNSURE]: `Payment Created At` ("Timestamp for when the line item was initiated — the contribution date of record per FEC guidance. For ACH contributions, this is the date to report. For recurring contributions, this reflects the specific recurrence. Down to the second in Eastern Time."), `Approved` (`"y"` if approved), `Card AVS`, `Card Expiration`, `Card Last 4`, `Is Tip` ("whether or not the line item is a tip for ActBlue"), `Merchant ID` ("The ActBlue ID of the merchant account associated with this entity"). The Report Builder notes that the card columns are "Only available to groups who are required to report payment source info for compliance". The parser must accept them by name. `Payment Created At` matters for FEC reporting: if present, prefer it as the date of record.
 
 | # | Header | Meaning | Format and example |
 |---|---|---|---|
-| 1 | `Receipt ID` | ActBlue's order number for the contribution. Equals `contribution.orderNumber` in webhooks. One project models every recurring instalment as having its own receipt [REPORTED, one source] | Text, `AB` then digits: `AB12345678` |
-| 2 | `Date` | When this payment was made | Eastern timestamp: `2020-01-01 04:33:42` |
-| 3 | `Amount` | Dollars to this recipient on this line | Decimal: `25.00` |
-| 4 | `Recurring Total Months` | Length of the recurring pledge. Blank for one-time | `36`, `unlimited`, or blank |
-| 5 | `Recurrence Number` | Which instalment this row is. `1` for a one-time gift and for the first instalment [REPORTED] ([Patron note](https://github.com/fubfrug/patron/blob/HEAD/docs/research/tec-actblue-square.md)) | Integer: `4` |
-| 6 | `Recipient` | Display name of the receiving entity | `Ohio Pride PAC` |
-| 7 | `Fundraising Page` | The contribution form (its URL name) | `ohio-pride-pac` |
-| 8 | `Fundraising Partner` | Partner organisation tied to the form, if any | Text or blank |
-| 9 | `Reference Code 2` | The `refcode2` value on the link | Text or blank |
-| 10 | `Reference Code` | The `refcode` value on the link | `website_donate_25` |
+| 1 | `Receipt ID` | "The ActBlue order number (e.g. AB999999)" [VERIFIED]. Equals `contribution.orderNumber` in webhooks. **The same for every recurrence of a recurring contribution, so not unique per row** [VERIFIED] (Report Builder: Order Number "will remain the same for each recurrence ... Equivalent to the 'Receipt ID' field in other CSV downloads"). One third-party project's tests assume a new receipt per instalment; that is wrong | Text, `AB` then digits: `AB12345678` |
+| 2 | `Date` | "Timestamp for the contribution" [VERIFIED]; the Report Builder's `Paid At` ("Payment timestamp down to the second in Eastern Time") is "Equivalent to 'Date' in other CSV downloads" [VERIFIED] | Eastern timestamp: `2020-01-01 04:33:42` |
+| 3 | `Amount` | "The USD amount of the contribution, in decimal form (e.g. 25.90)" [VERIFIED]; per line item | Decimal: `25.00` |
+| 4 | `Recurring Total Months` | "The number of pledged months a donor has specified, including the initial contribution"; `unlimited` if not limited; empty means not recurring [VERIFIED] | `36`, `unlimited`, or blank |
+| 5 | `Recurrence Number` | "A count of the recurrences for this line item. One-time contributions will simply show '1'" [VERIFIED]. Note: the webhook's `sequence` and the Report Builder's `Recurrence Number` are **zero-based** ('0' for one-time) [VERIFIED], so this CSV value = webhook `sequence` + 1 | Integer: `4` |
+| 6 | `Recipient` | "A descriptive name of the entity (e.g. Peter Gibbons for Congress)" [VERIFIED] | `Ohio Pride PAC` |
+| 7 | `Fundraising Page` | "A link to the contribution form used" [VERIFIED]; the Report Builder's `Contribution Form URL` is its equivalent. Fixtures show only the form's slug, so accept either a slug or a full URL and normalise to the slug | `ohio-pride-pac` (fixture) |
+| 8 | `Fundraising Partner` | "The name of the fundraising partner" [VERIFIED] | Text or blank |
+| 9 | `Reference Code 2` | "An optional tracking code that you can add to the link of your contribution form" [VERIFIED]; the `refcode2` link value | Text or blank |
+| 10 | `Reference Code` | Same description [VERIFIED]; the `refcode` link value | `website_donate_25` |
 | 11 | `Donor First Name` | | Text |
 | 12 | `Donor Last Name` | | Text |
 | 13 | `Donor Addr1` | Street address | Text |
@@ -206,80 +209,80 @@ A different project counted 96 columns in `paid_contributions` on 2026-09-29 [RE
 | 22 | `Donor Phone` | Digits only in fixtures | `5135550100` |
 | 23 | `New Express Signup` | Donor created an ActBlue Express account with this gift | `t` / `f` |
 | 24 | `Comments` | Free text | Text or blank |
-| 25 | `Check Number` | Number of the ActBlue disbursement check that paid this out | Text or blank |
-| 26 | `Check Date` | Date of that check | Date: `2020-01-05` |
+| 25 | `Check Number` | "The original check number for the disbursement of this contribution" [VERIFIED] | Text or blank |
+| 26 | `Check Date` | "The date of the original disbursement that this contribution was part of" [VERIFIED] (Report Builder calls it `Disbursed At`) | Date: `2020-01-05` |
 | 27 | `Employer Addr1` | Employer address, collected where a state requires it | Text or blank |
 | 28 | `Employer Addr2` | | Text or blank |
 | 29 | `Employer City` | | Text or blank |
 | 30 | `Employer State` | | Text or blank |
 | 31 | `Employer ZIP` | | Text or blank |
 | 32 | `Employer Country` | | Text or blank |
-| 33 | `Donor ID` | ActBlue's identifier for the donor. Not in webhooks [REPORTED] (Patron note). Scope (global or per entity) not confirmed | Integer text: `900001` |
-| 34 | `Fundraiser ID` | ID of the person or group who created the form | Text or blank |
-| 35 | `Fundraiser Recipient ID` | | Text or blank |
-| 36 | `Fundraiser Contact Email` | Email of the form's creator | Text or blank |
+| 33 | `Donor ID` | "Donor's ActBlue ID" [VERIFIED]. Not in webhooks [VERIFIED: absent from ActBlue's webhook spec]. Scope (global or per entity) not stated [UNSURE] | Integer text: `900001` |
+| 34 | `Fundraiser ID` | "The ActBlue ID for the community or supporter form" [VERIFIED] (the form, not the person) | Text or blank |
+| 35 | `Fundraiser Recipient ID` | "The name of the community or supporter form" [VERIFIED] (despite the header, a name) | Text or blank |
+| 36 | `Fundraiser Contact Email` | "The email address of the ActBlue user that created the community or supporter form" [VERIFIED] | Text or blank |
 | 37 | `Fundraiser Contact First Name` | | Text or blank |
 | 38 | `Fundraiser Contact Last Name` | | Text or blank |
-| 39 | `Partner ID` | | Text or blank |
+| 39 | `Partner ID` | "The ActBlue ID for the fundraising partner" [VERIFIED] | Text or blank |
 | 40 | `Partner Contact Email` | | Text or blank |
 | 41 | `Partner Contact First Name` | | Text or blank |
 | 42 | `Partner Contact Last Name` | | Text or blank |
 | 43 | `Reserved` | Unused | Blank |
-| 44 | `Lineitem ID` | **Unique ID of this line. Use as the primary key.** Equals `lineitems[].lineitemId` in webhooks [REPORTED] | Integer text: `123456789` |
-| 45 | `AB Test Name` | Name of the A/B test the donor was in | Text or blank |
-| 46 | `AB Variation` | Variation shown | Text or blank |
-| 47 | `Recipient Committee` | Legal committee name. Equals `lineitems[].committeeName` | `ActBlue Federal` |
-| 48 | `Recipient ID` | ActBlue entity ID of the recipient. Equals `lineitems[].entityId` | Integer text: `1234` |
-| 49 | `Recipient Gov ID` | Government committee ID (FEC ID for federal). Equals `lineitems[].fecId` | `C001231234` or blank |
-| 50 | `Recipient Election` | Election the gift is designated to | Text or blank |
+| 44 | `Lineitem ID` | **"Uniquely identifies contributions across recurrences and recipients". Use as the primary key** [VERIFIED]. Equals `lineitems[].lineitemId` in webhooks | Integer text: `123456789` |
+| 45 | `AB Test Name` | "the name of the test (e.g. branded_layout)" [VERIFIED] | Text or blank |
+| 46 | `AB Variation` | "the name of the variation shown (e.g. control)" [VERIFIED] | Text or blank |
+| 47 | `Recipient Committee` | "The committee name of the contribution recipient" [VERIFIED]; for groups without a committee, the display name [VERIFIED, Report Builder]. Corresponds to `lineitems[].committeeName` | `ActBlue Federal` |
+| 48 | `Recipient ID` | "The ActBlue ID for the contribution recipient" [VERIFIED]. Corresponds to `lineitems[].entityId` | Integer text: `1234` |
+| 49 | `Recipient Gov ID` | "The FEC or other government ID for the contribution recipient if it exists" [VERIFIED]. Corresponds to `lineitems[].fecId` | `C001231234` or blank |
+| 50 | `Recipient Election` | "A description of the election that the contribution recipient is fundraising for" [VERIFIED] | Text or blank |
 | 51 | `Reserved` | Unused. One fixture shows `f` here | |
-| 52 | `Payment ID` | ID of the card or PayPal charge | Integer text: `987654321` |
-| 53 | `Payment Date` | When the charge was made | Eastern timestamp |
-| 54 | `Disbursement ID` | ID of the payout batch that sent this money to the campaign. Blank until paid out | Integer text or blank |
-| 55 | `Disbursement Date` | When it was paid out | Eastern timestamp or blank |
-| 56 | `Recovery ID` | ID of a recovery: ActBlue taking back money it had already paid out (refund or dispute after disbursement) | Text or blank |
-| 57 | `Recovery Date` | | Timestamp or blank |
-| 58 | `Refund ID` | ID of the refund. Filled in `refunded_contributions` [REPORTED] (OhioPride) | Text or blank |
-| 59 | `Refund Date` | | Timestamp or blank |
-| 60 | `Fee` | ActBlue's processing fee on this line, in dollars. `0.08` on a `2.00` gift in one fixture | Decimal: `0.08` |
-| 61 | `Recur Weekly` | Weekly recurring | `t` / `f` / blank |
-| 62 | `ActBlue Express Lane` | Given through an Express Lane link | `t` / `f` |
+| 52 | `Payment ID` | "The ActBlue ID of the payment associated with this line item, if it was disbursed" [VERIFIED] | Integer text: `987654321` |
+| 53 | `Payment Date` | "Payment timestamp down to the second in Eastern Time" [VERIFIED] | Eastern timestamp |
+| 54 | `Disbursement ID` | "The ActBlue ID of the disbursement associated with this line item, if it was disbursed" [VERIFIED]. Blank until paid out | Integer text or blank |
+| 55 | `Disbursement Date` | "Timestamp of when the funds were disbursed to the entity" [VERIFIED] | Eastern timestamp or blank |
+| 56 | `Recovery ID` | ActBlue: a contribution is "recovered" if a donor requests a refund after it was disbursed; "This ID corresponds to the disbursement ID the funds were subtracted from after the contribution was refunded" [VERIFIED]. Whether chargebacks also produce recoveries is not stated [UNSURE] | Text or blank |
+| 57 | `Recovery Date` | "Timestamp of when the funds were recovered from the entity; this date should match the check date that the recovered contribution was subtracted from" [VERIFIED] | Timestamp or blank |
+| 58 | `Refund ID` | "The ActBlue ID of the refund associated with this line item, if it was refunded" [VERIFIED]. Filled in `refunded_contributions` [REPORTED] (OhioPride) | Text or blank |
+| 59 | `Refund Date` | "Timestamp of when ActBlue refunded the donor" [VERIFIED] | Timestamp or blank |
+| 60 | `Fee` | "This amount is only the ActBlue fee" [VERIFIED] (so a Stripe merchant-account fee is separate: the Report Builder has `Stripe Fee Amount`). `0.08` on a `2.00` gift in one fixture | Decimal: `0.08` |
+| 61 | `Recur Weekly` | `"t" if this contribution recurs weekly` [VERIFIED] | `t` / `f` / blank |
+| 62 | `ActBlue Express Lane` | "Whether the contribution was made through ActBlue Express Lane" [VERIFIED] | `t` / `f` |
 | 63 | `Reserved` | | |
-| 64 | `Card Type` | Card brand. Was `Reserved` in 2020 | `visa` |
+| 64 | `Card Type` | "The issuer of the card used to pay for this contribution" [VERIFIED]; Report Builder: only available to groups required to report payment source info and groups accepting American Express, so usually blank [VERIFIED]. Was `Reserved` in 2020 | `visa` |
 | 65 to 68 | `Reserved` (four times) | | |
-| 69 | `Mobile` | Given on a phone | `t` / `f` |
-| 70 | `Recurring Upsell Shown` | The "make it monthly" pop-up was shown | `t` / `f` / blank |
-| 71 | `Recurring Upsell Succeeded` | Donor accepted it | `t` / `f` / blank |
-| 72 | `Double Down` | Donor accepted a "double down" prompt | `t` / `f` / blank |
-| 73 | `Smart Recurring` | Came through the Smart Recurring feature | `t` / `f` / blank |
-| 74 | `Monthly Recurring Amount` | Monthly amount pledged | Decimal: `0.00` |
-| 75 | `Apple Pay` | Paid with Apple Pay | `t` / `f` |
-| 76 | `Card Replaced by Account Updater` | Card details were refreshed automatically | `t` / `f` / blank |
-| 77 | `ActBlue Express Donor` | Donor has an ActBlue Express account | `t` / `f` |
-| 78 | `Custom Field 1 Label` | Label of the form's custom question. Only one custom field fits in the CSV; webhooks carry a list | Text or blank |
+| 69 | `Mobile` | "Whether the contribution was made on a mobile device" [VERIFIED] | `t` / `f` |
+| 70 | `Recurring Upsell Shown` | "whether the donor saw a post-donation recurring upsell window" [VERIFIED] | `t` / `f` / blank |
+| 71 | `Recurring Upsell Succeeded` | "whether the donor accepted a recurring upsell" [VERIFIED] | `t` / `f` / blank |
+| 72 | `Double Down` | "Whether the line item was self-matched (true or false)" [VERIFIED] | `t` / `f` / blank |
+| 73 | `Smart Recurring` | "if this was a contribution made via the Smart Recurring feature" (a different recurring amount from the initial gift) [VERIFIED] | `t` / `f` / blank |
+| 74 | `Monthly Recurring Amount` | "the dollar amount that will be processed for each recurrence ... can be different than the 'amount' field when Smart Recurring is used. Will be null for one-time contributions" [VERIFIED] | Decimal; fixtures show `0.00` for one-time, so treat `0.00` and blank alike |
+| 75 | `Apple Pay` | "Whether the contribution was made with Apple Pay" [VERIFIED]. Google Pay and Venmo have no CSV API column; the Report Builder's `Payment Method` lists 'Apple Pay®', 'Google Pay™', 'Card', 'PayPal™', 'Venmo™' [VERIFIED] | `t` / `f` |
+| 76 | `Card Replaced by Account Updater` | Whether the card on a recurring contribution was automatically updated because it was lost or expired [VERIFIED] | `t` / `f` / blank |
+| 77 | `ActBlue Express Donor` | "Whether the donor is an ActBlue Express user" [VERIFIED] | `t` / `f` |
+| 78 | `Custom Field 1 Label` | "Label of custom field if one is included on the contribution form" [VERIFIED]. Only one custom field fits in the CSV; webhooks carry a list [VERIFIED] | Text or blank |
 | 79 | `Custom Field 1 Value` | Donor's answer | Text or blank |
-| 80 | `Donor US Passport Number` | For US citizens giving from abroad. Sensitive: do not show in the app | Text or blank |
-| 81 | `Text Message Opt In` | SMS consent. Equals `contribution.textMessageOption` | `unknown`, `opt_in`, `opt_out` [REPORTED] |
-| 82 | `Gift Identifier` | Merchandise item ID | Text or blank |
-| 83 | `Gift Declined` | Donor declined the merchandise | `t` / `f` / blank |
-| 84 | `Shipping Addr1` | Merchandise shipping address | Text or blank |
+| 80 | `Donor US Passport Number` | "U.S. Passport number when required for international donors" [VERIFIED]. Sensitive: do not show in the app | Text or blank |
+| 81 | `Text Message Opt In` | SMS consent. Equals `contribution.textMessageOption`. `unknown` if donors were not asked; ActBlue says to contact support@actblue.com before using donor numbers for texting [VERIFIED] | `unknown`, `opt_in`, `opt_out` [VERIFIED] |
+| 82 | `Gift Identifier` | "For a form with enabled recurring gift promotion, the unique identifier you assign to the gift" [VERIFIED]. **Not merchandise**: merchandise-form purchases are only in the webhook's `merchandise[]` | Text or blank |
+| 83 | `Gift Declined` | Donor opted out of the recurring-gift promotion's gift [VERIFIED] | `t` / `f` / blank |
+| 84 | `Shipping Addr1` | Shipping address given for a recurring-gift promotion [VERIFIED] | Text or blank |
 | 85 | `Shipping City` | | |
 | 86 | `Shipping State` | | |
 | 87 | `Shipping Zip` | | |
 | 88 | `Shipping Country` | | |
-| 89 | `Weekly Recurring Amount` | Weekly amount pledged | Decimal or blank |
-| 90 | `Smart Boost Amount` | Extra amount added through Smart Boost | Decimal or blank |
-| 91 | `Smart Boost Shown` | Smart Boost prompt was shown | `t` / `f` / blank |
-| 92 | `Bump Recurring Seen` | Donor saw the prompt to raise an existing recurring gift | `t` / `f` / blank |
-| 93 | `Bump Recurring Succeeded` | Donor raised it | `t` / `f` / blank |
-| 94 | `Weekly to Monthly Rollover Date` | When a weekly pledge switches to monthly | Date or blank |
-| 95 | `Weekly Recurring Sunset` | When a weekly pledge ends | Date or blank |
-| 96 | `Recurring Type` | Kind of recurring pledge | `forever` or blank [REPORTED, fixture] |
-| 97 | `Recurring Pledged` | Number of instalments pledged | `1` for one-time, `forever` for open-ended [REPORTED, fixture] |
-| 98 | `Paypal` | Paid with PayPal | `t` / `f` |
-| 99 | `Kind` | Kind of form. Equals `form.kind` | `page`, `event` [REPORTED, fixture] |
-| 100 | `Managed Entity Name` | Entity that manages the form | Text or blank |
-| 101 | `Managed Entity Committee Name` | Its committee name | Text or blank |
+| 89 | `Weekly Recurring Amount` | Amount processed each week for weekly recurring; null for one-time [VERIFIED] | Decimal or blank |
+| 90 | `Smart Boost Amount` | "For a form with enabled smart boost post donation upsell, the amount upsold" [VERIFIED] | Decimal or blank |
+| 91 | `Smart Boost Shown` | Whether the donor saw the Smart Boost window [VERIFIED] | `t` / `f` / blank |
+| 92 | `Bump Recurring Seen` | "Indicates that a donor has landed on the bump request page" [VERIFIED] | `t` / `f` / blank |
+| 93 | `Bump Recurring Succeeded` | "Indicates that the donor has confirmed to bump to a higher amount" [VERIFIED] | `t` / `f` / blank |
+| 94 | `Weekly to Monthly Rollover Date` | Date a weekly recurring contribution has been or will be converted to monthly ("post-election") [VERIFIED] | Date or blank |
+| 95 | `Weekly Recurring Sunset` | "the last date that the contribution will recur (e.g. '2020-05-01')" [VERIFIED] | Date or blank |
+| 96 | `Recurring Type` | Kind of recurring pledge | ActBlue's documented values: `initially forever`, `initially monthly`, `initially weekly`, `initially monthly adjustable` [VERIFIED]. The fixture's `forever` is not a documented value; store as free text |
+| 97 | `Recurring Pledged` | "The number of contributions the donor had pledged, including the first" [VERIFIED] | `1` for one-time, `forever` for open-ended [REPORTED, fixture] |
+| 98 | `Paypal` | "Whether the contribution was made with PayPal" [VERIFIED] | `t` / `f` |
+| 99 | `Kind` | Kind of form. Equals `form.kind` | `page` (default), `merchandise`, `event`, `embed`, `autogenerated` (created by donors via donor admin tools) [VERIFIED] |
+| 100 | `Managed Entity Name` | "For managed forms, the display name of the entity that manages the form" [VERIFIED] | Text or blank |
+| 101 | `Managed Entity Committee Name` | "For managed forms, the committee name of the entity that manages the form" [VERIFIED] | Text or blank |
 
 Column history, for anyone reading older files [REPORTED]: 91 columns ending at `Smart Boost Shown` (2020, with column 64 `Reserved`); column 64 became `Card Type`; columns 92 to 101 were appended later.
 
@@ -294,20 +297,20 @@ Receipt ID,Recurrence Amount,Total Amount,Initial Pledge Length,Recurrence Frequ
 | # | Header | Meaning [UNSURE unless marked] | Example (fixture) |
 |---|---|---|---|
 | 1 | `Receipt ID` | Receipt of the series (its first contribution) | `AB300000101` |
-| 2 | `Recurrence Amount` | Amount of each instalment | `19.69` |
-| 3 | `Total Amount` | Total given across the series before cancellation | `39.38` |
-| 4 | `Initial Pledge Length` | Pledged length | `unlimited` |
-| 5 | `Recurrence Frequency` | | `monthly` |
-| 6 | `Initial Contribution Date` | When the series started | `2026-04-16 12:10:46` |
-| 7 | `Cancelled On` | When it was cancelled | `2026-06-01 10:00:00` |
-| 8 | `Express Donor` | | `f` |
+| 2 | `Recurrence Amount` | Amount processed for each recurrence; may differ from the first gift under Smart Recurring [VERIFIED] | `19.69` |
+| 3 | `Total Amount` | "The sum total (USD) of all recurrences of this line item" [VERIFIED] | `39.38` |
+| 4 | `Initial Pledge Length` | Same as `Recurring Pledged`: "The number of contributions the donor had pledged, including the first" [VERIFIED] | `unlimited` |
+| 5 | `Recurrence Frequency` | Same as `Recurring Period`: `once`, `weekly` or `monthly` [VERIFIED] | `monthly` |
+| 6 | `Initial Contribution Date` | "Timestamp for the contribution" [VERIFIED]; the series' first gift | `2026-04-16 12:10:46` |
+| 7 | `Cancelled On` | "Timestamp of the cancellation" [VERIFIED] | `2026-06-01 10:00:00` |
+| 8 | `Express Donor` | Same as `ActBlue Express Donor` [VERIFIED] | `f` |
 | 9 to 19 | `Donor First Name`, `Donor Last Name`, `Donor Address`, `Donor City`, `Donor State`, `Donor ZIP`, `Donor Country`, `Donor Occupation`, `Donor Employer`, `Donor Email`, `Donor Phone` | Note `Donor Address`, not `Donor Addr1` | |
 | 20 | `Reference Code` | | `website_founding_stonewall` |
 | 21, 22 | `Bump Recurring Seen`, `Bump Recurring Succeeded` | | |
 | 23 | `Contribution Form` | Form name | `ohio-pride-pac` |
-| 24 | `Credit Card Expiration` | Useful for "why did it lapse" analysis | `MM/YYYY` in webhook samples |
+| 24 | `Credit Card Expiration` | Useful for "why did it lapse" analysis. (ActBlue's table lists `Card Expiration`; this header is from the fixture) | `MM/YYYY` in webhook samples |
 | 25 | `Recurring Period` | | `monthly` |
-| 26 | `Recurring Duration` | | `forever` |
+| 26 | `Recurring Duration` | ActBlue: "For a cancelled monthly recurring contribution, this will display the number of times the contribution recurred. For a cancelled inifinitely recurring contribution, this will display 'infinity'" [VERIFIED]. The fixture shows `forever`, the webhook spec says `infinite`: accept all three | `forever` (fixture) |
 | 27, 31 | `AB Test Name`, `AB Test Variation` | | |
 | 28 | `Weekly Recurring Sunset` | | |
 | 29, 30 | `Is Paypal`, `Is Mobile` | | |
@@ -315,16 +318,16 @@ Receipt ID,Recurrence Amount,Total Amount,Initial Pledge Length,Recurrence Frequ
 | 34 | `Text Message Option` | | `unknown` |
 | 35, 36 | `Gift Declined`, `Gift Identifier` | | |
 | 37 | `Smart Boost Amount` | | |
-| 38 | `Recur Completed` | Instalments paid before cancellation | `2` |
-| 39 | `Cancelation Reason` | Why it ended | `donor_request` [REPORTED, fixture]; other values not known |
-| 40 | `Is Eligible For Express Lane` | | |
-| 41 | `Sequence` | | `2` |
+| 38 | `Recur Completed` | "The number of recurring contributions that were completed prior to the cancellation, including the first" [VERIFIED] | `2` |
+| 39 | `Cancelation Reason` | "The reason a donor decided to cancel a recurring contribution" [VERIFIED] | ActBlue's cancellation webhook example carries free text (`"I only wanted to donate once."`) [VERIFIED]; the fixture shows `donor_request`. Store as free text, not an enum |
+| 40 | `Is Eligible For Express Lane` | "Whether the donor is eligible to donate through Express Lane" [VERIFIED] | |
+| 41 | `Sequence` | Listed by ActBlue as a synonym of `Recurrence Number` [VERIFIED]; whether it is zero-based here is [UNSURE] | `2` |
 | 42 | `FEC Id` | | |
 | 43 | `Committee Name` | | `Ohio Pride PAC` |
 | 44 | `Recurring Amount` | | `19.69` |
 | 45, 46 | `Form Name`, `Form Kind` | | `ohio-pride-pac`, `page` |
 | 47, 48 | `Managed Entitity Name`, `Managed Entity Committee Name` | | |
-| 49 | `Owner Email` | Email of the form's owner | |
+| 49 | `Owner Email` | "For community forms, the email of the user who owns the form" [VERIFIED] | |
 
 There is **no `Lineitem ID` column** in this file. Key cancellations on `Receipt ID` [REPORTED] (a Community Tech Alliance pull request names `Receipt_ID` as the merge key for cancelled recurring and `Lineitem_ID` for refunds: [dbt-cta PR 522](https://github.com/community-tech-alliance/dbt-cta/pull/522), seen through search only).
 
@@ -334,21 +337,23 @@ This layout mirrors the webhook JSON key by key (`contributionForm`, `creditCard
 
 | Export | Where | What is known | Tag |
 |---|---|---|---|
-| Contribution CSV for a date range | Dashboard, "Downloads" tab | ActBlue's help centre says the Downloads tab offers date-range CSVs and refunded contributions. The column layout is expected to be the same 101-column file as the API's `paid_contributions`; this was not confirmed on ActBlue's page | [REPORTED] for the tab ([How do I download my Core ActBlue fundraising data?](https://help.actblue.com/hc/en-us/articles/16870104426135-How-do-I-download-my-fundraising-data), [Download Contribution Data](https://support.actblue.com/campaigns/the-dashboard/download-contribution-data/)); [UNSURE] for "same layout" |
+| Contribution CSV for a date range | Dashboard, "Downloads" page | ActBlue: `paid_contributions` is "Equivalent to the 'Contributions over a specified time period' CSV on the Downloads page", and "You can download the same CSV reports from your dashboard, by going to the Downloads page". So expect the same 101-column file | [VERIFIED] ([ActBlue CSV API docs](https://secure.actblue.com/docs/csv_api)); identical header still to be checked on a real download |
 | Cancelled recurring CSV | Dashboard download | Covers only the **last 60 days**. The API has no such limit documented, so use the API for history | [REPORTED] ([How can I download recurring data? (Core ActBlue)](https://help.actblue.com/hc/en-us/articles/16870066688407-how-can-i-download-recurring-data)) |
-| CSV for one disbursement check | Dashboard, "Reporting", then download the CSV for the check | Same column names as section 3.1 (the converter built on it reads the same 94 named columns) | [REPORTED] ([orestarblue README](https://github.com/rgalanakis/orestarblue/blob/HEAD/README.md)) |
-| Custom report (Report Builder) | Dashboard | A custom report labels the receipt column `Order Number`, not `Receipt ID`, and its columns are whatever the user picked. Accept `Order Number` as an alias on import | [REPORTED, one source] ([OhioPride code](https://github.com/zachJCG/OhioPride/blob/HEAD/lib/actblue.mjs)); ActBlue's pages on it were not read: [Report Builder docs](https://secure.actblue.com/docs/report_builder), [How do I build a custom report](https://help.actblue.com/hc/en-us/articles/16870091011735-How-do-I-build-a-custom-report) |
+| CSV for one disbursement check | Dashboard, "Reporting Center" ("Please visit the Reporting Center in your ActBlue Dashboard for contributions by disbursement" [VERIFIED], [Report Builder](https://secure.actblue.com/docs/report_builder)), then download the CSV for the check | Same column names as section 3.1 (the converter built on it reads the same 94 named columns) | [REPORTED] ([orestarblue README](https://github.com/rgalanakis/orestarblue/blob/HEAD/README.md)) |
+| Custom report (Report Builder) | Dashboard | Users pick columns, filters and a date range; templates save columns and filters, but "a date range must be selected each time". Filters use the contribution's status when the report is generated; un-disbursed contributions are "pending". **Its column names differ from the CSV API's** (alias table below) | [VERIFIED] ([Report Builder data dictionary](https://secure.actblue.com/docs/report_builder)) |
 | Contribution Search | Dashboard tab | A search screen for single contributions; not read | [REPORTED] (title only: [Understanding Your Contribution Search Tab](https://help.actblue.com/hc/en-us/articles/16870094881687-Understanding-Your-Contribution-Search-Tab)) |
 
-Import rule for the app's "Upload an ActBlue file" button: detect the file kind from its header row (`Lineitem ID` present means a contribution file; `Cancelled On` present means a cancellation file; `Order Number` without `Receipt ID` means a custom report), map by name, and show the user which kind was recognised and how many rows were new.
+**Report Builder column aliases** [VERIFIED] ([data dictionary](https://secure.actblue.com/docs/report_builder), which states each equivalence): `Order Number` = `Receipt ID` (not unique: same for every recurrence); `Paid At` = `Date`; `Refcode` = `Reference Code`; `Refcode 2` = `Reference Code 2`; `Contribution Form URL` = `Fundraising Page`; `Form Owner Email` = `Fundraiser Contact Email`; `Donor Address Line 1` = `Donor Addr1`; `Employer Address Line 1` = `Employer Addr1`; `Disbursed At` = `Check Date`; `Disbursement Check Number` = `Check Number`; `Recurring Amount` = `Monthly Recurring Amount`; `Gift Identifier Shown` = `Gift Identifier`; `Via Mobile` = `Mobile`; `Pledged Recurring Duration` ≈ `Recurring Total Months` (also covers weekly). **Trap:** the Report Builder's `Recurrence Number` is zero-based ('0' for one-time), unlike the CSV API's (`1` for one-time). Columns only in the Report Builder: `Payment Created At` (FEC date of record), `Refunded?`, `Form Branding Name`, `Form Owner Type` ('Managed by my group', 'Managed by another group', 'Managed by your supporters', 'Donor Dashboard'), `Donor U.S. Passport Verified`, `Bump Your Recurring Amount`, `Bump Your Recurring Link`, `Cancelled Recurring?`, `Initial Recurring Contribution Date`, `Is Recurring`, `Card AVS`, `Card Expiration`, `Card Last 4`, `Payment Method` ('Apple Pay®', 'Google Pay™', 'Card', 'PayPal™', 'Venmo™'), `Payment Processor` ('Stripe', 'WorldPay', 'PayPal'), `Stripe Fee Amount` (not refunded when the contribution is refunded), `ActBlue Express Contribution`, `Custom Field Label`, `Custom Field Value`.
+
+Import rule for the app's "Upload an ActBlue file" button: detect the file kind from its header row, in this order (`Order Number` without `Receipt ID` means a Report Builder custom report, which may also have `Lineitem ID`, so check it first and map through the alias table, including the zero-based `Recurrence Number`; `Cancelled On` present means a cancellation file; `Receipt ID` plus `Lineitem ID` means a contribution file), map by name, and show the user which kind was recognised and how many rows were new.
 
 ## 4. Webhooks
 
 ### 4.1 Types
 
-ActBlue's guide names these webhook types: **ActBlue Default**, **ActionKit 2.0** and **Blue State Digital** [REPORTED] ([Guide to ActBlue Webhook Types](https://secure.actblue.com/docs/webhooks_guide), via search extract). For our own endpoint the guide says to pick ActBlue Default: "ActBlue Default webhooks can send notifications about contributions to a number of different third-party services, as well as your own custom endpoints."
+The dashboard's dropdown "includes ActBlue Default webhooks and webhooks specifically meant for a few third-party services" (Blue State Digital is the one with its own type; ActionKit 2.0, CallTime, Zapier, NGP Digital 8 and others now use ActBlue Default) [VERIFIED] ([Third Party Integrations](https://secure.actblue.com/docs/third_party_integrations); the old `docs/webhooks_guide` URL now redirects there). The first draft's "ActionKit 2.0 is its own type" is out of date. For our own endpoint pick ActBlue Default: "ActBlue Default webhooks can send notifications about contributions to a number of different third-party services, as well as your own custom endpoints" [VERIFIED].
 
-The Default family covers three events, each requested as its own webhook [REPORTED] (ActBlue's guide: "contributions, refunds, or recurring contribution cancellations"; the type names come from the [ActionKit manual](https://docs.actionkit.com/docs/manual/integrations.html), read in a [GitHub copy](https://github.com/markristaino/rst_markdown_test_ak/blob/HEAD/integrations.md)):
+The Default family covers three events, each requested as its own webhook ("contributions, refunds, or recurring contribution cancellations"; for refunds and cancellations "select 'ActBlue Default Refunds' or 'ActBlue Default Cancellations' from the dropdown menu") [VERIFIED] (same page):
 
 | Webhook type to select | Fires when |
 |---|---|
@@ -356,24 +361,25 @@ The Default family covers three events, each requested as its own webhook [REPOR
 | `ActBlue Default Refunds` | A contribution is refunded |
 | `ActBlue Default Cancellations` | A recurring contribution is cancelled |
 
-No other event types (disbursement, chargeback, donor update) were found [UNSURE]. Third-party code does read `disbursedAt` and `recoveredAt` on line items (section 4.5), so later states may arrive as re-sent contribution payloads; this is not confirmed.
+ActBlue's spec lists exactly these three: "We have webhooks available for three different types of events ... Donations, Refunds, Cancellations" [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations)). There is no disbursement, chargeback or donor-update webhook. `disbursedAt` and `recoveredAt` appear only on **refund** payloads [VERIFIED]. Declined contributions are sent on the Donations webhook (status `declined`) only "if your webhook is configured to notify for declined contributions" [VERIFIED].
 
-The same guide is summarised by search as saying ActBlue "does not currently have a supported API" and that webhooks notify you of an event rather than answer questions [REPORTED, wording not checked]. That fits section 1: webhooks plus the CSV API are all there is.
+The first draft quoted a search summary that ActBlue "does not currently have a supported API"; that wording is not on the current pages [UNSURE, likely out of date]. Webhooks plus the two-endpoint CSV API are still all there is.
 
 ### 4.2 How to turn them on
 
-1. In the campaign's ActBlue dashboard open **Tools, then Integrations, then Webhooks** [REPORTED] (ActBlue's guide, via search extract: "under the 'Integrations' tab under the 'Tools' heading, then select 'Webhooks'").
-2. Request a new webhook, choose the type, and give three things: an **endpoint URL that starts with `https://`**, a **username** and a **password** [REPORTED] (ActBlue's guide).
-3. Repeat for Refunds and Cancellations. They may reuse the same URL, username and password [REPORTED] (ActBlue's guide; ActionKit manual).
+1. In the campaign's ActBlue dashboard open the **Integrations** tab ("You can request a new webhook in the Integrations tab of your Dashboard"; also called "the Webhooks Integrations tab") [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations), [Third Party Integrations](https://secure.actblue.com/docs/third_party_integrations)). The exact menu path ("Tools, then Integrations, then Webhooks") is [REPORTED] (search extract of an older guide).
+2. Request a new webhook, choose the type from the dropdown ("Default" means Donations), and give three things: a **URL that begins with `https://`**, a **username** and a **password** [VERIFIED] (Third Party Integrations).
+3. Repeat for Refunds and Cancellations. ActBlue's ActionKit section says they "can use the same username, password, and endpoint" [VERIFIED].
 4. The request is not live at once. The help-centre article describes requests appearing on the "Webhook Integrations" page under "Requested", where an admin opens them with Edit to review; vendor guides say ActBlue approves webhooks manually and emails when one is active [REPORTED] ([Setting Up a Webhook Integration](https://help.actblue.com/hc/en-us/articles/16870059784599-setting-up-a-webhook-integration); [Scale to Win guide](https://support.scaletowin.com/act-blue-integrations-how-to-set-up)). Who approves (a campaign admin, ActBlue staff, or both) and how long it takes were not confirmed [UNSURE]. Plan for days, not minutes.
 5. The same page shows the account's **Entity ID**, which vendors ask for [REPORTED]. Store it: it is the `entityId` on our line items.
-6. **Backfill**: when a webhook is set up for the first time and the account already has contributions, ActBlue can replay past contributions to the endpoint [REPORTED] (ActBlue's guide: "you can receive these notifications with our backfill feature"; the ActionKit manual describes asking ActBlue to run it). Whether the backfill is self-service and how far back it goes was not confirmed [UNSURE]. We do not need it: the CSV API backfills better.
+6. **Backfill**: "If you are setting up a webhook for the first time, and have previous donations ... we can send them to you with our 'backfill' feature. Please request a backfill date when you request a webhook in your dashboard" [VERIFIED] (Custom Integrations). ActBlue warns that backfill volume "can be very high". How far back it can go is not stated [UNSURE]. We do not need it: the CSV API backfills better, so leave the backfill date empty.
+7. **Testing**: ActBlue offers a **Webhook Simulator** ([secure.actblue.com/webhook_simulations/new](https://secure.actblue.com/webhook_simulations/new)) that sends a mock ActBlue Default payload to any endpoint URL, and will also send a test notification on request [VERIFIED] (Custom Integrations). Use it before going live; delete the mock rows afterwards.
 
 Recommendation: register three different paths on our server (`/hooks/actblue/contributions`, `/hooks/actblue/refunds`, `/hooks/actblue/cancellations`) so the event type is known from the URL and never has to be guessed from the body.
 
 ### 4.3 Authentication
 
-HTTP Basic, with the username and password we typed into the request form [REPORTED] (ActBlue's guide: "Default webhook types use Basic Authentication"). No signature header or shared-secret HMAC was found in any source [UNSURE that none exists]. So:
+HTTP Basic, with the username and password we gave ActBlue [VERIFIED] ("ActBlue webhooks include Basic Authentication credentials when sending a notification to your server"; "Our default webhook types use Basic Authentication"). ActBlue's spec mentions no signature header or HMAC, only Basic auth over HTTPS [VERIFIED that the spec mentions none]. So:
 
 - generate a long random password, store only its hash, compare in constant time;
 - answer `401` to anything else;
@@ -384,18 +390,21 @@ HTTP Basic, with the username and password we typed into the request form [REPOR
 
 | Item | Finding | Tag |
 |---|---|---|
-| Method and body | HTTPS `POST`, JSON body | [REPORTED] ([Patron note](https://github.com/fubfrug/patron/blob/HEAD/docs/research/tec-actblue-square.md), citing ActBlue's custom integrations page) |
-| Retries | 10 retries when the endpoint answers `3xx` or `5xx`. No retry on `4xx` | [REPORTED, one source] (same note) |
-| Retry timing | Not found | [UNSURE] |
-| Ordering | Not documented in what was retrieved. Assume out of order | [UNSURE] |
+| Method and body | HTTPS `POST`, JSON body; "A notification is sent for each line item", so a tandem gift to three recipients is three POSTs | [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations)) |
+| Retries | "we will retry a notification 10 times before logging it as failed." `2xx` = success; `3xx` = retried ("for security reasons we do not support redirects"); `4xx` = failed, not retried; `5xx` = retried | [VERIFIED] (same page) |
+| Retry timing | "The length of time will grow between each retry attempt"; exact intervals not given | [VERIFIED]; intervals [UNSURE] |
+| Pausing | Many non-`2xx` answers in a short time pause all notifications "for several hours", queued until sending resumes | [VERIFIED] |
+| Volume | "we may send thousands of requests per minute" at peaks and during backfills; store and acknowledge with `200` before heavy processing | [VERIFIED] |
+| Ordering | Not documented. Assume out of order | [UNSURE] |
 | Duplicates | Expected (retries). Deduplicate on `lineitemId` plus event type | [REPORTED] |
-| Deprecated identifiers | `uniqueIdentifier` and `paymentId` are deprecated; use `lineitemId` and `orderNumber` | [REPORTED, one source] (same note) |
+| New fields | "We may add new data to the JSON payloads ... without warning" | [VERIFIED] |
+| Deprecated fields | `refcode`, `refcode2` (use `refcodes`), `isRecurring` (use `recurringPeriod`), `uniqueIdentifier` and `paymentId` (use `lineitemId`) | [VERIFIED] (same page) |
 
 Receiver rules that follow: write the raw body to a `webhook_inbox` table and answer `200` within a second or two; do all processing afterwards from the inbox; never answer `4xx` for a payload we merely fail to understand (ActBlue would not retry), answer `200` and flag it.
 
 ### 4.5 Payload schema
 
-ActBlue's specification page is [secure.actblue.com/docs/custom_integrations](https://secure.actblue.com/docs/custom_integrations) (cited as the spec by three codebases; it could not be opened this session). The schema below is assembled from code written against that page and from sample payloads [REPORTED]:
+ActBlue's specification page is [secure.actblue.com/docs/custom_integrations](https://secure.actblue.com/docs/custom_integrations). **It was read in full in the 2026-12-20 fact-check, including ActBlue's own example payloads for Donations, Refunds and Cancellations.** Every field in the tables below that ActBlue's spec or examples list is [VERIFIED]; fields seen only in third-party code are marked. The third-party sources the first draft used:
 
 - (A) [2018 sample, two line items](https://github.com/RagtagOpen/act-blue-knack/blob/HEAD/knackload/test/sample_act_blue_data.json)
 - (B) [2019 sample](https://github.com/BluelinkData/software-eng-exercise/blob/HEAD/actblue/sample_donation.json)
@@ -405,7 +414,7 @@ ActBlue's specification page is [secure.actblue.com/docs/custom_integrations](ht
 - (F) [warehouse model that flattens live webhooks](https://github.com/amyharpersmith/data-analyst-technical-test/blob/HEAD/middleseat_dbt/models/staging/stg_actblue__donations.sql)
 - (G) [webhook classifier](https://github.com/ClickOneTwo/stv-services/blob/HEAD/stv_services/act_blue/metadata.py)
 
-The top level has four keys: `donor`, `contribution`, `lineitems`, `form`. The 2018 and 2019 samples have no `form` key, so treat it as optional.
+The top level has four keys: `donor`, `contribution`, `lineitems`, `form` [VERIFIED]. The 2018 and 2019 third-party samples have no `form` key, so treat it as optional. In the Rust struct, the column "Seen in" below is kept for history; "ActBlue" means the field is in ActBlue's current spec or examples.
 
 **`donor`**
 
@@ -413,37 +422,37 @@ The top level has four keys: `donor`, `contribution`, `lineitems`, `form`. The 2
 |---|---|---|---|
 | `firstname` | string | | A to F |
 | `lastname` | string | | A to F |
-| `addr1` | string or null | No second address line in webhooks | A to F |
+| `addr1` | string or null | No second address line in webhooks [VERIFIED: none in the spec] | ActBlue, A to F |
 | `city` | string or null | | A to F |
 | `state` | string or null | | A to F |
 | `zip` | string or null | | A to F |
-| `country` | string or null | Full name: `United States` | A to F |
-| `isEligibleForExpressLane` | boolean | | A to F |
+| `country` | string or null | Full name: `United States` | ActBlue, A to F |
+| `isEligibleForExpressLane` | boolean | "Whether the donor is eligible to donate through Express Lane" | ActBlue, A to F |
 | `employerData.employer` | string or null | | A to F |
 | `employerData.occupation` | string or null | | A to F |
 | `employerData.employerAddr1` | string or null | | A to F |
 | `employerData.employerCity` | string or null | | A to F |
 | `employerData.employerState` | string or null | | A to F |
-| `employerData.employerZip` | string or null | Only in D; absent from the samples | D |
+| `employerData.employerZip` | string or null | In ActBlue's spec and examples (`"03031"`); absent only from the old third-party samples | ActBlue, D |
 | `employerData.employerCountry` | string or null | | A to F |
-| `email` | string, may be **absent** | "Donors may withhold their email and phone on a form that your committee does not manage"; when withheld the key is missing, not null | A to F; D and Patron note |
-| `phone` | string, may be absent | Digits only in samples | A to F |
+| `email` | string, may be **absent** | ActBlue: "Donors are required to provide an email when contributing, but when a recipient organization does not manage the contribution form, donors have the option to withold sharing on their email and phone number" [VERIFIED]. That the key is then missing rather than null is [REPORTED] (D, Patron note) | ActBlue, A to F |
+| `phone` | string, may be absent | Free format: ActBlue's example is `"925.186.6285 x99996"`; normalise, keep the raw value | ActBlue, A to F |
 
 **`contribution`**
 
 | Field | Type | Notes | Seen in |
 |---|---|---|---|
-| `createdAt` | ISO 8601 with offset | When the contribution (for a recurring series, the original pledge) was created. One warehouse model names it "initial contribution created at" | A to F |
-| `orderNumber` | string | `AB` then digits. Equals CSV `Receipt ID` | A to G |
-| `contributionForm` | string | Form name | A to F |
-| `refcodes` | object | Every refcode on the link, keyed by parameter name: `{"refcode": "ref-Crane"}`. Also carries custom keys such as `refcodeEmailReferrer` | C to F |
-| `refcode` | string or null | Top-level copy. Present in the samples; D's strict schema omits it, which suggests the spec now lists only `refcodes`. Read `refcodes.refcode` first, fall back to `refcode` | A, B, C, E, G |
-| `refcode2` | string or null | Same remark | A, B, C, E |
-| `creditCardExpiration` | string or null | `02/2023`. Null for PayPal | A to F |
-| `recurringPeriod` | string | `once`, `weekly`, `monthly` | A to F |
-| `recurringDuration` | number or string or null | Number of instalments pledged; `1` for one-time; a comment in D says it can be the string `infinite` | A to F |
-| `weeklyRecurringSunset` | string or null | | C to F |
-| `isRecurring` | boolean | In the samples and E; absent from D | A, B, C, E |
+| `createdAt` | ISO 8601 with offset | ActBlue: "ISO 8601 timestamp for the contribution". In ActBlue's examples it predates `paidAt` by years, consistent with the series' original creation time for recurrences [UNSURE inference]; one warehouse model names it "initial contribution created at" | ActBlue, A to F |
+| `orderNumber` | string | "The ActBlue order number (e.g. AB999999)". Equals CSV `Receipt ID`; same for every recurrence | ActBlue, A to G |
+| `contributionForm` | string | "A unique identifier you assign to the contribution form (e.g. xyz-form)" | ActBlue, A to F |
+| `refcodes` | object | "An object with the names of your refcodes (tracking codes from form links) as the keys". ActBlue's example: `{"refcode": "r1", "refcode2": "r2", "refcodeCustom": "r3"}` | ActBlue, C to F |
+| `refcode` | string or null | **DEPRECATED** ("use refcodes instead") but still sent. Read `refcodes.refcode` first, fall back to `refcode` | ActBlue, A, B, C, E, G |
+| `refcode2` | string or null | **DEPRECATED**, same remark | ActBlue, A, B, C, E |
+| `creditCardExpiration` | string or null | Month and year, `10/2021`; null for PayPal | ActBlue, A to F |
+| `recurringPeriod` | string | `once`, `weekly`, `monthly` | ActBlue, A to F |
+| `recurringDuration` | number or string or null | ActBlue: "For monthly recurring contributions, the total number of months - possible values are a number or the word 'infinite'". (The cancellation CSV says `infinity`.) | ActBlue, A to F |
+| `weeklyRecurringSunset` | string or null | Last date a weekly recurring gift will recur, `'2020-05-01'` | ActBlue, C to F |
+| `isRecurring` | boolean | **DEPRECATED** ("use recurringPeriod instead"; meant monthly recurring). ActBlue's example shows it as a placeholder string, so accept bool or string | ActBlue, A, B, C, E |
 | `abTestName` | string or null | | A to F |
 | `abTestVariation` | string or null | | A to F |
 | `isPaypal` | boolean | | A to F |
@@ -451,52 +460,54 @@ The top level has four keys: `donor`, `contribution`, `lineitems`, `form`. The 2
 | `isExpress` | boolean | Donor used an ActBlue Express account | A to F |
 | `withExpressLane` | boolean | Given through an Express Lane link | A to F |
 | `expressSignup` | boolean | Donor signed up for Express with this gift | A to F |
-| `uniqueIdentifier` | string | UUID in 2018 and 2019, short token in 2023. Reported deprecated | A to G |
-| `textMessageOption` | string | `unknown`, `opt_in`, `opt_out` | C to F |
-| `giftDeclined` | boolean or null | Merchandise | C to F |
-| `giftIdentifier` | string or null | Merchandise item | C to F |
-| `shippingName`, `shippingAddr1`, `shippingCity`, `shippingState`, `shippingZip`, `shippingCountry` | string or null | Merchandise shipping | C to F |
-| `smartBoostAmount` | string or null | | C to F |
-| `customFields` | array of `{label, answer}` | All custom questions, not just the first | C to F |
-| `merchandise` | array of `{name, itemId, details}` | `details` holds options such as colour and size | D, E |
-| `bumpYourRecurring` | object or null: `{bumpRecurringLink, recurringUpsellSeen, recurringUpsellAccepted}` | | D, E |
-| `status` | string | `approved`. D's comments name `declined` and `pending` too, and say declined notices arrive only if the campaign asked for them | A to F |
-| `thanksUrl` | string or null | Present when approved | A to F |
-| `retryUrl` | string | Present when declined | D, E |
-| `recurringType` | string | Seen in a warehouse model only | F |
-| `recurPledged`, `recurCompleted` | number | Seen in a warehouse model only; match the cancellation CSV's `Recur Completed` | F |
-| `cancelledAt` | ISO 8601 | **Present only on cancellation webhooks** | F, G |
+| `uniqueIdentifier` | string | **DEPRECATED** ("use lineitemId") | ActBlue, A to G |
+| `textMessageOption` | string | `unknown`, `opt_in`, `opt_out` | ActBlue, C to F |
+| `giftDeclined` | boolean or null | Recurring-gift promotion (not merchandise) | ActBlue, C to F |
+| `giftIdentifier` | number or string or null | Recurring-gift promotion's gift ID; a number (`1001`) in ActBlue's example | ActBlue, C to F |
+| `shippingName`, `shippingAddr1`, `shippingCity`, `shippingState`, `shippingZip`, `shippingCountry` | string or null | Shipping for a recurring-gift promotion. Country may be a code (`USA` in ActBlue's example) | ActBlue, C to F |
+| `smartBoostAmount` | string or null | Decimal as text, `"2.5"` | ActBlue, C to F |
+| `customFields` | array of `{label, answer}` | All custom questions; `label` as displayed when the gift was made | ActBlue, C to F |
+| `merchandise` | array of `{name, itemId, details}` | For merchandise forms. `itemId` is numeric, the same for every variant, unique across ActBlue; `details` is an object (colour, size) or null | ActBlue, D, E |
+| `bumpYourRecurring` | object or null: `{bumpRecurringLink, recurringUpsellSeen, recurringUpsellAccepted}` | Null in ActBlue's refund and cancellation examples | ActBlue, D, E |
+| `status` | string | "Possible values are: approved, declined, or pending"; declined only if the webhook is configured for declined contributions | ActBlue, A to F |
+| `thanksUrl` | string or null | Included when `approved` | ActBlue, A to F |
+| `retryUrl` | string | Included when `declined` (neither URL when `pending`) | ActBlue, D, E |
+| `recurringType` | string | **Cancellation payloads.** `initially forever`, `initially monthly`, `initially weekly`, `initially monthly adjustable` | ActBlue, F |
+| `recurPledged`, `recurCompleted` | string or number | **Cancellation payloads.** Pledged and completed counts, including the first; ActBlue's example sends `recurPledged` as a string (`"3"`) and `recurCompleted` as a number (`5`), so accept both | ActBlue, F |
+| `cancelledAt` | ISO 8601 | **Cancellation payloads only** | ActBlue, F, G |
+| `cancelationReason` | string | **Cancellation payloads.** Free text (`"I only wanted to donate once."`); note the one-"l" spelling | ActBlue |
+| `cancellationType` | string | **Cancellation payloads.** `Active` (donor cancelled), `Lapsed` (schedule completed, or cancelled by the system after too many declines), `Other` (no reason) | ActBlue |
 
 **`lineitems[]`** (an array: one entry per recipient on the form)
 
 | Field | Type | Notes | Seen in |
 |---|---|---|---|
-| `sequence` | number | Position of this payment in a recurring series, counting from 0 | A to F; Patron note |
-| `entityId` | number | ActBlue entity ID of the recipient. Equals CSV `Recipient ID` | A to F |
-| `fecId` | string or null | Equals CSV `Recipient Gov ID` | A to F |
-| `committeeName` | string | Equals CSV `Recipient Committee` | A to F |
-| `amount` | string | Decimal dollars as text: `"5.0"`, `"1000.0"` | A to F |
-| `recurringAmount` | string or null | | D, E |
-| `paidAt` | ISO 8601 with offset | When this payment was charged. Equals CSV `Payment Date` | A to G |
-| `paymentId` | number | Equals CSV `Payment ID`. Reported deprecated | C, E |
-| `lineitemId` | number | **The key.** Equals CSV `Lineitem ID` | A to G |
-| `amountLessAbFees` | string | Amount after ActBlue's fee. Only in D. If it is really sent, `amount - amountLessAbFees` is the fee | D |
-| `refundedAt` | ISO 8601 | **Present only on refund webhooks** | F, G |
-| `disbursedAt`, `recoveredAt` | ISO 8601 | Seen in a warehouse model only | F |
+| `sequence` | number | "A zero-based count of the recurrences for this line item ('0' for one-time contributions)" | ActBlue, A to F |
+| `entityId` | number | "A unique integer identifier for the entity". Corresponds to CSV `Recipient ID` | ActBlue, A to F |
+| `fecId` | string or null | "The FEC ID for the entity"; ActBlue's own example text is `PENDING,999999999;`, so do not validate the format | ActBlue, A to F |
+| `committeeName` | string | "A descriptive name of the entity (e.g. Peter Gibbons for Congress)" | ActBlue, A to F |
+| `amount` | string | Decimal dollars as text: `"25.9"` | ActBlue, A to F |
+| `recurringAmount` | string or null | Amount for each recurrence; null for one-time | ActBlue, D, E |
+| `paidAt` | ISO 8601 with offset | When this payment was made; corresponds to CSV `Payment Date` / `Date` | ActBlue, A to G |
+| `paymentId` | number or string | **DEPRECATED** ("use lineitemId") | ActBlue, C, E |
+| `lineitemId` | number | **The key.** "A unique integer identifier for the line item". Equals CSV `Lineitem ID` | ActBlue, A to G |
+| `amountLessAbFees` | string | "The USD amount of the contribution ... minus ActBlue fees". So the fee is `amount - amountLessAbFees` | ActBlue, D |
+| `refundedAt` | ISO 8601 | **Refund payloads only.** "Timestamp of when ActBlue refunded the donor" | ActBlue, F, G |
+| `disbursedAt`, `recoveredAt` | ISO 8601 or null | **Refund payloads only.** `disbursedAt` null if refunded before disbursement; `recoveredAt` null if refunded before disbursement or not recovered yet | ActBlue, F |
 
 **`form`**
 
 | Field | Type | Notes | Seen in |
 |---|---|---|---|
-| `name` | string | Form name | C to G |
-| `kind` | string | `page` in the sample; the CSV `Kind` column also shows `event` | C to F |
-| `ownerEmail` | string or null | Email of the form's creator | C to G |
-| `managingEntityName` | string or null | | C to F |
-| `managingEntityCommitteeName` | string or null | | C to F |
+| `name` | string | "A unique identifier you assign to the contribution form" | ActBlue, C to G |
+| `kind` | string | `page` (default), `merchandise`, `event`, `embed`, `autogenerated` | ActBlue, C to F |
+| `ownerEmail` | string or null | "For community forms, the email of the user who owns the form" | ActBlue, C to G |
+| `managingEntityName` | string or null | For managed forms, display name of the managing entity | ActBlue, C to F |
+| `managingEntityCommitteeName` | string or null | Its committee name | ActBlue, C to F |
 
-**Telling the three events apart** when they share one endpoint [REPORTED] (G): a body with `contribution.cancelledAt` is a cancellation; otherwise a first line item with `paidAt` and no `refundedAt` is a contribution; a first line item with `refundedAt` is a refund.
+**Telling the three events apart** when they share one endpoint [VERIFIED against ActBlue's three examples; the rule itself is from G]: a body with `contribution.cancelledAt` is a cancellation; otherwise a line item with `refundedAt` is a refund; otherwise it is a donation. Refund and cancellation payloads repeat the whole donation body (donor, contribution, lineitems, form) and add these keys.
 
-**Example contribution payload.** Keys, order and value types are exactly those of sample (C); the donor's personal values were replaced with placeholders.
+**Example contribution payload.** Keys, order and value types are exactly those of third-party sample (C) from 2023; the donor's personal values were replaced with placeholders. ActBlue's own current Donation example (on the [spec page](https://secure.actblue.com/docs/custom_integrations)) has these extra keys, which the parser must expect [VERIFIED]: `donor.employerData.employerZip`, `contribution.retryUrl`, `contribution.bumpYourRecurring`, `contribution.merchandise`, `lineitems[].recurringAmount`, `lineitems[].amountLessAbFees`, and a third refcode key (`refcodeCustom`). Its `sequence` is `0` for the first payment; sample (C)'s `1` is presumably a second recurrence or an older numbering [UNSURE].
 
 ```json
 {
@@ -576,9 +587,9 @@ The top level has four keys: `donor`, `contribution`, `lineitems`, `form`. The 2
 }
 ```
 
-No sample refund or cancellation payload was found in public code. Capture the first real ones in the inbox and extend the parser from them.
+ActBlue publishes example Refund and Cancellation payloads on the same page (tabs above the Donation example) [VERIFIED]. The refund example's line item ends with `"refundedAt": "2017-10-03T13:48:26-04:00", "disbursedAt": null, "recoveredAt": null`; the cancellation example's `contribution` adds `"cancelledAt"`, `"recurringType": "initially weekly"`, `"cancelationReason"`, `"recurCompleted": 5`, `"recurPledged": "3"`, `"cancellationType": "Active"`. Still capture the first real ones in the inbox.
 
-Parser rules for Rust: deserialize into a struct where every field except `contribution.orderNumber` and `lineitems[].lineitemId` is `Option`, keep unknown keys (`#[serde(flatten)] extra: Map<String, Value>`), accept numbers or strings for `amount`, `recurringDuration`, `giftIdentifier` and `paymentId`, and keep the raw JSON forever.
+Parser rules for Rust: deserialize into a struct where every field except `contribution.orderNumber` and `lineitems[].lineitemId` is `Option`, keep unknown keys (`#[serde(flatten)] extra: Map<String, Value>`; ActBlue may add fields without warning), accept numbers or strings for `amount`, `recurringDuration`, `giftIdentifier`, `paymentId`, `recurPledged`, `recurCompleted` and `isRecurring`, and keep the raw JSON forever.
 
 ## 5. Ref codes and link parameters
 
@@ -586,9 +597,9 @@ Parser rules for Rust: deserialize into a struct where every field except `contr
 
 | Fact | Tag |
 |---|---|
-| `refcode` and `refcode2` are query-string parameters on a contribution form link. They arrive as `Reference Code` and `Reference Code 2` in the CSVs and as `contribution.refcodes.refcode` and `.refcode2` in webhooks | [REPORTED] (CSV headers and samples above) |
-| Extra, custom refcodes are possible. Their parameter names must begin with `refcode`, and they arrive in the webhook's `refcodes` object under the same key (for example `refcodeEmailReferrer`) | [REPORTED] (search extract of [ActBlue's embed guide](https://support.actblue.com/campaigns/working-with-contribution-forms/embeddable-forms-buttons-for-nonprofits): refcodes "must begin with the string 'refcode'"; key seen in [a warehouse model](https://github.com/amyharpersmith/data-analyst-technical-test/blob/HEAD/middleseat_dbt/models/staging/stg_actblue__donations.sql)) |
-| The CSVs have columns for `refcode` and `refcode2` only. A custom refcode is therefore visible **only in webhooks** | [REPORTED] (no such column in either header) |
+| `refcode` and `refcode2` are URL parameters on a contribution form link ("Refcodes (short for reference codes) are URL parameters that you can add to your contribution form links"). They arrive as `Reference Code` and `Reference Code 2` in the CSVs and as `contribution.refcodes.refcode` and `.refcode2` in webhooks | [VERIFIED] ([Custom Integrations](https://secure.actblue.com/docs/custom_integrations), [CSV API field descriptions](https://secure.actblue.com/docs/csv_api)) |
+| Extra, custom refcodes arrive in the webhook's `refcodes` object under their own key: ActBlue's example has `refcodeCustom` [VERIFIED]. That their names must begin with `refcode` is [REPORTED] (search extract of [ActBlue's embed guide](https://support.actblue.com/campaigns/working-with-contribution-forms/embeddable-forms-buttons-for-nonprofits): refcodes "must begin with the string 'refcode'"; `refcodeEmailReferrer` seen in [a warehouse model](https://github.com/amyharpersmith/data-analyst-technical-test/blob/HEAD/middleseat_dbt/models/staging/stg_actblue__donations.sql)) |
+| The CSVs have columns for `refcode` and `refcode2` only (ActBlue's CSV field list has `Reference Code` and `Reference Code 2` and no other refcode field; the Report Builder has `Refcode` and `Refcode 2`). A custom refcode is therefore visible **only in webhooks** | [VERIFIED] |
 | ActBlue's embed script takes refcodes as an object: `actblue.requestContribution({ token, amount, refcodes: { refcode } })` | [VERIFIED] ([ActBlue's WordPress plugin source](https://github.com/actblue/actblue_wordpress_plugin/blob/HEAD/actblue-contributions/public/js/actblue-contributions.js)) |
 | Embeddable forms are offered to 501(c)(3) and 501(c)(4) nonprofits, not to candidate committees. The plugin text may be out of date | [VERIFIED] as the plugin's wording ([plugin readme](https://github.com/actblue/actblue_wordpress_plugin/blob/HEAD/actblue-contributions/readme.txt)) |
 | ActBlue has a "Custom URL Builder" in the dashboard for composing these links | [REPORTED] (title only: [Using the Custom URL Builder](https://support.actblue.com/campaigns/working-with-contribution-forms/using-the-custom-url-builder/)) |
@@ -621,16 +632,16 @@ Not retrieved. The pages to read are [Sending & Evaluating Contribution Forms](h
 
 ## 6. Money mechanics
 
-**Status: thin.** The search budget ran out before ActBlue's pages on fees, payouts, refunds and recurring were retrieved. What the data itself proves is listed first; everything else is prior knowledge and must be confirmed.
+**Status: partly checked.** ActBlue's field descriptions (CSV API, webhook spec, Report Builder) were read; ActBlue's pricing, payout and refund help pages (`www.actblue.com`, `help.actblue.com`, `support.actblue.com`) still could not be opened, so fee rates and payout schedules below come from search-engine extracts of those pages [REPORTED].
 
 ### 6.1 What the data proves
 
 | Topic | What the exports show | Tag |
 |---|---|---|
-| Fee | A `Fee` column per line item. `0.08` on a `2.00` gift in one fixture, which is 3.95 percent rounded | [REPORTED, fixture] |
-| Payout | Each paid row later gains `Disbursement ID`, `Disbursement Date`, and, when paid by check, `Check Number` and `Check Date`. The dashboard has a per-check report under Reporting | [REPORTED] |
-| Refund | Refunded rows leave `paid_contributions` (it holds "paid, non-refunded" rows) and appear in `refunded_contributions` with `Refund ID` and `Refund Date` | [REPORTED] |
-| Money taken back after payout | `Recovery ID` and `Recovery Date` | [REPORTED] header; meaning [UNSURE] |
+| Fee | A `Fee` column per line item ("This amount is only the ActBlue fee"); in webhooks, `amount - amountLessAbFees`. Merchant-account (Stripe) entities also have a separate `Stripe Fee Amount` in the Report Builder, which "will not be refunded" if the contribution is refunded. `0.08` on a `2.00` gift in one fixture, which is 3.95 percent rounded | [VERIFIED] descriptions; fixture value [REPORTED] |
+| Payout | Each paid row later gains `Disbursement ID`, `Disbursement Date`, and `Check Number` / `Check Date` (the original disbursement; Report Builder calls them `Disbursement Check Number` / `Disbursed At` and speaks of "an associated check or wire date"). Un-disbursed contributions are "pending". The dashboard's Reporting Center lists contributions by disbursement | [VERIFIED] ([Report Builder](https://secure.actblue.com/docs/report_builder), [CSV API](https://secure.actblue.com/docs/csv_api)) |
+| Refund | Refunded rows leave `paid_contributions` (it holds "paid, non-refunded" rows) and appear in `refunded_contributions` with `Refund ID` and `Refund Date`; the refund webhook carries `refundedAt`, `disbursedAt`, `recoveredAt` | [VERIFIED] descriptions; that a row moves between files is [REPORTED] |
+| Money taken back after payout | `Recovery ID` / `Recovery Date`: a refund requested after disbursement is "recovered"; the Recovery ID "corresponds to the disbursement ID the funds were subtracted from", and the date "should match the check date that the recovered contribution was subtracted from" | [VERIFIED] |
 | Recurring | Each instalment is its own row with `Recurrence Number`; `Recurring Total Months` is `unlimited` or a number; weekly pledges have `Recur Weekly`, `Weekly Recurring Amount`, `Weekly Recurring Sunset`, `Weekly to Monthly Rollover Date` | [REPORTED] |
 | Cancellation | Own CSV and own webhook, with `Cancelation Reason` (`donor_request` seen) | [REPORTED] |
 | Express | `ActBlue Express Donor`, `ActBlue Express Lane`, `New Express Signup` columns; `isExpress`, `withExpressLane`, `expressSignup` in webhooks | [REPORTED] |

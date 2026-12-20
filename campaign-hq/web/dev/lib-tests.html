@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campaign HQ library tests</title>
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #1d1d1f; }
+    .good { color: #1b6b3a; } .bad { color: #a4161a; }
+    pre { background: #fff1f0; padding: 8px 12px; border-radius: 8px; white-space: pre-wrap; font-size: 12px; }
+    h1 { font-size: 20px; }
+  </style>
+</head>
+<body>
+  <!-- Tests for /js/lib and the page registry. Serve campaign-hq/web and open /dev/lib-tests.html. -->
+  <div id="out">Running the tests...</div>
+  <script type="module">
+    import('/dev/lib-tests.js').catch((e) => {
+      document.getElementById('out').textContent = 'The tests could not start: ' + (e && e.stack || e);
+      window.__results = { pass: 0, fail: 1, results: [{ name: 'load', ok: false, error: String(e && e.stack || e) }] };
+    });
+  </script>
+</body>
+</html>

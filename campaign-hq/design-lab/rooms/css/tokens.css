@@ -103,6 +103,18 @@
   --page-pad: clamp(16px, 2.6vw, 32px);
 }
 
+/* ---- The change of room. The four room colours are registered so the browser can blend
+        them: switching data-room on <html> cross-fades every wall, fill, mark and ink that
+        hangs off them, in one move. ---- */
+@property --room-softer { syntax: "<color>"; inherits: true; initial-value: #ebf6ff; }
+@property --room-soft   { syntax: "<color>"; inherits: true; initial-value: #cfe9fe; }
+@property --room-solid  { syntax: "<color>"; inherits: true; initial-value: #5eb4ef; }
+@property --room-ink    { syntax: "<color>"; inherits: true; initial-value: #003c5d; }
+html {
+  transition: --room-softer var(--dur-3) var(--ease-out), --room-soft var(--dur-3) var(--ease-out),
+              --room-solid var(--dur-3) var(--ease-out), --room-ink var(--dur-3) var(--ease-out);
+}
+
 /* ---- Which tone is the room ---- */
 :root                                        { --room-softer: var(--sky-softer);      --room-soft: var(--sky-soft);      --room-solid: var(--sky-solid);      --room-ink: var(--sky-ink); }
 [data-room="mint"], [data-tone="mint"]         { --room-softer: var(--mint-softer);     --room-soft: var(--mint-soft);     --room-solid: var(--mint-solid);     --room-ink: var(--mint-ink); }

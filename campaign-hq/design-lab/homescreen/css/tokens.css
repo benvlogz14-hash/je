@@ -1,0 +1,191 @@
+/*
+  Campaign HQ design tokens: "Home screen" take.
+  The app looks like an iPhone home screen: flat calm wallpaper, white widgets, a glass dock of pastel app icons.
+  Every colour in the kit comes from here. Dark values are a first pass.
+*/
+
+@font-face {
+  font-family: 'Inter var';
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Page */
+  --bg: #f6f7fa;
+  --bg-grouped: #edf0f5;
+  --surface: #ffffff;
+  --surface-2: #f4f6f9;
+  --surface-3: #e8ebf0;
+  --hairline: rgba(27, 29, 34, 0.08);
+  --separator: rgba(27, 29, 34, 0.12);
+
+  /* Text */
+  --ink: #1b1d22;
+  --ink-2: #3f434c;
+  --ink-3: #5b5f69;
+  --ink-on-accent: #ffffff;
+  --link: #1f58c7;
+
+  /* Accent */
+  --accent: #2563d9;
+  --accent-ink: #1f58c7;
+  --accent-soft: #dde8fb;
+  --accent-softer: #eef3fd;
+
+  /* Tones: softer (wash), soft (tile, chip), solid (marks, chart fills), ink (text on soft, AA) */
+  --mint-softer: #edf9f3;  --mint-soft: #d2f1e1;  --mint-solid: #4dbd88;  --mint-ink: #126240;
+  --sky-softer: #ecf4fe;   --sky-soft: #d4e6fb;   --sky-solid: #5ea5ec;   --sky-ink: #1b5592;
+  --peach-softer: #fff3ea; --peach-soft: #ffdfc8; --peach-solid: #f39a5f; --peach-ink: #8a3f0e;
+  --lavender-softer: #f3f0fe; --lavender-soft: #e2dafb; --lavender-solid: #9a84ec; --lavender-ink: #4f35a3;
+  --butter-softer: #fff9e3; --butter-soft: #fdeeb1; --butter-solid: #eec241; --butter-ink: #735400;
+  --rose-softer: #fff0f3;  --rose-soft: #fbd7e0;  --rose-solid: #ec8099;  --rose-ink: #962443;
+  --sage-softer: #f0f6ee;  --sage-soft: #dbe9d5;  --sage-solid: #86b078;  --sage-ink: #3a5f2f;
+  --sand-softer: #faf5ed;  --sand-soft: #eee2cf;  --sand-solid: #c8ad86;  --sand-ink: #654d2b;
+  --slate-softer: #f1f3f7; --slate-soft: #e0e5ec; --slate-solid: #8794a8; --slate-ink: #3a4758;
+
+  /* Meaning */
+  --good: #2f9e66;  --good-soft: #d9f3e5; --good-ink: #146038;
+  --warn: #d9a21b;  --warn-soft: #fdf0c8; --warn-ink: #6e5000;
+  --bad: #d1343b;   --bad-soft: #fde0e1;  --bad-ink: #9b1c22;
+  --info: #3b82d6;  --info-soft: #dbe9fb; --info-ink: #1b5592;
+
+  /* Charts */
+  --series-1: #5ea5ec;
+  --series-2: #4dbd88;
+  --series-3: #f39a5f;
+  --series-4: #9a84ec;
+  --series-5: #eec241;
+  --series-6: #ec8099;
+  --series-7: #86b078;
+  --series-8: #8794a8;
+  --grid: rgba(27, 29, 34, 0.07);
+  --axis: rgba(27, 29, 34, 0.18);
+  --chart-ink: #5b5f69;
+
+  /* Radius: widgets are the lg size; inner wells are lg minus the padding */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+  --r-pill: 999px;
+  --r-icon: 23%;
+
+  /* Space */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 48px; --s-10: 64px;
+
+  /* Type: Apple's text styles */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter var', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --fs-large-title: 34px; --lh-large-title: 41px;
+  --fs-title1: 28px;      --lh-title1: 34px;
+  --fs-title2: 22px;      --lh-title2: 28px;
+  --fs-title3: 20px;      --lh-title3: 25px;
+  --fs-headline: 17px;    --lh-headline: 22px;
+  --fs-body: 17px;        --lh-body: 22px;
+  --fs-callout: 16px;     --lh-callout: 21px;
+  --fs-subhead: 15px;     --lh-subhead: 20px;
+  --fs-footnote: 13px;    --lh-footnote: 18px;
+  --fs-caption: 12px;     --lh-caption: 16px;
+
+  /* Depth */
+  --shadow-1: 0 1px 2px rgba(27, 29, 34, 0.05), 0 1px 1px rgba(27, 29, 34, 0.03);
+  --shadow-2: 0 2px 6px rgba(27, 29, 34, 0.06), 0 8px 24px rgba(27, 29, 34, 0.06);
+  --shadow-pop: 0 12px 40px rgba(27, 29, 34, 0.18), 0 2px 8px rgba(27, 29, 34, 0.08);
+
+  /* Glass (navigation layer only) */
+  --glass-bg: rgba(250, 251, 253, 0.62);
+  --glass-bg-strong: rgba(250, 251, 253, 0.86);
+  --glass-blur: 24px;
+  --glass-sat: 180%;
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(27, 29, 34, 0.04);
+  --glass-shadow: 0 10px 30px rgba(27, 29, 34, 0.12), 0 1px 3px rgba(27, 29, 34, 0.08);
+
+  /* Motion */
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1);
+  --spring-soft: linear(0, 0.06, 0.22 7%, 0.5 15%, 0.78 26%, 0.93 38%, 1.01 52%, 1.02 62%, 1.005 80%, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 140ms;
+  --dur-2: 260ms;
+  --dur-3: 420ms;
+
+  /* Layout */
+  --nav-w: 0px;            /* no sidebar in this take: the dock floats at the bottom */
+  --topbar-h: 52px;
+  --tabbar-h: 92px;        /* the dock, labels included */
+  --dock-gap: 16px;        /* space between the dock and the window edge */
+  --content-max: 1240px;
+  --page-pad: 32px;
+  --widget-row: 164px;
+}
+
+@media (max-width: 1023px) {
+  :root { --page-pad: 24px; }
+}
+@media (max-width: 639px) {
+  :root { --page-pad: 16px; --tabbar-h: 80px; --dock-gap: 10px; --widget-row: 156px; }
+}
+@media (min-width: 1024px) {
+  :root { --fs-large-title: 40px; --lh-large-title: 48px; }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1114;
+  --bg-grouped: #0c0d10;
+  --surface: #1b1d22;
+  --surface-2: #24272d;
+  --surface-3: #2e3138;
+  --hairline: rgba(255, 255, 255, 0.07);
+  --separator: rgba(255, 255, 255, 0.12);
+  --ink: #f3f4f6;
+  --ink-2: #c9ccd3;
+  --ink-3: #9a9ea8;
+  --link: #7fb0ff;
+  --accent: #4b86f0;
+  --accent-ink: #8ab6ff;
+  --accent-soft: #1f2f4f;
+  --accent-softer: #18233a;
+
+  --mint-softer: #13261d;  --mint-soft: #1b3a2b;  --mint-ink: #9fe3c1;
+  --sky-softer: #13202f;   --sky-soft: #1c3249;   --sky-ink: #a9d0f8;
+  --peach-softer: #2a1b11; --peach-soft: #43291a; --peach-ink: #ffc49c;
+  --lavender-softer: #1d1830; --lavender-soft: #2d2550; --lavender-ink: #cdbffb;
+  --butter-softer: #29230f; --butter-soft: #413616; --butter-ink: #f6dd88;
+  --rose-softer: #2b161c;  --rose-soft: #47222d;  --rose-ink: #f7b4c4;
+  --sage-softer: #18221a;  --sage-soft: #263828;  --sage-ink: #bcd9b1;
+  --sand-softer: #241e16;  --sand-soft: #3a3022;  --sand-ink: #e5d3b6;
+  --slate-softer: #191d24; --slate-soft: #272d37; --slate-ink: #c3ccd9;
+
+  --good-soft: #173527; --good-ink: #8fe0b5;
+  --warn-soft: #3a2f10; --warn-ink: #f2d27a;
+  --bad-soft: #3f1a1c;  --bad-ink: #ffaaa8;
+  --info-soft: #182a42; --info-ink: #a9d0f8;
+
+  --grid: rgba(255, 255, 255, 0.07);
+  --axis: rgba(255, 255, 255, 0.2);
+  --chart-ink: #9a9ea8;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --glass-bg: rgba(36, 39, 45, 0.6);
+  --glass-bg-strong: rgba(36, 39, 45, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-bg: rgba(250, 251, 253, 0.98); --glass-bg-strong: rgba(250, 251, 253, 1); --glass-blur: 0px; }
+  html[data-theme="dark"] { --glass-bg: rgba(36, 39, 45, 0.98); --glass-bg-strong: rgba(36, 39, 45, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 1ms; --dur-2: 1ms; --dur-3: 1ms; --spring: linear(0, 1); --spring-soft: linear(0, 1); }
+}

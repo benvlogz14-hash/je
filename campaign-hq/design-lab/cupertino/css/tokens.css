@@ -1,0 +1,205 @@
+/* Campaign HQ design tokens: the "Cupertino" take.
+   Token names come from docs/UI-KIT.md and must not change; the values belong to this kit. */
+
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Page */
+  --bg: #F2F4F8;
+  --bg-grouped: #F2F4F8;
+  --surface: #FFFFFF;
+  --surface-2: #F5F6F9;
+  --surface-3: #E9ECF1;
+  --hairline: rgba(29, 33, 43, 0.08);
+  --separator: rgba(60, 64, 76, 0.14);
+
+  /* Text */
+  --ink: #1D1D1F;
+  --ink-2: #5B5E66;
+  --ink-3: #6B6E76;
+  --ink-on-accent: #FFFFFF;
+  --link: #0066CC;
+
+  /* Accent: one calm blue */
+  --accent: #0A66D8;
+  --accent-ink: #0066CC;
+  --accent-soft: #D6E6FB;
+  --accent-softer: #EAF2FD;
+
+  /* Tones: softer (tints), soft (tiles, key cards), solid (marks, chart fills), ink (text on soft, AA) */
+  --mint-softer: #EEF9F3;     --mint-soft: #D7F2E3;     --mint-solid: #4FBF8B;     --mint-ink: #1E6B47;
+  --sky-softer: #EEF5FD;      --sky-soft: #D9E9FB;      --sky-solid: #5B9DEB;      --sky-ink: #1D5A9E;
+  --peach-softer: #FFF4EC;    --peach-soft: #FFE3D1;    --peach-solid: #F29B68;    --peach-ink: #94461A;
+  --lavender-softer: #F5F2FD; --lavender-soft: #E6E0F8; --lavender-solid: #A190E4; --lavender-ink: #553F9E;
+  --butter-softer: #FFFAE8;   --butter-soft: #FDF0C2;   --butter-solid: #EBC24E;   --butter-ink: #6E5200;
+  --rose-softer: #FDF1F4;     --rose-soft: #FADDE4;     --rose-solid: #EC8AA2;     --rose-ink: #9C2F4C;
+  --sage-softer: #F3F7EF;     --sage-soft: #E1EBD8;     --sage-solid: #8FAE74;     --sage-ink: #46602F;
+  --sand-softer: #F9F5EF;     --sand-soft: #EDE4D6;     --sand-solid: #C7AA80;     --sand-ink: #6E5534;
+  --slate-softer: #F2F4F7;    --slate-soft: #E1E5EB;    --slate-solid: #8D98A9;    --slate-ink: #424C5C;
+
+  /* Meaning */
+  --good: #24A35A;  --good-soft: #DDF4E6;  --good-ink: #17693D;
+  --warn: #E39A2B;  --warn-soft: #FDEFD6;  --warn-ink: #8A5200;
+  --bad: #E0464C;   --bad-soft: #FCE3E3;   --bad-ink: #B0262B;
+  --info: #0A66D8;  --info-soft: #EAF2FD;  --info-ink: #0066CC;
+
+  /* Charts */
+  --series-1: #5B9DEB;
+  --series-2: #4FBF8B;
+  --series-3: #F29B68;
+  --series-4: #A190E4;
+  --series-5: #EBC24E;
+  --series-6: #EC8AA2;
+  --series-7: #8FAE74;
+  --series-8: #8D98A9;
+  --grid: rgba(60, 64, 76, 0.09);
+  --axis: #6B6E76;
+  --chart-ink: #1D1D1F;
+
+  /* Radius */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* Space (4 px steps) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 48px;
+  --s-10: 64px;
+
+  /* Type: Apple's Dynamic Type "Large" scale */
+  --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Inter', 'Helvetica Neue', system-ui, sans-serif;
+  --fs-large-title: 34px; --lh-large-title: 41px;
+  --fs-title1: 28px;      --lh-title1: 34px;
+  --fs-title2: 22px;      --lh-title2: 28px;
+  --fs-title3: 20px;      --lh-title3: 25px;
+  --fs-headline: 17px;    --lh-headline: 22px;
+  --fs-body: 17px;        --lh-body: 22px;
+  --fs-callout: 16px;     --lh-callout: 21px;
+  --fs-subhead: 15px;     --lh-subhead: 20px;
+  --fs-footnote: 13px;    --lh-footnote: 18px;
+  --fs-caption: 12px;     --lh-caption: 16px;
+
+  /* Depth: cards sit flat on Mist; shadows are for things that float */
+  --shadow-1: 0 1px 2px rgba(22, 28, 45, 0.04), 0 0 0 0.5px rgba(22, 28, 45, 0.04);
+  --shadow-2: 0 6px 20px rgba(22, 28, 45, 0.08), 0 1px 3px rgba(22, 28, 45, 0.06);
+  --shadow-pop: 0 30px 80px rgba(22, 28, 45, 0.20), 0 4px 14px rgba(22, 28, 45, 0.08);
+
+  /* Glass: navigation layer, sheets and menus only */
+  --glass-bg: rgba(250, 251, 253, 0.66);
+  --glass-blur: 30px;
+  --glass-sat: 190%;
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0 rgba(255, 255, 255, 0.25);
+  --glass-shadow: 0 10px 36px rgba(22, 28, 45, 0.10), 0 1px 3px rgba(22, 28, 45, 0.06), 0 0 0 0.5px rgba(22, 28, 45, 0.10);
+
+  /* Motion: gentle springs, about 2 percent overshoot */
+  --spring: linear(0, 0.063 2.2%, 0.22 5.2%, 0.45 9.3%, 0.66 13.9%, 0.82 18.8%, 0.928 24.6%, 0.99 30.8%, 1.016 37.6%, 1.022 44.7%, 1.012 57.4%, 1.003 71.5%, 1);
+  --spring-soft: linear(0, 0.1 4%, 0.34 10%, 0.6 18.5%, 0.8 28%, 0.92 40%, 0.977 54%, 0.996 72%, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 140ms;
+  --dur-2: 260ms;
+  --dur-3: 460ms;
+
+  /* Layout */
+  --nav-w: 264px;
+  --topbar-h: 56px;
+  --tabbar-h: 64px;
+  --content-max: 1180px;
+  --page-pad: 32px;
+}
+
+/* Simple view: the candidate's default, one step larger everywhere */
+html[data-simple] {
+  --fs-large-title: 38px; --lh-large-title: 45px;
+  --fs-title1: 30px;      --lh-title1: 36px;
+  --fs-title2: 24px;      --lh-title2: 30px;
+  --fs-title3: 22px;      --lh-title3: 28px;
+  --fs-headline: 19px;    --lh-headline: 24px;
+  --fs-body: 19px;        --lh-body: 25px;
+  --fs-callout: 18px;     --lh-callout: 23px;
+  --fs-subhead: 17px;     --lh-subhead: 22px;
+  --fs-footnote: 15px;    --lh-footnote: 20px;
+  --fs-caption: 14px;     --lh-caption: 18px;
+}
+
+@media (max-width: 639px) {
+  :root { --page-pad: 20px; }
+}
+
+/* Dark: a first pass */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E0F12;
+  --bg-grouped: #0E0F12;
+  --surface: #1C1D21;
+  --surface-2: #24262B;
+  --surface-3: #2E3036;
+  --hairline: rgba(255, 255, 255, 0.07);
+  --separator: rgba(255, 255, 255, 0.12);
+
+  --ink: #F5F5F7;
+  --ink-2: #B4B7BF;
+  --ink-3: #9A9DA6;
+  --ink-on-accent: #FFFFFF;
+  --link: #6CB0FF;
+
+  --accent: #2F7CEB;
+  --accent-ink: #78B4FF;
+  --accent-soft: #1D3557;
+  --accent-softer: #16253A;
+
+  --mint-softer: #13241C;     --mint-soft: #1B3A2B;     --mint-solid: #4FBF8B;     --mint-ink: #9BE3BF;
+  --sky-softer: #131F2E;      --sky-soft: #1C3250;      --sky-solid: #6AA8EE;      --sky-ink: #A9CDF7;
+  --peach-softer: #2A1A11;    --peach-soft: #43291A;    --peach-solid: #F29B68;    --peach-ink: #FBC5A3;
+  --lavender-softer: #1C1830; --lavender-soft: #2E2750; --lavender-solid: #A99AE8; --lavender-ink: #CFC5F5;
+  --butter-softer: #262010;   --butter-soft: #3D3315;   --butter-solid: #EBC24E;   --butter-ink: #F2DB92;
+  --rose-softer: #2A151B;     --rose-soft: #45222D;     --rose-solid: #EC8AA2;     --rose-ink: #F6BDCB;
+  --sage-softer: #1A2116;     --sage-soft: #2A3523;     --sage-solid: #98B67E;     --sage-ink: #C6DAB4;
+  --sand-softer: #241E16;     --sand-soft: #3A3022;     --sand-solid: #CDB38D;     --sand-ink: #E4D3B9;
+  --slate-softer: #1A1D22;    --slate-soft: #2A2F37;    --slate-solid: #96A1B2;    --slate-ink: #C8CFDA;
+
+  --good: #34C26E;  --good-soft: #173826;  --good-ink: #8FE0B0;
+  --warn: #F0A63A;  --warn-soft: #3D2C12;  --warn-ink: #F6CC8A;
+  --bad: #F0595E;   --bad-soft: #42191B;   --bad-ink: #F7A9AB;
+  --info: #2F7CEB;  --info-soft: #16253A;  --info-ink: #78B4FF;
+
+  --grid: rgba(255, 255, 255, 0.08);
+  --axis: #9A9DA6;
+  --chart-ink: #F5F5F7;
+
+  --shadow-1: 0 0 0 0.5px rgba(255, 255, 255, 0.05);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --shadow-pop: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+
+  --glass-bg: rgba(38, 40, 46, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.10);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+  --glass-shadow: 0 10px 36px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-bg: rgba(248, 249, 252, 0.98); --glass-blur: 0px; --glass-sat: 100%; }
+  html[data-theme="dark"] { --glass-bg: rgba(34, 36, 41, 0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --spring: linear(0, 1); --spring-soft: linear(0, 1); --dur-1: 1ms; --dur-2: 120ms; --dur-3: 160ms; }
+}
