@@ -11,6 +11,9 @@ const FIELDS = [['otherIncome', 'Other income (a job, etc.)'], ['health', 'Healt
 export function TaxPanel({ compact = false }) {
   const yr = new Date().getFullYear();
   const [year, setYear] = useState(yr);
+  const [per, setPerS] = useState(() => { try { return localStorage.getItem('eu.taxPer') || 'year'; } catch { return 'year'; } });
+  const setPer = (v) => { setPerS(v); try { localStorage.setItem('eu.taxPer', v); } catch {} };
+  const d = per === 'month' ? 12 : 1, M = (v) => money(v / d), unit = per === 'month' ? 'a month' : 'a year';
   const { data: t, reload } = useApi(`/api/finance/taxes?year=${year}`, ['finance', 'invoices', 'clients', 'settings']);
   useEffect(() => { if (!compact && t && /taxes=1/.test(location.hash)) document.getElementById('taxes')?.scrollIntoView({ behavior: 'smooth' }); }, [!!t]);
   if (!t) return html`<div class="panel pad faint">Working out the taxes…</div>`;
@@ -22,21 +25,49 @@ export function TaxPanel({ compact = false }) {
       ${t.people.map((p) => html`<div class="tx-line"><span class="grow">${p.name.split(' ')[0]}</span><${TaxBar} p=${p} /><b class="tnum">${money(p.total)}</b></div>`)}
       <div class="faint" style="font-size:var(--fs-xs)">Set aside ${money(t.monthly)} a month${t.people[0]?.ways?.[0] ? ` · could save ${money(t.people.reduce((s, p) => s + (p.ways[0]?.saves || 0), 0))} (${t.people[0].ways[0].title.toLowerCase()})` : ''}</div>
     </div></div>`;
+  const yearRev = t.months.reduce((a, m) => a + m.revenue, 0), avgRev = yearRev / 12;
+  const thisMonth = t.months.find((m) => m.month === new Date().toISOString().slice(0, 7));
   return html`<div class="panel tx" id="taxes">
     <div class="panel-head"><h4 class="grow">Taxes for ${year}</h4>
+      <${Seg} value=${per} onChange=${setPer} options=${[{ value: 'month', label: 'Monthly' }, { value: 'year', label: 'Yearly' }]} />
       <${Seg} value=${year} onChange=${setYear} options=${[{ value: yr, label: String(yr) }, { value: yr + 1, label: String(yr + 1) }]} />
       <${Seg} value=${t.mode} onChange=${(m) => save({ mode: m })} options=${[{ value: 'estimate', label: 'Real estimate' }, { value: 'flat', label: `Flat ${t.flatPct}%` }]} /></div>
     <div class="pad col" style="gap:14px">
       <div class="mb-kpis">
-        <div class="mb-kpi"><div class="l">Business profit, ${year}</div><div class="v">${money(t.profit)}</div><div class="d">${t.projected ? `${money(t.actual)} so far + ${money(t.profit - t.actual)} projected` : 'the whole year'}</div></div>
-        <div class="mb-kpi"><div class="l">Taxes, both founders</div><div class="v">${money(t.total)}</div><div class="d">${pct(t.rate)} of the profit, not a flat ${t.flatPct}%</div></div>
-        <div class="mb-kpi"><div class="l">Set aside each month</div><div class="v">${money(t.monthly)}</div><div class="d">${t.mode === 'estimate' ? 'Finance uses this rate for the tax reserve' : 'Finance uses the flat % (switch to Real estimate)'}</div></div>
-        <div class="mb-kpi"><div class="l">The breaks are worth</div><div class="v">${money(t.people.reduce((s, p) => s + p.flatWould - p.total, 0))}</div><div class="d">less than setting aside a flat ${t.flatPct}%</div></div>
+        <div class="mb-kpi"><div class="l">Revenue ${unit}</div><div class="v">${per === 'month' ? money(thisMonth ? thisMonth.revenue : avgRev) : money(yearRev)}</div><div class="d">${per === 'month' ? `${thisMonth ? `${monthName(thisMonth.month)} · ` : ''}${money(avgRev)} on average in ${year}` : `${money(avgRev)} a month on average`}</div></div>
+        <div class="mb-kpi"><div class="l">Business profit ${unit}</div><div class="v">${M(t.profit)}</div><div class="d">${t.projected ? `${M(t.actual)} so far + ${M(t.profit - t.actual)} projected${per === 'month' ? ' (a 12th of the year)' : ''}` : 'the whole year'}</div></div>
+        <div class="mb-kpi"><div class="l">Taxes ${unit}, both founders</div><div class="v">${M(t.total)}</div><div class="d">${pct(t.rate)} of the profit, not a flat ${t.flatPct}%</div></div>
+        <div class="mb-kpi"><div class="l">The breaks save ${unit}</div><div class="v">${M(t.people.reduce((s, p) => s + p.flatWould - p.total, 0))}</div><div class="d">less than setting aside a flat ${t.flatPct}% · ${t.mode === 'estimate' ? 'Finance uses this rate' : 'Finance uses the flat %'}</div></div>
       </div>
       <${Split} t=${t} save=${save} />
-      <div class="tx-people">${t.people.map((p) => html`<${Person} key=${p.id} p=${p} t=${t} save=${save} />`)}</div>
-      <div class="faint" style="font-size:var(--fs-xs)">An estimate to plan with, not tax advice: the IRS's ${t.numbersYear} numbers (Social Security wage base, brackets, standard deduction, the 20% QBI deduction), Euclidean taxed as a partnership (each founder pays on their ownership share), state brackets as published. Months gone by use the real profit, months ahead the retainers and plans minus the usual costs. Check the final numbers with your accountant.</div>
+      <${Months} t=${t} />
+      <div class="tx-people">${t.people.map((p) => html`<${Person} key=${p.id} p=${p} t=${t} save=${save} d=${d} unit=${unit} />`)}</div>
+      <div class="faint" style="font-size:var(--fs-xs)">An estimate to plan with, not tax advice: the IRS's ${t.numbersYear} numbers (Social Security wage base, brackets, standard deduction, the 20% QBI deduction), Euclidean taxed as a partnership (each founder pays on the share they take), state brackets as published. Months gone by use the real profit, months ahead the retainers and plans minus the usual costs. Check the final numbers with your accountant.</div>
     </div></div>`;
+}
+
+const monthName = (m) => new Date(`${m}-15`).toLocaleString('en-US', { month: 'short' });
+
+/** Each month of the year: revenue, costs, profit, and what each founder takes before and after their tax rate. */
+function Months({ t }) {
+  const [open, setOpen] = useState(true);
+  const max = Math.max(1, ...t.months.map((m) => m.revenue));
+  const cur = new Date().toISOString().slice(0, 7);
+  const first = (p) => p.name.split(' ')[0];
+  return html`<div class="tx-months">
+    <div class="row" style="gap:8px;align-items:baseline"><b class="grow click" onClick=${() => setOpen(!open)}>${open ? '▾' : '▸'} Month by month</b><span class="faint" style="font-size:var(--fs-xs)">take-home = their share minus ${t.people.map((p) => `${first(p)}'s ${pct(p.effective)}`).join(', ')} tax</span></div>
+    ${open ? html`<div class="tx-mtable" style=${{ "--n": 2 + 2 * t.people.length }}>
+      <div class="tx-mrow head"><span>Month</span><span>Revenue</span><span class="r">Costs</span><span class="r">Profit</span>${t.people.map((p) => html`<span class="r">${first(p)} takes (${p.pct}%)</span><span class="r">after tax</span>`)}</div>
+      ${t.months.map((m) => html`<div class=${'tx-mrow' + (m.projected ? ' plan' : '') + (m.month === cur ? ' now' : '')}>
+        <span>${monthName(m.month)}${m.projected ? html`<i class="faint"> planned</i>` : ''}</span>
+        <span class="tx-mrev"><i style=${{ width: `${(m.revenue / max) * 100}%` }}></i><b class="tnum">${money(m.revenue)}</b></span>
+        <span class="r tnum muted">${money(m.costs)}</span>
+        <span class="r tnum">${money(m.profit)}</span>
+        ${t.people.map((p) => { const take = Math.max(0, m.profit) * p.pct / 100; return html`<span class="r tnum">${money(take)}</span><span class="r tnum moss">${money(take * (1 - p.effective))}</span>`; })}
+      </div>`)}
+      <div class="tx-mrow total"><span>${t.year}</span><span class="tnum"><b>${money(t.months.reduce((a, m) => a + m.revenue, 0))}</b></span><span class="r tnum muted">${money(t.months.reduce((a, m) => a + m.costs, 0))}</span><span class="r tnum">${money(t.profit)}</span>${t.people.map((p) => html`<span class="r tnum">${money(p.share)}</span><span class="r tnum moss">${money(p.share - p.total)}</span>`)}</div>
+    </div>` : null}
+  </div>`;
 }
 
 /** Who takes how much of the profit: what each founder pays tax on (and Finance's payouts). Drag, or type a %. */
@@ -67,7 +98,8 @@ function TaxBar({ p }) {
   return html`<div class="tx-bar">${parts.map(([l, v, c]) => (v > 0 ? html`<i style=${{ flex: v, background: c }} title=${`${l}: ${money(v)} (${Math.round((v / tot) * 100)}%)`} />` : null))}</div>`;
 }
 
-function Person({ p, t, save }) {
+function Person({ p, t, save, d = 1, unit = 'a year' }) {
+  const M = (v) => money(v / d);
   const [edit, setEdit] = useState(false);
   const set = (k, v) => save({ id: p.id, person: { [k]: v } });
   const rows = [
@@ -88,13 +120,13 @@ function Person({ p, t, save }) {
     ['Take-home', p.share - p.total, 'b good'],
   ].filter(Boolean);
   return html`<div class="tx-card">
-    <div class="row" style="align-items:baseline;gap:8px"><b class="grow" style="font-size:var(--fs-lg)">${p.name}</b><b class="tx-big">${money(p.total)}</b><span class="muted">${pct(p.effective)}</span></div>
+    <div class="row" style="align-items:baseline;gap:8px"><b class="grow" style="font-size:var(--fs-lg)">${p.name}</b><b class="tx-big">${M(p.total)}</b><span class="muted">tax ${unit} · ${pct(p.effective)}</span></div>
     <${TaxBar} p=${p} />
     <div class="tx-legend"><span><i style="background:var(--coral)" />SE tax</span><span><i style="background:var(--gold)" />Federal</span><span><i style="background:var(--lav)" />State</span><span><i style="background:var(--moss)" />Take-home</span></div>
-    <div class="tx-rows">${rows.map(([l, v, k]) => html`<div class=${'tx-row ' + (k || '')}><span>${l}</span>${v != null ? html`<b class="tnum">${v < 0 ? '−' : ''}${money(Math.abs(v))}</b>` : null}</div>`)}</div>
+    <div class="tx-rows">${rows.map(([l, v, k]) => html`<div class=${'tx-row ' + (k || '')}><span>${l}</span>${v != null ? html`<b class="tnum">${v < 0 ? '−' : ''}${M(Math.abs(v))}</b>` : null}</div>`)}</div>
     <div class="tx-q">${p.quarters.map((q) => html`<div class=${q.past ? 'past' : ''} title=${`Estimated payment due ${q.due}`}><span>${q.q} · ${new Date(q.due + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span><b class="tnum">${money(q.amount)}</b></div>`)}</div>
     <div class="faint" style="font-size:var(--fs-xs)">${p.paid ? `Paid ${money(p.paid)} so far · ${money(p.owed)} left` : 'Quarterly estimated payments (IRS Form 1040-ES and the state\'s). Paying them on time avoids the underpayment penalty.'}</div>
-    ${p.ways.length ? html`<div class="tx-ways"><b style="font-size:var(--fs-sm)">Ways to pay less</b>${p.ways.map((w) => html`<div class="tx-way"><div class="grow"><b>${w.title}</b><div class="faint" style="font-size:var(--fs-xs)">${w.detail}</div></div><div class="col" style="align-items:flex-end;gap:4px;flex:none"><span class="badge moss">saves ~${money(w.saves)}</span>${w.field && w.value ? html`<${Button} size="sm" kind="ghost" onClick=${() => set(w.field, w.value)}>Count it</${Button}>` : w.field ? html`<${Button} size="sm" kind="ghost" onClick=${() => setEdit(true)}>Enter it</${Button}>` : null}</div></div>`)}</div>` : null}
+    ${p.ways.length ? html`<div class="tx-ways"><b style="font-size:var(--fs-sm)">Ways to pay less</b>${p.ways.map((w) => html`<div class="tx-way"><div class="grow"><b>${w.title}</b><div class="faint" style="font-size:var(--fs-xs)">${w.detail}</div></div><div class="col" style="align-items:flex-end;gap:4px;flex:none"><span class="badge moss">saves ~${M(w.saves)} ${unit}</span>${w.field && w.value ? html`<${Button} size="sm" kind="ghost" onClick=${() => set(w.field, w.value)}>Count it</${Button}>` : w.field ? html`<${Button} size="sm" kind="ghost" onClick=${() => setEdit(true)}>Enter it</${Button}>` : null}</div></div>`)}</div>` : null}
     <div class="tx-scorp faint">As an S-corp (salary ${money(p.scorp.salary)}): ${money(p.scorp.total)} in tax + ${money(p.scorp.cost)} running costs → ${p.scorp.saves > 0 ? html`<b style="color:var(--moss-ink)">saves ${money(p.scorp.saves)}</b>` : `no saving at this profit`}.</div>
     <button class="tx-more" onClick=${() => setEdit(!edit)}>${edit ? 'Hide' : 'Change'} ${p.name.split(' ')[0]}'s details (filing, state, insurance, retirement…)</button>
     ${edit ? html`<div class="tx-edit">
