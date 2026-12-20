@@ -1,22 +1,31 @@
 /* Home page (templates/home.js). Every class here starts with hm-.
-   The structure is AP's (a rule, a plain topic row, headline beside the picture, "More coverage"); the weight is
-   heavy narrow black headlines. House style: square corners, ink text, white page, solid lavender shapes, red for live. */
+   The structure is AP's (a thin rule, a plain topic row, headline beside the picture, "More coverage"); the weight is
+   heavy narrow black headlines. House style: square corners, ink text, white page, solid lavender shapes, red for live.
+   Two kinds of block heading: a topic row (2px rule, bold topic, plain links) and a titled block (4px rule, the title in
+   the logo's italic: Top stories, Most read). */
 .hm-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .hm-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; line-height: 1.2; color: var(--ink); }
 .hm-meta { color: var(--ink-3); font-size: 13px; line-height: 1.3; }
 .hm-meta time { color: inherit; }
-.hm-empty { padding: 48px 0; color: var(--ink-2); font-size: 19px; }
+.hm-empty { padding: 48px 0; color: var(--ink-2); font-size: 19px; border-top: 2px solid var(--ink); }
 /* a small link that is a comfortable tap target: the shared .more look sits on the words inside it */
 .hm-go { display: inline-flex; align-items: center; min-height: 44px; }
 .hm-go:hover { text-decoration: none; }
 .hm-go:hover .more { border-bottom-color: var(--ink); }
+/* the same space between every block down the page */
+.hm-slot, .hm-row2, .hm-pkgs { --hm-gap: 56px; margin-top: var(--hm-gap); }
 
-/* The topic row that opens every block, plain text like AP's: what it is about in bold, related links in regular weight */
-.hm-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; border-top: 4px solid var(--ink); padding: 11px 0 18px; font-size: 16px; line-height: 1.35; }
+/* The topic row that opens a package, plain text like AP's: a thin rule, what it is about in bold, related links in
+   regular weight */
+.hm-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; border-top: 2px solid var(--ink); padding: 12px 0 18px; font-size: 16px; line-height: 1.35; }
 .hm-sub-topic { flex: none; font-size: inherit; line-height: inherit; font-weight: 800; font-stretch: 94%; }
 .hm-sub ul { display: flex; flex-wrap: wrap; gap: 4px 26px; min-width: 0; }
 .hm-sub li { flex: none; }
 .hm-sub ul a { color: var(--ink-2); }
+
+/* A titled block's heading: a heavy rule and the title in the logo's italic, like "Live updates" */
+.hm-head { border-top: 4px solid var(--ink); padding: 10px 0 18px; }
+.hm-head h2 { font: italic 900 22px/1 var(--display); letter-spacing: -.03em; }
 
 /* "More coverage": a small label over a list of headlines with hairlines between */
 .hm-more { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
@@ -35,15 +44,16 @@
 .hm-lead-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: relative; min-width: 0; }
 .hm-lead-art { display: block; }
 .hm-lead-title { font-weight: 900; font-stretch: 88%; font-size: clamp(34px, 3.05vw, 44px); line-height: 1.04; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: break-word; }
+.hm-lead-title.is-xlong { font-size: clamp(30px, 2.6vw, 38px); }
 .hm-lead-dek { color: var(--ink-2); font-size: 17px; line-height: 1.45; margin-bottom: 12px; overflow-wrap: break-word; }
 /* The solid lavender block that overlaps the picture's corner (red when the story is part of live coverage) */
-.hm-flag { position: absolute; left: -12px; bottom: -14px; display: inline-flex; align-items: center; gap: 10px; background: var(--lav); color: #fff; padding: 12px 20px 11px; font-weight: 900; font-stretch: 88%; font-size: 24px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; }
+.hm-flag { position: absolute; left: -12px; bottom: -14px; display: inline-flex; align-items: center; gap: 10px; max-width: calc(100% + 12px); background: var(--lav); color: #fff; padding: 12px 20px 11px; font-weight: 900; font-stretch: 88%; font-size: 24px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
 a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-flag.is-live { background: var(--red); }
-.hm-flag.is-live i { width: 10px; height: 10px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.hm-flag.is-live i { width: 10px; height: 10px; background: #fff; flex: none; animation: pulse 1.6s ease-in-out infinite; }
 
 .hm-rail { min-width: 0; }
-.hm-rail-head { border-top: 4px solid var(--ink); padding: 10px 0 4px; }
+.hm-rail-head { border-top: 2px solid var(--ink); padding: 12px 0 4px; } /* the same thin rule as the lead's, one line across the top */
 .hm-rail-head h2 { display: flex; align-items: center; gap: 10px; font: italic 900 22px/1 var(--display); letter-spacing: -.03em; }
 .hm-rail-head i { width: 10px; height: 10px; background: var(--red); flex: none; animation: pulse 1.6s ease-in-out infinite; }
 .hm-rail .briefs { margin-left: 4px; }
@@ -55,29 +65,40 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 
 /* 2. Live coverage right under the lead. lib/event draws its own band; the bar below stands in if it is missing:
    a solid lavender block, heavy white type, the small print on a white rectangle. */
-.hm-slot { margin-top: 36px; }
 .hm-livebar { display: grid; gap: 8px; }
 .hm-livebar a { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 18px; background: var(--lav); color: #fff; }
 .hm-livebar a:hover { background: var(--ink); text-decoration: none; }
-.hm-livebar strong { min-width: 0; font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.1; overflow-wrap: break-word; }
+.hm-livebar strong { min-width: 0; font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
 .hm-livebar-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--red); color: #fff; padding: 6px 9px 5px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
 .hm-livebar-tag i { width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
 .hm-livebar-time { flex: none; background: #fff; color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .hm-livebar-time time { color: inherit; }
 .hm-livebar-go { margin-left: auto; font-weight: 900; font-size: 22px; line-height: 1; }
 
-/* 3. Watch band (stands in if lib/watch is missing). Solid lavender like the logo: only big heavy white type sits
+/* 3. Top stories: picture, big headline, read time */
+.hm-row2-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 28px; }
+.hm-row2-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hm-row2-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hm-row2 .card { gap: 14px; }
+.hm-row2 .card-title { font-size: 22px; font-weight: 900; font-stretch: 88%; line-height: 1.08; letter-spacing: -.015em; }
+.hm-row2-3 .card-title, .hm-row2-2 .card-title { font-size: 26px; }
+.hm-row2-2 .art, .hm-row2-3 .art { aspect-ratio: 16 / 9; }
+
+/* 4. Watch band (stands in if lib/watch is missing). Solid lavender like the logo: only big heavy white type sits
    straight on it; everything small is ink on a white rectangle. */
-.hm-watch { background: var(--lav); color: #fff; margin-top: 44px; padding: 30px 0 40px; }
+.hm-watch { background: var(--lav); color: #fff; padding: 30px 0 40px; }
 .hm-watch-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; }
 .hm-watch-head h2 { font: italic 900 48px/1 var(--display); letter-spacing: -.04em; }
 .hm-watch-links { display: flex; align-items: center; gap: 10px; }
+.hm-watch-links .btn { min-height: 44px; }
+.hm-watch-links .btn:hover { background: #fff; border-color: #fff; color: var(--ink); }
 .hm-watch-live i { width: 9px; height: 9px; background: var(--ink-3); }
-.hm-watch-live:hover i { background: #fff; }
 .hm-watch-live.is-on { background: var(--red); border-color: var(--red); color: #fff; }
 .hm-watch-live.is-on i { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
 .hm-watch-top { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .hm-watch-solo { grid-template-columns: minmax(0, 1fr); }
+.hm-watch :focus-visible { outline-color: #fff; }
+.hm-watch-list :focus-visible, .hm-feat .card-body :focus-visible, .hm-live:focus-visible { outline-color: var(--ink); }
 
 /* the big video: a large play square in the middle, its title on a white block that overlaps the picture's corner */
 .hm-feat { min-width: 0; }
@@ -132,42 +153,35 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-shorts-row .play { width: 34px; height: 34px; }
 .hm-shorts-row .play::after { left: 50%; top: 50%; margin: -7px 0 0 -5px; border-width: 7px; border-left-width: 11px; }
 
-/* 4. The next stories: picture, big headline, read time */
-.hm-row2 { margin-top: 44px; }
-.hm-row2-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 28px; }
-.hm-row2-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.hm-row2-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.hm-row2 .card { gap: 14px; }
-.hm-row2 .card-title { font-size: 22px; font-weight: 900; font-stretch: 88%; line-height: 1.08; letter-spacing: -.015em; }
-.hm-row2-3 .card-title, .hm-row2-2 .card-title { font-size: 26px; }
-.hm-row2-2 .art, .hm-row2-3 .art { aspect-ratio: 16 / 9; }
-
-/* 5. Section packages, with the side rail from the second row on */
-.hm-pkgs { display: flex; flex-direction: column; gap: 52px; margin-top: 52px; }
-.hm-rest { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 52px 44px; align-items: start; }
-.hm-rest-plain { grid-template-columns: minmax(0, 1fr); }
-.hm-rest > .hm-row { grid-column: 1; }
-.hm-row { min-width: 0; }
-.hm-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; }
-.hm-pkg { min-width: 0; }
+/* 5. Section packages, AP style, with the side rail beside them */
+.hm-pkgs { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 44px; row-gap: var(--hm-gap); align-items: start; }
+.hm-pkgs-plain { grid-template-columns: minmax(0, 1fr); }
+.hm-pkg { grid-column: 1; min-width: 0; }
+/* headline with More coverage on the left, the picture on the right */
 .hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-rows: auto 1fr; column-gap: 32px; }
 .hm-pkg-head { grid-column: 1; grid-row: 1; min-width: 0; }
 .hm-pkg-body { grid-column: 1; grid-row: 2; min-width: 0; padding-top: 12px; }
-.hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; display: block; min-width: 0; }
-.hm-pkg-flip .hm-pkg-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-.hm-pkg-flip .hm-pkg-head, .hm-pkg-flip .hm-pkg-body { grid-column: 2; }
-.hm-pkg-flip .hm-pkg-pic { grid-column: 1; }
+.hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: relative; min-width: 0; }
+.hm-pkg-art { display: block; }
 .hm-pkg-title { font-weight: 900; font-stretch: 88%; font-size: 28px; line-height: 1.06; letter-spacing: -.018em; text-wrap: balance; overflow-wrap: break-word; }
-.hm-pkg-wide .hm-pkg-title { font-size: 34px; }
 .hm-pkg-dek { color: var(--ink-2); font-size: 16px; line-height: 1.45; margin-bottom: 10px; overflow-wrap: break-word; }
-/* a small section (one or two stories) sharing a row: headline, picture, the rest */
-.hm-pkg-s .hm-pkg-grid { display: flex; flex-direction: column; }
-.hm-pkg-s .hm-pkg-pic { margin-top: 14px; align-self: stretch; }
-.hm-pkg-s .hm-pkg-title { font-size: 24px; }
-.hm-pkg-s.hm-pkg-wide .hm-pkg-title { font-size: 28px; }
+/* The pictures fill the height of the text beside them: never shorter than 16:9 (4:3 for the lead), never taller than
+   4:3 (1:1 for the lead). The grids measure their own width, so the limits follow the picture column. */
+@media (min-width: 761px) {
+  .hm-pkg-grid { container-type: inline-size; }
+  .hm-pkg-pic { align-self: stretch; min-height: calc((100cqi - 32px) * .6 * 9 / 16); max-height: calc((100cqi - 32px) * .6 * 3 / 4); }
+  .hm-pkg-art { position: absolute; inset: 0; }
+  .hm-pkg-art .art { height: 100%; aspect-ratio: auto; }
+}
+@media (min-width: 1101px) {
+  .hm-lead-grid { container-type: inline-size; }
+  .hm-lead-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); max-height: calc((100cqi - 32px) * 1.36 / 2.36); }
+  .hm-lead-art { position: absolute; inset: 0; }
+  .hm-lead-art .art { height: 100%; aspect-ratio: auto; }
+}
 
 .hm-side { grid-column: 2; grid-row: 1 / span var(--hm-rows, 1); align-self: stretch; min-width: 0; }
-.hm-side-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); display: flex; flex-direction: column; gap: 36px; }
+.hm-side-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); display: flex; flex-direction: column; gap: 40px; }
 /* Most read: big ink numerals */
 .hm-most ol { counter-reset: hm-n; }
 .hm-most li { counter-increment: hm-n; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; border-bottom: 1px solid var(--line); }
@@ -179,7 +193,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 /* The ad slot: a plain light-grey rectangle under a small label. Nothing that could pass for a story. */
 .hm-ad { display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .hm-ad-label { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); line-height: 1; }
-.hm-ad-box { width: 300px; max-width: 100%; height: 250px; background: #f1f0f4; }
+.hm-ad-box { width: 300px; max-width: 100%; height: 250px; background: var(--grey); }
 /* Phones only (see the end of this file): "More World" under a package, and the switch that shows the later sections */
 .hm-pkg-all, .hm-fold-box, .hm-fold-btn { display: none; }
 
@@ -188,6 +202,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-top { column-gap: 30px; }
   .hm-lead-grid { display: flex; flex-direction: column; }
   .hm-lead-title { font-size: clamp(32px, 4.4vw, 44px); }
+  .hm-lead-title.is-xlong { font-size: clamp(28px, 3.6vw, 38px); }
   .hm-lead-pic { margin-top: 18px; align-self: stretch; }
   .hm-lead-pic .art { aspect-ratio: 16 / 10; }
   .hm-lead-body { padding-top: 32px; }
@@ -195,16 +210,18 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-lead .hm-more li, .hm-lead .hm-more li:last-child { border-bottom: 0; border-top: 1px solid var(--line); }
   .hm-lead .hm-more li:nth-child(-n+2) { border-top: 0; }
   .hm-lead .hm-more li a, .hm-lead .hm-more li:last-child a { padding: 12px 0; }
+  .hm-slot, .hm-row2, .hm-pkgs { --hm-gap: 48px; }
   .hm-row2-grid { gap: 28px 22px; }
   .hm-row2 .card-title { font-size: 21px; }
+  .hm-pkg-title { font-size: 26px; }
 }
 @media (max-width: 1000px) {
-  /* the side rail moves between the packages: most read beside the ad slot */
-  .hm-rest { grid-template-columns: minmax(0, 1fr); }
+  /* the side rail moves in among the packages: most read beside the ad slot */
+  .hm-pkgs { grid-template-columns: minmax(0, 1fr); }
   .hm-side { grid-column: 1; grid-row: auto; }
   .hm-side-in { position: static; flex-direction: row; align-items: flex-start; gap: 40px; }
   .hm-most { flex: 1; min-width: 0; }
-  .hm-ad { flex: none; }
+  .hm-ad { flex: none; padding-top: 12px; }
   .hm-watch-top { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 22px; }
   .hm-watch-list { padding: 16px 16px 18px; }
   .hm-watch-list .card-title { font-size: 16px; }
@@ -216,8 +233,10 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 /* Phones (the bottom bar is showing): instant access. The headline comes first, the lead picture is a wide low crop,
    and everything after it is headlines in compact rows with a small picture beside them. Tap targets are 44px or more. */
 @media (max-width: 760px) {
-  .hm-top { grid-template-columns: minmax(0, 1fr); row-gap: 24px; }
-  .hm-slot { margin-top: 26px; }
+  .hm-top { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
+  .hm-slot, .hm-row2, .hm-pkgs { --hm-gap: 32px; }
+  .hm-head { padding: 9px 0 6px; }
+  .hm-head h2 { font-size: 21px; }
 
   /* topic row: one line, the bold part holds still and the links swipe sideways */
   .hm-sub { flex-wrap: nowrap; align-items: stretch; gap: 0 18px; padding: 0; font-size: 15px; }
@@ -228,10 +247,10 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 
   /* lead: headline (four lines at most), a picture no taller than 44vw, two lines of summary, then headlines */
   .hm-lead-title { font-size: clamp(25px, 7.2vw, 29px); font-stretch: 86%; line-height: 1.05; letter-spacing: -.018em; }
-  .hm-lead-title.is-long { font-size: clamp(22px, 6.3vw, 25px); font-stretch: 82%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+  .hm-lead-title.is-long, .hm-lead-title.is-xlong { font-size: clamp(22px, 6.3vw, 25px); font-stretch: 82%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
   .hm-lead-pic { margin-top: 12px; }
   .hm-lead-pic .art { width: 100%; aspect-ratio: 2 / 1; max-height: 44vw; }
-  .hm-flag { left: -8px; bottom: -10px; min-height: 44px; padding: 0 14px; font-size: 17px; }
+  .hm-flag { left: -8px; bottom: -10px; min-height: 44px; max-width: calc(100% + 8px); padding: 0 14px; font-size: 17px; }
   .hm-lead-body { padding-top: 22px; }
   .hm-lead-dek { font-size: 16px; line-height: 1.4; margin-bottom: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .hm-more { margin-top: 14px; padding-top: 14px; }
@@ -246,12 +265,12 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-rail .brief-sec { pointer-events: none; }
   .hm-rail .brief-text a { padding-block: 6px; }
 
-  /* Watch: the videos become one row to swipe (each a white rectangle, the picture 16:9), then the shorts row */
-  .hm-watch { margin-top: 30px; padding: 18px 0 24px; }
+  /* the stand-in Watch band: the videos become one row to swipe (each a white rectangle, the picture 16:9), then shorts */
+  .hm-watch { padding: 18px 0 24px; }
   .hm-watch-head { padding-bottom: 12px; }
   .hm-watch-head h2 { font-size: 36px; }
   .hm-watch-live:not(.is-on) { display: none; } /* the header and the bottom bar already have Live TV */
-  .hm-watch-top, .hm-watch-solo { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); scroll-padding-inline: var(--pad); }
+  .hm-watch-top, .hm-watch-solo { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--pad)); padding: 4px var(--pad); scroll-padding-inline: var(--pad); }
   .hm-watch-top::-webkit-scrollbar { display: none; }
   .hm-watch-list { display: contents; }
   .hm-watch-list .hm-label { display: none; }
@@ -283,10 +302,9 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-watch .kicker, .hm-row2 .kicker { pointer-events: none; }
 
   /* top stories: headline with a small picture beside it, the whole row is the tap target */
-  .hm-row2 { margin-top: 30px; }
   .hm-row2-grid, .hm-row2-3, .hm-row2-2 { display: block; }
   .hm-row2 .card { position: relative; flex-direction: row-reverse; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .hm-row2 .card:first-child { padding-top: 0; }
+  .hm-row2 .card:first-child { padding-top: 6px; }
   .hm-row2 .card:last-child { border-bottom: 0; padding-bottom: 0; }
   .hm-row2 .card-art { flex: 0 0 96px; }
   .hm-row2 .art, .hm-row2-2 .art, .hm-row2-3 .art { aspect-ratio: 4 / 3; }
@@ -295,17 +313,13 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-row2 .card-title a::after { content: ''; position: absolute; inset: 0; }
 
   /* section packages: the same compact row for the top story, two more headlines, and a way on */
-  .hm-pkgs { gap: 30px; margin-top: 32px; }
-  .hm-rest { row-gap: 30px; }
-  .hm-pair { grid-template-columns: minmax(0, 1fr); gap: 30px; }
-  .hm-pkg-grid, .hm-pkg-flip .hm-pkg-grid, .hm-pkg-s .hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 14px; }
-  .hm-pkg-head, .hm-pkg-flip .hm-pkg-head { grid-column: 1; grid-row: 1; }
-  .hm-pkg-pic, .hm-pkg-flip .hm-pkg-pic, .hm-pkg-s .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin: 0; }
+  .hm-pkg-grid { grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 14px; }
+  .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
   .hm-pkg-pic .art { aspect-ratio: 4 / 3; }
   .hm-pkg-body { display: contents; } /* its parts take their own places: the time line under the headline, the list across */
   .hm-pkg-body > .hm-meta { grid-column: 1; grid-row: 2; margin-top: 4px; }
   .hm-pkg-body > .hm-more { grid-column: 1 / -1; grid-row: 3; }
-  .hm-pkg-title, .hm-pkg-wide .hm-pkg-title, .hm-pkg-s .hm-pkg-title, .hm-pkg-s.hm-pkg-wide .hm-pkg-title { font-size: 21px; line-height: 1.1; letter-spacing: -.012em; }
+  .hm-pkg-title { font-size: 21px; line-height: 1.1; letter-spacing: -.012em; }
   .hm-pkg-title a { display: block; min-height: 44px; }
   .hm-pkg-dek { display: none; }
   .hm-pkg .hm-more { margin-top: 12px; padding-top: 12px; }
@@ -315,6 +329,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-pkg-all { display: flex; border-top: 1px solid var(--line); }
 
   .hm-side-in { flex-direction: column; align-items: stretch; gap: 28px; }
+  .hm-ad { padding-top: 0; }
 
   /* "Show more sections": a checkbox and its label, so it needs no script. Once switched on it goes away. */
   .hm-fold-box { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

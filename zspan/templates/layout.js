@@ -124,7 +124,7 @@ ${body}
     <nav class="foot-nav" aria-label="Footer">
       <div><h3>Sections</h3>${nav}</div>
       <div><h3>Watch and follow</h3><a href="${url.live()}">Live TV</a><a href="${url.videos()}">Video</a><a href="${url.latest()}">Live updates</a><a href="${url.events()}">Live coverage</a></div>
-      <div><h3>zspan</h3><a href="/newsletter/">Newsletter</a><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/feed.xml">RSS</a></div>
+      <div><h3>zspan</h3><a href="/newsletter/">Newsletter</a><a href="/about/">About</a><a href="/about/#standards">Standards</a><a href="/corrections/">Corrections</a><a href="/about/#contact">Contact and tips</a><a href="/privacy/">Privacy</a><a href="/feed.xml">RSS</a></div>
     </nav>
   </div>
   <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. All rights reserved.</div>
