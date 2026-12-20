@@ -1,0 +1,33 @@
+{
+  "title": "Muestra: El concejo municipal vota un plan de transporte nocturno tras meses de debate",
+  "dek": "Nota de muestra sobre una sesión inventada del concejo. Muestra cómo se ve una nota de política con una cita y una lista.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: un concejo aprueba más horas de servicio de autobuses y trenes.",
+    "Muestra: el plan empieza con un periodo de prueba.",
+    "Muestra: el financiamiento todavía necesita una segunda votación."
+  ],
+  "body": [
+    "Párrafo de muestra. Un concejo municipal que no existe votó tarde por la noche para que los autobuses y los trenes funcionen más horas durante la noche. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "En esta muestra, el plan empezaría como una prueba en algunas rutas. El resultado de la votación aparecería aquí en una nota real; por ahora es un número de muestra: 0 a 0.",
+    {
+      "h": "A quién ayuda"
+    },
+    "En este debate inventado, quienes apoyan el plan dijeron que el cambio importa sobre todo a quienes trabajan en turnos de noche y a los estudiantes. Quienes se oponen preguntaron cómo se pagaría el servicio cuando termine la prueba.",
+    {
+      "quote": "Cita de muestra. Hay gente que sale del trabajo después de medianoche y aun así necesita cómo volver a casa.",
+      "by": "una planificadora de transporte"
+    },
+    {
+      "h": "Qué sigue"
+    },
+    {
+      "list": [
+        "Paso de muestra: el comité de presupuesto revisa el costo.",
+        "Paso de muestra: una segunda votación sobre el financiamiento.",
+        "Paso de muestra: se anuncian las rutas de prueba."
+      ]
+    },
+    "Párrafo final de muestra. Una versión real daría la fecha de la próxima sesión y diría cómo pueden opinar los vecinos."
+  ]
+}

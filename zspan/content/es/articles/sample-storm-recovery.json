@@ -1,0 +1,29 @@
+{
+  "title": "Muestra: Después de la tormenta",
+  "dek": "Nota de muestra con un titular muy corto. Un pueblo costero que no existe empieza a limpiar.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: la mayoría de las casas ya tiene luz.",
+    "Muestra: dos calles siguen cerradas.",
+    "Muestra: los refugios siguen abiertos todo el fin de semana."
+  ],
+  "body": [
+    "Párrafo de muestra. Un pueblo costero inventado pasó la mañana limpiando las calles después de una tormenta que nunca ocurrió. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "En un reporte real, este párrafo daría el conteo oficial de casas sin luz y el nombre de la agencia que lo dio. Mientras tanto, los números dirían \"000 casas\".",
+    {
+      "video": "sample-storm-short"
+    },
+    {
+      "h": "Sobre el terreno"
+    },
+    "En esta muestra, voluntarios repartieron agua y cargaron teléfonos en un salón comunitario. Las cuadrillas trabajaron desde el puerto hacia adentro, una cuadra a la vez.",
+    {
+      "quote": "Cita de muestra. Perdimos la cerca y el cobertizo, pero todos en esta calle estamos bien.",
+      "by": "una vecina"
+    },
+    {
+      "h": "Qué hay que vigilar"
+    },
+    "Párrafo final de muestra. Diría cuándo sale el próximo pronóstico y dónde puede encontrar ayuda la gente."
+  ]
+}

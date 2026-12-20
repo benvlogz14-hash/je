@@ -14,7 +14,8 @@
 // The page shows schedule times in each reader's own time zone (js/live.js); the HTML below has New York times
 // for anyone without JavaScript. js/live.js re-reads /data/live.json every minute and switches between the
 // player and the off air screen without a reload.
-const { esc, url, briefItem, videoCard, sectionHead } = require('../lib/h');
+const { esc, url, briefItem, videoCard, sectionHead, t } = require('../lib/h');
+const i18n = require('../lib/i18n');
 
 // youtubeId may be the id itself or a YouTube link to the stream (watch, live, embed, youtu.be or a /channel/UC... link).
 const ytId = (v) => { v = String(v == null ? '' : v).trim(); if (/^[\w-]{6,40}$/.test(v)) return v; const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|embed\/|shorts\/|channel\/)|youtu\.be\/)([\w-]{6,40})/i.exec(v); return m ? m[1] : ''; };
@@ -26,7 +27,7 @@ const ytWatch = (id) => (isChannel(id) ? `https://www.youtube.com/channel/${id}/
 
 // Schedule times are "HH:MM" in New York.
 const mins = (hhmm) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim()); return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
-const clock = (t) => { const h = Math.floor(t / 60) % 24, m = t % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const clock = (mn) => { const h = Math.floor(mn / 60) % 24, m = mn % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? t('AM') : t('PM')}`; };
 const nyMinutesNow = () => {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
   const get = (type) => Number((p.find((x) => x.type === type) || { value: 0 }).value);
@@ -47,7 +48,7 @@ module.exports = function (site, layout) {
   const live = site.live || {};
   const mode = modeOf(live);
   const on = mode !== 'off';
-  const title = live.title || `${site.name} Live`;
+  const title = live.title || t('{name} Live', { name: site.name });
   const sample = mode === 'src' && !!live.sample; // only while the src video is what plays, never over a real stream
   const videos = (site.videos || []).filter((v) => v && v.id && v.title);
   const full = videos.filter((v) => v.kind !== 'short');
@@ -77,64 +78,66 @@ module.exports = function (site, layout) {
   if (curShow && nextShow) {
     const start = mins(curShow.time), len = ((mins(nextShow.time) - start + 1440) % 1440) || 1440, done = (nyMinutesNow() - start + 1440) % 1440;
     const leftMins = Math.max(1, len - done), h = Math.floor(leftMins / 60);
-    prog = { pct: Math.min(100, (done / len) * 100).toFixed(1), left: (h ? `${h} hr ${leftMins % 60 ? `${leftMins % 60} min ` : ''}` : `${leftMins} min `) + 'left' };
+    prog = { pct: Math.min(100, (done / len) * 100).toFixed(1), left: h ? (leftMins % 60 ? t('{h} hr {m} min left', { h, m: leftMins % 60 }) : t('{h} hr left', { h })) : t('{m} min left', { m: leftMins }) };
   }
-  const range = (a, b) => `${clock(mins(a.time))} to ${clock(mins(b.time))} ET`;
+  const range = (a, b) => t('{from} to {to} ET', { from: clock(mins(a.time)), to: clock(mins(b.time)) });
+  // The wordmark on the screen: zspan.live (zspañol.en vivo in Spanish).
+  const word = `${esc(i18n.brand())}<b>.</b><span>${t('live|wordmark')}</span>`;
 
   // The screen inside the frame. Off air: the slate. On air: js/live.js puts the player in (the <noscript> is for browsers without JavaScript).
   const slate = `<div class="lv-slate" data-lv-slate>
-  <p class="lv-chip">Off air</p>
-  <p class="lv-word" aria-hidden="true">zspan<b>.</b><span>live</span></p>
-  <p class="lv-note" data-lv-note>${esc(live.note || 'We are off air right now. Catch the latest video and live updates.')}</p>
-  <p class="lv-actions"><a class="btn" href="${newest ? url.video(newest) : url.videos()}">${newest ? 'Watch the latest video' : 'Watch video'}</a><a class="btn btn-ghost" href="#lv-updates">Live updates</a></p>
+  <p class="lv-chip">${t('Off air')}</p>
+  <p class="lv-word" aria-hidden="true">${word}</p>
+  <p class="lv-note" data-lv-note>${esc(live.note || t('We are off air right now. Catch the latest video and live updates.'))}</p>
+  <p class="lv-actions"><a class="btn" href="${newest ? url.video(newest) : url.videos()}">${newest ? t('Watch the latest video') : t('Watch video')}</a><a class="btn btn-ghost" href="#lv-updates">${t('Live updates')}</a></p>
 </div>`;
   const cover = (href) => `<div class="lv-cover" data-lv-cover>
-  <p class="lv-chip is-on"><i aria-hidden="true"></i>Live</p>
-  <p class="lv-word" aria-hidden="true">zspan<b>.</b><span>live</span></p>
-  ${href ? `<a class="lv-start" href="${esc(href)}" data-lv-start>Watch live</a>` : '<button class="lv-start" type="button" data-lv-start>Watch live</button>'}
-  <p class="lv-cover-note" data-lv-cover-note>${href ? 'Plays from YouTube' : 'Press to start the stream'}</p>
+  <p class="lv-chip is-on"><i aria-hidden="true"></i>${t('Live')}</p>
+  <p class="lv-word" aria-hidden="true">${word}</p>
+  ${href ? `<a class="lv-start" href="${esc(href)}" data-lv-start>${t('Watch live')}</a>` : `<button class="lv-start" type="button" data-lv-start>${t('Watch live')}</button>`}
+  <p class="lv-cover-note" data-lv-cover-note>${href ? t('Plays from YouTube') : t('Press to start the stream')}</p>
 </div>`;
   const noscript = mode === 'src' || mode === 'hls'
-    ? `<noscript><video class="lv-media" controls playsinline${mode === 'src' && data.loop ? ' loop' : ''} preload="none" src="${esc(mode === 'src' ? live.src : live.hlsUrl)}">${fileOk(live.captions) ? `<track kind="captions" srclang="en" label="English" src="${esc(live.captions)}" default>` : ''}</video></noscript>`
+    ? `<noscript><video class="lv-media" controls playsinline${mode === 'src' && data.loop ? ' loop' : ''} preload="none" src="${esc(mode === 'src' ? live.src : live.hlsUrl)}">${fileOk(live.captions) ? `<track kind="captions" srclang="en" label="${esc(t('English'))}" src="${esc(live.captions)}" default>` : ''}</video></noscript>`
     : '';
-  const screen = mode === 'off' ? slate : mode === 'yt' ? cover(ytWatch(ytId(live.youtubeId))) : `<span class="lv-wait" aria-hidden="true">Starting the stream</span>${noscript}`;
+  const screen = mode === 'off' ? slate : mode === 'yt' ? cover(ytWatch(ytId(live.youtubeId))) : `<span class="lv-wait" aria-hidden="true">${t('Starting the stream')}</span>${noscript}`;
 
   // The control strip under the picture (for our own player; YouTube brings its own controls).
   const bar = `<div class="lv-bar" data-lv-bar${mode === 'src' || mode === 'hls' ? '' : ' hidden'}>
-  <button class="lv-ctl" type="button" data-lv-act="play" aria-label="Play">${icon(ICONS.play, ' data-i="play"')}${icon(ICONS.pause, ' data-i="pause"')}</button>
-  <button class="lv-ctl" type="button" data-lv-act="sound" aria-label="Sound" aria-pressed="false">${icon(ICONS.soundOff, ' data-i="off"')}${icon(ICONS.soundOn, ' data-i="on"')}</button>
-  <p class="lv-bar-live"><i aria-hidden="true"></i>Live</p>
-  <button class="lv-ctl lv-cc" type="button" data-lv-act="cc" aria-label="Captions" aria-pressed="true"${fileOk(live.captions) ? '' : ' hidden'}><span aria-hidden="true">CC</span></button>
-  <button class="lv-ctl" type="button" data-lv-act="full" aria-label="Full screen">${icon(ICONS.full, ' data-i="full"')}${icon(ICONS.exit, ' data-i="exit"')}</button>
+  <button class="lv-ctl" type="button" data-lv-act="play" aria-label="${esc(t('Play'))}">${icon(ICONS.play, ' data-i="play"')}${icon(ICONS.pause, ' data-i="pause"')}</button>
+  <button class="lv-ctl" type="button" data-lv-act="sound" aria-label="${esc(t('Sound'))}" aria-pressed="false">${icon(ICONS.soundOff, ' data-i="off"')}${icon(ICONS.soundOn, ' data-i="on"')}</button>
+  <p class="lv-bar-live"><i aria-hidden="true"></i>${t('Live')}</p>
+  <button class="lv-ctl lv-cc" type="button" data-lv-act="cc" aria-label="${esc(t('Captions'))}" aria-pressed="true"${fileOk(live.captions) ? '' : ' hidden'}><span aria-hidden="true">CC</span></button>
+  <button class="lv-ctl" type="button" data-lv-act="full" aria-label="${esc(t('Full screen'))}">${icon(ICONS.full, ' data-i="full"')}${icon(ICONS.exit, ' data-i="exit"')}</button>
 </div>`;
 
-  const nowCard = `<section class="lv-now" aria-label="On now and up next" data-lv-now${on ? '' : ' hidden'}>
+  const nowCard = `<section class="lv-now" aria-label="${esc(t('On now and up next'))}" data-lv-now${on ? '' : ' hidden'}>
   <div class="lv-now-col lv-now-on">
-    <h2 class="lv-now-label"><i aria-hidden="true"></i>On now</h2>
+    <h2 class="lv-now-label"><i aria-hidden="true"></i>${t('On now')}</h2>
     <p class="lv-now-show" data-lv-on-show>${esc(nowName || title)}</p>
     <p class="lv-now-time" data-lv-on-time${curShow && nextShow ? '' : ' hidden'}>${curShow && nextShow ? esc(range(curShow, nextShow)) : ''}</p>
     <p class="lv-now-about" data-lv-on-about${!live.now && curShow && curShow.about ? '' : ' hidden'}>${!live.now && curShow ? esc(curShow.about) : ''}</p>
     <p class="lv-prog" data-lv-prog${prog ? '' : ' hidden'}><span class="lv-prog-bar" aria-hidden="true"><span data-lv-prog-fill${prog ? ` style="width:${prog.pct}%"` : ''}></span></span><span class="lv-prog-left" data-lv-prog-left>${prog ? prog.left : ''}</span></p>
   </div>
   <div class="lv-now-col lv-now-next"${nextShow ? '' : ' hidden'}>
-    <h2 class="lv-now-label">Up next</h2>
+    <h2 class="lv-now-label">${t('Up next')}</h2>
     <p class="lv-now-show" data-lv-next-show>${nextShow ? esc(nextShow.show) : ''}</p>
     <p class="lv-now-time" data-lv-next-time>${nextShow ? esc(clock(mins(nextShow.time)) + ' ET') : ''}</p>
     <p class="lv-now-about" data-lv-next-about${nextShow && nextShow.about ? '' : ' hidden'}>${nextShow ? esc(nextShow.about) : ''}</p>
   </div>
   <div class="lv-now-col lv-now-later"${laterShow ? '' : ' hidden'}>
-    <h2 class="lv-now-label">Later</h2>
+    <h2 class="lv-now-label">${t('Later')}</h2>
     <p class="lv-now-show" data-lv-later-show>${laterShow ? esc(laterShow.show) : ''}</p>
     <p class="lv-now-time" data-lv-later-time>${laterShow ? esc(clock(mins(laterShow.time)) + ' ET') : ''}</p>
     <p class="lv-now-about" data-lv-later-about${laterShow && laterShow.about ? '' : ' hidden'}>${laterShow ? esc(laterShow.about) : ''}</p>
   </div>
-  ${schedule.length ? '<p class="lv-now-foot"><a class="more" href="#lv-schedule">Full schedule <span aria-hidden="true">↓</span></a></p>' : ''}
+  ${schedule.length ? `<p class="lv-now-foot"><a class="more" href="#lv-schedule">${t('Full schedule')} <span aria-hidden="true">↓</span></a></p>` : ''}
 </section>`;
 
   const showRow = (s) => `<li class="lv-show" data-time="${esc(s.time)}"><p class="lv-show-time"><span data-lv-t>${esc(clock(mins(s.time)))}</span></p><p class="lv-show-body"><b class="lv-show-name">${esc(s.show)}</b>${s.about ? `<span class="lv-show-about">${esc(s.about)}</span>` : ''}</p></li>`;
   const scheduleSec = schedule.length ? `<section class="lv-sched-sec" id="lv-schedule" aria-labelledby="lv-sched-h">
-    <header class="sec-head"><h2 id="lv-sched-h">Schedule</h2></header>
-    <p class="lv-tz" data-lv-tz>Times are Eastern Time (New York).</p>
+    <header class="sec-head"><h2 id="lv-sched-h">${t('Schedule')}</h2></header>
+    <p class="lv-tz" data-lv-tz>${t('Times are Eastern Time (New York).')}</p>
     <ol class="lv-sched" data-lv-sched>${schedule.map(showRow).join('')}</ol>
   </section>` : '';
 
@@ -142,9 +145,9 @@ module.exports = function (site, layout) {
   <section class="lv-stage" aria-labelledby="lv-title">
     <div class="wrap">
       <header class="lv-head">
-        <p class="lv-badge" data-lv-status><i aria-hidden="true"></i><span>${on ? 'Live' : 'Off air'}</span></p>
+        <p class="lv-badge" data-lv-status><i aria-hidden="true"></i><span>${on ? t('Live') : t('Off air')}</span></p>
         <h1 class="lv-title" id="lv-title" data-lv-title>${esc(title)}</h1>
-        <p class="lv-sample" data-lv-sample${sample ? '' : ' hidden'}>Sample<span class="lv-sample-x">&nbsp;stream</span></p>
+        <p class="lv-sample" data-lv-sample${sample ? '' : ' hidden'}>${t('Sample')}<span class="lv-sample-x">&nbsp;${t('stream|sample')}</span></p>
       </header>
       <div class="lv-grid">
         <div class="lv-frame" data-lv-frame data-mode="${mode}" data-live="${esc(JSON.stringify(data))}">
@@ -160,16 +163,16 @@ module.exports = function (site, layout) {
   </section>
   <div class="wrap lv-below${scheduleSec ? '' : ' is-solo'}">
     ${scheduleSec}
-    <section class="lv-updates" id="lv-updates" aria-label="Live updates">
-      ${sectionHead('Live updates', url.latest(), 'All updates')}
+    <section class="lv-updates" id="lv-updates" aria-label="${esc(t('Live updates'))}">
+      ${sectionHead(t('Live updates'), url.latest(), t('All updates'))}
       <ol class="briefs" data-briefs data-limit="10">${site.briefs.slice(0, 10).map((b) => briefItem(site, b)).join('')}</ol>
     </section>
   </div>
-  ${row.length ? `<section class="wrap lv-videos" aria-label="Latest video">
-    ${sectionHead('Latest video', url.videos(), 'All video')}
+  ${row.length ? `<section class="wrap lv-videos" aria-label="${esc(t('Latest video'))}">
+    ${sectionHead(t('Latest video'), url.videos(), t('All video'))}
     <div class="lv-vgrid">${row.map((v) => videoCard(site, v, 'std')).join('')}</div>
   </section>` : ''}
 </div>`;
-  return [{ path: 'live/index.html', html: layout(site, { title, description: `Watch ${title}: the ${site.name} 24/7 news stream, what is on now, the schedule and live updates as they happen.`, path: '/live/', body, active: 'live', scripts: ['live.js'],
+  return [{ path: 'live/index.html', html: layout(site, { title, description: t('Watch {title}: the {site} 24/7 news stream, what is on now, the schedule and live updates as they happen.', { title, site: site.name }), path: url.live(), body, active: 'live', scripts: ['live.js'],
     head: '<noscript><style>.lv-bar { display: none !important; }</style></noscript>' /* without JavaScript the browser's own controls do the job */ }) }];
 };

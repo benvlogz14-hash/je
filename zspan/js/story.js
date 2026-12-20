@@ -6,6 +6,8 @@
 
   // The address a reader would pass on: this page as they see it, without tracking extras.
   // In the click-around preview every page shares one address, so the story's own address is used there.
+  // The page's language (js/site.js): Spanish words on the Spanish pages, English as written here otherwise.
+  function t(s) { return window.zspan && window.zspan.t ? window.zspan.t(s) : s; }
   function linkOf(box) {
     var own = box.getAttribute('data-url') || '';
     if (window.ZSPAN_ROUTES && own) return own;
@@ -21,13 +23,13 @@
 
     // The button's words stay short so the row never jumps; screen readers hear the full line.
     function say(ok) {
-      if (label) label.textContent = ok ? 'Copied' : 'Not copied';
-      if (status) status.textContent = ok ? 'Link copied' : 'The link could not be copied';
+      if (label) label.textContent = ok ? t('Copied') : t('Not copied');
+      if (status) status.textContent = ok ? t('Link copied') : t('The link could not be copied');
       clearTimeout(timer);
       timerEl = box;
       timer = setTimeout(function () {
         timerEl = null;
-        if (label) label.textContent = 'Copy link';
+        if (label) label.textContent = t('Copy link');
         if (status) status.textContent = '';
       }, 2200);
     }
@@ -67,7 +69,7 @@
     function play() {
       var f = document.createElement('iframe');
       f.src = src;
-      f.title = fig.getAttribute('data-title') || 'Video';
+      f.title = fig.getAttribute('data-title') || t('Video');
       f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
       f.setAttribute('allowfullscreen', '');
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');

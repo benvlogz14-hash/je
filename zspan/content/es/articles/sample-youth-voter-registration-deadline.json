@@ -1,0 +1,43 @@
+{
+  "title": "Muestra: Lo que debes saber antes de la fecha límite si votas por primera vez",
+  "dek": "Explicación de muestra. Una guía breve con pasos, escrita para quienes votan por primera vez.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. Esta muestra ocupa el lugar de una guía práctica, el tipo de nota que responde una pregunta con claridad. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    {
+      "h": "En pocas palabras"
+    },
+    {
+      "list": [
+        "Paso de muestra uno: confirma tu registro para votar.",
+        "Paso de muestra dos: averigua dónde y cuándo puedes votar.",
+        "Paso de muestra tres: lleva lo que pidan en tu zona.",
+        "Paso de muestra cuatro: planea cómo vas a llegar."
+      ]
+    },
+    "Una guía real enlazaría a la oficina electoral oficial de cada zona. Aquí no aparecen fechas, reglas ni plazos porque es texto de relleno.",
+    {
+      "vimeo": "000000000",
+      "caption": "Muestra: un recorrido breve por los pasos, en Vimeo"
+    },
+    {
+      "embed": "https://www.tiktok.com/@zspan.sample/video/0000000000000000000",
+      "caption": "Muestra: esta guía en 30 segundos"
+    },
+    {
+      "embed": "https://www.instagram.com/p/SAMPLE00000/",
+      "caption": "Muestra: los pasos en una publicación para deslizar"
+    },
+    {
+      "quote": "Cita de muestra. El problema más común que vemos es que la gente lo deja para el último día.",
+      "by": "un trabajador de la oficina electoral"
+    },
+    "Párrafo final de muestra. Llevaría a quienes leen a la fuente oficial y les recordaría que las reglas cambian de un lugar a otro."
+  ],
+  "sources": [
+    {
+      "label": "Fuente de muestra: la oficina electoral oficial"
+    }
+  ],
+  "method": "Texto de muestra. Una guía real diría qué páginas oficiales se revisaron y en qué fecha."
+}

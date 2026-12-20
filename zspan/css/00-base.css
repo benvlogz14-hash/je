@@ -23,6 +23,7 @@
   --stage-card: #ffffff; /* the white rectangles on those bands and on lavender blocks */
   --on-ink: #ffffff;     /* text on a solid ink button or block */
   --on-lav: #ffffff;     /* text on lavender, on red and on the ticker band: white in both modes */
+  --on-lav-label: #ffffff; /* words on small lavender labels and hovers (ink in dark mode, so they stay readable) */
   --ink-fixed: #14121a;  /* ink that stays dark in both modes: text on white or lavender in the header and highlights */
   --frame: #14121a;      /* video frames, pictures still loading, captions, lengths on pictures: dark in both modes */
   --on-frame: #ffffff;
@@ -56,28 +57,32 @@
    It is on when the reader picks it (the switch in the header puts data-theme="dark" on <html>, js/theme.js) or,
    with no choice made, when the phone or computer is set to dark. The two lists below must stay the same.
    Colours not listed (the lavender, the ticker band, white on lavender) are the same in both modes. */
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0f0e13;
-  --surface: #18161e;
-  --surface-2: #211e29;
-  --ink: #f2f0f7;
-  --ink-2: #c9c4d4;
-  --ink-3: #9c96aa;
-  --line: #2c2935;
-  --grey: #1d1b23;
-  --on-ink: #0f0e13;
-  --red: #e0303f;
-  --red-text: #ff5a67;
-  --stage: #2f2856;
-  --stage-card: #18161e;
-  --frame: #24212d;
-  --frame-edge: #b5a4e2;
-  --rule-on-lav: rgba(255, 255, 255, .28);
-  --show-light: none;
-  --show-dark: block;
+@media screen {
+  /* screens only: paper is white, so print always uses the light colours */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0f0e13;
+    --surface: #18161e;
+    --surface-2: #211e29;
+    --ink: #f2f0f7;
+    --ink-2: #c9c4d4;
+    --ink-3: #9c96aa;
+    --line: #2c2935;
+    --grey: #1d1b23;
+    --on-ink: #0f0e13;
+    --red: #dc2e3d;
+    --red-text: #ff5a67;
+    --on-lav-label: #14121a;
+    --stage: #2f2856;
+    --stage-card: #18161e;
+    --frame: #24212d;
+    --frame-edge: #b5a4e2;
+    --rule-on-lav: rgba(255, 255, 255, .28);
+    --show-light: none;
+    --show-dark: block;
+  }
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   /* Only on the site's own pages (the ones with the zspan header): the vault and the editor's preview stay light. */
   :root:not([data-theme="light"]):has(> body > .mast) {
     color-scheme: dark;
@@ -90,8 +95,9 @@
     --line: #2c2935;
     --grey: #1d1b23;
     --on-ink: #0f0e13;
-    --red: #e0303f;
+    --red: #dc2e3d;
     --red-text: #ff5a67;
+    --on-lav-label: #14121a;
     --stage: #2f2856;
     --stage-card: #18161e;
     --frame: #24212d;
@@ -102,7 +108,7 @@
   }
   :root:not([data-theme="light"]):has(> body > .mast) ::selection { background: var(--lav); color: var(--ink-fixed); }
 }
-:root[data-theme="dark"] ::selection { background: var(--lav); color: var(--ink-fixed); }
+@media screen { :root[data-theme="dark"] ::selection { background: var(--lav); color: var(--ink-fixed); } }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
@@ -242,14 +248,18 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 .more { display: inline-flex; align-items: center; font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 5px; }
 .more:hover { text-decoration-color: var(--ink); }
 .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: var(--on-ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; padding: 12px 18px; border: 2px solid var(--ink); }
-.btn:hover { background: var(--lav); border-color: var(--lav); color: var(--on-lav); text-decoration: none; }
+.btn:hover { background: var(--lav); border-color: var(--lav); color: var(--on-lav-label); text-decoration: none; }
 .btn-ghost { background: var(--surface); color: var(--ink); }
 .btn-ghost:hover { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
 
 .art { display: block; position: relative; overflow: hidden; background: var(--lav); container-type: inline-size; }
 .art img { width: 100%; height: 100%; object-fit: cover; }
 .r-16x9 { aspect-ratio: 16 / 9; } .r-4x3 { aspect-ratio: 4 / 3; } .r-1x1 { aspect-ratio: 1; } .r-9x16 { aspect-ratio: 9 / 16; }
-.art-ph { position: absolute; inset: 0; display: grid; place-items: center; font: italic 900 clamp(13px, 12cqi, 44px)/1 var(--display); letter-spacing: -.03em; color: var(--on-lav); text-transform: lowercase; }
+.art-ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(4px, 2.4cqi, 12px); color: var(--on-lav); }
+/* "Photo here": a template for a picture to come. The camera scales with the slot; small thumbnails show only the camera. */
+.art-ph-i { width: clamp(22px, 13cqi, 64px); height: auto; flex: none; }
+.art-ph-t { font: 800 clamp(10px, 3cqi, 14px)/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+@container (max-width: 150px) { .art-ph-t { display: none; } }
 
 .card { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .card-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -356,6 +366,33 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
   .nav-link { font-size: 13px; padding-left: 7px; letter-spacing: .02em; }
   .nav-caret { width: 19px; }
   .trend-date { display: none; }
+}
+/* Just above each of those steps the tabs and the buttons beside search (dark mode, ES / EN) would touch: tighter there. */
+@media (min-width: 1221px) and (max-width: 1300px) {
+  .nav-link { padding-left: 7px; }
+  .nav-caret { width: 19px; }
+}
+@media (min-width: 1061px) and (max-width: 1150px) {
+  .mast-in, .mast-tools { gap: 4px; }
+  .nav-link { font-size: 12.5px; padding-left: 5px; letter-spacing: 0; }
+  .nav-caret { width: 16px; }
+  .live-pill { padding: 0 10px; }
+}
+/* A fourth button beside search (the ES / EN switch beside dark mode): the tabs close up a little more. */
+:where(.mast-in:has(> .mast-tools > :nth-child(4))) .mast-tools { gap: 6px; }
+@media (min-width: 1401px) {
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-link { padding-left: 8px; }
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-caret { width: 21px; }
+}
+@media (min-width: 1151px) and (max-width: 1300px) {
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-link { padding-left: 4px; }
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-caret { width: 16px; }
+}
+@media (min-width: 1061px) and (max-width: 1150px) {
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .mast-tools { gap: 4px; }
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-link { font-size: 12px; }
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .nav-caret { width: 13px; }
+  :where(.mast-in:has(> .mast-tools > :nth-child(4))) .live-pill { padding: 0 8px; letter-spacing: .03em; }
 }
 @media (max-width: 1060px) {
   :root { --mast-h: 58px; --sticky-top: calc(var(--mast-h) + var(--tabs-h)); }

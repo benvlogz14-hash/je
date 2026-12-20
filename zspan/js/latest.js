@@ -11,6 +11,10 @@
   var want = null; // a brief asked for just before this page opened: { id, at }
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  // The page's language (js/site.js): Spanish words, dates and links on the Spanish pages.
+  function t(s, v) { return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  function loc() { return z.locale || 'en-US'; }
+  function cap(s) { return z.lang === 'es' ? s.charAt(0).toUpperCase() + s.slice(1) : s; } // Spanish day names: a capital at the start of a heading
   function onePage() { return !!window.ZSPAN_ROUTES; } // the click-around preview: its address bar belongs to the preview
   function calm() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function okTime(iso) { return !!iso && !isNaN(new Date(iso)); }
@@ -24,11 +28,11 @@
   function dayKey(iso) { return okTime(iso) ? new Date(iso).toLocaleDateString('en-CA', { timeZone: TZ }) : ''; }
   // ["Today", "Sunday, December 20"], ["Yesterday", ...], or ["Friday", "December 18, 2026"] for older days.
   function dayParts(key) {
-    if (!key) return ['Earlier', ''];
+    if (!key) return [t('Earlier'), ''];
     var d = new Date(key + 'T12:00:00Z');
-    var near = key === dayKey(Date.now()) ? 'Today' : key === dayKey(Date.now() - 86400000) ? 'Yesterday' : '';
-    if (near) return [near, d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })];
-    return [d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }), d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })];
+    var near = key === dayKey(Date.now()) ? t('Today') : key === dayKey(Date.now() - 86400000) ? t('Yesterday') : '';
+    if (near) return [near, cap(d.toLocaleDateString(loc(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }))];
+    return [cap(d.toLocaleDateString(loc(), { weekday: 'long', timeZone: 'UTC' })), d.toLocaleDateString(loc(), { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })];
   }
   function dayHead(h, key) {
     var parts = dayParts(key);
@@ -45,30 +49,31 @@
     li.setAttribute('data-section', b.section || '');
     var top = el('p', 'brief-top lt-top');
     if (okTime(b.time)) {
-      top.appendChild(el('span', 'lt-clock', new Date(b.time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'));
+      top.appendChild(el('span', 'lt-clock', new Date(b.time).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'));
       if (z.briefTime) top.appendChild(z.briefTime(b.time, 'brief-time lt-ago'));
     }
     if (b.section) {
       var name = S.names[b.section] || b.sectionName, sec = el(S.names[b.section] ? 'a' : 'span', 'brief-sec lt-sec', name || b.section);
-      if (S.names[b.section]) sec.setAttribute('href', '/section/' + encodeURIComponent(b.section) + '/');
+      if (S.names[b.section]) sec.setAttribute('href', (z.href || String)('/section/' + encodeURIComponent(b.section) + '/'));
       top.appendChild(sec);
     }
     li.appendChild(top);
     var text = el('p', 'brief-text lt-text');
-    if (b.breaking) { text.appendChild(el('b', 'tag-breaking', 'Breaking')); text.appendChild(document.createTextNode(' ')); }
+    if (b.inEnglish) text.setAttribute('lang', 'en');
+    if (b.breaking) { text.appendChild(el('b', 'tag-breaking', t('Breaking'))); text.appendChild(document.createTextNode(' ')); }
     text.appendChild(document.createTextNode(b.text));
     li.appendChild(text);
     var acts = el('p', 'lt-acts'), link = safe(b.link);
     if (link) {
-      var more = el('a', 'lt-more', 'Read more '), arrow = el('span', '', '\u2192');
+      var more = el('a', 'lt-more', t('Read more') + ' '), arrow = el('span', '', '\u2192');
       arrow.setAttribute('aria-hidden', 'true');
       more.appendChild(arrow);
       more.setAttribute('href', link);
       acts.appendChild(more);
     }
-    var copy = el('a', 'lt-copy', 'Copy link');
+    var copy = el('a', 'lt-copy', t('Copy link'));
     copy.setAttribute('href', '#b-' + b.id);
-    copy.setAttribute('aria-label', 'Copy a link to this update');
+    copy.setAttribute('aria-label', t('Copy a link to this update'));
     acts.appendChild(copy);
     li.appendChild(acts);
     return li;
@@ -139,17 +144,17 @@
     if (!waiting && S.pending.length) return release(false); // nothing the reader can see would move: just add them
     if (S.newBtn) {
       S.newBtn.hidden = !waiting;
-      if (waiting) S.newBtn.textContent = waiting === 1 ? '1 new update' : waiting + ' new updates';
+      if (waiting) S.newBtn.textContent = waiting === 1 ? t('1 new update') : t('{n} new updates', { n: waiting });
     }
     var older = S.rest.filter(function (b) { return match(b.section); }).length;
     if (S.data) { // until the data is in, the page's own Show older button stays as it was built
       if (S.older) S.older.hidden = !older;
-      if (S.olderBtn && older) S.olderBtn.textContent = 'Show ' + Math.min(older, S.page) + ' older ' + (Math.min(older, S.page) === 1 ? 'update' : 'updates');
+      if (S.olderBtn && older) S.olderBtn.textContent = Math.min(older, S.page) === 1 ? t('Show 1 older update') : t('Show {n} older updates', { n: Math.min(older, S.page) });
       if (S.end) S.end.hidden = !!older || !shown;
     }
     if (S.none) {
       S.none.hidden = shown > 0 || waiting > 0 || older > 0;
-      if (!shown) S.none.textContent = S.filter ? 'No updates in this section yet.' : 'No updates yet. Check back soon.';
+      if (!shown) S.none.textContent = S.filter ? t('No updates in this section yet.') : t('No updates yet. Check back soon.');
     }
   }
 
@@ -241,7 +246,7 @@
     var firstLook = !S.data;
     S.data = list;
     // Said in Eastern time, like every clock in the feed.
-    if (S.checked && at && at.toLocaleTimeString) S.checked.textContent = 'Last checked ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET.';
+    if (S.checked && at && at.toLocaleTimeString) S.checked.textContent = t('Last checked {time} ET.', { time: at.toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit', timeZone: TZ }) });
     var here = {};
     list.forEach(function (b) { here[b.id] = b; });
     steady(function () {
@@ -270,16 +275,16 @@
 
   function copyLink(a) {
     var li = a.closest('.lt-item'), hash = a.getAttribute('href');
-    var link = onePage() ? location.href.split('#')[0] + '#latest' : location.origin + location.pathname + hash;
+    var link = onePage() ? location.href.split('#')[0] + (z.lang === 'es' ? '#es-latest' : '#latest') : location.origin + location.pathname + hash;
     if (!onePage()) { try { history.replaceState(null, '', hash); } catch (err) { /* fine */ } }
     if (li) mark(li);
     var done = function (ok) {
       if (!S) return;
-      if (S.copied && S.copied !== a) S.copied.textContent = 'Copy link';
+      if (S.copied && S.copied !== a) S.copied.textContent = t('Copy link');
       clearTimeout(S.copyTimer);
       S.copied = a;
-      a.textContent = ok ? 'Link copied' : onePage() ? 'Not copied' : 'Link is in the address bar';
-      S.copyTimer = setTimeout(function () { a.textContent = 'Copy link'; }, 2200);
+      a.textContent = ok ? t('Link copied') : onePage() ? t('Not copied') : t('Link is in the address bar');
+      S.copyTimer = setTimeout(function () { a.textContent = t('Copy link'); }, 2200);
     };
     var old = function () { // browsers without the clipboard permission
       var t = document.createElement('textarea'), ok = false;
@@ -335,13 +340,13 @@
       if (S.data) { focusOn(older()); return; }
       // The data has not arrived yet (slow or lost connection): ask again and wait for it.
       S.wantOlder = true;
-      if (S.olderNote) S.olderNote.textContent = 'Loading older updates...';
+      if (S.olderNote) S.olderNote.textContent = t('Loading older updates...');
       if (z.checkBriefs) z.checkBriefs();
       clearTimeout(S.olderTimer);
       S.olderTimer = setTimeout(function () {
         if (S !== me || !S.wantOlder) return;
         S.wantOlder = false;
-        if (S.olderNote) S.olderNote.textContent = 'Older updates could not load. Check your connection and try again.';
+        if (S.olderNote) S.olderNote.textContent = t('Older updates could not load. Check your connection and try again.');
       }, 6000);
     });
     feed.addEventListener('click', function (e) {
@@ -371,7 +376,7 @@
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    var m = a ? /^\/latest\/#b-(.+)$/.exec(a.getAttribute('href') || '') : null;
+    var m = a ? /^(?:\/es)?\/latest\/#b-(.+)$/.exec(a.getAttribute('href') || '') : null;
     if (!m) return;
     var id = m[1];
     try { id = decodeURIComponent(id); } catch (err) { /* use it as written */ }

@@ -1,0 +1,27 @@
+{
+  "title": "zspañol En Vivo",
+  "now": "Transmisión de muestra",
+  "note": "Nuestra transmisión 24/7 viene en camino. Mientras tanto, mira los videos más recientes y las actualizaciones al minuto.",
+  "schedule": [
+    {
+      "time": "07:00",
+      "show": "El Span de la Mañana",
+      "about": "Las noticias de la noche en 30 minutos."
+    },
+    {
+      "time": "12:00",
+      "show": "Resumen del Mediodía",
+      "about": "Lo que cambió desde la mañana."
+    },
+    {
+      "time": "18:00",
+      "show": "El Span",
+      "about": "Las noticias principales del día, con los periodistas que las cubrieron."
+    },
+    {
+      "time": "21:00",
+      "show": "Fuera de Horario",
+      "about": "Entrevistas y conversaciones largas."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "title": "Muestra: Los inquilinos también quieren una calefacción más limpia. Por qué es más difícil de lo que parece y qué están probando algunos propietarios",
+  "dek": "Reportaje de muestra con un titular largo, para probar cómo se acomodan tres líneas de título en un teléfono.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. Esta muestra imagina un reportaje sobre inquilinos que quieren pagar menos de energía, pero no son dueños del edificio donde viven. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "Una versión real empezaría con una persona y su apartamento. Después explicaría el problema para todos los que están en la misma situación.",
+    {
+      "h": "El problema dividido"
+    },
+    "En este ejemplo inventado, el propietario paga el equipo y el inquilino paga la factura. Es decir, quien gastaría el dinero no es quien ahorraría.",
+    {
+      "quote": "Cita de muestra. Cambiaría mañana mismo si la decisión fuera mía.",
+      "by": "una inquilina"
+    },
+    {
+      "h": "Ideas que se están probando"
+    },
+    {
+      "list": [
+        "Idea de muestra: repartir el ahorro entre el dueño y el inquilino.",
+        "Idea de muestra: subsidios para edificios completos.",
+        "Idea de muestra: equipos pequeños que el inquilino se puede llevar cuando se muda."
+      ]
+    },
+    "Párrafo de muestra sobre el costo. Cualquier precio en una nota real vendría de una fuente con nombre. Aquí aparece como \"000\" para mostrar dónde iría.",
+    "Párrafo final de muestra que vuelve a la persona del inicio y cuenta qué piensa hacer este invierno."
+  ]
+}

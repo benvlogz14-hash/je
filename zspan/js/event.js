@@ -30,13 +30,16 @@
 
   // ---- Small helpers ----
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = String(text); return n; }
+  // The page's language (js/site.js): Spanish words, dates and links on the Spanish pages.
+  function t(s, v) { return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  function loc() { return z.locale || 'en-US'; }
   function onePage() { return !!window.ZSPAN_ROUTES; } // the click-around preview: its address bar belongs to the preview
   function calm() { return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); }
   function list(x) { return Array.isArray(x) ? x : []; }
   function has(v) { return typeof v === 'string' ? v.trim() !== '' : v != null && v !== false; }
   function okTime(iso) { return has(iso) && !isNaN(new Date(iso)); }
   function okLink(u) { return typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(u); }
-  function plural(n, one) { return n + ' ' + (n === 1 ? one : one + 's'); }
+  function plural(n, one) { return t(n === 1 ? '{n} ' + one : '{n} ' + one + 's', { n: n }); }
   function q(sel) { return S.root.querySelector(sel); }
   function setText(node, text) { if (node && has(text) && node.textContent !== String(text)) node.textContent = String(text); }
   function ago(node) { if (node && z.times) z.times(node); }
@@ -44,7 +47,7 @@
   // ---- The same rules as lib/event.js ----
   function blocks(x) { return Array.isArray(x && x.body) ? x.body : typeof (x && x.body) === 'string' ? x.body.split(/\n\s*\n/) : []; }
   function kindOf(x) { return x.kind === 'key' ? 'key' : x.kind === 'catchup' ? 'catchup' : x.kind === 'correction' ? 'fix' : ''; }
-  var KIND_LABEL = { key: 'Key moment', catchup: 'Catch up', fix: 'Correction' };
+  var KIND_LABEL = { key: 'Key moment', catchup: 'Catch up', fix: 'Correction' }; // through t() when shown
   function clip(s, n) {
     s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
     return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '\u2026';
@@ -92,9 +95,13 @@
     dayFmt.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
     return p.year + '-' + p.month + '-' + p.day;
   }
-  function dayName(key) { return key ? new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'Earlier'; }
-  function clock(iso) { return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'; }
-  function date(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ }); }
+  function dayName(key) {
+    if (!key) return t('Earlier');
+    var s = new Date(key + 'T12:00:00Z').toLocaleDateString(loc(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    return z.lang === 'es' ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  }
+  function clock(iso) { return new Date(iso).toLocaleTimeString(loc(), { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET'; }
+  function date(iso) { return new Date(iso).toLocaleDateString(loc(), { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ }); }
   function stamp(iso) { return clock(iso) + ' \u00b7 ' + date(iso); } // the words of time() in lib/h.js
   function dur(sec) { sec = Math.round(sec || 0); var s = sec % 60; return Math.floor(sec / 60) + ':' + (s < 10 ? '0' : '') + s; }
   function ytId(v) {
@@ -125,13 +132,13 @@
     var v = info && info[id];
     if (!v || !has(v.title)) return null;
     var a = el('a', 'lv-ev-vid');
-    a.setAttribute('href', '/video/' + encodeURIComponent(id) + '/');
+    a.setAttribute('href', (z.href || String)('/video/' + encodeURIComponent(id) + '/'));
     a.setAttribute('data-ev-media', 'v:' + id);
     var art = el('span', 'lv-ev-vid-art');
     if (okLink(v.poster) || /^assets\//.test(v.poster || '')) { var img = el('img'); img.src = v.poster; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; art.appendChild(img); }
     art.appendChild(icon());
     var body = el('span', 'lv-ev-vid-body');
-    body.appendChild(el('span', 'lv-ev-vid-label', 'Watch' + (v.duration ? ' \u00b7 ' + dur(v.duration) : '')));
+    body.appendChild(el('span', 'lv-ev-vid-label', t('Watch') + (v.duration ? ' \u00b7 ' + dur(v.duration) : '')));
     body.appendChild(el('strong', '', v.title));
     a.appendChild(art);
     a.appendChild(body);
@@ -146,7 +153,7 @@
     var fig = el('figure', 'lv-ev-embed');
     fig.setAttribute('data-ev-media', kind + ':' + id);
     fig.setAttribute('data-ev-embed', src);
-    fig.setAttribute('data-ev-title', cap || name + ' video');
+    fig.setAttribute('data-ev-title', cap || t('{name} video', { name: name }));
     var a = el('a', 'lv-ev-vid lv-ev-embed-go');
     a.setAttribute('href', open);
     a.setAttribute('target', '_blank');
@@ -154,9 +161,9 @@
     var art = el('span', 'lv-ev-vid-art');
     art.appendChild(icon());
     var body = el('span', 'lv-ev-vid-body');
-    body.appendChild(el('span', 'lv-ev-vid-label', 'Video \u00b7 ' + name));
-    body.appendChild(el('strong', '', cap || 'Play the ' + name + ' video'));
-    body.appendChild(el('span', 'lv-ev-embed-note', 'Loads from ' + name + ' when you press play'));
+    body.appendChild(el('span', 'lv-ev-vid-label', t('Video \u00b7 {name}', { name: name })));
+    body.appendChild(el('strong', '', cap || t('Play the {name} video', { name: name })));
+    body.appendChild(el('span', 'lv-ev-embed-note', t('Loads from {name} when you press play', { name: name })));
     a.appendChild(art);
     a.appendChild(body);
     fig.appendChild(a);
@@ -170,9 +177,9 @@
     a.setAttribute('rel', 'noopener');
     a.setAttribute('data-ev-media', 'e:' + link);
     var body = el('span', 'lv-ev-vid-body');
-    body.appendChild(el('span', 'lv-ev-vid-label', known ? known[1] : 'On ' + host));
+    body.appendChild(el('span', 'lv-ev-vid-label', known ? t(known[1]) : t('On {host}', { host: host })));
     if (has(b.caption)) body.appendChild(el('strong', '', b.caption));
-    body.appendChild(el('span', 'lv-ev-embed-note', 'Opens ' + host + ' in a new tab'));
+    body.appendChild(el('span', 'lv-ev-embed-note', t('Opens {host} in a new tab', { host: host })));
     a.appendChild(body);
     return a;
   }
@@ -239,7 +246,7 @@
     var card = el('div', 'lv-ev-card');
     if (kind) {
       var tags = el('p', 'lv-ev-tags');
-      tags.appendChild(el('span', 'lv-ev-tag is-' + kind, KIND_LABEL[kind]));
+      tags.appendChild(el('span', 'lv-ev-tag is-' + kind, t(KIND_LABEL[kind])));
       card.appendChild(tags);
     }
     if (has(x.title)) card.appendChild(el('h4', 'lv-ev-h', x.title));
@@ -247,11 +254,11 @@
     blocks(x).forEach(function (b) { var n = block(b, info); if (n) body.appendChild(n); });
     if (body.firstChild) card.appendChild(body);
     var foot = el('p', 'lv-ev-foot');
-    if (has(x.by)) foot.appendChild(el('span', 'lv-ev-by', 'By ' + x.by));
-    var copy = el('a', 'lv-ev-copy', 'Copy link');
+    if (has(x.by)) foot.appendChild(el('span', 'lv-ev-by', t('By {name}', { name: x.by })));
+    var copy = el('a', 'lv-ev-copy', t('Copy link'));
     copy.setAttribute('href', '#e-' + id);
     copy.setAttribute('data-ev-copy', '');
-    copy.setAttribute('aria-label', 'Copy link to this update');
+    copy.setAttribute('aria-label', t('Copy link to this update'));
     foot.appendChild(copy);
     card.appendChild(foot);
     art.appendChild(card);
@@ -269,7 +276,7 @@
     a.setAttribute('href', '#e-' + x.id);
     when.appendChild(timeEl(x.time, 'lv-ev-keys-ago'));
     when.appendChild(el('span', 'lv-ev-clock', clock(x.time)));
-    if (fresh) when.appendChild(el('span', 'lv-ev-keys-new', 'New'));
+    if (fresh) when.appendChild(el('span', 'lv-ev-keys-new', t('New')));
     a.appendChild(when);
     a.appendChild(el('span', 'lv-ev-keys-text', line(x, 90)));
     li.appendChild(a);
@@ -277,7 +284,7 @@
   }
   function badge(live) {
     var b = el('span', 'lv-ev-badge ' + (live ? 'is-live' : 'is-ended'));
-    if (live) { b.appendChild(icon()); b.appendChild(document.createTextNode('Live')); } else b.textContent = 'Coverage ended';
+    if (live) { b.appendChild(icon()); b.appendChild(document.createTextNode(t('Live'))); } else b.textContent = t('Coverage ended');
     return b;
   }
 
@@ -429,8 +436,8 @@
     var up = S.pending.filter(shows).length, down = S.below.length;
     b.hidden = !up && !down;
     b.classList.toggle('is-down', !up && down > 0);
-    if (up) b.textContent = up === 1 ? '1 new update' : up + ' new updates';
-    else if (down) b.textContent = down === 1 ? '1 new update below' : down + ' new updates below';
+    if (up) b.textContent = up === 1 ? t('1 new update') : t('{n} new updates', { n: up });
+    else if (down) b.textContent = down === 1 ? t('1 new update below') : t('{n} new updates below', { n: down });
   }
   function watchBelow(made) {
     if (!made.length || !('IntersectionObserver' in window)) return;
@@ -461,7 +468,7 @@
       var shown = made.filter(function (li) { return !li.hidden; });
       // Oldest first and reading further up: they went in out of sight, so the button points down to them.
       if (inFeed) watchBelow(shown.filter(function (li) { return li.getBoundingClientRect().top > window.innerHeight - 60; }));
-      if (shown.length) say(plural(shown.length, 'new update') + ' added.');
+      if (shown.length) say(shown.length === 1 ? t('1 new update added.') : t('{n} new updates added.', { n: shown.length }));
     }
     return made;
   }
@@ -475,7 +482,7 @@
     scrollToNode(first, true);
     first.setAttribute('tabindex', '-1');
     first.focus({ preventScroll: true }); // the keyboard carries on from the newest update
-    say(plural(made.length, 'new update') + ' shown.');
+    say(made.length === 1 ? t('1 new update shown.') : t('{n} new updates shown.', { n: made.length }));
   }
   function goBelow() {
     var first = S.below.slice().sort(function (a, b) { return a.getBoundingClientRect().top - b.getBoundingClientRect().top; })[0];
@@ -524,7 +531,7 @@
     box.classList.toggle('is-short', fold);
     btn.hidden = !S.live || n <= FIRST;
     btn.setAttribute('aria-expanded', String(!fold));
-    btn.textContent = fold ? 'Show all ' + n : 'Show fewer';
+    btn.textContent = fold ? t('Show all {n}', { n: n }) : t('Show fewer');
   }
   function keysState(x) { var li = find(x.id); return li && li.classList.contains('is-new') ? 1 : 0; }
   function keys() {
@@ -564,28 +571,28 @@
   }
   function updated(iso) {
     if (!okTime(iso)) return;
-    var t = q('.lv-ev-upd-time');
-    if (!t) {
+    var tm = q('.lv-ev-upd-time');
+    if (!tm) {
       var facts = q('.lv-ev-facts');
       if (!facts) return;
-      var box = el('span', 'lv-ev-upd'), label = el('span', '', S.live ? 'Updated' : 'Last update');
+      var box = el('span', 'lv-ev-upd'), label = el('span', '', S.live ? t('Updated') : t('Last update'));
       label.setAttribute('data-ev-upd-label', '');
-      t = timeEl(iso, 'lv-ev-upd-time');
+      tm = timeEl(iso, 'lv-ev-upd-time');
       box.appendChild(label);
       box.appendChild(document.createTextNode(' '));
-      box.appendChild(t);
+      box.appendChild(tm);
       facts.insertBefore(box, facts.firstChild);
-    } else if (t.getAttribute('datetime') === iso) return;
-    t.setAttribute('datetime', iso);
-    t.title = stamp(iso);
-    t.textContent = stamp(iso);
-    ago(t.parentNode);
+    } else if (tm.getAttribute('datetime') === iso) return;
+    tm.setAttribute('datetime', iso);
+    tm.title = stamp(iso);
+    tm.textContent = stamp(iso);
+    ago(tm.parentNode);
   }
   function began(data) {
     var p = q('[data-ev-began]');
     if (!p || !okTime(data.started)) return;
     var from = clock(data.started) + ', ' + date(data.started);
-    setText(p, S.live ? 'Live coverage began at ' + from + '.' : 'Live coverage ran from ' + from + (okTime(data.updated) ? ' to ' + clock(data.updated) + ', ' + date(data.updated) : '') + '.');
+    setText(p, S.live ? t('Live coverage began at {from}.', { from: from }) : okTime(data.updated) ? t('Live coverage ran from {from} to {to}.', { from: from, to: clock(data.updated) + ', ' + date(data.updated) }) : t('Live coverage ran from {from}.', { from: from }));
   }
   // Coverage is over: say so at the top, and stop checking.
   function end(data) {
@@ -598,7 +605,7 @@
     var next = q('[data-ev-next]');
     if (next && data.next && okLink(data.next.href)) {
       next.setAttribute('href', data.next.href);
-      next.textContent = (has(data.next.label) ? String(data.next.label) : 'Keep reading') + ' ';
+      next.textContent = (has(data.next.label) ? String(data.next.label) : t('Keep reading')) + ' ';
       var arrow = el('span', '', '\u2192');
       arrow.setAttribute('aria-hidden', 'true');
       next.appendChild(arrow);
@@ -606,15 +613,16 @@
     var ended = q('[data-ev-ended]');
     if (ended) ended.hidden = false;
     var label = q('[data-ev-upd-label]');
-    if (label) label.textContent = 'Last update';
+    if (label) label.textContent = t('Last update');
     var h = q('[data-ev-know-h]');
-    if (h) h.textContent = 'What happened';
+    if (h) h.textContent = t('What happened');
     if (me.auto) me.auto.hidden = true;
     shortKnow();
     began(data);
-    me.title = me.title.replace(/^Live: /, '');
+    var pre = t('Live: ');
+    if (me.title.indexOf(pre) === 0) me.title = me.title.slice(pre.length);
     if (!me.unseen) document.title = me.title;
-    say('This live coverage has ended.');
+    say(t('This live coverage has ended.'));
   }
 
   // ---- Reading the newest version of the page ----
@@ -646,7 +654,7 @@
     var made = arrive(false);
     button();
     var waiting = me.pending.filter(shows).length;
-    if (waiting > before && waiting) say(plural(waiting, 'new update') + ' waiting. Press the button at the top of the updates to show ' + (waiting === 1 ? 'it.' : 'them.'));
+    if (waiting > before && waiting) say(waiting === 1 ? t('1 new update waiting. Press the button at the top of the updates to show it.') : t('{n} new updates waiting. Press the button at the top of the updates to show them.', { n: waiting }));
     var fresh = made.filter(function (li) { return !li.hidden; }).length + Math.max(0, waiting - before);
     if (fresh && document.hidden) { me.unseen = (me.unseen || 0) + fresh; document.title = '(' + me.unseen + ') ' + me.title; }
     if (me.wantId) { var id = me.wantId; me.wantId = ''; jump(id, { focus: true }); }
@@ -676,7 +684,7 @@
     if (!me || !me.live || me.busy || !window.fetch) return;
     me.busy = true;
     me.lastAt = Date.now();
-    fetch('/data/events/' + encodeURIComponent(me.slug) + '.json', { cache: 'no-store' }).then(function (r) {
+    fetch((z.data || String)('/data/events/' + encodeURIComponent(me.slug) + '.json'), { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error(String(r.status));
       return r.text();
     }).then(function (text) {
@@ -694,7 +702,7 @@
     var n = S && S.auto;
     if (!n || !S.live) return;
     n.classList.toggle('is-off', off);
-    n.textContent = off ? 'Offline: updates paused' : 'This page updates by itself';
+    n.textContent = off ? t('Offline: updates paused') : t('This page updates by itself');
   }
 
   // ---- The reader's own moves ----
@@ -772,14 +780,14 @@
     mark(li);
     copyText(link, function (ok) {
       if (S !== me) return;
-      if (me.copied && me.copied !== a) { me.copied.textContent = 'Copy link'; me.copied.classList.remove('is-done'); }
+      if (me.copied && me.copied !== a) { me.copied.textContent = t('Copy link'); me.copied.classList.remove('is-done'); }
       clearTimeout(me.copyTimer);
       me.copied = a;
-      a.textContent = ok ? 'Link copied' : onePage() ? 'Could not copy' : 'Link is in the address bar';
+      a.textContent = ok ? t('Link copied') : onePage() ? t('Could not copy') : t('Link is in the address bar');
       a.classList.add('is-done');
       a.focus({ preventScroll: true });
       say(a.textContent);
-      me.copyTimer = setTimeout(function () { a.textContent = 'Copy link'; a.classList.remove('is-done'); }, 2400);
+      me.copyTimer = setTimeout(function () { a.textContent = t('Copy link'); a.classList.remove('is-done'); }, 2400);
     });
   }
   function share(btn) {
@@ -788,11 +796,11 @@
     var label = btn.querySelector('[data-ev-share-label]') || btn;
     var copied = function (ok) {
       if (S !== me) return;
-      label.textContent = ok ? 'Link copied' : 'Could not copy';
+      label.textContent = ok ? t('Link copied') : t('Could not copy');
       btn.classList.add('is-done');
       say(label.textContent);
       clearTimeout(me.shareTimer);
-      me.shareTimer = setTimeout(function () { label.textContent = 'Share'; btn.classList.remove('is-done'); }, 2400);
+      me.shareTimer = setTimeout(function () { label.textContent = t('Share'); btn.classList.remove('is-done'); }, 2400);
     };
     if (navigator.share && !onePage()) {
       navigator.share({ title: title, url: link }).catch(function (e) { if (!e || e.name !== 'AbortError') copyText(link, copied); });
@@ -804,7 +812,7 @@
     if (window.zspanPlayer && window.zspanPlayer.pauseAll) window.zspanPlayer.pauseAll(null);
     var box = el('div', 'lv-ev-frame'), f = el('iframe');
     f.src = src;
-    f.title = fig.getAttribute('data-ev-title') || 'Video';
+    f.title = fig.getAttribute('data-ev-title') || t('Video');
     f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
     box.appendChild(f);

@@ -20,7 +20,7 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-page.is-off .lv-grid { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------- The player: an ink frame around a 16:9 screen, with the control strip under the picture ---------- */
-.lv-frame { position: relative; min-width: 0; background: var(--frame); padding: 6px; }
+.lv-frame { position: relative; min-width: 0; background: var(--frame); padding: 6px; outline: 2px solid var(--frame-edge); outline-offset: -2px; }
 /* The screen is 16:9 (the ::before sets the height) but grows if the slate needs more room on a small phone. */
 .lv-screen { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--frame); overflow: hidden; container-type: inline-size; }
 .lv-screen::before { content: ''; grid-area: 1 / 1; padding-top: 56.25%; pointer-events: none; }
@@ -65,11 +65,11 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-bar-live { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 0 12px; font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 .lv-bar-live i { flex: none; width: 9px; height: 9px; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
 .lv-bar.is-paused .lv-bar-live i { background: var(--ink-3); animation: none; } /* paused: not live for you right now */
-.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); }
+.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); outline: 0; }
 .lv-frame:fullscreen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:fullscreen .lv-screen::before { display: none; }
 .lv-frame:fullscreen .lv-bar { padding: 4px 12px; background: var(--frame); }
-.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); width: 100%; height: 100%; }
+.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); outline: 0; width: 100%; height: 100%; }
 .lv-frame:-webkit-full-screen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:-webkit-full-screen .lv-screen::before { display: none; }
 

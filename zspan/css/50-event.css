@@ -33,7 +33,7 @@
 .lv-ev-share { flex: none; min-height: 44px; padding: 0 14px; }
 .lv-ev-share::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor; -webkit-mask: var(--lv-ev-share) center / contain no-repeat; mask: var(--lv-ev-share) center / contain no-repeat; }
 /* Coverage is over: a solid lavender block says so, with the way onward on a white rectangle. */
-.lv-ev-ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-top: 14px; padding: 14px 16px; background: var(--lav); color: var(--on-lav); }
+.lv-ev-ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-top: 14px; padding: 14px 16px; background: var(--stage); color: var(--on-lav); }
 .lv-ev-ended strong { font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.08; }
 .lv-ev-ended a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; background: var(--stage-card); color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
 .lv-ev-ended a:hover { background: var(--ink); color: var(--on-ink); text-decoration: none; }
@@ -44,7 +44,7 @@
 .lv-ev-know-col { border-top: 4px solid var(--ink); }
 .lv-ev-know h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
 .lv-ev-know-col > h2 { padding-top: 12px; }
-.lv-ev-know-flag { padding: 4px 7px 3px; background: var(--lav); color: var(--on-lav); font-size: 12px; font-weight: 900; letter-spacing: .08em; line-height: 1; }
+.lv-ev-know-flag { padding: 4px 7px 3px; background: var(--lav); color: var(--on-lav-label); font-size: 12px; font-weight: 900; letter-spacing: .08em; line-height: 1; }
 /* Phones show the first two points; this opens the rest. It sits on the heading's row, its tap area reaching up into the gap above. */
 .lv-ev-know-col { position: relative; }
 .lv-ev-know-all { position: absolute; top: 0; right: 0; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 6px 0 0 16px; border: 0; background: none; color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: .08em; line-height: 1; text-transform: uppercase; white-space: nowrap; }
@@ -127,7 +127,7 @@
 .lv-ev-card { min-width: 0; }
 .lv-ev-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
 .lv-ev-tag { display: inline-flex; align-items: center; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
-.lv-ev-tag.is-key { padding: 6px 9px 5px; background: var(--lav); color: var(--on-lav); font-weight: 900; font-size: 12.5px; } /* a key moment: the solid lavender block */
+.lv-ev-tag.is-key { padding: 6px 9px 5px; background: var(--lav); color: var(--on-lav-label); font-weight: 900; font-size: 12.5px; } /* a key moment: the solid lavender block */
 .lv-ev-tag.is-catchup::before { content: ''; flex: none; width: 9px; height: 9px; margin-right: 7px; background: var(--lav); }
 .lv-ev-tag.is-fix { padding: 4px 7px 3px; border: 2px solid var(--ink); }
 .lv-ev-h { margin: 0; font-weight: 800; font-stretch: 88%; font-size: 21px; line-height: 1.12; letter-spacing: -.012em; text-wrap: balance; overflow-wrap: break-word; }
@@ -355,7 +355,7 @@
 .lv-ev-strip-item:hover .lv-ev-strip-line { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
 .lv-ev-strip-when { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-height: 18px; }
 .lv-ev-strip-time { font-size: 13px; font-weight: 800; line-height: 1; white-space: nowrap; }
-.lv-ev-strip-kind { padding: 4px 6px 3px; background: var(--lav); color: var(--on-lav); font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.lv-ev-strip-kind { padding: 4px 6px 3px; background: var(--lav); color: var(--on-lav-label); font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
 .lv-ev-strip-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 800; font-stretch: 90%; font-size: 16px; line-height: 1.18; letter-spacing: -.008em; overflow-wrap: break-word; }
 /* On the Live coverage page the band is a block with the full title on top. */
 .lv-ev-strip.is-block { margin: 0; overflow: hidden; }

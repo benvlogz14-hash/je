@@ -1,0 +1,162 @@
+{
+  "title": "Muestra: Se va la luz en gran parte de una ciudad inventada mientras las cuadrillas trabajan toda la noche",
+  "short": "Apagón",
+  "dek": "Cobertura en vivo de muestra de un evento que nunca pasó. Enseña cómo llegan actualizaciones breves y con hora al inicio de esta página mientras una noticia sigue en desarrollo.",
+  "summary": [
+    "Muestra: una gran parte de una ciudad inventada se quedó sin luz tarde por la noche.",
+    "Muestra: la compañía eléctrica dice que la causa probable es una falla en una subestación. No se reportan heridos.",
+    "Muestra: cerca del 00 por ciento de las casas afectadas ya tiene luz. Los dos hospitales siguieron abiertos con energía de respaldo.",
+    "Muestra: hay centros abiertos para cargar teléfonos y calentarse en 0 barrios."
+  ],
+  "unknowns": [
+    "Muestra: qué causó la falla en la subestación.",
+    "Muestra: cuándo volverá la luz a los últimos barrios.",
+    "Muestra: si las escuelas y los trenes funcionarán con normalidad más tarde hoy."
+  ],
+  "entries": [
+    {
+      "id": "u14",
+      "title": "Muestra: La compañía eléctrica espera devolver la luz a toda la ciudad más tarde esta mañana",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización de muestra. La compañía eléctrica dice que espera reconectar los últimos barrios más tarde esta mañana si la reparación aguanta. No dio una hora exacta. Después, las cuadrillas revisarán la subestación para averiguar qué falló."
+      ]
+    },
+    {
+      "id": "u13",
+      "body": [
+        "Actualización de muestra. El distrito escolar dice que decidirá temprano en la mañana si las clases empiezan a tiempo. Las familias recibirían un mensaje en cualquier caso, y esta página publicaría la decisión en cuanto se confirme."
+      ]
+    },
+    {
+      "id": "u12",
+      "title": "Muestra: Cerca de la mitad de la ciudad ya tiene luz",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización de muestra. La compañía eléctrica dice que cerca del 00 por ciento de las casas afectadas ya tiene luz. Ahora las cuadrillas trabajan en las líneas que alimentan el lado oeste, donde la reparación es más complicada.",
+        {
+          "quote": "Cita de muestra. Esperamos un avance constante desde aquí, una zona a la vez.",
+          "by": "un portavoz de la compañía eléctrica"
+        }
+      ]
+    },
+    {
+      "id": "c1",
+      "title": "Muestra: ¿Acabas de llegar? Así están las cosas",
+      "body": [
+        {
+          "list": [
+            "Muestra: se fue la luz en gran parte de una ciudad inventada tarde por la noche.",
+            "Muestra: la compañía eléctrica culpa a una falla en una subestación. No se reportan heridos.",
+            "Muestra: los primeros barrios ya tienen luz, y durante la noche volverá a más.",
+            "Muestra: los dos hospitales están abiertos con energía de respaldo. Hay autobuses en lugar de los trenes nocturnos."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u11",
+      "title": "Muestra: Dónde cargar el teléfono o calentarse",
+      "body": [
+        "Actualización de muestra. La ciudad abrió centros donde la gente puede cargar sus teléfonos, calentarse y recibir información.",
+        {
+          "list": [
+            "Muestra: un salón comunitario en el lado norte.",
+            "Muestra: una biblioteca cerca de la estación principal.",
+            "Muestra: el gimnasio de una escuela en el lado oeste, abierto hasta que vuelva la luz."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u10",
+      "body": [
+        "Una actualización anterior en esta página daba un número de muestra equivocado de casas sin luz. La cifra de la compañía eléctrica es 000 casas, no 0,000. La entrada anterior ya se corrigió."
+      ]
+    },
+    {
+      "id": "u09",
+      "title": "Muestra: Mira una calle a oscuras",
+      "by": "Segundo reportero de muestra",
+      "body": [
+        "Actualización de muestra con un video. Un clip breve como este mostraría cómo se ve el apagón en la calle. Cualquier grabación se verificaría antes de publicarse aquí.",
+        {
+          "video": "sample-short"
+        }
+      ]
+    },
+    {
+      "id": "u08",
+      "body": [
+        "Actualización de muestra. Los trenes nocturnos no están funcionando. Hay autobuses de reemplazo que salen de las estaciones principales cada 00 minutos, más o menos, y la agencia de transporte dice que los boletos comprados para esta noche se aceptarán mañana."
+      ]
+    },
+    {
+      "id": "u07",
+      "title": "Muestra: Vuelve la luz a los primeros barrios",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización de muestra. Volvió la luz en 0 barrios del lado este, según la compañía eléctrica. Está devolviendo el servicio por etapas para no sobrecargar la red, así que en algunas calles la luz puede ir y venir por un rato."
+      ]
+    },
+    {
+      "id": "u06",
+      "title": "Muestra: Los hospitales pasan a la energía de respaldo",
+      "body": [
+        "Actualización de muestra. Los dos hospitales de esta ciudad inventada dicen que sus generadores de respaldo arrancaron como estaba previsto y que la atención no se ha interrumpido. Las citas programadas para la mañana están en revisión.",
+        "En una nota real, esta entrada nombraría cada hospital y daría el número para llamar."
+      ]
+    },
+    {
+      "id": "u05",
+      "by": "Segundo reportero de muestra",
+      "body": [
+        "Actualización de muestra de un reportero en un barrio. Las calles están tranquilas, las tiendas cerraron temprano y los vecinos se cuidan entre sí con las linternas del teléfono.",
+        {
+          "quote": "Cita de muestra. Toda la cuadra se quedó a oscuras al mismo tiempo. Estamos bien, solo con frío y un poco aburridos.",
+          "by": "una vecina"
+        }
+      ]
+    },
+    {
+      "id": "u04",
+      "title": "Muestra: La compañía eléctrica apunta a una falla en una subestación",
+      "body": [
+        "Actualización de muestra. La compañía eléctrica ahora dice que la causa probable del apagón es una falla en una subestación. Dice que no hay señales de daños por el clima ni de que alguien haya manipulado el equipo. Una entrada real nombraría la fuente y enlazaría al comunicado."
+      ]
+    },
+    {
+      "id": "u03",
+      "title": "Muestra: Los semáforos están apagados en cruces con mucho tráfico",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización de muestra. La ciudad pide a quienes manejan que traten cada semáforo apagado como una señal de alto y que, si pueden, no salgan a la calle.",
+        {
+          "list": [
+            "Muestra: hay agentes dirigiendo el tráfico en 0 cruces importantes.",
+            "Muestra: un túnel está cerrado hasta que vuelvan a funcionar sus ventiladores.",
+            "Muestra: las llamadas de emergencia se atienden con normalidad."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "u02",
+      "body": [
+        "Actualización de muestra. La compañía eléctrica dice que sabe de un apagón que afecta a unas 000 casas y que mandó cuadrillas a buscar la causa. No dio una hora para que vuelva la luz.",
+        {
+          "quote": "Cita de muestra. Sabemos que esto es difícil para la gente y estamos trabajando tan rápido como podemos sin poner a nadie en riesgo.",
+          "by": "un portavoz de la compañía eléctrica"
+        }
+      ]
+    },
+    {
+      "id": "u01",
+      "title": "Muestra: Se va la luz en gran parte de la ciudad",
+      "by": "Reportero de muestra",
+      "body": [
+        "Primera actualización de muestra. Se fue la luz en una gran parte de una ciudad que no existe, tarde por la noche. Este es texto de muestra para probar el diseño. En una cobertura real, esta entrada diría qué está confirmado, quién lo confirmó y de dónde salió el reporte."
+      ]
+    }
+  ]
+}

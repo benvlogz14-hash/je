@@ -1,0 +1,28 @@
+{
+  "title": "Muestra: Escuelas prueban nuevas reglas para los celulares, y los estudiantes tienen algo que decir",
+  "dek": "Nota de muestra sobre un distrito escolar inventado que prueba distintos límites al uso del celular en clase.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. En esta muestra, un distrito escolar que no existe prueba tres reglas distintas para los celulares en tres escuelas distintas. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    {
+      "h": "Las tres propuestas"
+    },
+    {
+      "list": [
+        "Regla de muestra: los celulares se quedan en los casilleros todo el día.",
+        "Regla de muestra: los celulares solo se permiten a la hora del almuerzo.",
+        "Regla de muestra: cada profesor decide."
+      ]
+    },
+    "Un reporte real compararía qué pasó en cada escuela después de un semestre. Usaría resultados del distrito, y aquí no aparece ninguno porque no existen.",
+    {
+      "quote": "Cita de muestra. La primera semana fue difícil. Para la tercera semana ya no lo buscaba.",
+      "by": "un estudiante"
+    },
+    {
+      "quote": "Cita de muestra. La regla solo funciona si todos los salones la aplican igual.",
+      "by": "una profesora"
+    },
+    "Párrafo final de muestra sobre cuándo decidirá el distrito qué regla se queda."
+  ]
+}

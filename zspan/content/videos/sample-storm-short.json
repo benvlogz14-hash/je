@@ -7,7 +7,9 @@
   "published": "2026-12-20T05:30:00Z",
   "youtubeId": "",
   "src": "/assets/video/sample-tall.mp4",
-  "poster": "",
+  "poster": "/assets/photos/sample-storm-short-tall.webp",
+  "posterAlt": "A pile of cut tree trunks and branches beside a road after a storm.",
+  "posterCredit": "Mjrmtg / Wikimedia Commons (CC0)",
   "captions": "/assets/video/sample-tall.vtt",
   "strand": "On the ground"
 }

@@ -20,19 +20,19 @@ function relatedTopics(site, t, sections) {
 
 module.exports = function (site, layout) {
   const out = [];
-  for (const t of Object.values(site.topics || {})) {
-    const stories = list(t && t.articles);
-    if (!t || !has(t.slug) || !stories.length) continue;
-    const name = has(t.name) ? t.name : t.slug;
+  for (const tp of Object.values(site.topics || {})) {
+    const stories = list(tp && tp.articles);
+    if (!tp || !has(tp.slug) || !stories.length) continue;
+    const name = has(tp.name) ? tp.name : tp.slug;
     const sections = [...new Set(stories.map((a) => a.section).filter(has))];
     const known = sections.filter((id) => list(site.sections).some((s) => s.id === id)); // sections that have a page
-    const related = relatedTopics(site, t, sections);
+    const related = relatedTopics(site, tp, sections);
     const slugs = new Set(stories.map((a) => a.slug));
     // "in Politics", "in Tech and Politics", "in Tech, Politics and Money"
     const secLinks = known.map((id) => `<a href="${url.section(id)}">${esc(sectionName(site, id))}</a>`);
     const inSections = secLinks.length > 1 ? `${secLinks.slice(0, -1).join('<span class="sx-c">, </span>')} ${t('and')} ${secLinks[secLinks.length - 1]}` : secLinks.join('');
     out.push(...indexPages(site, layout, {
-      base: url.topic(t),
+      base: url.topic(tp),
       name,
       description: t('The latest on {name} from {site}.', { name, site: site.name }),
       active: known[0] || '',

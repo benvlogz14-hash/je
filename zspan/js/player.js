@@ -10,6 +10,8 @@
   var PAGE = 12;   // videos shown at a time in the hub's grid
 
   function read(el, attr) { try { return JSON.parse(el.getAttribute(attr)); } catch (e) { return null; } }
+  // The page's language (js/site.js): Spanish words on the Spanish pages, English as written here otherwise.
+  function t(s, v) { var z = window.zspan || {}; return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
   function make(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function canHls() { return !!document.createElement('video').canPlayType('application/vnd.apple.mpegurl'); }
   function hlsLib() { return !!(window.Hls && window.Hls.isSupported && window.Hls.isSupported()); }
@@ -20,7 +22,7 @@
   function picture(v) {
     var art = make('span', 'art ' + (v.tall ? 'r-9x16' : 'r-16x9'));
     if (v.poster) { var img = make('img'); img.src = v.poster; img.alt = v.alt || ''; img.decoding = 'async'; art.appendChild(img); }
-    else { art.className += ' vp-blank'; var w = make('span', 'vp-word', 'zspan'); w.appendChild(make('b', '', '.')); w.setAttribute('aria-hidden', 'true'); art.appendChild(w); }
+    else { art.className += ' vp-blank'; var w = make('span', 'vp-word', (window.zspan && window.zspan.brand) || 'zspan'); w.appendChild(make('b', '', '.')); w.setAttribute('aria-hidden', 'true'); art.appendChild(w); }
     return art;
   }
   function chips(v) { // the length on the player (the section and strand are in the words around it)
@@ -32,15 +34,15 @@
     var el = make('div', 'vp' + (v.tall ? ' vp-tall' : ''));
     if (!playable(v)) {
       el.className += ' is-soon';
-      el.appendChild(picture(v)); el.appendChild(make('span', 'vp-soon', 'Video coming soon')); el.appendChild(chips(v));
+      el.appendChild(picture(v)); el.appendChild(make('span', 'vp-soon', t('Video coming soon'))); el.appendChild(chips(v));
       return el;
     }
     el.setAttribute('data-player', JSON.stringify(v));
-    var b = make('button', 'vp-start'); b.type = 'button'; b.setAttribute('aria-label', 'Play video: ' + v.title + (v.len ? ', ' + v.len : ''));
+    var b = make('button', 'vp-start'); b.type = 'button'; b.setAttribute('aria-label', t('Play video: {title}', { title: v.title }) + (v.len ? ', ' + v.len : ''));
     b.appendChild(picture(v));
     var play = make('span', 'vp-play'); play.setAttribute('aria-hidden', 'true'); b.appendChild(play);
     b.appendChild(chips(v));
-    if (v.yt || v.vimeo) b.appendChild(make('span', 'vp-from', 'Plays from ' + (v.yt ? 'YouTube' : 'Vimeo')));
+    if (v.yt || v.vimeo) b.appendChild(make('span', 'vp-from', t('Plays from {name}', { name: v.yt ? 'YouTube' : 'Vimeo' })));
     el.appendChild(b);
     return el;
   }
@@ -77,7 +79,7 @@
     var old = el.querySelector('.vp-msg'); if (old) old.parentNode.removeChild(old);
     var box = make('div', 'vp-msg'); box.setAttribute('role', 'status');
     box.appendChild(make('p', '', text));
-    if (retry) { var b = make('button', 'btn', 'Try again'); b.type = 'button'; b.setAttribute('data-vp-retry', ''); box.appendChild(b); }
+    if (retry) { var b = make('button', 'btn', t('Try again')); b.type = 'button'; b.setAttribute('data-vp-retry', ''); box.appendChild(b); }
     el.appendChild(box);
   }
   function start(el) {
@@ -90,18 +92,18 @@
     var btn = el.querySelector('.vp-start'), media;
     if (v.src) {
       if (v.hls && !canHls() && !hlsLib()) {
-        message(el, 'This video can\'t play in this browser yet. It is an HLS stream: Safari and some newer browsers play it as it is; others need the HLS player library (hls.js) added to the site.');
+        message(el, t("This video can't play in this browser yet. It is an HLS stream: Safari and some newer browsers play it as it is; others need the HLS player library (hls.js) added to the site."));
         return;
       }
       media = make('video', 'vp-media');
       media.controls = true; media.playsInline = true; media.setAttribute('playsinline', ''); media.preload = 'auto';
       media.setAttribute('aria-label', v.title);
       if (v.poster) media.poster = v.poster;
-      if (v.cc) { var t = make('track'); t.kind = 'captions'; t.srclang = 'en'; t.label = 'English'; t.src = v.cc; t.default = true; media.appendChild(t); }
+      if (v.cc) { var tr = make('track'); tr.kind = 'captions'; tr.srclang = 'en'; tr.label = t('English'); tr.src = v.cc; tr.default = true; media.appendChild(tr); }
       if (v.hls && !canHls()) { media._hls = new window.Hls(); media._hls.loadSource(v.src); media._hls.attachMedia(media); } else media.src = v.src;
       media.addEventListener('loadedmetadata', function () { var tt = media.textTracks; if (tt && tt[0]) tt[0].mode = 'showing'; }); // captions on from the start
       media.addEventListener('ended', function () { var had = document.activeElement === media; stop(el); if (had && btn) btn.focus({ preventScroll: true }); });
-      media.addEventListener('error', function () { if (find(el) === -1) return; stop(el); if (btn) btn.hidden = true; message(el, 'This video could not be loaded. Check your connection and try again.', true); });
+      media.addEventListener('error', function () { if (find(el) === -1) return; stop(el); if (btn) btn.hidden = true; message(el, t('This video could not be loaded. Check your connection and try again.'), true); });
     } else {
       media = make('iframe', 'vp-media');
       media.src = v.yt ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.yt) + '?autoplay=1&playsinline=1&rel=0'
@@ -179,7 +181,7 @@
       li.hidden = !match || n > st.limit;
     });
     [].forEach.call(box.querySelectorAll('[data-vd-tabs] button'), function (b) { b.setAttribute('aria-pressed', String((b.getAttribute('data-section') || '') === st.section)); });
-    var count = box.querySelector('[data-vd-count]'), text = n + (n === 1 ? ' video' : ' videos');
+    var count = box.querySelector('[data-vd-count]'), text = n === 1 ? t('{n} video', { n: n }) : t('{n} videos', { n: n });
     if (count && count.textContent !== text) count.textContent = text;
     var none = box.querySelector('[data-vd-none]'); if (none) none.hidden = n > 0;
     var more = box.querySelector('[data-vd-more]'); if (more) more.hidden = n <= st.limit;
@@ -207,8 +209,8 @@
     var link = path && !window.ZSPAN_ROUTES && /^https?:$/.test(location.protocol) ? location.origin + path : (full || location.href);
     var label = btn.querySelector('span') || btn, words = btn._words || (btn._words = label.textContent);
     var done = function (ok) {
-      if (!ok) { window.prompt('Copy this link:', link); return; }
-      btn.classList.add('is-done'); label.textContent = 'Link copied'; say('Link copied');
+      if (!ok) { window.prompt(t('Copy this link:'), link); return; }
+      btn.classList.add('is-done'); label.textContent = t('Link copied'); say(t('Link copied'));
       clearTimeout(btn._t);
       btn._t = setTimeout(function () { btn.classList.remove('is-done'); label.textContent = words; }, 2600);
     };

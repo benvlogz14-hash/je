@@ -7,6 +7,8 @@
   "published": "2026-12-19T20:05:00Z",
   "youtubeId": "",
   "src": "/assets/video/sample-tall.mp4",
-  "poster": "",
+  "poster": "/assets/photos/sample-phone-rules-short-tall.webp",
+  "posterAlt": "Close-up of a smartphone showing a chat and its keyboard.",
+  "posterCredit": "StockyPics / Wikimedia Commons (CC0)",
   "captions": "/assets/video/sample-tall.vtt"
 }

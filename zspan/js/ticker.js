@@ -6,12 +6,15 @@
 (function () {
   var z = window.zspan = window.zspan || {};
   if (z.checkBriefs) return; // already running: one timer is enough
-  var DATA = '/data/briefs.json', EVERY = 60000, SPEED = 60; // SPEED: px a second
+  var DATA = '/data/briefs.json', EVERY = 60000, SPEED = 60; // SPEED: px a second (Spanish pages read their own copy: zspan.data)
   var NEW_FOR = 120000; // how long a brief that arrived while the page was open counts as new
   var calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var known = null, arrived = {}, last = null, lastAt = 0, busy = false, data = null, dirty = false;
   var waiting = false, waitRestart = false, listsWaiting = false; // changes held back while someone is using the band or a list
 
+  // The page's language (js/site.js): Spanish words and links on the Spanish pages, English as written here otherwise.
+  function t(s, v) { return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  function href(p) { return z.href ? z.href(p) : p; }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -24,8 +27,8 @@
   function stamp(iso) {
     var d = new Date(iso);
     if (isNaN(d)) return '';
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET · ' +
-      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
+    return d.toLocaleTimeString(z.locale || 'en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET · ' +
+      d.toLocaleDateString(z.locale || 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
   }
   function timeEl(iso, cls) {
     var t = el('time', cls, stamp(iso));
@@ -102,13 +105,14 @@
     var box = document.createDocumentFragment(), top = list.slice(0, 10);
     for (var pass = 0; pass < (calm ? 1 : 2); pass++) top.forEach(function (b) {
       var a = el('a', 'tick');
-      a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));
+      a.setAttribute('href', href('/latest/#b-' + encodeURIComponent(b.id)));
       a.appendChild(timeEl(b.time, 'tick-time'));
-      a.appendChild(el('span', '', b.text));
+      var words = a.appendChild(el('span', '', b.text));
+      if (b.inEnglish) words.setAttribute('lang', 'en');
       box.appendChild(a);
     });
     // Nothing to run (a new site, or every update withdrawn): one quiet line that stays still, not an empty band.
-    if (!top.length) box.appendChild(el('span', 'tick-none', 'No live updates right now'));
+    if (!top.length) box.appendChild(el('span', 'tick-none', t('No live updates right now')));
     tr.classList.toggle('is-empty', !top.length);
     tr.textContent = '';
     tr.appendChild(box);
@@ -164,12 +168,13 @@
     top.appendChild(timeEl(b.time, 'brief-time'));
     if (b.section) {
       var sec = el('a', 'brief-sec', b.sectionName || b.section);
-      sec.setAttribute('href', '/section/' + encodeURIComponent(b.section) + '/');
+      sec.setAttribute('href', href('/section/' + encodeURIComponent(b.section) + '/'));
       top.appendChild(sec);
     }
     li.appendChild(top);
     var p = el('p', 'brief-text'), link = safeLink(b.link);
-    if (b.breaking) { p.appendChild(el('b', 'tag-breaking', 'Breaking')); p.appendChild(document.createTextNode(' ')); }
+    if (b.inEnglish) p.setAttribute('lang', 'en');
+    if (b.breaking) { p.appendChild(el('b', 'tag-breaking', t('Breaking'))); p.appendChild(document.createTextNode(' ')); }
     if (link) { var a = el('a', '', b.text); a.setAttribute('href', link); p.appendChild(a); } else p.appendChild(document.createTextNode(b.text));
     li.appendChild(p);
     return li;
@@ -217,14 +222,15 @@
     bar = el('div', 'bk-bar');
     // Read out once, when the news comes in; on the next pages of the visit it is simply there to see.
     if (arrived[b.id]) bar.setAttribute('role', 'alert');
-    else { bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Breaking news'); }
+    else { bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', t('Breaking news')); }
     bar.setAttribute('data-id', b.id);
     var inner = el('div', 'wrap bk-in'), a = el('a', 'bk-text'), x = el('button', 'bk-x');
-    a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));
-    a.appendChild(el('b', 'bk-tag', 'Breaking'));
-    a.appendChild(el('span', 'bk-words', b.text));
+    a.setAttribute('href', href('/latest/#b-' + encodeURIComponent(b.id)));
+    a.appendChild(el('b', 'bk-tag', t('Breaking')));
+    var said = a.appendChild(el('span', 'bk-words', b.text));
+    if (b.inEnglish) said.setAttribute('lang', 'en');
     x.type = 'button';
-    x.setAttribute('aria-label', 'Dismiss breaking news');
+    x.setAttribute('aria-label', t('Dismiss breaking news'));
     x.addEventListener('click', function () {
       var gone = store('zspan.bk.off') || [];
       gone.push(String(b.id));
@@ -246,7 +252,7 @@
     if (busy || !window.fetch) return;
     busy = true;
     lastAt = Date.now();
-    fetch(DATA, { cache: 'no-store' }).then(function (r) {
+    fetch(z.data ? z.data(DATA) : DATA, { cache: 'no-store' }).then(function (r) {
       if (!r.ok) throw new Error(r.status);
       return r.text();
     }).then(function (text) {

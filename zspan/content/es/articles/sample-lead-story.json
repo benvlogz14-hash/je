@@ -1,0 +1,58 @@
+{
+  "title": "Muestra: Aquí va el titular principal del día, y es lo bastante largo como para ocupar una segunda línea",
+  "dek": "Texto de muestra. Una o dos oraciones que dicen qué pasó y por qué le importa a quien lee.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Punto clave de muestra uno: el dato más importante.",
+    "Punto clave de muestra dos: a quién afecta y cómo.",
+    "Punto clave de muestra tres: qué sigue y cuándo."
+  ],
+  "body": [
+    "Párrafo de muestra. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales. En una nota real, este primer párrafo dice qué pasó en palabras sencillas.",
+    "Un segundo párrafo de muestra agrega el detalle que se necesita de inmediato. Diría quién tomó la decisión, cuándo entra en vigor y a quién afecta primero.",
+    {
+      "h": "Lo que sabemos"
+    },
+    "Párrafo de muestra con los hechos confirmados, cada uno con su fuente. Cualquier cifra que aparezca aquí, como \"00 por ciento\" o \"000 personas\", es un número de muestra y no un dato real.",
+    {
+      "quote": "Cita de muestra. Aquí iría una frase breve y clara de alguien involucrado.",
+      "by": "una funcionaria local"
+    },
+    {
+      "video": "sample-explainer"
+    },
+    {
+      "h": "Lo que dice la gente"
+    },
+    "Párrafo de muestra que presenta una publicación pública. Una nota real diría quién la publicó y por qué importa.",
+    {
+      "embed": "https://x.com/i/status/0000000000000000000",
+      "caption": "Muestra: una publicación pública de alguien involucrado en la noticia"
+    },
+    {
+      "youtube": "SAMPLE_ID_0",
+      "caption": "Muestra: la reunión pública completa, en YouTube"
+    },
+    "Párrafo final de muestra: qué sigue, cuándo esperarlo y cómo se actualizará esta página."
+  ],
+  "unknowns": [
+    "Pregunta abierta de muestra uno.",
+    "Pregunta abierta de muestra dos.",
+    "Pregunta abierta de muestra tres."
+  ],
+  "sources": [
+    {
+      "label": "Fuente de muestra: el aviso oficial"
+    },
+    {
+      "label": "Fuente de muestra: la página de registros públicos"
+    },
+    {
+      "label": "Fuente de muestra: una entrevista con una funcionaria local"
+    }
+  ],
+  "method": "Texto de muestra. Este párrafo explica en palabras sencillas cómo se hizo la nota: a quién se entrevistó, qué documentos se leyeron y qué no se pudo verificar. Nada de esto describe un trabajo periodístico real.",
+  "correction": {
+    "text": "Corrección de muestra. Una versión anterior de esta nota daba una cifra de muestra equivocada. Ya está corregida."
+  }
+}

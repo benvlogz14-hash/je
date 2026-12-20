@@ -7,10 +7,12 @@
   z.searchPage = true;
   var index = null, failed = false, loading = false; // the index is kept for as long as the tab is open
   var S = null; // the search box that is on the page right now (null on other pages)
+  // The page's language (js/site.js): Spanish words on the Spanish pages, English as written here otherwise.
+  function t(s, v) { return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
   // What a search shows, in this order: [key in the index, heading, how many before "Show all"].
-  var GROUPS = [['stories', 'Stories', 8], ['events', 'Live coverage', 4], ['topics', 'Topics', 12], ['videos', 'Video', 4], ['briefs', 'Updates', 6]];
-  var HINT = 'Type a word or two. Results show up as you type.';
-  var DOWN = 'Search could not load just now. Check your connection and try again.';
+  var GROUPS = [['stories', t('Stories'), 8], ['events', t('Live coverage'), 4], ['topics', t('Topics'), 12], ['videos', t('Video'), 4], ['briefs', t('Updates|search'), 6]];
+  var HINT = t('Type a word or two. Results show up as you type.');
+  var DOWN = t('Search could not load just now. Check your connection and try again.');
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function onePage() { return !!window.ZSPAN_ROUTES; } // the click-around preview: its address bar belongs to the preview
@@ -92,21 +94,22 @@
     var li = el('li', 'sr-item sr-' + kind);
     if (kind === 'topics') { // a topic is a plain link: its name, then how many stories it holds
       li.appendChild(link(it, words, 'sr-link sr-topic'));
-      if (it.n) li.appendChild(el('span', 'sr-topic-n', it.n === 1 ? '1 story' : it.n + ' stories'));
+      if (it.n) li.appendChild(el('span', 'sr-topic-n', it.n === 1 ? t('1 story') : t('{n} stories', { n: it.n })));
       return li;
     }
     var meta = el('p', 'sr-meta');
     if (kind === 'events') {
       var tag = el('span', 'sr-tag' + (it.x ? ' is-live' : ''));
       if (it.x) { var dot = el('i'); dot.setAttribute('aria-hidden', 'true'); tag.appendChild(dot); }
-      tag.appendChild(document.createTextNode(it.x ? 'Live' : 'Ended'));
+      tag.appendChild(document.createTextNode(it.x ? t('Live') : t('Ended|badge')));
       meta.appendChild(tag);
     }
-    if (kind === 'briefs' && it.x) meta.appendChild(el('b', 'tag-breaking', 'Breaking'));
+    if (kind === 'briefs' && it.x) meta.appendChild(el('b', 'tag-breaking', t('Breaking')));
     if (it.s) meta.appendChild(el('span', 'kicker', it.s));
-    if (kind === 'videos') meta.appendChild(el('span', 'sr-kind', 'Video' + (it.n ? ' \u00b7 ' + dur(it.n) : '')));
+    if (kind === 'videos') meta.appendChild(el('span', 'sr-kind', t('Video') + (it.n ? ' \u00b7 ' + dur(it.n) : '')));
+    if (kind === 'stories' && it.l === 'en') meta.appendChild(el('span', 'en-tag', t('In English')));
     if (it.at && z.briefTime) {
-      if (kind === 'events') meta.appendChild(el('span', 'sr-when', it.x ? 'Updated' : 'Ended'));
+      if (kind === 'events') meta.appendChild(el('span', 'sr-when', it.x ? t('Updated') : t('Ended')));
       meta.appendChild(z.briefTime(it.at, 'sr-time'));
     }
     li.appendChild(meta);
@@ -118,6 +121,7 @@
     }
     var h = el('h3', 'sr-head');
     h.appendChild(link(it, words, 'sr-link'));
+    if (it.l === 'en') h.setAttribute('lang', 'en');
     li.appendChild(h);
     if (it.d) { var d = el('p', 'sr-dek'); d.appendChild(marked(it.d, words)); li.appendChild(d); }
     var snip = snippet(it, words);
@@ -138,7 +142,7 @@
       return;
     }
     if (!index) {
-      S.status.textContent = failed ? '' : 'Searching...';
+      S.status.textContent = failed ? '' : t('Searching...');
       S.idle.hidden = !failed;
       if (failed) S.hint.textContent = DOWN;
       return;
@@ -155,7 +159,7 @@
       sec.appendChild(head);
       sec.appendChild(list);
       if (!all) {
-        var btn = el('button', 'btn btn-ghost sr-more', 'Show all ' + found.length);
+        var btn = el('button', 'btn btn-ghost sr-more', t('Show all {n}', { n: found.length }));
         btn.type = 'button';
         btn.addEventListener('click', function () {
           if (!S) return;
@@ -171,8 +175,8 @@
     S.out.appendChild(box);
     if (z.times) z.times(S.out);
     S.idle.hidden = total > 0;
-    S.status.textContent = total ? (total === 1 ? '1 result' : total + ' results') + ' for \u201c' + q + '\u201d' : '';
-    if (!total) S.hint.textContent = 'Nothing found for \u201c' + q + '\u201d. Check the spelling, or try fewer or different words.';
+    S.status.textContent = total ? (total === 1 ? t('1 result for \u201c{q}\u201d', { q: q }) : t('{n} results for \u201c{q}\u201d', { n: total, q: q })) : '';
+    if (!total) S.hint.textContent = t('Nothing found for \u201c{q}\u201d. Check the spelling, or try fewer or different words.', { q: q });
   }
 
   function prep(list) {
@@ -183,7 +187,7 @@
     if (index || loading || !window.fetch) return;
     loading = true;
     failed = false;
-    fetch('/data/search.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
+    fetch(z.data ? z.data('/data/search.json') : '/data/search.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (data) {
       var made = {};
       GROUPS.forEach(function (g) { made[g[0]] = prep(data && data[g[0]]); });
       index = made;

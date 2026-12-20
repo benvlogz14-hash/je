@@ -1,16 +1,32 @@
 // Runs on every page: today's date, "12 min ago" times, the phone menu.
 (function () {
+  // zspañol: on the Spanish pages (<html lang="es">, under /es/) the scripts print their words in Spanish.
+  // The words come with the page (<script id="zspan-words">, from lib/i18n.js); English pages have none and keep
+  // the English as the scripts write it. t('{n} min ago', { n: 5 }) fills in the words in braces.
+  var lang = /^es\b/i.test(document.documentElement.getAttribute('lang') || '') ? 'es' : 'en';
+  var words = null;
+  try { var box = document.getElementById('zspan-words'); if (box) words = JSON.parse(box.textContent); } catch (e) { words = null; }
+  function t(s, vars) {
+    var x = words && words[s] != null ? words[s] : String(s).split('|')[0];
+    return vars ? x.replace(/\{(\w+)\}/g, function (m, k) { return vars[k] != null ? vars[k] : m; }) : x;
+  }
+  var locale = lang === 'es' ? 'es-US' : 'en-US';
+  // A link to one of our pages in this page's language ("/latest/" is "/es/latest/" in Spanish).
+  function href(p) { return lang === 'es' && /^\/(?!\/|es\/|assets\/|data\/|js\/)/.test(p) ? '/es' + p : p; }
+  // The live data the scripts re-read: the Spanish pages have their own copy under /es/data/.
+  function data(p) { return lang === 'es' ? String(p).replace(/^(\/?)data\//, '$1es/data/') : p; }
+
   var today = document.querySelector('[data-today]');
-  if (today) today.textContent = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  if (today) { var day = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' }); today.textContent = day.charAt(0).toUpperCase() + day.slice(1); }
 
   function ago(iso) {
     var s = (Date.now() - new Date(iso).getTime()) / 1000;
     if (isNaN(s)) return '';
-    if (s < 60) return 'Just now';
-    if (s < 3600) return Math.floor(s / 60) + ' min ago';
-    if (s < 86400) return Math.floor(s / 3600) + ' hr ago';
-    if (s < 7 * 86400) return Math.floor(s / 86400) + 'd ago';
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    if (s < 60) return t('Just now');
+    if (s < 3600) return t('{n} min ago', { n: Math.floor(s / 60) });
+    if (s < 86400) return t('{n} hr ago', { n: Math.floor(s / 3600) });
+    if (s < 7 * 86400) return t('{n}d ago', { n: Math.floor(s / 86400) });
+    return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
   }
   function times(root) {
     (root || document).querySelectorAll('time[data-ago]').forEach(function (t) {
@@ -28,7 +44,9 @@
     ago: ago,
     times: times,
     onPage: function (fn) { fns.push(fn); run(fn); },
-    runPage: function () { times(); fns.forEach(run); }
+    runPage: function () { times(); fns.forEach(run); },
+    lang: lang, locale: locale, t: t, href: href, data: data,
+    brand: lang === 'es' ? 'zspañol' : 'zspan'
   };
 
   // Newsletter: send the form without leaving the page (Netlify Forms takes a normal form post to /).
@@ -39,13 +57,22 @@
     e.preventDefault();
     var note = form.querySelector('[data-newsletter-note]');
     var say = function (text, done) { if (note) note.textContent = text; form.classList.toggle('is-done', !!done); };
-    if (window.ZSPAN_ROUTES) { say('This is a preview of the site, so nothing was sent. On the live site this signs you up.'); return; }
+    if (window.ZSPAN_ROUTES) { say(t('This is a preview of the site, so nothing was sent. On the live site this signs you up.')); return; }
     var btn = form.querySelector('button[type="submit"]');
     if (btn) btn.disabled = true;
     fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(new FormData(form)).toString() })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); say("You're signed up. Look out for your first edition next weekday morning.", true); })
-      .catch(function () { say('That did not go through. Check your connection and try again.'); })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); say(t("You're signed up. Look out for your first edition next weekday morning."), true); })
+      .catch(function () { say(t('That did not go through. Check your connection and try again.')); })
       .then(function () { if (btn) btn.disabled = false; });
+  });
+
+  // ES / EN in the header and the menu: remember the choice for a year (path /). Netlify reads the nf_lang cookie
+  // instead of the browser's language, so the front page then opens in the language picked (see netlify.toml).
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-lang]') : null;
+    if (!a) return;
+    var pick = a.getAttribute('data-lang') === 'es' ? 'es' : 'en';
+    document.cookie = 'nf_lang=' + pick + '; path=/; max-age=31536000; samesite=lax' + (location.protocol === 'https:' ? '; secure' : '');
   });
 
   // Phone tabs: bring the current section's tab into view (without moving the page).

@@ -1,0 +1,50 @@
+/* zspañol, the Spanish edition (/es/): the ES / EN switch, the "En inglés" label, and the longer logo word.
+   Square, ink and lavender like the rest (house style); colours only through the shared tokens. */
+
+/* ES / EN in the header, beside search: the same square 44px tool. On phones it moves into the menu (.dr-lang). */
+.lang-link { display: grid; place-items: center; width: 44px; height: 44px; flex: none; color: var(--on-lav); font-weight: 900; font-size: 14px; letter-spacing: .06em; line-height: 1; }
+.lang-link:hover { background: var(--on-lav-hover); color: var(--on-lav); text-decoration: none; }
+.lang-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) { .lang-link { display: none; } }
+
+/* A story with no Spanish version yet: a small label beside its read time, or after its headline in a list. */
+.en-tag { display: inline-block; margin-right: 12px; color: var(--ink-2); font-weight: 800; font-size: 11.5px; letter-spacing: .08em; line-height: 1.4; text-transform: uppercase; white-space: nowrap; }
+a + .en-tag { margin: 0 0 0 10px; }
+
+/* "zspañol." has two letters more than "zspan.": on wide screens the logo gets more room and the Spanish tab names
+   (Tecnología, Política...) sit a little closer, so everything fits beside the buttons at every width.
+   Measured from 1061px to 1520px: at least 8px to spare everywhere, as with the English header. */
+@media (min-width: 1061px) {
+  html[lang="es"] { --logo-w: 250px; }
+  html[lang="es"] .mast .logo { font-size: 54px; }
+  html[lang="es"] .mast.is-stuck .logo { font-size: 38px; width: 180px; }
+  html[lang="es"] .mast .nav .nav-link { font-size: 14.5px; letter-spacing: .02em; padding-left: 6px; }
+  html[lang="es"] .mast .nav .nav-caret { width: 19px; }
+}
+@media (min-width: 1061px) and (max-width: 1400px) {
+  html[lang="es"] { --logo-w: 238px; }
+  html[lang="es"] .mast .logo { font-size: 51px; }
+  html[lang="es"] .mast .nav .nav-link { font-size: 13.5px; padding-left: 5px; }
+  html[lang="es"] .mast .nav .nav-caret { width: 17px; }
+}
+@media (min-width: 1221px) and (max-width: 1300px) {
+  html[lang="es"] { --logo-w: 210px; }
+  html[lang="es"] .mast .logo { font-size: 45px; }
+  html[lang="es"] .mast .nav .nav-link { font-size: 13px; padding-left: 4px; }
+  html[lang="es"] .mast .nav .nav-caret { width: 15px; }
+}
+@media (min-width: 1061px) and (max-width: 1220px) {
+  html[lang="es"] { --logo-w: 175px; }
+  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 37px; width: 175px; }
+  html[lang="es"] .mast .nav .nav-link { font-size: 12.5px; letter-spacing: .01em; padding-left: 4px; }
+  html[lang="es"] .mast .nav .nav-caret { width: 14px; }
+}
+@media (min-width: 1061px) and (max-width: 1150px) {
+  html[lang="es"] { --logo-w: 158px; }
+  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 34px; width: 158px; }
+  html[lang="es"] .mast .nav .nav-link { font-size: 12px; letter-spacing: 0; padding-left: 3px; }
+  html[lang="es"] .mast .nav .nav-caret { width: 12px; }
+}
+/* Phones: nearly the English size (the Spanish live button, "En vivo", is shorter and makes up the difference). */
+@media (max-width: 560px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 36px; } }
+@media (max-width: 360px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 30px; } }

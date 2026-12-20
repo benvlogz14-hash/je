@@ -1,0 +1,29 @@
+{
+  "title": "Muestra: Voluntarios sacan una cantidad récord de basura de un río de la ciudad",
+  "dek": "Texto de muestra para una nota local breve y positiva de Clima, con una lista de lo que se encontró.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: una limpieza de fin de semana reúne a mucha gente.",
+    "Muestra: los organizadores planean repetirla cada temporada.",
+    "Muestra: la ciudad acepta poner más contenedores de basura."
+  ],
+  "body": [
+    "Párrafo de muestra. Un río que no es real recibió una limpieza de fin de semana de voluntarios que tampoco son reales. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    {
+      "h": "Lo que salió del agua"
+    },
+    {
+      "list": [
+        "Objeto de muestra: carritos de supermercado.",
+        "Objeto de muestra: botellas y latas.",
+        "Objeto de muestra: una bicicleta muy vieja."
+      ]
+    },
+    "En esta muestra, los organizadores pesaron las bolsas al final del día. El total aparecería aquí en una nota real. Por ahora es un número de muestra: 000 kilos.",
+    {
+      "quote": "Cita de muestra. Esperábamos a veinte personas y nos quedamos sin guantes en la primera hora.",
+      "by": "una organizadora de la limpieza"
+    },
+    "Párrafo final de muestra con la fecha del próximo evento y cómo inscribirse."
+  ]
+}

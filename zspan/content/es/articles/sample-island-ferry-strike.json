@@ -1,0 +1,18 @@
+{
+  "title": "Muestra: Una huelga de ferris deja a una isla esperando",
+  "dek": "Texto de muestra para una nota breve de Mundo sobre una huelga de transporte en una comunidad isleña sin nombre.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. En esta nota de prueba, los ferris hacia una pequeña isla que no existe se quedaron en el puerto. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "Al segundo día, las tiendas de la isla empezaron a quedarse sin comida fresca. Las tripulaciones dijeron que volverían al trabajo cuando avanzaran las negociaciones salariales.",
+    {
+      "quote": "Cita de muestra. No queremos estar aquí en el muelle. Queremos una oferta justa.",
+      "by": "un trabajador de los ferris"
+    },
+    {
+      "quote": "Cita de muestra. Entiendo por qué lo hacen. También necesito que me llegue la mercancía.",
+      "by": "la dueña de una tienda"
+    },
+    "Párrafo final de muestra. Un reporte real daría la hora de la próxima ronda de negociaciones y diría qué servicios de emergencia siguen funcionando."
+  ]
+}

@@ -21,6 +21,9 @@
     return null;
   }
   function P() { return window.zspanPlayer || null; }
+  // The page's language (js/site.js): Spanish words on the Spanish pages, English as written here otherwise.
+  function t(s, v) { var z = window.zspan || {}; return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  function brand() { return (window.zspan && window.zspan.brand) || 'zspan'; }
   function read(el, attr) { try { return JSON.parse(el.getAttribute(attr)); } catch (e) { return null; } }
   function make(tag, cls, words) { var n = document.createElement(tag); if (cls) n.className = cls; if (words != null) n.textContent = words; return n; }
   function playable(v) { return !!(v && (v.src || v.yt || v.vimeo || v.embed)); }
@@ -40,21 +43,21 @@
   // ---- The viewer: built once, then reused ----
   function build() {
     sv = make('div', 'sv'); sv.hidden = true;
-    sv.setAttribute('role', 'dialog'); sv.setAttribute('aria-modal', 'true'); sv.setAttribute('aria-label', 'Shorts');
-    var word = make('p', 'sv-word', 'zspan'); word.appendChild(make('b', '', '.')); word.setAttribute('aria-hidden', 'true');
+    sv.setAttribute('role', 'dialog'); sv.setAttribute('aria-modal', 'true'); sv.setAttribute('aria-label', t('Shorts'));
+    var word = make('p', 'sv-word', brand()); word.appendChild(make('b', '', '.')); word.setAttribute('aria-hidden', 'true');
     var shell = make('div', 'sv-shell');
     var stage = make('div', 'sv-stage');
     track = make('div', 'sv-track');
     var top = make('div', 'sv-top');
     count = make('span', 'sv-count'); count.setAttribute('aria-hidden', 'true');
-    ccBtn = button('sv-cc-btn', 'Captions', '<span aria-hidden="true">CC</span>');
-    muteBtn = button('sv-mute', 'Mute', icon('on'));
-    var close = button('sv-close', 'Close shorts', icon('close'));
+    ccBtn = button('sv-cc-btn', t('Captions'), '<span aria-hidden="true">CC</span>');
+    muteBtn = button('sv-mute', t('Mute'), icon('on'));
+    var close = button('sv-close', t('Close shorts'), icon('close'));
     top.appendChild(count); top.appendChild(ccBtn); top.appendChild(muteBtn); top.appendChild(close);
     stage.appendChild(track); stage.appendChild(top);
     var nav = make('div', 'sv-nav');
-    prevBtn = button('sv-prev', 'Previous short', icon('up'));
-    nextBtn = button('sv-next', 'Next short', icon('down'));
+    prevBtn = button('sv-prev', t('Previous short'), icon('up'));
+    nextBtn = button('sv-next', t('Next short'), icon('down'));
     nav.appendChild(prevBtn); nav.appendChild(nextBtn);
     shell.appendChild(stage); shell.appendChild(nav);
     live = make('div', 'vp-sr'); live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
@@ -77,7 +80,7 @@
     });
     video.addEventListener('error', function () {
       if (!isOpen() || !video.getAttribute('src') || !mine()) return;
-      note(mine(), 'This short could not be loaded. Check your connection and try again.', true);
+      note(mine(), t('This short could not be loaded. Check your connection and try again.'), true);
     });
 
     track.addEventListener('scroll', settleSoon, { passive: true });
@@ -94,13 +97,13 @@
     it.setAttribute('inert', '');
     var view = make('div', 'sv-view');
     if (v.poster) { var img = make('img', 'sv-pic'); img.src = v.poster; img.alt = ''; img.loading = i ? 'lazy' : 'eager'; img.decoding = 'async'; view.appendChild(img); }
-    else { var ph = make('span', 'sv-pic sv-blank'); var w = make('span', 'vp-word', 'zspan'); w.appendChild(make('b', '', '.')); ph.appendChild(w); ph.setAttribute('aria-hidden', 'true'); view.appendChild(ph); }
+    else { var ph = make('span', 'sv-pic sv-blank'); var w = make('span', 'vp-word', brand()); w.appendChild(make('b', '', '.')); ph.appendChild(w); ph.setAttribute('aria-hidden', 'true'); view.appendChild(ph); }
     if (playable(v)) {
-      var tap = make('button', 'sv-tap'); tap.type = 'button'; tap.setAttribute('aria-label', 'Pause');
+      var tap = make('button', 'sv-tap'); tap.type = 'button'; tap.setAttribute('aria-label', t('Pause'));
       view.appendChild(tap);
       view.appendChild(make('span', 'sv-glyph')).setAttribute('aria-hidden', 'true');
       view.appendChild(make('span', 'sv-wait')).setAttribute('aria-hidden', 'true');
-    } else view.appendChild(make('span', 'sv-soon', 'Video coming soon'));
+    } else view.appendChild(make('span', 'sv-soon', t('Video coming soon')));
     it.appendChild(view);
 
     var info = make('div', 'sv-info');
@@ -112,13 +115,14 @@
     if (v.len) kick.appendChild(make('span', '', v.len));
     if (kick.childNodes.length) info.appendChild(kick);
     var h = make('h2', 'sv-title', v.title); h.id = 'sv-t-' + i;
+    if (v.en) h.setAttribute('lang', 'en');
     info.appendChild(h);
     var links = make('p', 'sv-links');
-    if (v.url) { var open = make('a', 'btn sv-open', 'Open video page'); open.href = v.url; links.appendChild(open); }
+    if (v.url) { var open = make('a', 'btn sv-open', t('Open video page')); open.href = v.url; links.appendChild(open); }
     if (v.url || v.share) {
       var copy = make('button', 'btn btn-ghost sv-copy'); copy.type = 'button';
       copy.setAttribute('data-copy', v.share || v.url); copy.setAttribute('data-copy-path', v.url || '');
-      copy.appendChild(make('span', '', 'Copy link'));
+      copy.appendChild(make('span', '', t('Copy link')));
       links.appendChild(copy);
     }
     info.appendChild(links);
@@ -223,7 +227,7 @@
     count.textContent = (i + 1) + ' / ' + list.length;
     prevBtn.setAttribute('aria-disabled', String(i === 0));
     nextBtn.setAttribute('aria-disabled', String(i === list.length - 1));
-    say((first ? '' : 'Short ' + (i + 1) + ' of ' + list.length + ': ') + v.title);
+    say((first ? '' : t('Short {i} of {n}: ', { i: i + 1, n: list.length })) + v.title);
     play(it, v);
   }
   function focusIn(it) {
@@ -235,7 +239,7 @@
   function play(it, v) {
     var view = it.querySelector('.sv-view');
     if (v.src) {
-      if (v.hls && !canHls() && !hlsLib()) { note(it, 'This short can\'t play in this browser. Open the video page to watch it.'); return; }
+      if (v.hls && !canHls() && !hlsLib()) { note(it, t("This short can't play in this browser. Open the video page to watch it.")); return; }
       view.insertBefore(video, view.querySelector('.sv-tap'));
       video._item = it;
       if (v.poster) video.poster = v.poster; else video.removeAttribute('poster');
@@ -243,9 +247,9 @@
       [].forEach.call(video.querySelectorAll('track'), function (t) { t.parentNode.removeChild(t); });
       text = null;
       if (v.cc) {
-        var t = make('track'); t.kind = 'captions'; t.srclang = 'en'; t.label = 'English'; t.src = v.cc;
-        video.appendChild(t);
-        text = t.track;
+        var tr = make('track'); tr.kind = 'captions'; tr.srclang = 'en'; tr.label = t('English'); tr.src = v.cc;
+        video.appendChild(tr);
+        text = tr.track;
         if (text) { text.mode = 'hidden'; text.oncuechange = cue; } // loaded, but drawn by us above the title
       }
       if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
@@ -286,7 +290,7 @@
   }
   function label() {
     var it = items[cur], tap = it && it.querySelector('.sv-tap');
-    if (tap) tap.setAttribute('aria-label', video.paused ? (it.classList.contains('is-end') ? 'Play again' : 'Play') : 'Pause');
+    if (tap) tap.setAttribute('aria-label', video.paused ? (it.classList.contains('is-end') ? t('Play again') : t('Play')) : t('Pause'));
   }
   function unwait() { clearTimeout(waitT); var it = items[cur]; if (it) it.classList.remove('is-wait'); }
   // The thin bar at the foot shows how far in the short is.
@@ -336,7 +340,7 @@
     var old = it.querySelector('.sv-msg'); if (old) old.parentNode.removeChild(old);
     var box = make('div', 'sv-msg'); box.setAttribute('role', 'status');
     box.appendChild(make('p', '', words));
-    if (retry) { var b = make('button', 'btn', 'Try again'); b.type = 'button'; b.setAttribute('data-sv-retry', ''); box.appendChild(b); }
+    if (retry) { var b = make('button', 'btn', t('Try again')); b.type = 'button'; b.setAttribute('data-sv-retry', ''); box.appendChild(b); }
     it.querySelector('.sv-view').appendChild(box);
   }
 
@@ -345,7 +349,7 @@
     var off = forced || muted;
     muteBtn.innerHTML = icon(off ? 'off' : 'on');
     muteBtn.setAttribute('aria-pressed', String(off));
-    muteBtn.setAttribute('aria-label', 'Mute');
+    muteBtn.setAttribute('aria-label', t('Mute'));
   }
   function ccUi() {
     ccBtn.setAttribute('aria-pressed', String(ccOn));

@@ -1,0 +1,26 @@
+{
+  "title": "Muestra: No alcanzan las camas",
+  "dek": "Nota de muestra con un titular de pocas palabras. Estudiantes de una universidad inventada empiezan el semestre sin cuarto.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: se inscribieron más estudiantes de los que caben en las residencias.",
+    "Muestra: a algunos los ubicaron en alojamientos temporales.",
+    "Muestra: hay planes para un edificio nuevo, pero la obra no ha empezado."
+  ],
+  "body": [
+    "Párrafo de muestra. En esta nota de prueba, una universidad que no existe empezó el semestre con más estudiantes que cuartos. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "En este ejemplo, a algunos estudiantes los ubicaron en salas de estudio adaptadas. A otros les ofrecieron un lugar más lejos del campus, con un servicio de transporte.",
+    {
+      "video": "sample-housing-explainer"
+    },
+    {
+      "h": "Cómo se llegó a esto"
+    },
+    "Explicación de muestra. La inscripción creció más rápido de lo previsto y un proyecto de construcción se atrasó. Cualquier cifra en una nota real vendría de la universidad. Aquí es un número de muestra: 000 estudiantes.",
+    {
+      "quote": "Cita de muestra. Comparto una sala con tres personas y una máquina expendedora.",
+      "by": "una estudiante de primer año"
+    },
+    "Párrafo final de muestra sobre lo que prometió la universidad y para cuándo."
+  ]
+}

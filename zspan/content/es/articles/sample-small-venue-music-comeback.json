@@ -1,0 +1,24 @@
+{
+  "title": "Muestra: Los locales pequeños de música vuelven a llenarse",
+  "dek": "Nota de muestra de Cultura sobre un local inventado de un barrio y la gente que lo mantiene abierto.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. En esta nota de prueba, un local pequeño que no existe agotó las entradas tres noches seguidas. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "En este ejemplo, el lugar tiene capacidad para unos cientos de personas. Las entradas cuestan menos que un concierto en un estadio, y la banda vende sus propias camisetas en una mesa junto a la puerta.",
+    {
+      "quote": "Cita de muestra. Desde el escenario se ven las caras de la última fila. De eso se trata.",
+      "by": "el encargado del local"
+    },
+    {
+      "h": "Por qué ahora"
+    },
+    {
+      "list": [
+        "Razón de muestra: entradas más baratas.",
+        "Razón de muestra: artistas nuevos que se descubren primero en internet.",
+        "Razón de muestra: la gente quiere salir de noche cerca de casa."
+      ]
+    },
+    "Párrafo final de muestra con lo que viene el próximo mes, que en una nota real enlazaría a la programación."
+  ]
+}

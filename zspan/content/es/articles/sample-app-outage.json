@@ -1,0 +1,23 @@
+{
+  "title": "Muestra: Una app muy usada se cayó durante horas. ¿Qué pasó?",
+  "dek": "Texto de muestra para una nota breve de tecnología que explica una caída de servicio en palabras sencillas.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: la app dejó de cargar para mucha gente.",
+    "Muestra: el servicio volvió ese mismo día.",
+    "Muestra: la causa fue una actualización de rutina."
+  ],
+  "body": [
+    "Párrafo de muestra. En esta nota de prueba, una app inventada dejó de funcionar durante parte del día. No describe ningún producto ni empresa real. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "En este ejemplo, quienes usaban la app veían una pantalla en blanco y un mensaje de error. La app volvió por partes: primero los mensajes y al final los videos.",
+    {
+      "h": "Por qué las caídas se extienden"
+    },
+    "Explicación de muestra. Muchos servicios dependen de los mismos pocos sistemas que funcionan por detrás. Cuando uno de ellos falla, varias apps que no tienen nada que ver pueden caerse al mismo tiempo.",
+    {
+      "quote": "Cita de muestra. Salió un cambio pequeño, algo se rompió sin que nadie lo esperara y deshacerlo tomó tiempo.",
+      "by": "un ingeniero de software"
+    },
+    "Párrafo final de muestra. Una nota real enlazaría a la página oficial del estado del servicio y diría si se vieron afectados los datos de los usuarios."
+  ]
+}

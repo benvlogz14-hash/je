@@ -36,11 +36,14 @@ const sectionName = (site, id) => (site.sections.find((s) => s.id === id) || { n
 // so pages never show a broken picture. ratio: '16x9' | '4x3' | '1x1' | '9x16'
 function art(item, { ratio = '16x9', label = '', eager = false } = {}) {
   const img = item.image || item.poster;
-  // The block's word is the section (its name in Spanish, as the English edition shows the section's short id).
-  const sec = item.section && i18n.current() === 'es' && i18n.site ? sectionName(i18n.site, item.section) : item.section;
+  // No picture yet: a "Photo here" template (a camera and the words), or "Video here" for a video with no poster.
+  const words = label === 'video' ? t('Video here') : t('Photo here');
+  const icon = label === 'video'
+    ? '<svg class="art-ph-i" viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="11" width="38" height="26" fill="none" stroke="currentColor" stroke-width="3"/><path d="M20 18v12l10-6z" fill="currentColor"/></svg>'
+    : '<svg class="art-ph-i" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 15h9l3-5h14l3 5h9v23H5z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="miter"/><circle cx="24" cy="26" r="7" fill="none" stroke="currentColor" stroke-width="3"/></svg>';
   const inner = img
     ? `<img src="${esc(img)}" alt="${esc(item.imageAlt || item.posterAlt || '')}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`
-    : `<span class="art-ph" aria-hidden="true">${esc(label || sec || i18n.brand())}</span>`;
+    : `<span class="art-ph" aria-hidden="true">${icon}<span class="art-ph-t">${esc(words)}</span></span>`;
   return `<span class="art r-${ratio}">${inner}</span>`;
 }
 

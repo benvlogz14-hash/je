@@ -1,0 +1,25 @@
+{
+  "title": "Muestra: El alquiler sube más rápido que los sueldos. Tres gráficos que lo explicarían",
+  "dek": "Nota de muestra de Dinero. Enseña dónde irían los datos y los gráficos cuando la redacción tenga cifras reales.",
+  "author": "Redacción zspañol",
+  "body": [
+    "Párrafo de muestra. Esta muestra ocupa el lugar de una nota de datos sobre lo que cuesta alquilar comparado con lo que gana la gente. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    {
+      "h": "Gráfico uno: el alquiler"
+    },
+    "Descripción de muestra de un gráfico. Cada número de esta nota es de muestra, escrito como \"00 por ciento\" o \"000 al mes\", hasta que lo reemplacen datos reales de una fuente con nombre.",
+    {
+      "h": "Gráfico dos: los sueldos"
+    },
+    "Descripción de muestra de un segundo gráfico. Mostraría el sueldo típico de quienes están en sus primeros años de trabajo durante el mismo periodo.",
+    {
+      "h": "Gráfico tres: la brecha"
+    },
+    "Descripción de muestra de un tercer gráfico que pone los dos primeros lado a lado.",
+    {
+      "quote": "Cita de muestra. La gente no se lo está imaginando. La parte del ingreso que se va en vivienda cambió.",
+      "by": "una economista especializada en vivienda"
+    },
+    "Párrafo final de muestra con consejos prácticos: qué pueden pedir los inquilinos y dónde consultar los precios típicos de su zona."
+  ]
+}

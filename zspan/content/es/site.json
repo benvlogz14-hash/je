@@ -1,0 +1,162 @@
+{
+  "name": "zspañol",
+  "tagline": "Noticias para la generación que tendrá que vivir con ellas.",
+  "description": "zspañol es la edición en español de zspan, la red de noticias hecha por y para la generación Z: actualizaciones al minuto, periodismo claro, videos y una transmisión en vivo 24/7.",
+  "sections": [
+    {
+      "id": "world",
+      "name": "Mundo"
+    },
+    {
+      "id": "us",
+      "name": "EE. UU."
+    },
+    {
+      "id": "politics",
+      "name": "Política"
+    },
+    {
+      "id": "climate",
+      "name": "Clima"
+    },
+    {
+      "id": "tech",
+      "name": "Tecnología"
+    },
+    {
+      "id": "money",
+      "name": "Dinero"
+    },
+    {
+      "id": "culture",
+      "name": "Cultura"
+    }
+  ],
+  "trending": [
+    {
+      "topic": "recovery",
+      "label": "Recuperación tras la tormenta"
+    },
+    {
+      "topic": "transit",
+      "label": "Transporte nocturno"
+    },
+    {
+      "topic": "phones",
+      "label": "Celulares en la escuela"
+    },
+    {
+      "topic": "rent",
+      "label": "Alquiler y salarios"
+    },
+    {
+      "topic": "voting",
+      "label": "Votar por primera vez"
+    }
+  ],
+  "topicNames": [
+    {
+      "slug": "recovery",
+      "name": "Recuperación tras la tormenta"
+    },
+    {
+      "slug": "transit",
+      "name": "Transporte nocturno"
+    },
+    {
+      "slug": "phones",
+      "name": "Celulares en la escuela"
+    },
+    {
+      "slug": "rent",
+      "name": "Alquiler y salarios"
+    },
+    {
+      "slug": "voting",
+      "name": "Votar por primera vez"
+    },
+    {
+      "slug": "local-government",
+      "name": "Gobierno local"
+    },
+    {
+      "slug": "weather",
+      "name": "El tiempo"
+    },
+    {
+      "slug": "education",
+      "name": "Educación"
+    },
+    {
+      "slug": "diplomacy",
+      "name": "Diplomacia"
+    },
+    {
+      "slug": "work",
+      "name": "Trabajo"
+    },
+    {
+      "slug": "teens",
+      "name": "Adolescentes"
+    },
+    {
+      "slug": "wages",
+      "name": "Salarios"
+    },
+    {
+      "slug": "outage",
+      "name": "Caídas de servicio"
+    },
+    {
+      "slug": "explainer",
+      "name": "Explicaciones"
+    },
+    {
+      "slug": "housing",
+      "name": "Vivienda"
+    },
+    {
+      "slug": "college",
+      "name": "Universidad"
+    },
+    {
+      "slug": "energy",
+      "name": "Energía"
+    },
+    {
+      "slug": "transport",
+      "name": "Transporte"
+    },
+    {
+      "slug": "labor",
+      "name": "Sindicatos"
+    },
+    {
+      "slug": "community",
+      "name": "Comunidad"
+    },
+    {
+      "slug": "water",
+      "name": "Agua"
+    },
+    {
+      "slug": "music",
+      "name": "Música"
+    },
+    {
+      "slug": "nightlife",
+      "name": "Vida nocturna"
+    }
+  ],
+  "newsletter": {
+    "name": "El Span de la Mañana",
+    "pitch": "Las noticias que necesitas antes de tu primera clase o tu turno. Cinco minutos, cada mañana de lunes a viernes. Gratis.",
+    "label": "Tu correo",
+    "points": [
+      "Las cinco noticias que importan hoy, cada una en pocas líneas.",
+      "Lo que cambió durante la noche, con enlaces a la cobertura completa.",
+      "Un tema explicado a fondo.",
+      "Nada más. Te das de baja con un clic."
+    ]
+  }
+}

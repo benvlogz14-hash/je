@@ -268,7 +268,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 /* Nothing in the section yet: one solid lavender block with heavy white type, then plain words */
 .sx-empty { margin-bottom: 24px; color: var(--ink-2); }
 .sx-empty > p { max-width: 620px; }
-.sx-empty-big { display: flex; align-items: flex-end; min-height: 150px; margin-bottom: 16px; padding: 20px 22px; background: var(--lav); color: var(--on-lav); font-weight: 900; font-stretch: 88%; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.02; letter-spacing: -.02em; }
+.sx-empty-big { display: flex; align-items: flex-end; min-height: 150px; margin-bottom: 16px; padding: 20px 22px; background: var(--stage); color: var(--on-lav); font-weight: 900; font-stretch: 88%; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.02; letter-spacing: -.02em; }
 .sx-empty-links, .pg-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
 /* Side column: this section's live updates and the ad slot */
@@ -340,7 +340,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 .pg-title { font: italic 900 clamp(32px, 4.2vw, 60px)/.98 var(--display); letter-spacing: -.04em; text-wrap: balance; }
 .pg-dek { margin-top: 12px; font-size: clamp(18px, 1.6vw, 21px); line-height: 1.4; color: var(--ink-2); max-width: 40em; text-wrap: balance; }
 /* About: the tagline in heavy white type on a lavender block, then the text with a side column on wide screens */
-.pg-hero { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: clamp(200px, 21vw, 290px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: var(--on-lav); }
+.pg-hero { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: clamp(200px, 21vw, 290px); padding: clamp(20px, 3vw, 40px); background: var(--stage); color: var(--on-lav); }
 .pg-hero .pg-title { font-size: clamp(40px, 5.2vw, 76px); }
 .pg-hero-line { max-width: 19em; font: 900 clamp(22px, 2.4vw, 34px)/1.08 var(--sans); font-stretch: 88%; letter-spacing: -.015em; text-wrap: balance; }
 .pg-cols { display: flex; flex-direction: column; margin-top: 26px; }
@@ -363,7 +363,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 .pg-draft { padding-top: 12px; border-top: 4px solid var(--ink); font-size: 16.5px; line-height: 1.45; }
 .pg-draft b { display: inline-block; margin-right: 8px; padding: 4px 8px; background: var(--ink); color: var(--on-ink); font-size: 11.5px; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; vertical-align: 1px; }
 /* Not found: the one big lavender block on these pages, with heavy white type */
-.pg-lost { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: clamp(200px, 26vw, 320px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: var(--on-lav); }
+.pg-lost { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: clamp(200px, 26vw, 320px); padding: clamp(20px, 3vw, 40px); background: var(--stage); color: var(--on-lav); }
 .pg-code { font: italic 900 clamp(84px, 15vw, 200px)/.8 var(--display); letter-spacing: -.06em; }
 .pg-lost .pg-title { font: 900 clamp(28px, 3.4vw, 46px)/1.04 var(--sans); font-stretch: 88%; letter-spacing: -.02em; }
 .pg-404 .pg-dek { margin-top: 20px; }

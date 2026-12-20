@@ -7,7 +7,8 @@
 //   eventCard(site, e)   a compact card (badge, title, updated time, newest update) for lists and rails
 //   tickerChip(site)     a small red "LIVE: <short name>" link for the ticker bar
 // Their look is in css/50-event.css. Every class starts with lv-ev- (the live channel page owns the rest of lv-).
-const { esc, url, time, fmtTime, fmtDate, sectionName } = require('./h');
+const { esc, url, time, fmtTime, fmtDate, sectionName, t } = require('./h');
+const i18n = require('./i18n');
 
 const TZ = 'America/New_York';
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -16,7 +17,8 @@ const okDate = (iso) => has(iso) && !isNaN(new Date(iso));
 // A link we are willing to print: one of our own pages, or an ordinary web address.
 const okLink = (u) => typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(u);
 const isLive = (e) => !!e && e.status === 'live';
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+// "3 updates" ("3 actualizaciones" in Spanish: lib/i18n.js has the words as "{n} update" / "{n} updates").
+const plural = (n, one, many) => t(n === 1 ? `{n} ${one}` : `{n} ${many || one + 's'}`, { n });
 
 // An update's body as a list of blocks, the same kinds a story has: a string (paragraph), { h }, { quote, by },
 // { list: [] }, { video: id }, { image, alt, caption, credit }, { youtube }, { vimeo }, { embed }.
@@ -24,7 +26,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 const blocks = (x) => (Array.isArray(x && x.body) ? x.body : typeof (x && x.body) === 'string' ? x.body.split(/\n\s*\n/) : []);
 // kind in the file -> the short name used in class names: 'key', 'catchup', 'fix' (a correction) or ''.
 const kindOf = (x) => (x.kind === 'key' ? 'key' : x.kind === 'catchup' ? 'catchup' : x.kind === 'correction' ? 'fix' : '');
-const KIND_LABEL = { key: 'Key moment', catchup: 'Catch up', fix: 'Correction' };
+const KIND_LABEL = { key: 'Key moment', catchup: 'Catch up', fix: 'Correction' }; // pass through t() when printed
 const clip = (s, n) => {
   s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   return s.length <= n ? s : s.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '\u2026';
@@ -108,7 +110,7 @@ const dayKey = (iso) => {
   const p = Object.fromEntries(dayFmt.formatToParts(d).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}`;
 };
-const dayName = (key) => (key ? new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'Earlier');
+const dayName = (key) => { if (!key) return t('Earlier'); const s = new Date(key + 'T12:00:00Z').toLocaleDateString(i18n.locale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }); return i18n.current() === 'es' ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
 
 // Makes every event safe to draw. It runs once per build, before the first event is shown anywhere:
 //  - drops updates that cannot be placed (no time, or nothing to read) and says so in the build log
@@ -164,8 +166,8 @@ const entryUrl = (e, x) => `${url.event(e)}#e-${encodeURIComponent(x.id)}`;
 // The badge: red with a pulsing dot while live, grey once coverage has ended.
 function badge(e, { short = false } = {}) {
   return isLive(e)
-    ? '<span class="lv-ev-badge is-live"><i aria-hidden="true"></i>Live</span>'
-    : `<span class="lv-ev-badge is-ended">${short ? 'Ended' : 'Coverage ended'}</span>`;
+    ? `<span class="lv-ev-badge is-live"><i aria-hidden="true"></i>${t('Live')}</span>`
+    : `<span class="lv-ev-badge is-ended">${short ? t('Ended|badge') : t('Coverage ended')}</span>`;
 }
 
 // The lavender band for one live event: the badge and the title in heavy white, then its newest three
@@ -175,16 +177,16 @@ function band(site, e, { block = false, h = 'h2', more = 0 } = {}) {
   const newest = entries(e).slice(0, 3);
   const items = newest.map((x) => {
     const kind = kindOf(x);
-    return `<li><a class="lv-ev-strip-item" href="${esc(entryUrl(e, x))}"><span class="lv-ev-strip-when">${time(x.time, 'lv-ev-strip-time')}${kind === 'key' || kind === 'catchup' ? `<span class="lv-ev-strip-kind">${KIND_LABEL[kind]}</span>` : ''}</span><span class="lv-ev-strip-line">${esc(line(x, 120))}</span></a></li>`;
+    return `<li><a class="lv-ev-strip-item" href="${esc(entryUrl(e, x))}"><span class="lv-ev-strip-when">${time(x.time, 'lv-ev-strip-time')}${kind === 'key' || kind === 'catchup' ? `<span class="lv-ev-strip-kind">${t(KIND_LABEL[kind])}</span>` : ''}</span><span class="lv-ev-strip-line">${esc(line(x, 120))}</span></a></li>`;
   }).join('');
-  return `<section class="lv-ev-strip${block ? ' is-block' : ''}" aria-label="Live coverage: ${esc(shortName(e))}">
+  return `<section class="lv-ev-strip${block ? ' is-block' : ''}" aria-label="${esc(t('Live coverage: {name}', { name: shortName(e) }))}">
 <div class="${block ? '' : 'wrap '}lv-ev-strip-in">
 <div class="lv-ev-strip-main">
 <p class="lv-ev-strip-top">${badge(e)}</p>
 <${h} class="lv-ev-strip-title"><a href="${url.event(e)}"><span class="lv-ev-strip-full">${esc(e.title)}</span><span class="lv-ev-strip-short" aria-hidden="true">${esc(shortName(e))}</span></a></${h}>
-<p class="lv-ev-strip-go"><a class="lv-ev-strip-btn" href="${url.event(e)}">Follow live <span aria-hidden="true">→</span></a>${more > 0 ? `<a class="lv-ev-strip-btn is-quiet" href="${url.events()}">${more} more live</a>` : ''}</p>
+<p class="lv-ev-strip-go"><a class="lv-ev-strip-btn" href="${url.event(e)}">${t('Follow live')} <span aria-hidden="true">→</span></a>${more > 0 ? `<a class="lv-ev-strip-btn is-quiet" href="${url.events()}">${t('{n} more live', { n: more })}</a>` : ''}</p>
 </div>
-${items ? `<ol class="lv-ev-strip-list" role="list" aria-label="Newest updates">${items}</ol>` : ''}
+${items ? `<ol class="lv-ev-strip-list" role="list" aria-label="${esc(t('Newest updates'))}">${items}</ol>` : ''}
 </div>
 </section>`;
 }
@@ -207,7 +209,7 @@ function eventCard(site, e, opt = {}) {
   return `<article class="lv-ev-ecard${live ? ' is-live' : ''}">
 <p class="lv-ev-ecard-top">${badge(e, { short: true })}${has(e.section) ? `<span class="kicker">${esc(sectionName(site, e.section))}</span>` : ''}</p>
 <${H} class="lv-ev-ecard-title"><a href="${url.event(e)}">${esc(e.title)}</a></${H}>
-<p class="lv-ev-ecard-meta">${e.updated ? `<span>${live ? 'Updated' : 'Ended'} ${time(e.updated)}</span>` : ''}${all.length ? `<span>${plural(all.length, 'update')}</span>` : ''}</p>
+<p class="lv-ev-ecard-meta">${e.updated ? `<span>${live ? t('Updated') : t('Ended')} ${time(e.updated)}</span>` : ''}${all.length ? `<span>${plural(all.length, 'update')}</span>` : ''}</p>
 ${newest ? `<p class="lv-ev-ecard-line">${live ? time(newest.time, 'lv-ev-ecard-time') : ''}<span>${esc(line(newest, 120))}</span></p>` : ''}
 </article>`;
 }
@@ -217,7 +219,7 @@ function tickerChip(site) {
   prepare(site);
   const e = list(site && site.liveEvents).filter((e) => e && has(e.title) && has(e.slug))[0];
   if (!e) return '';
-  return `<a class="lv-ev-tchip" href="${url.event(e)}"><i aria-hidden="true"></i><b>Live:</b> <span>${esc(shortName(e))}</span></a>`;
+  return `<a class="lv-ev-tchip" href="${url.event(e)}"><i aria-hidden="true"></i><b>${t('Live:')}</b> <span>${esc(shortName(e))}</span></a>`;
 }
 
 module.exports = {

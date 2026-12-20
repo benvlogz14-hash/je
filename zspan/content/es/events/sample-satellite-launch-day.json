@@ -1,0 +1,80 @@
+{
+  "title": "Muestra: Día de lanzamiento de un satélite que no existe",
+  "short": "Lanzamiento satelital",
+  "dek": "Cobertura de muestra que ya terminó. Enseña cómo se ve una página en vivo cuando el evento acaba y ya no llegan actualizaciones.",
+  "summary": [
+    "Muestra: el cohete despegó después de una pausa breve en la cuenta regresiva.",
+    "Muestra: el satélite llegó a la órbita prevista unos 00 minutos después del lanzamiento.",
+    "Muestra: el control de la misión dice que recibió la primera señal del satélite."
+  ],
+  "next": {
+    "label": "Más noticias de Tecnología"
+  },
+  "entries": [
+    {
+      "id": "s7",
+      "title": "Muestra: Llega la primera señal, y qué sigue",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización final de muestra. El control de la misión dice que recibió la primera señal del satélite. Las pruebas tomarían unos 00 días antes de que empiece a trabajar. Aquí terminaría la cobertura en vivo, con un enlace a la nota completa."
+      ]
+    },
+    {
+      "id": "s6",
+      "title": "Muestra: El satélite llega a la órbita",
+      "body": [
+        "Actualización de muestra. El satélite se separó del cohete y está en la órbita prevista, según el control de la misión. Después se abrirían sus paneles solares y luego vendría la primera prueba de radio.",
+        {
+          "quote": "Cita de muestra. Está exactamente donde lo queríamos. Ahora empieza el trabajo de verdad.",
+          "by": "una directora de misión"
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "body": [
+        "Actualización de muestra. El control de la misión confirmó los primeros pasos del vuelo.",
+        {
+          "list": [
+            "Muestra: la primera etapa se apagó y se separó.",
+            "Muestra: arrancó el motor de la segunda etapa.",
+            "Muestra: se desprendió la cubierta que protegía al satélite."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "title": "Muestra: Despegue",
+      "by": "Reportero de muestra",
+      "body": [
+        "Actualización de muestra. El cohete dejó la plataforma. Los primeros minutos de vuelo son la parte más riesgosa de cualquier lanzamiento, y esta página seguiría cada paso a medida que lo confirme el control de la misión."
+      ]
+    },
+    {
+      "id": "s3",
+      "title": "Muestra: Se reanuda la cuenta regresiva",
+      "body": [
+        "Actualización de muestra. El viento se calmó y la cuenta regresiva volvió a correr. La carga de combustible terminó, según el equipo de lanzamiento, y el tiempo ya está dentro de los límites.",
+        {
+          "quote": "Cita de muestra. Tenemos luz verde para el lanzamiento.",
+          "by": "un director de lanzamiento"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "body": [
+        "Actualización de muestra. La cuenta regresiva está en pausa mientras el equipo de lanzamiento revisa los vientos fuertes sobre la plataforma. Las pausas como esta son comunes. El equipo tiene unos 00 minutos de margen antes de que el lanzamiento pase a otro día."
+      ]
+    },
+    {
+      "id": "s1",
+      "title": "Muestra: Empieza la cuenta regresiva",
+      "by": "Reportero de muestra",
+      "body": [
+        "Primera actualización de muestra. Empezó la cuenta regresiva para el lanzamiento de un satélite que no existe, desde una base espacial que no existe. Esta muestra enseña cómo abre la cobertura de un evento programado: qué está por pasar, cuándo y cómo seguirlo."
+      ]
+    }
+  ]
+}

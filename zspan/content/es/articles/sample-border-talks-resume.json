@@ -1,0 +1,33 @@
+{
+  "title": "Muestra: Dos vecinos retoman las conversaciones tras una larga pausa",
+  "dek": "Nota de muestra de Mundo. Dos vecinos sin nombre vuelven a la mesa, con un resumen de cómo están las cosas.",
+  "author": "Redacción zspañol",
+  "keyPoints": [
+    "Muestra: los negociadores se reúnen por primera vez en meses.",
+    "Muestra: el comercio y los viajes están en la agenda.",
+    "Muestra: no se espera un acuerdo esta semana."
+  ],
+  "body": [
+    "Párrafo de muestra. En esta nota de prueba, dos lugares vecinos que a propósito no se nombran se sentaron a conversar. Este es texto de muestra para probar el diseño. Nada de lo que dice describe un hecho, una persona o un lugar reales.",
+    "Una versión real diría quién está en la mesa, dónde es la reunión y qué ha dicho cada parte en público.",
+    {
+      "h": "Los puntos de choque"
+    },
+    {
+      "list": [
+        "Tema de muestra: las reglas para cruzar la frontera.",
+        "Tema de muestra: los aranceles a las mercancías.",
+        "Tema de muestra: una fuente de agua compartida."
+      ]
+    },
+    "En este relato inventado, los observadores describieron el ambiente como prudente. Las dos partes acordaron volver a reunirse, y en una noticia como esta eso suele ser lo más importante.",
+    {
+      "quote": "Cita de muestra. Nadie espera un gran avance, pero hablar es mejor que no hablar.",
+      "by": "un analista regional"
+    },
+    {
+      "h": "Por qué importa"
+    },
+    "Párrafo final de muestra sobre lo que significaría un acuerdo, o la falta de uno, para quienes viven cerca de la frontera."
+  ]
+}

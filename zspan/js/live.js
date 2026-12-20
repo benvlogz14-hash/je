@@ -15,6 +15,10 @@
   var cc = true; // captions on or off (kept while the reader moves around the preview)
 
   // ---------- Small helpers ----------
+  // The page's language (js/site.js): Spanish words on the Spanish pages, English as written here otherwise.
+  function t(s, v) { var z = window.zspan || {}; return z.t ? z.t(s, v) : String(s).split('|')[0].replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  // Times are shown in the reader's own way; on the Spanish pages in Spanish (es-US).
+  function loc() { return window.zspan && window.zspan.lang === 'es' ? 'es-US' : undefined; }
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
   function q(sel) { return S && S.page ? S.page.querySelector(sel) : null; }
   function text(node, words) { if (node && node.textContent !== words) node.textContent = words; }
@@ -36,7 +40,7 @@
     if (mode === 'yt') return 'yt|' + ytId(live.youtubeId);
     return mode + '|' + (mode === 'hls' ? live.hlsUrl : live.src) + '|' + (fileOk(live.captions) ? live.captions : '') + '|' + (live.loop !== false);
   }
-  function titleOf(live) { return (live && live.title) || 'zspan Live'; }
+  function titleOf(live) { return (live && live.title) || t('{name} Live', { name: (window.zspan && window.zspan.brand) || 'zspan' }); }
   function say(words) {
     var box = S && S.announce;
     if (!box) return;
@@ -92,30 +96,30 @@
     return list.map(function (s) { return { s: s, at: nyMoment(p.year, p.month, p.day, s.m) }; });
   }
   var timeFmt = null;
-  function hm(t) {
-    try { timeFmt = timeFmt || new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }); return timeFmt.format(new Date(t)); }
-    catch (e) { var d = new Date(t); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function hm(at) {
+    try { timeFmt = timeFmt || new Intl.DateTimeFormat(loc(), { hour: 'numeric', minute: '2-digit' }); return timeFmt.format(new Date(at)); }
+    catch (e) { var d = new Date(at); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
   }
-  function zone(t) {
+  function zone(at) {
     try {
-      var parts = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(new Date(t));
+      var parts = new Intl.DateTimeFormat(loc(), { timeZoneName: 'short' }).formatToParts(new Date(at));
       for (var i = 0; i < parts.length; i++) if (parts[i].type === 'timeZoneName') return parts[i].value;
     } catch (e) { /* older browser: no zone name */ }
     return '';
   }
   // "Tomorrow", a weekday, or nothing for today (in the reader's own calendar).
-  function dayWord(t, now) {
-    var a = new Date(now), b = new Date(t);
+  function dayWord(at, now) {
+    var a = new Date(now), b = new Date(at);
     a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0);
     var diff = Math.round((b - a) / 86400000);
     if (!diff) return '';
-    if (diff === 1) return 'Tomorrow';
-    if (diff === -1) return 'Yesterday';
-    try { return b.toLocaleDateString(undefined, { weekday: 'short' }); } catch (e) { return ''; }
+    if (diff === 1) return t('Tomorrow');
+    if (diff === -1) return t('Yesterday');
+    try { return b.toLocaleDateString(loc(), { weekday: 'short' }); } catch (e) { return ''; }
   }
   function left(ms) {
     var m = Math.max(1, Math.ceil(ms / 60000)), h = Math.floor(m / 60);
-    return (h ? h + ' hr ' + (m % 60 ? (m % 60) + ' min ' : '') : m + ' min ') + 'left';
+    return h ? (m % 60 ? t('{h} hr {m} min left', { h: h, m: m % 60 }) : t('{h} hr left', { h: h })) : t('{m} min left', { m: m });
   }
 
   // ---------- On now, Up next, Later ----------
@@ -127,7 +131,7 @@
     text(q('[data-lv-on-show]'), forced || (cur ? cur.s.show : titleOf(live)));
     var onTime = q('[data-lv-on-time]'), onAbout = q('[data-lv-on-about]'), prog = q('[data-lv-prog]');
     var timed = !!(cur && cur.end); // the slot's times and progress show even when `now` names what is on
-    if (timed) text(onTime, hm(cur.at) + ' to ' + hm(cur.end) + zoneTail);
+    if (timed) text(onTime, t('{from} to {to}', { from: hm(cur.at), to: hm(cur.end) }) + zoneTail);
     show(onTime, !!timed);
     if (!forced && cur && cur.s.about) text(onAbout, cur.s.about);
     show(onAbout, !!(!forced && cur && cur.s.about));
@@ -156,9 +160,9 @@
     var rows = on ? ahead(list, now) : [];
     if (!rows.length) rows = today(list, now);
     var forced = !!String(live.now || '').trim();
-    var tag = forced ? 'Scheduled now' : 'On now';
+    var tag = forced ? t('Scheduled now') : t('On now');
     var sig = [on, tag].concat(rows.map(function (r) { return r.at + '|' + r.s.show + '|' + r.s.about; })).join('\u0001');
-    text(S.tz, 'Times in your time zone' + (z ? ' (' + z + ')' : '') + '.');
+    text(S.tz, z ? t('Times in your time zone ({zone}).', { zone: z }) : t('Times in your time zone.'));
     if (S.schedSig === sig) return; // already showing exactly this
     S.schedSig = sig;
     var box = document.createDocumentFragment();
@@ -210,9 +214,9 @@
   function message(words, retry) {
     var box = el('div', 'lv-msg');
     box.setAttribute('role', 'status');
-    box.appendChild(el('p', 'lv-chip is-on', 'Live'));
+    box.appendChild(el('p', 'lv-chip is-on', t('Live')));
     box.appendChild(el('p', 'lv-note', words));
-    if (retry) { var b = el('button', 'btn', 'Try again'); b.type = 'button'; b.setAttribute('data-lv-retry', ''); box.appendChild(b); }
+    if (retry) { var b = el('button', 'btn', t('Try again')); b.type = 'button'; b.setAttribute('data-lv-retry', ''); box.appendChild(b); }
     return box;
   }
   function soundButton() {
@@ -221,7 +225,7 @@
     b.hidden = true;
     b.setAttribute('data-lv-act', 'unmute');
     b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="none"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg>';
-    b.appendChild(el('span', '', 'Tap for sound'));
+    b.appendChild(el('span', '', t('Tap for sound')));
     return b;
   }
 
@@ -231,12 +235,12 @@
     v.playsInline = true;
     v.preload = wait ? 'none' : 'auto';
     if (mode === 'src' && live.loop !== false) v.loop = true;
-    v.setAttribute('aria-label', titleOf(live) + (live.sample && mode === 'src' ? ', sample stream' : ', live stream'));
+    v.setAttribute('aria-label', titleOf(live) + (live.sample && mode === 'src' ? t(', sample stream') : t(', live stream')));
     if (!wait) { v.muted = true; v.defaultMuted = true; v.setAttribute('muted', ''); } // only muted video may start by itself
     if (fileOk(live.captions)) {
-      var t = el('track');
-      t.kind = 'captions'; t.srclang = 'en'; t.label = 'English'; t.src = live.captions; t.default = true;
-      v.appendChild(t);
+      var tr = el('track');
+      tr.kind = 'captions'; tr.srclang = 'en'; tr.label = t('English'); tr.src = live.captions; tr.default = true;
+      v.appendChild(tr);
     }
     var hls = mode === 'hls' || /\.m3u8(\?|#|$)/i.test(src);
     if (hls && !v.canPlayType('application/vnd.apple.mpegurl')) {
@@ -260,7 +264,7 @@
       var sc = screen();
       letGo();
       sc.textContent = '';
-      sc.appendChild(message('The stream did not load. We will keep trying every minute, or you can try again now.', true));
+      sc.appendChild(message(t('The stream did not load. We will keep trying every minute, or you can try again now.'), true));
       S.failed = true;
       syncBar();
     });
@@ -273,7 +277,7 @@
     S.started = false; S.heard = false; S.failed = false; S.resume = false;
     if (mode === 'off') {
       sc.appendChild(fromTemplate('slate'));
-      text(sc.querySelector('[data-lv-note]'), live.note || 'We are off air right now. Catch the latest video and live updates.');
+      text(sc.querySelector('[data-lv-note]'), live.note || t('We are off air right now. Catch the latest video and live updates.'));
     } else if (mode === 'yt') {
       var c = fromTemplate('cover'), start = c.querySelector('[data-lv-start]');
       if (start) {
@@ -283,15 +287,15 @@
         link.setAttribute('data-lv-start', '');
         start.parentNode.replaceChild(link, start);
       }
-      text(c.querySelector('[data-lv-cover-note]'), 'Plays from YouTube');
+      text(c.querySelector('[data-lv-cover-note]'), t('Plays from YouTube'));
       sc.appendChild(c);
     } else {
       var wait = waitForPress(), v = makeVideo(live, mode, wait);
       if (!v) {
-        sc.appendChild(message('We are live, but this browser cannot play our stream. Try another browser, or open this page on your phone.', false));
+        sc.appendChild(message(t('We are live, but this browser cannot play our stream. Try another browser, or open this page on your phone.'), false));
         S.failed = true; // nothing to control: the strip goes
       } else {
-        var hold = el('span', 'lv-wait', 'Starting the stream');
+        var hold = el('span', 'lv-wait', t('Starting the stream'));
         hold.setAttribute('aria-hidden', 'true');
         sc.appendChild(hold);
         sc.appendChild(v);
@@ -333,7 +337,7 @@
   function start() {
     var live = S.live || {};
     if (S.mode === 'yt') {
-      var sc = clearScreen(), f = el('iframe', 'lv-media'), yid = ytId(live.youtubeId), id = encodeURIComponent(yid), hold = el('span', 'lv-wait', 'Starting the stream');
+      var sc = clearScreen(), f = el('iframe', 'lv-media'), yid = ytId(live.youtubeId), id = encodeURIComponent(yid), hold = el('span', 'lv-wait', t('Starting the stream'));
       hold.setAttribute('aria-hidden', 'true');
       sc.appendChild(hold);
       f.src = (isChannel(yid) ? 'https://www.youtube-nocookie.com/embed/live_stream?channel=' + id + '&' : 'https://www.youtube-nocookie.com/embed/' + id + '?') + 'autoplay=1&playsinline=1&rel=0';
@@ -365,8 +369,8 @@
     if (!v.volume) v.volume = 1;
     if (v.paused) play(false);
     var sample = !!(S.live && S.live.sample && S.mode === 'src');
-    say(sample ? 'Sound on. This sample stream has no sound.' : 'Sound on.');
-    if (sample) note('Sound on. This sample stream has no sound.');
+    say(sample ? t('Sound on. This sample stream has no sound.') : t('Sound on.'));
+    if (sample) note(t('Sound on. This sample stream has no sound.'));
   }
   function note(words) {
     var sc = screen(), old = sc.querySelector('.lv-toast');
@@ -403,10 +407,10 @@
     var playing = !!(v && !v.paused && !v.ended), btn = function (act) { return bar.querySelector('[data-lv-act="' + act + '"]'); };
     bar.classList.toggle('is-paused', !playing);
     var p = btn('play'), s = btn('sound'), c = btn('cc'), f = btn('full');
-    if (p) { p.classList.toggle('is-playing', playing); p.setAttribute('aria-label', playing ? 'Pause' : 'Play'); p.title = playing ? 'Pause' : 'Play'; }
-    if (s) { s.setAttribute('aria-pressed', String(!!(v && !v.muted))); s.title = v && !v.muted ? 'Sound off' : 'Sound on'; }
-    if (c) { c.hidden = !(v && v.textTracks && v.textTracks.length); c.setAttribute('aria-pressed', String(cc)); c.title = cc ? 'Captions off' : 'Captions on'; }
-    if (f) { var on = !!fullOn(); f.classList.toggle('is-full', on); f.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); f.title = on ? 'Exit full screen' : 'Full screen'; }
+    if (p) { p.classList.toggle('is-playing', playing); p.setAttribute('aria-label', playing ? t('Pause') : t('Play')); p.title = playing ? t('Pause') : t('Play'); }
+    if (s) { s.setAttribute('aria-pressed', String(!!(v && !v.muted))); s.title = v && !v.muted ? t('Sound off') : t('Sound on'); }
+    if (c) { c.hidden = !(v && v.textTracks && v.textTracks.length); c.setAttribute('aria-pressed', String(cc)); c.title = cc ? t('Captions off') : t('Captions on'); }
+    if (f) { var on = !!fullOn(); f.classList.toggle('is-full', on); f.setAttribute('aria-label', on ? t('Exit full screen') : t('Full screen')); f.title = on ? t('Exit full screen') : t('Full screen'); }
   }
   function syncSound() {
     var v = video(), b = S && screen().querySelector('.lv-sound');
@@ -420,7 +424,7 @@
     S.page.classList.toggle('is-off', !on);
     S.page.classList.toggle('is-sample', sample);
     var status = q('[data-lv-status]');
-    if (status) text(status.lastElementChild, on ? 'Live' : 'Off air');
+    if (status) text(status.lastElementChild, on ? t('Live') : t('Off air'));
     text(q('[data-lv-title]'), titleOf(live));
     show(q('[data-lv-sample]'), sample);
     show(q('[data-lv-now]'), on);
@@ -448,9 +452,9 @@
       S.mode = mode; S.key = key;
       draw(live, mode);
       if (held) { var to = S.frame.querySelector('.lv-start, .lv-slate a, .lv-ctl, iframe'); if (to) try { to.focus({ preventScroll: true }); } catch (e) { to.focus(); } }
-      if ((was === 'off') !== (mode === 'off')) say(mode === 'off' ? 'The live stream has ended.' : titleOf(live) + ' is on air now.');
+      if ((was === 'off') !== (mode === 'off')) say(mode === 'off' ? t('The live stream has ended.') : t('{title} is on air now.', { title: titleOf(live) }));
     } else if (mode === 'off') {
-      text(screen().querySelector('[data-lv-note]'), live.note || 'We are off air right now. Catch the latest video and live updates.');
+      text(screen().querySelector('[data-lv-note]'), live.note || t('We are off air right now. Catch the latest video and live updates.'));
     } else if (S.failed && !document.hidden) {
       draw(live, mode); // the stream did not load last time: try again (each minute) until it does
     }
@@ -462,7 +466,7 @@
     if (!S || S.busy || !window.fetch) return;
     var mine = S;
     mine.busy = true;
-    fetch(DATA + '?t=' + Date.now(), { cache: 'no-store' })
+    fetch((window.zspan && window.zspan.data ? window.zspan.data(DATA) : DATA) + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (live) { if (live && S === mine) apply(live, false); })
       .catch(function () { /* offline or a bad file: keep what is on the page */ })
@@ -490,12 +494,12 @@
     if (b.hasAttribute('data-lv-retry')) { var heard = S.heard; draw(S.live, S.mode); if (heard || waitForPress()) start(); return; } // as it was: with sound if it had sound
     var v = video(), act = b.getAttribute('data-lv-act');
     if (act === 'unmute') { soundOn(); focusBar('sound'); }
-    else if (act === 'sound') { if (!v) return; if (v.muted) soundOn(); else { v.muted = true; say('Sound off.'); } }
+    else if (act === 'sound') { if (!v) return; if (v.muted) soundOn(); else { v.muted = true; say(t('Sound off.')); } }
     else if (act === 'play') {
       if (!v) return;
       if (v.paused || v.ended) { if (!S.started && screen().querySelector('[data-lv-cover]')) start(); else { toLive(v); play(false); } }
       else { S.want = false; v.pause(); }
-    } else if (act === 'cc') { cc = !cc; captions(); say(cc ? 'Captions on.' : 'Captions off.'); }
+    } else if (act === 'cc') { cc = !cc; captions(); say(cc ? t('Captions on.') : t('Captions off.')); }
     else if (act === 'full') full();
   }
 

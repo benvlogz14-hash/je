@@ -246,8 +246,8 @@ function page(site, a, layout) {
       <header class="st-head">
         <p class="st-kick">${kicker(site, a.section)}${ev && url.event ? `<a class="st-live" href="${url.event(ev)}"><i aria-hidden="true"></i>${t('Live updates|event')}<span class="st-sr">: ${esc(ev.shortTitle || ev.title || '')}</span></a>` : ''}</p>
         <h1 class="st-title">${esc(a.title)}</h1>
-        ${h.inEnglish(a) ? `<p class="st-format st-en" lang="es"><b>${esc(t('In English'))}</b> <span>${esc(t('This story has no Spanish version yet.'))}</span></p>` : ''}
-        ${format ? `<p class="st-format"><b>${esc(format.label)}</b> <span>${esc(format.says)}</span></p>` : ''}
+        ${h.inEnglish(a) ? `<p class="st-format st-en" lang="es"><b>${esc(t('In English'))}</b> <span>${esc(t('This story has no Spanish version yet.'))}</span></p>
+        ` : ''}${format ? `<p class="st-format"><b>${esc(format.label)}</b> <span>${esc(format.says)}</span></p>` : ''}
         ${has(a.dek) ? `<p class="st-dek">${esc(a.dek)}</p>` : ''}
         <div class="st-meta">
           <p class="st-by">${has(a.author) ? `<span class="st-author">${esc(t('By {name}', { name: a.author }))}</span>` : ''}${published || read || fixed ? `<span class="st-times">${published ? `<span>${t('Published')} ${time(published)}</span>` : ''}${updated ? `<span>${t('Updated')} ${time(updated)}</span>` : ''}${read}${fixed}</span>` : ''}</p>
