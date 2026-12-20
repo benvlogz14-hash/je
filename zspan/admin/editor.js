@@ -2,7 +2,9 @@
 //  1. Plain-English wording for the editor's buttons and messages.
 //  2. A tidy-up just before each save: times in one format, pasted text split into paragraphs,
 //     YouTube and Vimeo links turned into the ids the site needs, and a fixed id for each live coverage update.
-//  3. Previews that use the site's own stylesheet (/site.css) and the same markup as the real pages.
+//  3. After publishing, the entry is opened again from the saved file (so a change can always be undone).
+//  4. Uploads get unique names, so a new photo never replaces an older one with the same name.
+//  5. Previews that use the site's own stylesheet (/site.css) and the same markup as the real pages.
 // Plain browser JavaScript, no build step. Decap provides window.CMS and window.h (React's createElement).
 (function () {
   'use strict';
@@ -217,9 +219,11 @@
       return d.set('youtubeId', youtubeId(d.get('youtubeId'), true));
     },
   };
+  var saveStarted = 0; // when the last save began (used by the re-open step below)
   CMS.registerEventListener({
     name: 'preSave',
     handler: function (args) {
+      saveStarted = Date.now();
       try {
         var entry = args && args.entry;
         var tidy = entry && TIDY[entry.get('collection')];
@@ -233,11 +237,19 @@
     },
   });
 
+  // ------------------------------------------------------------------ 3. Re-open after publishing
   // After publishing something that was already on the site, open it again from the saved file.
   // Decap otherwise keeps comparing with the version first opened, so putting a field back the way it
   // was (switching Breaking or We are live now off again, say) looks like "no change" and cannot be
   // published until the page is reloaded. Re-opening also shows exactly what was saved (split
-  // paragraphs, update ids). Nothing happens if they moved on (Publish and write another) or are typing.
+  // paragraphs, update ids). Nothing happens if they moved on (Publish and write another), or touched
+  // the form while it was saving: what they typed then is kept.
+  var touched = 0;
+  ['input', 'keydown', 'pointerdown'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      if (e.target && e.target.closest && e.target.closest('[class*="ControlPaneContainer"]')) touched = Date.now();
+    }, true);
+  });
   CMS.registerEventListener({
     name: 'postSave',
     handler: function (args) {
@@ -247,6 +259,7 @@
       var tries = 0;
       (function reopen() {
         if (location.hash.slice(1).split('?')[0] !== here) return; // they moved on
+        if (touched >= saveStarted) return; // they typed while it was saving: keep it
         // Wait for the editor to show the save as done ("Published"). While someone keeps typing it never
         // does, and after five seconds this gives up, so nothing they type is ever thrown away.
         if (!document.querySelector('[class*="BackStatusUnchanged"]')) { if (++tries < 50) setTimeout(reopen, 100); return; }
@@ -257,6 +270,7 @@
     },
   });
 
+  // ------------------------------------------------------------------ 4. Unique upload names
   // Every upload gets a unique name that starts with the date and time, like
   // 20261220-095012-img-4021.jpg. Phones name photos IMG_4021.jpg over and over, and an upload with a
   // name already in use would replace that file, so an older story would quietly show the new photo.
@@ -276,7 +290,7 @@
     } catch (err) { /* an old browser: the original names are kept */ }
   }, true);
 
-  // ------------------------------------------------------------------ 3. Previews
+  // ------------------------------------------------------------------ 5. Previews
   CMS.registerPreviewStyle('/site.css');
   CMS.registerPreviewStyle('/admin/preview.css');
 

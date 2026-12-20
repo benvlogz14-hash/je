@@ -670,64 +670,67 @@ collections:
         label: Live stream (Live TV page)
         file: content/live.json
         preview_path: 'live/'
+        # The same fields, in the same order, as content/live.json (see the notes at the top of templates/live.js).
         fields:
-          - label: We are live now
+          - label: Live now
             name: 'on'
             widget: boolean
             required: false
             default: false
-            hint: Switch on when the stream starts, and off when it ends. The Live TV page, the header and the home page switch over within about a minute of publishing.
-          - label: Name of the stream
-            name: title
-            widget: string
-            default: zspan Live
-          - label: On now
-            name: now
-            widget: string
-            required: false
-            hint: "Optional. What is on right now, like: The Morning Span. Leave it empty and the page shows whichever show the schedule says is on."
-          - label: Message while off air
-            name: note
-            widget: text
-            required: false
-            hint: Shown on the Live TV page when the stream is off.
-          - label: YouTube live link
-            name: youtubeId
-            widget: string
-            required: false
-            hint: >-
-              Paste the link to the YouTube live video, or your channel's ID (it starts with UC) to show whatever the
-              channel is streaming. Fill in one of YouTube, a stream address or a video file. If more than one is
-              filled in, YouTube is used first, then the stream address, then the video file.
-          - label: Stream address (.m3u8)
-            name: hlsUrl
-            widget: string
-            required: false
-            pattern: ['^https://\S+$', 'Paste the full stream address. It starts with https://']
-            hint: Only if your streaming service gives you an address ending in .m3u8 for your own player. Leave it empty when you use YouTube.
-          - label: Video file to play
-            name: src
-            widget: file
-            required: false
-            choose_url: true
-            hint: Optional. A video file that plays on the Live TV page when there is no YouTube link or stream address.
-          - label: Start the video file again when it ends
-            name: loop
-            widget: boolean
-            required: false
-            default: true
-          - label: Captions file
-            name: captions
-            widget: file
-            required: false
-            choose_url: true
-            hint: Optional. A .vtt captions file for the video file or the stream address.
-          - label: The video file is a sample
+            hint: On shows the stream on the Live TV page, in the header and on the home page. Off shows the off-air screen. Open pages switch over within about a minute of publishing.
+          - label: This is the sample loop
             name: sample
             widget: boolean
             required: false
             default: false
-            hint: While on, the page says Sample stream as the video file plays. Switch it off once your real stream is set up.
+            hint: On while the video file below is only a sample. The page then says Sample stream. Switch it off once your real stream is set up.
+          - label: Title
+            name: title
+            widget: string
+            default: zspan Live
+            hint: The channel's name, like zspan Live.
+          - label: What's on now
+            name: now
+            widget: string
+            required: false
+            hint: Optional. Leave empty to use the schedule (the show the schedule says is on).
+          - label: Video file
+            name: src
+            widget: file
+            required: false
+            choose_url: true
+            hint: Optional. A video file to loop, used only when there is no YouTube or stream address. Upload one, or type its path, like /assets/video/name.mp4.
+          - label: Loop the video file
+            name: loop
+            widget: boolean
+            required: false
+            default: true
+            hint: On, the video file starts again when it ends. Off, it plays once.
+          - label: Captions file (.vtt)
+            name: captions
+            widget: file
+            required: false
+            choose_url: true
+            hint: Optional. Captions for the video file or the stream address.
+          - label: YouTube
+            name: youtubeId
+            widget: string
+            required: false
+            hint: >-
+              The YouTube live stream's link or video id, or your channel id starting with UC.
+              If more than one source is filled in (YouTube, stream address, video file), YouTube wins,
+              then the stream address, then the file.
+          - label: Stream address
+            name: hlsUrl
+            widget: string
+            required: false
+            pattern: ['^https://\S+$', 'Paste the full address. It starts with https:// and usually ends in .m3u8']
+            hint: Your streaming service's address, ending in .m3u8. Used when there is no YouTube link.
+          - label: Off-air message
+            name: note
+            widget: text
+            required: false
+            hint: Shown on the off-air screen.
           - label: Schedule
             name: schedule
             widget: list
@@ -735,15 +738,15 @@ collections:
             required: false
             collapsed: true
             summary: '{{fields.time}} · {{fields.show}}'
-            hint: The day's shows, written in New York time. Readers see them in their own time, and the one on now is marked.
+            hint: The day's shows. Times are New York time on a 24-hour clock; readers see them in their own time, and the show on now is marked.
             fields:
-              - label: Start time
+              - label: Time
                 name: time
                 widget: string
-                pattern: ['^([01]?[0-9]|2[0-3]):[0-5][0-9]$', 'Write the time as hours:minutes on a 24-hour clock, like 07:00 or 18:30.']
-                hint: 'New York time, 24-hour clock, like 07:00 or 18:30.'
-              - { label: Show name, name: show, widget: string }
-              - { label: What it is, name: about, widget: string, required: false, hint: One short sentence. }
+                pattern: ['^([01][0-9]|2[0-3]):[0-5][0-9]$', 'Write the time as HH:MM on a 24-hour clock, New York time, like 07:00 or 18:30.']
+                hint: 'HH:MM, New York time, 24-hour clock, like 07:00 or 18:30.'
+              - { label: Show, name: show, widget: string }
+              - { label: About, name: about, widget: string, required: false, hint: Optional. One short sentence about the show. }
 
       - name: site
         label: Site name, sections and trending
