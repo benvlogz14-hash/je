@@ -9,15 +9,15 @@ const localInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.g
 const WAY = { youtube: ['moss', 'Direct'], ayrshare: ['teal', 'Ayrshare'], pack: ['', 'Pack'] };
 
 /** post: an existing upload post to change (kind 'upload'), else a new one. */
-export function PostVideo({ clientId: initial = '', post = null, onClose }) {
+export function PostVideo({ clientId: initial = '', post = null, file = '', reviewId = null, title = '', onClose }) {
   const { data: clients } = useApi('/api/clients', []);
   const [clientId, setClientId] = useState(post?.clientId || initial || '');
   const { data: conn } = useApi(clientId ? `/api/clients/${clientId}/connections` : null, ['clients', 'settings']);
   const t0 = new Date(Date.now() + 60 * 60000); t0.setMinutes(0, 0, 0);
-  const [f, setF] = useState(() => ({ file: post?.videoPath || '', fileName: post?.sourceName || '', at: post ? localInput(new Date(post.scheduledAt)) : localInput(t0), platforms: post?.platforms || null, title: post?.yt?.title || post?.title || '', description: post?.yt?.description ?? post?.caption ?? '', tags: (post?.yt?.tags || post?.hashtags || []).join(', '), privacy: post?.yt?.privacy || 'public' }));
+  const [f, setF] = useState(() => ({ file: post?.videoPath || file || '', fileName: post?.sourceName || (file ? file.split(/[\\/]/).pop() : ''), at: post ? localInput(new Date(post.scheduledAt)) : localInput(t0), platforms: post?.platforms || null, title: post?.yt?.title || post?.title || title || '', description: post?.yt?.description ?? post?.caption ?? '', tags: (post?.yt?.tags || post?.hashtags || []).join(', '), privacy: post?.yt?.privacy || 'public' }));
   const [uploading, setUploading] = useState(0); const [drag, setDrag] = useState(false); const [busy, setBusy] = useState(false);
   const set = (p) => setF((x) => ({ ...x, ...p }));
-  useEffect(() => { if (conn && f.platforms == null) set({ platforms: conn.defaultPlatforms.length ? conn.defaultPlatforms : ['youtube'] }); }, [conn]);
+  useEffect(() => { if (conn && f.platforms == null) set({ platforms: conn.defaultPlatforms.length ? conn.defaultPlatforms : ['youtube'] }); }, [conn, f.platforms]);
   const desktop = !!window.euclidean;
   const pick = async () => {
     if (desktop) { const r = await act(() => api.post('/api/system/pick', { multi: false, filters: [{ name: 'Videos', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'] }] })); const p = r?.paths?.[0]; if (p) set({ file: p, fileName: p.split(/[\\/]/).pop(), title: f.title || p.split(/[\\/]/).pop().replace(/\.\w+$/, '').replace(/[_-]+/g, ' ') }); return; }
@@ -38,7 +38,7 @@ export function PostVideo({ clientId: initial = '', post = null, onClose }) {
   const save = async () => {
     setBusy(true);
     try {
-      const body = { clientId, file: f.file, at: new Date(f.at).toISOString(), platforms: f.platforms || [], title: f.title, description: f.description, tags: f.tags, privacy: f.privacy };
+      const body = { clientId, file: f.file, at: new Date(f.at).toISOString(), platforms: f.platforms || [], title: f.title, description: f.description, tags: f.tags, privacy: f.privacy, reviewId };
       const r = post ? await api.patch(`/api/posting/${post.id}`, body) : await api.post('/api/posting', body);
       toast(r.message || 'Saved', { kind: 'ok', ms: 6000 }); onClose(true);
     } catch (e) { toast(e.message, { kind: 'error' }); }

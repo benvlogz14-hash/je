@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 module.exports = (r) => {
-  for (const m of ['home', 'team', 'notes', 'reminders', 'clientlog', 'money', 'plans', 'comms', 'posting']) {
+  for (const m of ['home', 'team', 'notes', 'reminders', 'clientlog', 'money', 'plans', 'comms', 'posting', 'review']) {
     if (!fs.existsSync(path.join(__dirname, `${m}.js`))) continue;
     const mod = require(`./${m}`);
     if (typeof mod.routes === 'function') mod.routes(r);

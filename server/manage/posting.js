@@ -53,6 +53,7 @@ function create(b, actor) {
   const yt = platforms.includes('youtube') ? { channelClientId: secrets.has(`client.${c.id}.youtube.token`) ? c.id : null, title, description: String(b.description || '').slice(0, 5000), tags, privacy: ['public', 'unlisted', 'private'].includes(b.privacy) ? b.privacy : 'public' } : null;
   const post = ctx.store.insert('posts', { clientId: c.id, clipId: null, kind: 'upload', title, caption: String(b.description || '').slice(0, 5000), hashtags: tags, platforms, scheduledAt: at.toISOString(), status: yp().onHold() ? 'held' : 'scheduled', videoPath: path.dirname(file) === dir ? file : dest, sourceName: path.basename(file), results: {}, ...(yt ? { yt } : {}), createdBy: actor });
   if (post.status === 'scheduled') yp().schedule(post);
+  if (b.reviewId && ctx.store.get('reviews', b.reviewId)) { ctx.store.update('reviews', b.reviewId, { status: 'scheduled', postId: post.id }); events.publish('reviews', { id: b.reviewId }); }
   audit.log(actor, 'post.scheduled', { postId: post.id, clientId: c.id, title, at: post.scheduledAt, platforms, hold: yp().onHold() });
   events.publish('posts', { id: post.id });
   return { post, hold: yp().onHold(), message: yp().onHold() ? `On the calendar for ${at.toLocaleString()}. The publishing hold is on, so it waits there until you switch the hold off.` : `Scheduled for ${at.toLocaleString()}.` };

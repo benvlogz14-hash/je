@@ -86,6 +86,7 @@ function tick() {
   // Reminders ring whatever else is paused: they're not automation, they're the founders' own alarms.
   try { require('../manage/reminders').tick(); } catch (e) { audit.log('system', 'reminder.error', { error: e.message }, 'warn'); }
   try { require('../manage/plans').tick(); } catch { /* plan steps: once a day */ }
+  try { require('../manage/review').tick(); } catch { /* Drive review folders: about every minute */ }
   if (queue.paused) return;
   const lite = ctx.setting('resources.mode', 'full') === 'lite';
   // System → Automations → Pause all: nothing starts by itself (jobs already running carry on; backups and the digest still run).

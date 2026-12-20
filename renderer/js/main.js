@@ -31,6 +31,7 @@ import { ClaudeTab } from './modules/claude.js';
 import { Home } from './modules/home.js';
 import { Team } from './modules/team.js';
 import { Notes } from './modules/notes.js';
+import { Review } from './modules/review.js';
 
 const NAV = [
   { path: '/home', tone: 'teal', icon: 'home', label: 'Home', hint: 'Today: reminders, money, clients, what needs you', key: '1' },
@@ -57,7 +58,7 @@ const NAV = [
   { path: '/bridge', tone: 'lav', icon: 'sparkle', label: 'Connections', hint: 'Talk to your Grok, Claude and ChatGPT accounts (no API keys)', video: true },
   { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0', video: true },
 ];
-const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Approvals, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
+const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Review, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
 
 function useCounts() {
   const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0, team: 0, due: 0 });
