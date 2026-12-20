@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contact · Euclidean Media Group</title>
+<meta name="claude:search" content="The website of Euclidean Media Group, a short-form video studio for creators and political campaigns. Visitors watch demo ads in a pop-up player, compare plans and prices, read about the company and send a contact form. It looks like a white newspaper front page with heavy black headlines and pastel yellow, coral and pink blocks.">
+<meta name="description" content="Tell us about your channel or campaign and get two free videos made from your own footage.">
+<meta property="og:title" content="Contact · Euclidean Media Group">
+<meta property="og:description" content="Tell us about your channel or campaign and get two free videos made from your own footage.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/og.png">
+<link rel="artifact-thumbnail" href="img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffe47a">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="fonts/SchibstedGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Anton-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="ticker">
+  <div class="wrap">
+    <span class="tag">NOW</span>
+    <div class="run" aria-label="Latest from Euclidean">
+      <ul>
+        <li>Two free videos for every new client, yours whether or not we talk</li>
+        <li>Creators: 6 Shorts a day for $1,200 a month</li>
+        <li>Full YouTube management: $2,200 a month</li>
+        <li>Campaigns: 12 posts a week for $949 a month</li>
+        <li>Captions, hook titles and music in your own look</li>
+        <li>A person approves every clip before it goes anywhere</li>
+        <li>Month to month. Cancel anytime. You own the work.</li>
+        <li aria-hidden="true">Two free videos for every new client, yours whether or not we talk</li>
+        <li aria-hidden="true">Creators: 6 Shorts a day for $1,200 a month</li>
+        <li aria-hidden="true">Full YouTube management: $2,200 a month</li>
+        <li aria-hidden="true">Campaigns: 12 posts a week for $949 a month</li>
+        <li aria-hidden="true">Captions, hook titles and music in your own look</li>
+        <li aria-hidden="true">A person approves every clip before it goes anywhere</li>
+        <li aria-hidden="true">Month to month. Cancel anytime. You own the work.</li>
+      </ul>
+    </div>
+    <span class="date" id="today"></span>
+  </div>
+</div>
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="index.html" aria-label="Euclidean Media Group, home"><img src="img/mark.svg" alt="" width="44" height="44"><span>Euclidean<small>MEDIA GROUP</small></span></a>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="work.html">Work</a>
+      <a href="services.html">Services</a>
+      <a href="plans.html">Plans</a>
+      <a href="about.html">Company</a>
+      <a href="contact.html" aria-current="page">Contact</a>
+    </nav>
+    <div class="acts">
+      <a class="btn small" href="contact.html">Two free videos</a>
+      <button type="button" class="menu" aria-expanded="false" aria-controls="nav"><b aria-hidden="true"></b>Menu</button>
+    </div>
+  </div>
+</header>
+<main id="main">
+<section class="pagehead">
+  <div class="wrap">
+    <div>
+      <span class="kicker">Contact</span>
+      <h1 class="display h1">Let's make your <span class="mark">first two videos</span>.</h1>
+      <p class="dek">Tell us about your channel or campaign. One of the founders reads every message and answers within a working day.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="wrap contact">
+    <div>
+      <form class="form" id="contact-form" name="contact" method="POST" data-netlify="true" netlify-honeypot="company" novalidate>
+        <input type="hidden" name="form-name" value="contact">
+        <p class="sr"><label>Leave this empty <input name="company" tabindex="-1" autocomplete="off"></label></p>
+        <div class="row">
+          <div class="field">
+            <label for="name">Your name</label>
+            <input id="name" name="name" autocomplete="name" required>
+            <p class="err">Please add your name.</p>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required>
+            <p class="err">That email doesn't look right.</p>
+          </div>
+        </div>
+        <fieldset>
+          <legend class="legend">I'm a</legend>
+          <div class="picks">
+            <label><input type="radio" name="who" id="who-creator" value="Creator"><span>Creator</span></label>
+            <label><input type="radio" name="who" id="who-campaign" value="Campaign"><span>Campaign or office</span></label>
+            <label><input type="radio" name="who" id="who-agency" value="Agency or team"><span>Agency or team</span></label>
+            <label><input type="radio" name="who" id="who-other" value="Something else"><span>Something else</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="link">Your channel or campaign <small>(a link is perfect)</small></label>
+          <input id="link" name="link" type="url" inputmode="url" placeholder="https://youtube.com/@yourchannel">
+        </div>
+        <div class="field">
+          <label for="plan">Interested in</label>
+          <select id="plan" name="plan">
+            <option value="">Not sure yet</option>
+            <option value="free">Just the two free videos for now</option>
+            <option value="shorts">Shorts package · $1,200 a month</option>
+            <option value="youtube">Full YouTube management · $2,200 a month</option>
+            <option value="campaign">Campaign social plan · $949 a month</option>
+            <option value="custom">Custom, for an agency or team</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="message">Tell us a little</label>
+          <textarea id="message" name="message" placeholder="What you make, how often you post, what you'd like to see." required></textarea>
+          <p class="err">A line or two is plenty.</p>
+        </div>
+        <button class="btn block" type="submit">Send it</button>
+        <p class="small" style="margin-top:12px">We only use your details to reply. No mailing lists unless you ask for one.</p>
+      </form>
+      <div id="contact-result" hidden aria-live="polite"></div>
+    </div>
+    <aside>
+      <div class="offer">
+        <span class="kicker ink">The offer</span>
+        <span class="big">Two free videos</span>
+        <p>One vertical, one horizontal, cut from your footage. Yours to use whether or not we ever talk.</p>
+      </div>
+      <!-- PLACEHOLDER contact details: swap in the real inbox, phone, town and hours -->
+      <dl class="details">
+        <div><dt>Email</dt><dd>hello@euclideanmedia.com · <button type="button" data-copy="hello@euclideanmedia.com" data-done="Address copied">Copy</button></dd></div>
+        <div><dt>Phone</dt><dd>(516) 555-0199</dd></div>
+        <div><dt>Where</dt><dd>Long Island, New York</dd></div>
+        <div><dt>Hours</dt><dd>Monday to Friday, 9 to 6 Eastern</dd></div>
+      </dl>
+      <div>
+        <h2 class="kicker ink" style="margin-bottom:6px">What happens next</h2>
+        <ol class="ranked">
+          <li><div><b>We reply</b><span>Within a working day, from one of the founders.</span></div></li>
+          <li><div><b>You send a link</b><span>Your channel, a folder or a single video.</span></div></li>
+          <li><div><b>Two videos arrive</b><span>In a few days. Then we talk for 20 minutes.</span></div></li>
+        </ol>
+      </div>
+    </aside>
+  </div>
+</section>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="word">Euclidean<small>MEDIA GROUP LLC</small></div>
+        <div class="sign">
+          <h4>The monthly reel</h4>
+          <form id="reel-form" name="reel" method="POST" data-netlify="true" netlify-honeypot="company">
+            <input type="hidden" name="form-name" value="reel">
+            <p class="sr"><label>Leave this empty <input name="company" tabindex="-1" autocomplete="off"></label></p>
+            <label class="sr" for="reel-email">Your email</label>
+            <input id="reel-email" type="email" name="email" placeholder="you@yourchannel.com" autocomplete="email" required>
+            <button class="btn" type="submit">Sign me up</button>
+          </form>
+          <p>One email a month with the best of what we made. Nothing else.</p>
+        </div>
+      </div>
+      <div>
+        <h4>Studio</h4>
+        <ul>
+          <li><a href="work.html">Work and demos</a></li>
+          <li><a href="services.html">Services</a></li>
+          <li><a href="plans.html">Plans and prices</a></li>
+          <li><a href="contact.html">Two free videos</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Company</h4>
+        <ul>
+          <li><a href="about.html">About us</a></li>
+          <li><a href="about.html#founders">The founders</a></li>
+          <li><a href="about.html#rules">How we work</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Get in touch</h4>
+        <!-- PLACEHOLDER contact details: swap in the real inbox, phone and town -->
+        <ul>
+          <li>hello@euclideanmedia.com</li>
+          <li>(516) 555-0199</li>
+          <li>Long Island, New York</li>
+          <li><a href="contact.html">Book 20 minutes</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="bottom">
+      <span>© <span data-year>2026</span> Euclidean Media Group LLC. New York.</span>
+      <span>Their words, never changed. A person approves every clip.</span>
+    </div>
+  </div>
+</footer>
+<script src="js/site.js"></script>
+</body>
+</html>
