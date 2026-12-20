@@ -9,7 +9,8 @@
   var DATA = '/data/briefs.json', EVERY = 60000, SPEED = 60; // SPEED: px a second
   var NEW_FOR = 120000; // how long a brief that arrived while the page was open counts as new
   var calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-  var known = null, arrived = {}, last = null, lastAt = 0, busy = false, data = null, dirty = false, waiting = false;
+  var known = null, arrived = {}, last = null, lastAt = 0, busy = false, data = null, dirty = false;
+  var waiting = false, waitRestart = false, listsWaiting = false; // changes held back while someone is using the band or a list
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -87,15 +88,17 @@
     var ids = [].map.call(tr.querySelectorAll('.tick'), function (a) { return (a.getAttribute('href') || '').split('#b-')[1] || ''; });
     return ids.slice(0, tr.hasAttribute('data-once') ? ids.length : ids.length / 2).join('|');
   }
-  function inUse(tr) { // someone is reading it (mouse over it) or is inside it with the keyboard
-    var view = tr.parentNode;
-    try { return !!view && (view.matches(':hover') || view.contains(document.activeElement)); } catch (e) { return false; }
+  function busyWith(node) { // someone is reading it (mouse over it) or is inside it with the keyboard
+    try { return !!node && (node.matches(':hover') || node.contains(document.activeElement)); } catch (e) { return false; }
   }
+  function inUse(tr) { return busyWith(tr.parentNode); }
   function drawTicker(list, restart) {
     var tr = track();
     if (!tr) return;
-    if (inUse(tr)) { waiting = true; return; } // never pull a link away from under a hand: do it when they leave
-    waiting = false;
+    // Never pull a link away from under a hand: do it when they leave, and then start from the news that came in.
+    if (inUse(tr)) { waiting = true; if (restart) waitRestart = true; return; }
+    restart = restart || waitRestart;
+    waiting = waitRestart = false;
     var box = document.createDocumentFragment(), top = list.slice(0, 10);
     for (var pass = 0; pass < (calm ? 1 : 2); pass++) top.forEach(function (b) {
       var a = el('a', 'tick');
@@ -104,6 +107,9 @@
       a.appendChild(el('span', '', b.text));
       box.appendChild(a);
     });
+    // Nothing to run (a new site, or every update withdrawn): one quiet line that stays still, not an empty band.
+    if (!top.length) box.appendChild(el('span', 'tick-none', 'No live updates right now'));
+    tr.classList.toggle('is-empty', !top.length);
     tr.textContent = '';
     tr.appendChild(box);
     tidy();
@@ -134,9 +140,13 @@
     var x = at.left - tr.getBoundingClientRect().left - 26, length = anim.effect.getComputedTiming().duration;
     try { anim.currentTime = Math.max(0, Math.min(.999, x / half)) * length; } catch (err) { /* leave it where it is */ }
   });
-  function later() { var tr = track(); if (waiting && data && tr && !inUse(tr)) drawTicker(data, false); }
-  document.addEventListener('focusout', function () { if (waiting) setTimeout(later, 0); });
-  document.addEventListener('mouseout', function () { if (waiting) setTimeout(later, 0); });
+  function later() {
+    var tr = track();
+    if (waiting && data && tr && !inUse(tr)) drawTicker(data, false);
+    if (listsWaiting && data) { listsWaiting = false; drawLists(data); }
+  }
+  document.addEventListener('focusout', function () { if (waiting || listsWaiting) setTimeout(later, 0); });
+  document.addEventListener('mouseout', function () { if (waiting || listsWaiting) setTimeout(later, 0); });
   // If anything else scrolls the band sideways (find-in-page does), put it back so the loop stays whole.
   document.addEventListener('scroll', function (e) {
     var v = e.target;
@@ -148,6 +158,8 @@
   function briefItem(b) {
     var li = el('li', 'brief' + (b.breaking ? ' is-breaking' : '') + (isNew(b.id) ? ' is-new' : ''));
     li.id = 'b-' + b.id;
+    // A list drawn again carries on the "new" bar's fade from where it was, instead of flashing it again.
+    if (isNew(b.id)) li.style.setProperty('--new-at', -(Date.now() - arrived[b.id]) + 'ms');
     var top = el('p', 'brief-top');
     top.appendChild(timeEl(b.time, 'brief-time'));
     if (b.section) {
@@ -169,6 +181,7 @@
       if (limit > 0) rows = rows.slice(0, limit);
       var sig = rows.map(function (b) { return [b.id, b.time, b.section, b.text, b.link || '', b.breaking ? 1 : 0, isNew(b.id) ? 1 : 0].join('\u0001'); }).join('\u0002');
       if (ol.zspanSig === sig) return; // already showing exactly this
+      if (busyWith(ol)) { listsWaiting = true; return; } // the pointer or the keyboard is on it: the rows must not move now
       var was = ol.getBoundingClientRect(), box = document.createDocumentFragment();
       rows.forEach(function (b) { box.appendChild(briefItem(b)); });
       ol.textContent = '';
@@ -186,10 +199,16 @@
       return x.breaking && off.indexOf(String(x.id)) < 0 && (arrived[x.id] || String(x.id) === live) && Date.now() - new Date(x.time) < 3 * 3600000;
     })[0];
     var bar = document.querySelector('.bk-bar');
-    function away() { var was = bar.getBoundingClientRect(); bar.remove(); if (was.bottom <= 0) shift(-was.height); }
+    // Taking the bar away never leaves a keyboard user stranded: the focus goes to the ticker's label next to it.
+    function away() {
+      var was = bar.getBoundingClientRect(), had = bar.contains(document.activeElement), label = document.querySelector('.ticker-label');
+      bar.remove();
+      if (had && label) label.focus({ preventScroll: true });
+      if (was.bottom <= 0) shift(-was.height);
+    }
     if (!b) { if (bar) away(); return; }
     if (bar && bar.getAttribute('data-id') === String(b.id)) {
-      var shown = bar.querySelector('.bk-text');
+      var shown = bar.querySelector('.bk-words');
       if (shown && shown.textContent !== b.text) shown.textContent = b.text; // corrected since it went up
       return;
     }
@@ -198,17 +217,18 @@
     bar = el('div', 'bk-bar');
     bar.setAttribute('role', 'alert');
     bar.setAttribute('data-id', b.id);
-    var inner = el('div', 'wrap bk-in'), a = el('a', 'bk-text', b.text), x = el('button', 'bk-x');
+    var inner = el('div', 'wrap bk-in'), a = el('a', 'bk-text'), x = el('button', 'bk-x');
     a.setAttribute('href', '/latest/#b-' + encodeURIComponent(b.id));
+    a.appendChild(el('b', 'bk-tag', 'Breaking'));
+    a.appendChild(el('span', 'bk-words', b.text));
     x.type = 'button';
     x.setAttribute('aria-label', 'Dismiss breaking news');
     x.addEventListener('click', function () {
       var gone = store('zspan.bk.off') || [];
       gone.push(String(b.id));
       store('zspan.bk.off', gone.slice(-30));
-      bar.remove();
+      away();
     });
-    inner.appendChild(el('b', 'bk-tag', 'Breaking'));
     inner.appendChild(a);
     inner.appendChild(x);
     bar.appendChild(inner);
@@ -240,7 +260,7 @@
       data = z.briefs = list;
       z.briefsAt = new Date();
       if (changed || stale) dirty = true;
-      if (changed || stale || waiting) drawTicker(list, added.length > 0);
+      if (changed || stale || waiting || (first && !list.length)) drawTicker(list, added.length > 0);
       if (dirty) drawLists(list);
       breaking(list);
       document.dispatchEvent(new CustomEvent('zspan:briefs', { detail: { briefs: list, fresh: added, changed: changed || stale, at: z.briefsAt } }));

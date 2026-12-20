@@ -101,10 +101,10 @@
       var t = rows[r].querySelector('time');
       if (t && new Date(t.getAttribute('datetime')).getTime() < at) next = rows[r];
     }
-    if (fresh) li.classList.add('is-new');
+    if (fresh) { li.classList.add('is-new'); li.setAttribute('data-new', String(Date.now())); }
     list.insertBefore(li, next);
     var tab = S.tabs && b.section ? [].filter.call(S.tabs.children, function (c) { return c.getAttribute('data-section') === b.section; })[0] : null;
-    if (tab) tab.hidden = false;
+    if (tab) { tab.hidden = false; S.tabs.hidden = false; }
     return li;
   }
   function drop(li) { var ol = li.parentNode; li.remove(); if (ol && !ol.children.length && ol.parentNode) ol.parentNode.remove(); }
@@ -120,7 +120,9 @@
 
   // Shows what fits the chosen section, then sets every control around the feed to match.
   function refresh() {
-    var shown = 0;
+    var shown = 0, now = Date.now();
+    // "New" lasts two minutes: one that was filtered out until later does not flash as new when it is finally shown.
+    S.feed.querySelectorAll('.lt-item.is-new').forEach(function (li) { if (now - Number(li.getAttribute('data-new') || 0) > 120000) li.classList.remove('is-new'); });
     S.feed.querySelectorAll('.lt-day').forEach(function (day) {
       var any = 0;
       day.querySelectorAll('.lt-item').forEach(function (li) {
@@ -151,10 +153,10 @@
     }
   }
 
-  // The "N new updates" button: put the waiting briefs in, newest on top.
-  function release(scroll) {
+  // The "N new updates" button: put the waiting briefs in, newest on top. quiet: without the "new" bar beside them.
+  function release(scroll, quiet) {
     var first = null;
-    S.pending.slice().sort(function (a, b) { return new Date(a.time) - new Date(b.time); }).forEach(function (b) { if (!byId(b.id)) first = place(b, true); });
+    S.pending.slice().sort(function (a, b) { return new Date(a.time) - new Date(b.time); }).forEach(function (b) { if (!byId(b.id)) first = place(b, !quiet); });
     S.pending = [];
     times();
     refresh();
@@ -193,7 +195,8 @@
       var at = -1;
       S.rest.forEach(function (b, i) { if (String(b.id) === id) at = i; });
       if (at < 0) return null;
-      S.rest.splice(0, at + 1).forEach(function (b) { place(b, false); }); // everything down to it, so there are no holes
+      // Everything down to it, so there are no holes, and a few after it, so it can sit at the top of the screen.
+      S.rest.splice(0, at + 1 + 6).forEach(function (b) { place(b, false); });
       times();
       li = byId(id);
     }
@@ -221,23 +224,42 @@
     jump(id, smooth);
   }
 
+  // Safari does not keep the reader's place when something above them changes height (other browsers do):
+  // there, once the reader is down in the feed, move the page by the same amount so the words being read stay put.
+  var anchored = !!(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto'));
+  function steady(fn) {
+    if (anchored || S.feed.getBoundingClientRect().top >= 0) return fn();
+    var ref = null, top = 0, list = items();
+    for (var i = 0; i < list.length && !ref; i++) if (!list[i].hidden && list[i].getBoundingClientRect().bottom > 0) { ref = list[i]; top = ref.getBoundingClientRect().top; }
+    fn();
+    var by = ref && document.contains(ref) ? ref.getBoundingClientRect().top - top : 0;
+    if (by) { var root = document.documentElement, was = root.style.scrollBehavior; root.style.scrollBehavior = 'auto'; window.scrollBy(0, by); root.style.scrollBehavior = was; }
+  }
+
   function onBriefs(list, at) {
     if (!S || !Array.isArray(list)) return;
+    var firstLook = !S.data;
     S.data = list;
-    if (S.checked && at && at.toLocaleTimeString) S.checked.textContent = 'Last checked ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.';
+    // Said in Eastern time, like every clock in the feed.
+    if (S.checked && at && at.toLocaleTimeString) S.checked.textContent = 'Last checked ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: TZ }) + ' ET.';
     var here = {};
     list.forEach(function (b) { here[b.id] = b; });
-    items().forEach(function (li) {
-      var b = here[idOf(li)];
-      if (!b) return drop(li); // withdrawn
-      if (shows(li) !== said(b)) { // corrected after it was posted: swap it in place
-        var fresh = item(b);
-        fresh.hidden = li.hidden;
-        if (li.classList.contains('is-target')) fresh.classList.add('is-target');
-        li.parentNode.replaceChild(fresh, li);
-      }
+    steady(function () {
+      items().forEach(function (li) {
+        var b = here[idOf(li)];
+        if (!b) return drop(li); // withdrawn
+        if (shows(li) !== said(b)) { // corrected after it was posted: swap it in place
+          var fresh = item(b);
+          fresh.hidden = li.hidden;
+          if (li.classList.contains('is-target')) fresh.classList.add('is-target');
+          li.parentNode.replaceChild(fresh, li);
+        }
+      });
+      sortOut();
+      // The page is older than the news (it was opened from a cache, or after the ticker had already heard something):
+      // nobody has read it yet, so the newer updates go straight in, without the button or the "new" bar.
+      if (firstLook && S.pending.length) release(false, true);
     });
-    sortOut();
     if (!items().length && S.rest.length) older(); // the page came with no briefs: show the first page now
     if (S.wantOlder) { clearTimeout(S.olderTimer); S.wantOlder = false; if (S.olderNote) S.olderNote.textContent = ''; focusOn(older()); }
     times();
@@ -297,7 +319,8 @@
 
     if (S.tabs) {
       [].forEach.call(S.tabs.children, function (c) { if (c.getAttribute('data-section')) S.names[c.getAttribute('data-section')] = c.textContent; });
-      S.tabs.hidden = false;
+      // Only worth showing when there is something to choose between: "All" and at least one section.
+      S.tabs.hidden = ![].some.call(S.tabs.children, function (c) { return c.getAttribute('data-section') && !c.hidden; });
       S.tabs.addEventListener('click', function (e) {
         var c = e.target.closest('.lt-tab');
         if (!c || S !== me) return;

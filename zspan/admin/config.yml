@@ -1,0 +1,787 @@
+# The zspan editor (Decap CMS 3.19.0, https://decapcms.org/docs/).
+# It writes the same files build.js reads, then Netlify rebuilds the site.
+#
+# For whoever maintains this file:
+# - Every field in every content file is listed below, so nothing is lost when a file is saved here.
+#   If a template starts reading a new field, add it here too.
+# - Paths start at the root of the Git repository. If the site lives in a subfolder of a bigger
+#   repository, every folder and file path below needs that subfolder in front of it.
+# - Story and live-update bodies are saved as typed blocks ({ "type": "paragraph", "text": ... });
+#   build.js turns them into the short form the templates read.
+# - admin/editor.js tidies each file just before it is saved (times, paragraphs, video links, update ids).
+
+backend:
+  name: git-gateway
+  branch: main
+  commit_messages:
+    create: 'New {{collection}}: {{slug}} (by {{author-name}})'
+    update: 'Edit {{collection}}: {{slug}} (by {{author-name}})'
+    delete: 'Delete {{collection}}: {{slug}} (by {{author-name}})'
+    uploadMedia: 'Upload {{path}} (by {{author-name}})'
+    deleteMedia: 'Delete {{path}} (by {{author-name}})'
+
+# On a computer, `npx decap-server` in the site folder lets this editor save straight to the files.
+local_backend: true
+
+# Publish goes straight to the site. There is no review queue.
+publish_mode: simple
+
+# Links such as "View Live" go to the site this editor is opened on.
+site_url: /
+
+# Photos and files uploaded here. Photos are made smaller in the browser before they are uploaded
+# (1600 pixels wide, location data removed), so a photo straight off a phone is fine.
+media_folder: assets/uploads
+public_folder: /assets/uploads
+media_processing:
+  enabled: true
+  format: { enabled: true, default: webp }
+  quality: 82
+  strip_metadata: true
+  width: 1600
+
+logo:
+  src: /admin/logo.png
+  show_in_header: true
+
+slug:
+  encoding: ascii
+  clean_accents: true
+  sanitize_replacement: '-'
+
+collections:
+
+  # ---------------------------------------------------------------- Live updates
+  - name: updates
+    label: Live updates
+    label_singular: live update
+    description: >-
+      Quick updates of one or two sentences. The newest ten run in the ticker at the top of every page,
+      and all of them are on the Live updates page. One development per update. Say who confirmed it,
+      and say plainly what is not confirmed yet.
+    folder: content/briefs
+    format: json
+    extension: json
+    create: true
+    delete: true
+    identifier_field: text
+    slug: '{{year}}-{{month}}-{{day}}-{{hour}}{{minute}}-{{slug | truncate(60)}}'
+    summary: "{{time | date('MMM D, h:mm A')}} · {{breaking | ternary('BREAKING · ', '')}}{{text}}"
+    sortable_fields:
+      - { field: time, label: Time, default_sort: desc }
+      - { field: section, label: Section }
+    preview_path: 'latest/#b-{{slug}}'
+    fields:
+      - label: Time
+        name: time
+        widget: datetime
+        default: '{{now}}'
+        hint: Set to the moment you opened this page. Press Now just before you publish if you took a while.
+      - label: Section
+        name: section
+        widget: relation
+        collection: settings
+        file: site
+        value_field: 'sections.*.id'
+        display_fields: ['sections.*.name']
+        search_fields: ['sections.*.name']
+        options_length: 50
+      - label: What happened
+        name: text
+        widget: text
+        hint: >-
+          One or two short sentences about one development. Name who confirmed it, and say what is not
+          confirmed yet. Write it plainly: no em dashes, no hype.
+      - label: Link
+        name: link
+        widget: string
+        required: false
+        pattern: ['^(/[^/\s]\S*|https?://\S+)$', 'Start with / for a zspan page (like /story/name-of-story/) or with https:// for another site.']
+        hint: Optional. Where readers can find more. For a zspan story, copy the part of its address that starts with /story/.
+      - label: Breaking
+        name: breaking
+        widget: boolean
+        default: false
+        hint: Only for major news confirmed in the last few minutes. It adds a red Breaking label. Use it rarely.
+      # Updates moved from the old single list keep their old id, so links to them still work.
+      - { name: id, widget: hidden, required: false }
+
+  # ---------------------------------------------------------------- Stories
+  - name: stories
+    label: Stories
+    label_singular: story
+    description: >-
+      Each story is one page on the site. The headline says what happened, in plain words and sentence case.
+      Put the most important facts in What to know, and mark analysis and opinion with Kind of story.
+    folder: content/articles
+    format: json
+    extension: json
+    create: true
+    delete: true
+    identifier_field: title
+    slug: '{{slug}}'
+    summary: "{{published | date('MMM D')}} · {{draft | ternary('NOT ON THE SITE · ', '')}}{{title}}"
+    sortable_fields:
+      - { field: published, label: Published, default_sort: desc }
+      - { field: title, label: Headline }
+      - { field: section, label: Section }
+    view_filters:
+      - { label: 'Not on the site yet', field: draft, pattern: true }
+    preview_path: 'story/{{slug}}/'
+    fields:
+      - label: Headline
+        name: title
+        widget: string
+        hint: >-
+          Say what happened, in plain words and sentence case. Aim for under 100 characters. No em dashes.
+          The story's web address is made from the headline the first time you publish, and stays the same after that.
+      - label: Summary
+        name: dek
+        widget: text
+        hint: One or two sentences under the headline. What happened, and why it matters to the people reading.
+      - label: Section
+        name: section
+        widget: relation
+        collection: settings
+        file: site
+        value_field: 'sections.*.id'
+        display_fields: ['sections.*.name']
+        search_fields: ['sections.*.name']
+        options_length: 50
+      - label: Kind of story
+        name: format
+        widget: select
+        required: false
+        options:
+          - { label: 'Explainer: the background readers need', value: explainer }
+          - { label: "Analysis: a reporter's reading of the facts", value: analysis }
+          - { label: "Opinion: the writer's own view", value: opinion }
+          - { label: 'Fact check: a claim tested against the evidence', value: fact-check }
+        hint: Leave empty for a normal news story. Anything else gets a label under the headline.
+      - label: Byline
+        name: author
+        widget: string
+        default: zspan staff
+        hint: The reporter's name, or zspan staff.
+
+      - label: Main picture
+        name: image
+        widget: image
+        required: false
+        choose_url: false
+        # Shared on social media, where JPEG is the safest format.
+        media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
+        hint: Optional. A wide photo works best. Only use pictures you have the right to publish.
+      - label: Describe the picture (alt text)
+        name: imageAlt
+        widget: string
+        required: false
+        hint: "For readers who cannot see it. Say what is in the picture in one plain sentence, like: A tram waiting at an empty platform at night. Do not start with Image of."
+      - label: Picture caption
+        name: imageCaption
+        widget: string
+        required: false
+        hint: Optional. What is happening in the picture, where and when.
+      - label: Picture credit
+        name: imageCredit
+        widget: string
+        required: false
+        hint: Who took it and where it is from, like Photographer / Agency.
+
+      - label: What to know
+        name: keyPoints
+        widget: list
+        label_singular: point
+        required: false
+        collapsed: false
+        field: { label: Point, name: point, widget: text }
+        hint: Three to five short facts, most important first. Each one a full sentence. They show in a list above the story.
+
+      - label: The story
+        name: body
+        widget: list
+        label_singular: part
+        collapsed: false
+        required: false
+        hint: >-
+          Build the story from parts. Press Add part and pick Paragraph, Subhead, Quote, List, Picture or a video.
+          One paragraph per Paragraph part (if you paste several, they are split up when you publish).
+          Drag the dots on the left of a part to move it.
+        # The same parts are offered inside live coverage updates (*blocks below).
+        types: &blocks
+          - label: Paragraph
+            name: paragraph
+            widget: object
+            summary: '{{fields.text | truncate(90)}}'
+            fields:
+              - { label: Paragraph, name: text, widget: text }
+          - label: Subhead
+            name: subhead
+            widget: object
+            summary: '{{fields.text}}'
+            fields:
+              - { label: Subhead, name: text, widget: string, hint: "A short heading inside the story, like: What happens next" }
+          - label: Quote
+            name: quote
+            widget: object
+            summary: '“{{fields.text | truncate(70)}}” {{fields.by}}'
+            fields:
+              - { label: What they said, name: text, widget: text, hint: Their exact words. No quote marks needed. }
+              - { label: Who said it, name: by, widget: string, required: false, hint: "Their name or their role, like: a city council member" }
+          - label: List
+            name: list
+            widget: object
+            summary: List
+            fields:
+              - label: Points
+                name: items
+                widget: list
+                label_singular: point
+                collapsed: false
+                field: { label: Point, name: item, widget: string }
+          - label: Picture
+            name: image
+            widget: object
+            summary: 'Picture: {{fields.alt}}'
+            fields:
+              - { label: Picture, name: src, widget: image, choose_url: false }
+              - { label: Describe the picture (alt text), name: alt, widget: string, hint: For readers who cannot see it. What is in the picture, in one plain sentence. }
+              - { label: Caption, name: caption, widget: string, required: false }
+              - { label: Credit, name: credit, widget: string, required: false, hint: Who took it and where it is from. }
+          - label: zspan video
+            name: video
+            widget: object
+            summary: 'zspan video: {{fields.id}}'
+            fields:
+              - label: Video
+                name: id
+                widget: relation
+                collection: videos
+                value_field: '{{slug}}'
+                search_fields: [title]
+                display_fields: [title]
+                hint: One of our own videos (add it under Videos first). Readers press play to watch it here.
+          - label: YouTube video
+            name: youtube
+            widget: object
+            summary: 'YouTube: {{fields.caption}}'
+            fields:
+              - { label: YouTube link, name: id, widget: string, hint: "Paste the link from YouTube's Share button. Nothing loads from YouTube until a reader presses play." }
+              - { label: Caption, name: caption, widget: string, required: false }
+          - label: Vimeo video
+            name: vimeo
+            widget: object
+            summary: 'Vimeo: {{fields.caption}}'
+            fields:
+              - { label: Vimeo link, name: id, widget: string, hint: Paste the video's address from Vimeo. Nothing loads from Vimeo until a reader presses play. }
+              - { label: Caption, name: caption, widget: string, required: false }
+          - label: Social media post
+            name: embed
+            widget: object
+            summary: 'Post: {{fields.url}}'
+            fields:
+              - label: Link to the post
+                name: url
+                widget: string
+                pattern: ['^https://\S+$', 'Paste the full link to the post. It starts with https://']
+                hint: A public post on TikTok, Instagram, X, Threads, Bluesky, Facebook or Reddit. It shows as a card that opens the post; nothing loads from that site.
+              - { label: Caption, name: caption, widget: string, required: false, hint: Who posted it and why it matters. }
+
+      - label: What we don't know yet
+        name: unknowns
+        widget: list
+        label_singular: open question
+        required: false
+        collapsed: false
+        field: { label: Open question, name: question, widget: text }
+        hint: Optional. Say plainly what is not confirmed. Readers trust a story more when it is honest about the gaps.
+      - label: Sources
+        name: sources
+        widget: list
+        label_singular: source
+        required: false
+        collapsed: false
+        summary: '{{fields.label}}'
+        hint: The documents, statements and interviews behind the story. Name each one, and add its link when there is one.
+        fields:
+          - { label: What it is, name: label, widget: string, hint: "For example: The council's published agenda" }
+          - label: Link
+            name: url
+            widget: string
+            required: false
+            pattern: ['^https?://\S+$', 'Paste the full link. It starts with https://']
+      - label: How we reported this
+        name: method
+        widget: text
+        required: false
+        hint: Optional. Who you spoke to, what you read, and what you could not check.
+
+      - label: Topics
+        name: tags
+        widget: list
+        required: false
+        hint: >-
+          Words separated by commas, like: transit, local government. Each topic gets its own page and shows
+          in the section menu. Use the same words every time so stories end up together.
+      - label: Front page spot
+        name: featured
+        widget: select
+        required: false
+        options:
+          - { label: '1: the lead story at the top of the front page', value: 1 }
+          - { label: '2', value: 2 }
+          - { label: '3', value: 3 }
+          - { label: '4', value: 4 }
+          - { label: '5', value: 5 }
+        hint: Leave empty and the story runs with the newest. If two stories share a spot, the newer one goes first.
+      - label: Part of live coverage
+        name: event
+        widget: relation
+        required: false
+        collection: events
+        value_field: '{{slug}}'
+        search_fields: [title, short]
+        display_fields: [title]
+        hint: Optional. While that coverage is live, this story links to it and shows its newest updates beside the story.
+      - label: Published
+        name: published
+        widget: datetime
+        default: '{{now}}'
+        hint: When the story first went out. It starts at the moment you opened this page.
+      - label: Updated
+        name: updated
+        widget: datetime
+        required: false
+        default: ''
+        hint: When you change a story after it went out, press Now here. Readers see Updated with this time.
+      - label: Correction
+        name: correction
+        widget: object
+        required: false
+        collapsed: true
+        hint: Only if the story got something wrong. Say what was wrong and what is right now. It shows at the end of the story.
+        fields:
+          - { label: Date of the correction, name: date, widget: datetime, required: false, default: '' }
+          - { label: What was corrected, name: text, widget: text, required: false }
+      - label: Keep it off the site
+        name: draft
+        widget: boolean
+        required: false
+        default: false
+        hint: Switch on to keep working on the story without it showing on the site. Switch off and publish when it is ready.
+
+  # ---------------------------------------------------------------- Live coverage
+  - name: events
+    label: Live coverage
+    label_singular: live coverage page
+    description: >-
+      One page for a big story that is still developing, with short timestamped updates, newest first.
+      To post an update, open the page, press Add update at the top of Updates, write it and publish.
+      When the story is over, set Live or ended to Ended.
+    folder: content/events
+    format: json
+    extension: json
+    create: true
+    delete: true
+    identifier_field: title
+    slug: '{{fields.short}}-{{year}}-{{month}}-{{day}}'
+    summary: '{{status | upper}} · {{title}}'
+    sortable_fields:
+      - { field: started, label: Started, default_sort: desc }
+      - { field: status, label: Live or ended }
+    preview_path: 'live-updates/{{slug}}/'
+    fields:
+      - label: Headline
+        name: title
+        widget: string
+        hint: Says what is happening, in plain words and sentence case.
+      - label: Short name
+        name: short
+        widget: string
+        pattern: ['^.{1,28}$', 'Keep it to two or three words (28 letters or fewer).']
+        hint: "Two or three words for the trending line and the phone tabs, like: Power outage. It is also used in the page's web address."
+      - label: Summary
+        name: dek
+        widget: text
+        required: false
+        hint: One or two sentences under the headline.
+      - label: Section
+        name: section
+        widget: relation
+        collection: settings
+        file: site
+        value_field: 'sections.*.id'
+        display_fields: ['sections.*.name']
+        search_fields: ['sections.*.name']
+        options_length: 50
+      - label: Live or ended
+        name: status
+        widget: select
+        default: live
+        options:
+          - { label: 'Live now', value: live }
+          - { label: 'Ended', value: ended }
+        hint: While it is Live, the page is promoted across the site. Set Ended when the updates stop; the page stays up.
+      - label: Started
+        name: started
+        widget: datetime
+        default: '{{now}}'
+      - label: What we know
+        name: summary
+        widget: list
+        label_singular: fact
+        required: false
+        collapsed: false
+        field: { label: Fact, name: fact, widget: text }
+        hint: Three to five short facts that are confirmed, most important first. Keep them up to date as the story moves.
+      - label: What we don't know yet
+        name: unknowns
+        widget: list
+        label_singular: open question
+        required: false
+        collapsed: false
+        field: { label: Open question, name: question, widget: text }
+        hint: The questions that are still open. Remove each one once it is answered.
+
+      - label: Updates
+        name: entries
+        widget: list
+        label_singular: update
+        add_to_top: true
+        collapsed: true
+        allow_reorder: false
+        required: false
+        summary: "{{fields.time | date('MMM D, h:mm A')}} · {{fields.title | upper}} {{fields.body.0.text | truncate(60)}}"
+        hint: >-
+          Press Add update to write a new one at the top. One development per update, about 40 to 120 words.
+          Say who confirmed it and what is not confirmed yet. Updates are always shown newest first.
+        fields:
+          - label: Time
+            name: time
+            widget: datetime
+            default: '{{now}}'
+            hint: Set to now. Press Now again just before you publish if you took a while.
+          - label: Kind of update
+            name: kind
+            widget: select
+            default: update
+            options:
+              - { label: 'Update', value: update }
+              - { label: 'Key moment (also listed in Key moments at the top)', value: key }
+              - { label: 'Catch up (where things stand, for people just arriving)', value: catchup }
+              - { label: 'Correction', value: correction }
+          - label: Headline
+            name: title
+            widget: string
+            required: false
+            hint: Optional. A few words that say the news. Key moments should have one.
+          - label: The update
+            name: body
+            widget: list
+            label_singular: part
+            collapsed: false
+            hint: Usually one or two Paragraph parts. Add a Quote, a List, a Picture or a video when it helps. One paragraph per Paragraph part.
+            types: *blocks
+          - label: By
+            name: by
+            widget: string
+            required: false
+            hint: Optional. The reporter's name.
+          # Each update keeps a fixed id for its link (#e-...). New ones get theirs when you publish.
+          - { name: id, widget: hidden, required: false }
+
+      - label: Main picture
+        name: image
+        widget: image
+        required: false
+        choose_url: false
+        media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
+        hint: Optional. Shown when the page is shared on social media.
+      - label: Video at the top
+        name: videoId
+        widget: relation
+        required: false
+        collection: videos
+        value_field: '{{slug}}'
+        search_fields: [title]
+        display_fields: [title]
+        hint: Optional. One of our own videos, shown as a small row under What we know.
+      - label: The full story
+        name: story
+        widget: relation
+        required: false
+        collection: stories
+        value_field: '{{slug}}'
+        search_fields: [title]
+        display_fields: [title]
+        hint: Optional. Once the coverage has ended, the page points readers to this story.
+      - label: When it ends, send readers to
+        name: next
+        widget: object
+        required: false
+        collapsed: true
+        hint: Optional. Only if the ended page should point somewhere other than the full story.
+        fields:
+          - { label: Link text, name: label, widget: string, required: false, hint: "Like: More Tech news" }
+          - label: Link
+            name: href
+            widget: string
+            required: false
+            pattern: ['^(/\S*|https?://\S+)$', 'Start with / for a zspan page or with https:// for another site.']
+            hint: "A zspan page, like /section/tech/"
+      - label: Keep it off the site
+        name: draft
+        widget: boolean
+        required: false
+        default: false
+        hint: Switch on to prepare a page before the story starts. Switch off and publish to put it live.
+
+  # ---------------------------------------------------------------- Videos
+  - name: videos
+    label: Videos
+    label_singular: video
+    description: >-
+      Videos for the Watch page, the home page and inside stories. Each video needs its length and one place it
+      plays from: a YouTube or Vimeo link, or a video file.
+    folder: content/videos
+    format: json
+    extension: json
+    create: true
+    delete: true
+    identifier_field: title
+    slug: '{{slug}}'
+    summary: "{{published | date('MMM D')}} · {{title}}"
+    sortable_fields:
+      - { field: published, label: Published, default_sort: desc }
+      - { field: title, label: Title }
+    preview_path: 'video/{{slug}}/'
+    editor:
+      preview: false
+    fields:
+      - label: Title
+        name: title
+        widget: string
+        hint: Says what the video shows, in plain words. The video's web address is made from it the first time you publish.
+      - label: Summary
+        name: dek
+        widget: text
+        required: false
+        hint: One or two sentences about the video.
+      - label: Section
+        name: section
+        widget: relation
+        collection: settings
+        file: site
+        value_field: 'sections.*.id'
+        display_fields: ['sections.*.name']
+        search_fields: ['sections.*.name']
+        options_length: 50
+      - label: Shape
+        name: kind
+        widget: select
+        default: full
+        options:
+          - { label: 'Full video (wide, 16:9)', value: full }
+          - { label: 'Short (tall, 9:16, for the Shorts row)', value: short }
+      - label: Length in seconds
+        name: duration
+        widget: number
+        value_type: int
+        min: 1
+        hint: For example 95 for a video of 1 minute 35 seconds. The length shows on the video's picture.
+      - label: Published
+        name: published
+        widget: datetime
+        default: '{{now}}'
+      - label: YouTube link
+        name: youtubeId
+        widget: string
+        required: false
+        hint: "Paste the link from YouTube's Share button. Fill in only one place the video plays from: YouTube, Vimeo, another player or a video file."
+      - label: Vimeo link
+        name: vimeoId
+        widget: string
+        required: false
+      - label: Another player's link
+        name: embedUrl
+        widget: string
+        required: false
+        pattern: ['^https://\S+$', 'Paste the full player link. It starts with https://']
+        hint: Only for players other than YouTube and Vimeo.
+      - label: Video file
+        name: src
+        widget: file
+        required: false
+        choose_url: true
+        hint: An MP4 file, for short clips only. Long videos belong on YouTube or Vimeo; paste the link above instead.
+      - label: Captions file
+        name: captions
+        widget: file
+        required: false
+        choose_url: false
+        hint: Optional. A .vtt captions file for the video file above. Most people watch with captions on.
+      - label: Picture shown before it plays
+        name: poster
+        widget: image
+        required: false
+        choose_url: false
+        media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
+        hint: Optional but strongly recommended. Without one, a plain lavender block shows.
+      - label: Describe the picture (alt text)
+        name: posterAlt
+        widget: string
+        required: false
+      - label: Picture credit
+        name: posterCredit
+        widget: string
+        required: false
+      - label: Series
+        name: strand
+        widget: string
+        required: false
+        hint: "Optional. A named series, like: Explainers. Videos in the same series get their own row on the Watch page."
+      - label: Topics
+        name: tags
+        widget: list
+        required: false
+        hint: Optional. Words separated by commas, the same ones used on stories, so the video shows beside them.
+      - label: Keep it off the site
+        name: draft
+        widget: boolean
+        required: false
+        default: false
+
+  # ---------------------------------------------------------------- Site settings
+  - name: settings
+    label: Site settings
+    label_singular: setting
+    description: The live stream, and the site's name, sections and trending line.
+    delete: false
+    editor:
+      preview: false
+    files:
+      - name: live
+        label: Live stream (Live TV page)
+        file: content/live.json
+        preview_path: 'live/'
+        fields:
+          - label: We are live now
+            name: 'on'
+            widget: boolean
+            default: false
+            hint: Switch on when the stream starts, and off when it ends. The Live TV page, the header and the home page switch over within about a minute of publishing.
+          - label: Name of the stream
+            name: title
+            widget: string
+            default: zspan Live
+          - label: On now
+            name: now
+            widget: string
+            required: false
+            hint: "Optional. What is on right now, like: The Morning Span. Shown on the home page while you are live."
+          - label: Message while off air
+            name: note
+            widget: text
+            required: false
+            hint: Shown on the Live TV page when the stream is off.
+          - label: YouTube live link
+            name: youtubeId
+            widget: string
+            required: false
+            hint: Paste the link to the YouTube live stream (or the channel's ID, which starts with UC). Fill in this one, or a stream address, or a video file.
+          - label: Stream address (.m3u8)
+            name: hlsUrl
+            widget: string
+            required: false
+            pattern: ['^https://\S+$', 'Paste the full stream address. It starts with https://']
+            hint: Only if your streaming service gives you an HLS address ending in .m3u8. Leave empty when you use YouTube.
+          - label: Video file to play
+            name: src
+            widget: file
+            required: false
+            choose_url: true
+            hint: Optional. A video file to show on the Live TV page instead of a live stream.
+          - label: Play the video file on a loop
+            name: loop
+            widget: boolean
+            required: false
+            default: false
+          - label: Show the sample stream
+            name: sample
+            widget: boolean
+            required: false
+            default: false
+            hint: For testing only. Leave off on the real site.
+          - label: Schedule
+            name: schedule
+            widget: list
+            label_singular: show
+            required: false
+            collapsed: true
+            summary: '{{fields.time}} · {{fields.show}}'
+            hint: The day's shows, in New York time. They are listed on the Live TV page, and the one on now is marked.
+            fields:
+              - label: Start time
+                name: time
+                widget: string
+                pattern: ['^([01]?[0-9]|2[0-3]):[0-5][0-9]$', 'Write the time as hours:minutes on a 24-hour clock, like 07:00 or 18:30.']
+                hint: 'New York time, 24-hour clock, like 07:00 or 18:30.'
+              - { label: Show name, name: show, widget: string }
+              - { label: What it is, name: about, widget: string, required: false, hint: One short sentence. }
+
+      - name: site
+        label: Site name, sections and trending
+        file: content/site.json
+        preview_path: ''
+        fields:
+          - { label: Site name, name: name, widget: string }
+          - { label: Tagline, name: tagline, widget: string, hint: The short line that describes zspan. }
+          - { label: Description, name: description, widget: text, hint: One or two sentences that search engines and social media show for the home page. }
+          - label: Web address
+            name: url
+            widget: string
+            pattern: ['^https?://[^/\s]+$', 'The full address of the site, like https://zspan.com, with nothing after it.']
+            hint: The site's full address, like https://zspan.com. Used in links people share.
+          - label: Sections
+            name: sections
+            widget: list
+            label_singular: section
+            collapsed: true
+            summary: '{{fields.name}}'
+            hint: >-
+              The tabs across the top, in this order (drag to reorder). Rename a section freely, but never change
+              the short name of a section that has stories: every story uses it.
+            fields:
+              - { label: Name, name: name, widget: string }
+              - label: Short name used in web addresses
+                name: id
+                widget: string
+                pattern: ['^[a-z0-9-]+$', 'Lower-case letters, numbers and dashes only, like world or local-news.']
+          - label: Trending
+            name: trending
+            widget: list
+            label_singular: trending topic
+            collapsed: true
+            summary: '{{fields.label}}'
+            hint: The line under the section tabs. Live coverage appears there first by itself.
+            fields:
+              - { label: What readers see, name: label, widget: string, hint: Two or three words. }
+              - label: Topic
+                name: topic
+                widget: string
+                pattern: ['^[a-z0-9-]+$', 'The topic as it appears in its web address: lower case, with dashes, like local-government.']
+                hint: "The topic's words as they appear in its web address, like local-government for the page /topic/local-government/."
+          - label: Topic names
+            name: topicNames
+            widget: list
+            label_singular: topic name
+            required: false
+            collapsed: true
+            summary: '{{fields.name}}'
+            hint: Optional. How a topic's name is written on its page, when it should be different from the topic word on stories.
+            fields:
+              - label: Topic
+                name: slug
+                widget: string
+                pattern: ['^[a-z0-9-]+$', 'Lower case, with dashes, like local-government.']
+              - { label: Name shown, name: name, widget: string }

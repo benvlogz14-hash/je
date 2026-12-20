@@ -18,7 +18,9 @@ const okLink = (u) => typeof u === 'string' && /^(https?:\/\/|\/(?!\/))/i.test(u
 const isLive = (e) => !!e && e.status === 'live';
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
-// An update's body as a list of blocks: a string (paragraph), { quote, by }, { list: [] } or { video: id }.
+// An update's body as a list of blocks, the same kinds a story has: a string (paragraph), { h }, { quote, by },
+// { list: [] }, { video: id }, { image, alt, caption, credit }, { youtube }, { vimeo }, { embed }.
+// (build.js turns the browser editor's typed blocks into these before the templates run.)
 const blocks = (x) => (Array.isArray(x && x.body) ? x.body : typeof (x && x.body) === 'string' ? x.body.split(/\n\s*\n/) : []);
 // kind in the file -> the short name used in class names: 'key', 'catchup', 'fix' (a correction) or ''.
 const kindOf = (x) => (x.kind === 'key' ? 'key' : x.kind === 'catchup' ? 'catchup' : x.kind === 'correction' ? 'fix' : '');
@@ -32,38 +34,80 @@ function text(x) {
   return blocks(x).map((b) => {
     if (typeof b === 'string') return b;
     if (!b || typeof b !== 'object') return '';
+    if (has(b.h)) return b.h;
     if (has(b.quote)) return `"${b.quote}"${has(b.by) ? ` (${b.by})` : ''}`;
     if (Array.isArray(b.list)) return b.list.filter(has).join(' ');
     return '';
   }).filter(has).join(' ').replace(/\s+/g, ' ').trim();
 }
+// The words a block stands for in line(). js/event.js has the same rule.
+function words(b) {
+  if (typeof b === 'string') return b;
+  if (!b || typeof b !== 'object') return '';
+  if (has(b.h)) return b.h;
+  if (has(b.quote)) return b.quote;
+  if (Array.isArray(b.list)) return b.list.filter(has)[0] || '';
+  return '';
+}
 // One line that stands for an update: its headline, or else its first words. js/event.js has the same rule.
 function line(x, n = 110) {
   if (has(x.title)) return clip(x.title, n);
-  for (const b of blocks(x)) {
-    const t = typeof b === 'string' ? b : b && has(b.quote) ? b.quote : b && Array.isArray(b.list) ? b.list.filter(has)[0] : '';
-    if (has(t)) return clip(t, n);
-  }
+  for (const b of blocks(x)) if (has(words(b))) return clip(words(b), n);
   return '';
 }
 // A short fingerprint of an update. The page compares it with the one js/event.js works out from
 // /data/events/<name>.json to spot an update that was edited after it was posted. Keep the two in step.
+function part(b) {
+  if (typeof b === 'string') return b;
+  if (!b || typeof b !== 'object') return 0;
+  if (has(b.h)) return ['h', b.h];
+  if (has(b.quote)) return ['q', b.quote, b.by || ''];
+  if (Array.isArray(b.list)) return ['l'].concat(b.list);
+  if (has(b.video)) return ['v', b.video];
+  if (has(b.image)) return ['i', b.image, b.alt || '', b.caption || '', b.credit || ''];
+  if (has(b.youtube)) return ['y', b.youtube, b.caption || ''];
+  if (has(b.vimeo)) return ['m', b.vimeo, b.caption || ''];
+  if (has(b.embed)) return ['e', b.embed, b.caption || ''];
+  return 0;
+}
 function sig(x) {
-  const s = JSON.stringify([String(x.id), x.time || '', x.title || '', x.kind || 'update', x.by || '', blocks(x).map((b) => {
-    if (typeof b === 'string') return b;
-    if (!b || typeof b !== 'object') return 0;
-    if (has(b.quote)) return ['q', b.quote, b.by || ''];
-    if (Array.isArray(b.list)) return ['l'].concat(b.list);
-    if (has(b.video)) return ['v', b.video];
-    return 0;
-  })]);
+  const s = JSON.stringify([String(x.id), x.time || '', x.title || '', x.kind || 'update', x.by || '', blocks(x).map(part)]);
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
 
+// YouTube and Vimeo ids, from the id itself or a pasted link (the same rules as the story pages and js/event.js).
+function ytId(v) {
+  const s = String(v == null ? '' : v).trim();
+  const ok = (x) => (/^[\w-]{6,20}$/.test(x || '') ? x : '');
+  if (ok(s)) return s;
+  try {
+    const u = new URL(s), host = u.hostname.replace(/^(www|m|music)\./, '');
+    if (host === 'youtu.be') return ok(u.pathname.split('/')[1]);
+    if (/^youtube(-nocookie)?\.com$/.test(host)) return ok(u.searchParams.get('v')) || ok((u.pathname.match(/^\/(?:embed|shorts|live|v)\/([\w-]+)/) || [])[1]);
+  } catch (e) { /* not a link */ }
+  return '';
+}
+function vimeoId(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (/^\d{4,12}$/.test(s)) return s;
+  try { const u = new URL(s); if (/(^|\.)vimeo\.com$/.test(u.hostname)) return (u.pathname.match(/\/(\d{4,12})(?:\/|$)/) || [])[1] || ''; } catch (e) { /* not a link */ }
+  return '';
+}
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+const SOCIAL = [[/(^|\.)(x|twitter)\.com$/, 'Post on X'], [/(^|\.)tiktok\.com$/, 'Video on TikTok'], [/(^|\.)instagram\.com$/, 'Post on Instagram'],
+  [/(^|\.)threads\.(net|com)$/, 'Post on Threads'], [/(^|\.)bsky\.app$/, 'Post on Bluesky'], [/(^|\.)facebook\.com$/, 'Post on Facebook'], [/(^|\.)reddit\.com$/, 'Post on Reddit']];
+
 const clock = (iso) => `${fmtTime(iso)} ET`;
-const dayKey = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('en-CA', { timeZone: TZ }); };
+// The day in New York as YYYY-MM-DD, built from its parts so every browser writes it the same way.
+const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const dayKey = (iso) => {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const p = Object.fromEntries(dayFmt.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+};
 const dayName = (key) => (key ? new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'Earlier');
 
 // Makes every event safe to draw. It runs once per build, before the first event is shown anywhere:
@@ -180,4 +224,5 @@ module.exports = {
   liveStrip, eventCard, tickerChip,
   // shared with templates/event.js
   prepare, band, entries, blocks, kindOf, KIND_LABEL, text, line, clip, sig, badge, shortName, entryUrl, isLive, has, list, okDate, okLink, plural, clock, dayKey, dayName, fmtDate,
+  ytId, vimeoId, hostOf, SOCIAL,
 };

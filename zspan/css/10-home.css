@@ -18,10 +18,18 @@
 /* The topic row that opens a package, plain text like AP's: a thin rule, what it is about in bold, related links in
    regular weight */
 .hm-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; border-top: 2px solid var(--ink); padding: 12px 0 18px; font-size: 16px; line-height: 1.35; }
-.hm-sub-topic { flex: none; font-size: inherit; line-height: inherit; font-weight: 800; font-stretch: 94%; }
+.hm-sub-topic { flex: none; max-width: 100%; font-size: inherit; line-height: inherit; font-weight: 800; font-stretch: 94%; overflow-wrap: anywhere; }
 .hm-sub ul { display: flex; flex-wrap: wrap; gap: 4px 26px; min-width: 0; }
-.hm-sub li { flex: none; }
+.hm-sub li { flex: none; max-width: 100%; overflow-wrap: anywhere; }
 .hm-sub ul a { color: var(--ink-2); }
+/* Tablets: the lead's column is narrow, so its topic row keeps to one line by showing fewer related links
+   (.hm-lead measures its own width for this) */
+@media (min-width: 761px) {
+  @container (max-width: 820px) { .hm-sub li:nth-child(n+5) { display: none; } }
+  @container (max-width: 660px) { .hm-sub li:nth-child(n+4) { display: none; } }
+  @container (max-width: 540px) { .hm-sub li:nth-child(n+3) { display: none; } }
+  @container (max-width: 400px) { .hm-sub li:nth-child(n+2) { display: none; } }
+}
 
 /* A titled block's heading: a heavy rule and the title in the logo's italic, like "Live updates" */
 .hm-head { border-top: 4px solid var(--ink); padding: 10px 0 18px; }
@@ -37,7 +45,7 @@
 
 /* 1. Lead package: headline and More coverage | the picture | live updates */
 .hm-top { display: grid; grid-template-columns: minmax(0, 1fr) 290px; column-gap: 40px; align-items: start; }
-.hm-lead { min-width: 0; }
+.hm-lead { min-width: 0; container-type: inline-size; }
 .hm-lead-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.36fr); grid-template-rows: auto 1fr; column-gap: 32px; }
 .hm-lead-head { grid-column: 1; grid-row: 1; min-width: 0; }
 .hm-lead-body { grid-column: 1; grid-row: 2; min-width: 0; padding-top: 14px; }
@@ -154,11 +162,12 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-shorts-row .play::after { left: 50%; top: 50%; margin: -7px 0 0 -5px; border-width: 7px; border-left-width: 11px; }
 
 /* 5. Section packages, AP style, with the side rail beside them */
-.hm-pkgs { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 44px; row-gap: var(--hm-gap); align-items: start; }
+.hm-pkgs { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 40px; row-gap: var(--hm-gap); align-items: start; }
 .hm-pkgs-plain { grid-template-columns: minmax(0, 1fr); }
 .hm-pkg { grid-column: 1; min-width: 0; }
 /* headline with More coverage on the left, the picture on the right */
-.hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.36fr); grid-template-rows: auto 1fr; column-gap: 32px; }
+.hm-pkg-grid { --hm-pf: 1.36; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.36fr); grid-template-rows: auto 1fr; column-gap: 32px; }
+.hm-pkg-c .hm-pkg-grid { --hm-pf: .72; grid-template-columns: minmax(0, 1fr) minmax(0, .72fr); } /* one story: a smaller picture */
 .hm-pkg-head { grid-column: 1; grid-row: 1; min-width: 0; }
 .hm-pkg-body { grid-column: 1; grid-row: 2; min-width: 0; padding-top: 12px; }
 .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; position: relative; min-width: 0; }
@@ -166,23 +175,28 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-pkg-title { font-weight: 900; font-stretch: 88%; font-size: 28px; line-height: 1.06; letter-spacing: -.018em; text-wrap: balance; overflow-wrap: break-word; }
 .hm-pkg-dek { color: var(--ink-2); font-size: 16px; line-height: 1.45; margin-bottom: 10px; overflow-wrap: break-word; }
 /* The pictures fill the height of the text beside them: never shorter than 16:9 (4:3 for the lead), never taller than
-   4:3 (1:1 for the lead). The grids measure their own width, so the limits follow the picture column. */
-@media (min-width: 761px) {
-  .hm-pkg-grid { container-type: inline-size; }
-  .hm-pkg-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 9 / 16); max-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); }
-  .hm-pkg-art { position: absolute; inset: 0; }
-  .hm-pkg-art .art { height: 100%; aspect-ratio: auto; }
+   4:3 (1:1 for the lead). The grids measure their own width, so the limits follow the picture column. Browsers that
+   cannot measure that way keep the plain picture at its own shape. */
+@supports (width: 1cqi) {
+  @media (min-width: 761px) {
+    .hm-pkg-grid { container-type: inline-size; }
+    .hm-pkg-pic { align-self: stretch; min-height: calc((100cqi - 32px) * var(--hm-pf) / (1 + var(--hm-pf)) * 9 / 16); max-height: calc((100cqi - 32px) * var(--hm-pf) / (1 + var(--hm-pf)) * 3 / 4); }
+    .hm-pkg-art { position: absolute; inset: 0; }
+    .hm-pkg-art .art { height: 100%; aspect-ratio: auto; }
+  }
+  @media (min-width: 1101px) {
+    .hm-lead-grid { container-type: inline-size; }
+    .hm-lead-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); max-height: calc((100cqi - 32px) * 1.36 / 2.36); }
+    .hm-lead-art { position: absolute; inset: 0; }
+    .hm-lead-art .art { height: 100%; aspect-ratio: auto; }
+  }
 }
-@media (min-width: 1101px) {
-  .hm-rail .brief:nth-child(n+6) { display: none; } /* five beside the two-column lead, six beside the taller one-column lead */
-  .hm-lead-grid { container-type: inline-size; }
-  .hm-lead-pic { align-self: stretch; min-height: calc((100cqi - 32px) * 1.36 / 2.36 * 3 / 4); max-height: calc((100cqi - 32px) * 1.36 / 2.36); }
-  .hm-lead-art { position: absolute; inset: 0; }
-  .hm-lead-art .art { height: 100%; aspect-ratio: auto; }
-}
+/* five live updates beside the two-column lead, six beside the taller one-column lead on tablets */
+@media (min-width: 1101px) { .hm-rail .brief:nth-child(n+6) { display: none; } }
 
 .hm-side { grid-column: 2; grid-row: 1 / span var(--hm-rows, 1); align-self: stretch; min-width: 0; }
 .hm-side-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); display: flex; flex-direction: column; gap: 40px; }
+@media (max-height: 819px) { .hm-side-in { position: static; } } /* a short window could not show the whole rail while it is stuck */
 /* Most read: big ink numerals */
 .hm-most ol { counter-reset: hm-n; }
 .hm-most li { counter-increment: hm-n; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; border-bottom: 1px solid var(--line); }
@@ -200,7 +214,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 
 @media (max-width: 1100px) {
   /* the lead reads headline, picture, text in one column, with the feed still beside it */
-  .hm-top { column-gap: 30px; }
+  .hm-top, .hm-pkgs { column-gap: 30px; }
   .hm-lead-grid { display: flex; flex-direction: column; }
   .hm-lead-title { font-size: clamp(32px, 4.4vw, 44px); }
   .hm-lead-title.is-xlong { font-size: clamp(28px, 3.6vw, 38px); }
@@ -214,12 +228,15 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-slot, .hm-row2, .hm-pkgs { --hm-gap: 48px; }
   .hm-row2-grid { gap: 28px 22px; }
   .hm-row2 .card-title { font-size: 21px; }
-  .hm-pkg-title { font-size: 26px; }
+  .hm-pkg-grid { --hm-pf: 1.1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .hm-pkg-c .hm-pkg-grid { --hm-pf: .72; grid-template-columns: minmax(0, 1fr) minmax(0, .72fr); }
+  .hm-pkg-title { font-size: 25px; }
 }
 @media (max-width: 1000px) {
-  /* the side rail moves in among the packages: most read beside the ad slot */
-  .hm-pkgs { grid-template-columns: minmax(0, 1fr); }
-  .hm-side { grid-column: 1; grid-row: auto; }
+  /* one column: the side rail moves in among the packages (most read beside the ad slot). A plain block, not a grid,
+     so the hidden "Show more sections" checkbox sits where its button is (and focusing it scrolls to the button). */
+  .hm-pkgs { display: block; }
+  .hm-pkgs > * + * { margin-top: var(--hm-gap); }
   .hm-side-in { position: static; flex-direction: row; align-items: flex-start; gap: 40px; }
   .hm-most { flex: 1; min-width: 0; }
   .hm-ad { flex: none; padding-top: 12px; }
@@ -242,6 +259,8 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   /* topic row: one line, the bold part holds still and the links swipe sideways */
   .hm-sub { flex-wrap: nowrap; align-items: stretch; gap: 0 18px; padding: 0; font-size: 15px; }
   .hm-sub-topic, .hm-sub-topic a, .hm-sub ul a { display: flex; align-items: center; min-height: 44px; }
+  .hm-sub-topic { flex: 0 1 auto; min-width: 0; max-width: 62%; }
+  .hm-sub-topic a { min-width: 0; }
   .hm-sub ul { flex: 1; flex-wrap: nowrap; gap: 0 18px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; scroll-snap-type: x proximity; margin-right: calc(-1 * var(--pad)); padding-right: var(--pad); }
   .hm-sub ul::-webkit-scrollbar { display: none; }
   .hm-sub li { scroll-snap-align: start; }
@@ -268,8 +287,9 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 
   /* the stand-in Watch band: the videos become one row to swipe (each a white rectangle, the picture 16:9), then shorts */
   .hm-watch { padding: 18px 0 24px; }
-  .hm-watch-head { padding-bottom: 12px; }
-  .hm-watch-head h2 { font-size: 36px; }
+  .hm-watch-head { flex-wrap: wrap; gap: 10px 16px; padding-bottom: 12px; }
+  .hm-watch-head h2 { font-size: 34px; }
+  .hm-watch-links .btn { padding: 10px 12px; font-size: 12px; white-space: nowrap; }
   .hm-watch-live:not(.is-on) { display: none; } /* the header and the bottom bar already have Live TV */
   .hm-watch-top, .hm-watch-solo { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--pad)); padding: 4px var(--pad); scroll-padding-inline: var(--pad); }
   .hm-watch-top::-webkit-scrollbar { display: none; }
@@ -314,7 +334,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-row2 .card-title a::after { content: ''; position: absolute; inset: 0; }
 
   /* section packages: the same compact row for the top story, two more headlines, and a way on */
-  .hm-pkg-grid { grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 14px; }
+  .hm-pkg-grid, .hm-pkg-c .hm-pkg-grid { grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 14px; }
   .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
   .hm-pkg-pic .art { aspect-ratio: 4 / 3; }
   .hm-pkg-body { display: contents; } /* its parts take their own places: the time line under the headline, the list across */

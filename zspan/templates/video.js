@@ -10,9 +10,10 @@ const ld = (obj) => `<script type="application/ld+json">${JSON.stringify(obj).re
 const slug = (t) => String(t).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
 // One row per strand (a named series such as "Explainers"), in the order the strands first appear.
+// A strand needs two videos or more for a row of its own; with one, its name still shows on the video.
 function strands(site, all) {
   const names = [];
-  for (const v of all) if (v.strand && !names.includes(v.strand)) names.push(v.strand);
+  for (const v of all) if (v.strand && !names.includes(v.strand) && all.filter((x) => x.strand === v.strand).length > 1) names.push(v.strand);
   if (!names.length) return '';
   return `<div class="wrap vd-body"><div class="vd-strands">${names.map((name, n) => `<section class="vd-strand" aria-labelledby="vd-st-${n}" data-row>
 <header class="sec-head"><h2 id="vd-st-${n}">${esc(name)}</h2>${watch.arrows(`the ${name} row`)}</header>
@@ -29,7 +30,7 @@ function hub(site, layout, all) {
 <header class="wb-head"><h1 class="wb-h" id="vd-h">Video</h1><a class="btn vd-live-btn${on ? ' is-on' : ''}" href="${url.live()}"><i aria-hidden="true"></i>${on ? 'Watch live' : 'Live TV'}</a></header>
 ${watch.watchModule(site, all, { max: 6, h: 'h2', eager: true }) || '<p class="vd-empty">No videos yet. Check back soon.</p>'}
 </div></section>
-${shorts.length ? `<section class="wb vd-shorts" aria-label="Shorts"><div class="wrap">${watch.shortsRow(site, shorts, { id: 'vd-shorts-h', h: 'h2' })}</div></section>` : ''}
+${shorts.length ? `<div class="wb vd-shorts"><div class="wrap">${watch.shortsRow(site, shorts, { id: 'vd-shorts-h', h: 'h2' })}</div></div>` : ''}
 ${strands(site, all)}
 ${all.length ? `<div class="wrap vd-body vd-rest"><section class="vd-all" aria-labelledby="vd-all-h" data-vd-all>
 <header class="sec-head"><h2 id="vd-all-h">All videos</h2><span class="vd-hint" data-vd-count aria-live="polite">${all.length} ${all.length === 1 ? 'video' : 'videos'}</span></header>
@@ -71,7 +72,10 @@ function page(site, layout, all, v, i) {
   const rel = related(site, v);
 
   const body = `<article class="vd-page">
-<div class="vd-stage"><div class="wrap"><div class="vd-frame${short ? ' is-tall' : ''}">${watch.player(site, v, { eager: true })}</div></div></div>
+<div class="vd-stage"><div class="wrap">${short
+    // A short plays in the Shorts viewer (js/shorts.js), full screen on a phone, and moves on to more shorts from there.
+    ? `<div class="vd-frame is-tall" data-shorts data-open-shorts data-shorts-more="${watch.json(watch.moreShorts(site, v.id))}">`
+    : '<div class="vd-frame">'}${watch.player(site, v, { eager: true })}</div></div></div>
 <div class="wrap vd-cols">
 <div class="vd-info">
 <p class="wb-kick">${v.section ? `<a href="${url.section(v.section)}">${esc(sectionName(site, v.section))}</a>` : ''}${v.strand ? `<span>${esc(v.strand)}</span>` : ''}<span>${short ? 'Short' : 'Video'}</span>${v.duration ? `<span>${esc(dur(v.duration))}</span>` : ''}</p>

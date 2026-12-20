@@ -1,6 +1,6 @@
 // One page per section: /section/<id>/ (made for every section, also when it has no stories yet).
 // AP's rhythm: a row with the section's name in bold and its topics beside it, the top story as a package
-// (headline one side, picture the other, "More coverage" under the headline), then a grid, then a plain list.
+// (headline one side, picture the other, "More coverage" under them), then a grid, then a plain list.
 // A side column carries that section's live updates and one ad slot. Older stories go on /section/<id>/page/2/ and so on.
 //
 // templates/topic.js builds its pages with the same pieces (see indexPages near the bottom).
@@ -50,8 +50,9 @@ function topRow({ name, links = [], linksLabel = '', kick = '', note = '' }) {
   </header>`;
 }
 
-// The top story: headline, picture, then summary, read time and "More coverage".
-// In the page the order is headline, picture, text (how it reads on a phone); wide screens put the picture on the right.
+// The top story: headline, picture, then summary and read time, then "More coverage".
+// In the page the order is headline, picture, text (how it reads on a phone); wide screens put the picture on the right
+// and run "More coverage" across the whole width under both, in as many columns as there are headlines (two for four).
 function pack(site, lead, more) {
   return `<section class="sx-pkg" aria-labelledby="sx-lead-h">
       <div class="sx-pkg-head"><h2 class="sx-pkg-title" id="sx-lead-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></h2></div>
@@ -59,9 +60,19 @@ function pack(site, lead, more) {
       <div class="sx-pkg-body">
         ${has(lead.dek) ? `<p class="sx-pkg-dek">${esc(lead.dek)}</p>` : ''}
         ${meta(lead)}
-        ${more.length ? `<div class="sx-more"><h3 class="sx-label" id="sx-more-h">More coverage</h3><ul aria-labelledby="sx-more-h">${more.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>` : ''}
       </div>
+      ${more.length ? `<div class="sx-more sx-more-${more.length === 4 ? 2 : more.length}"><h3 class="sx-label" id="sx-more-h">More coverage</h3><ul aria-labelledby="sx-more-h">${more.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>` : ''}
     </section>`;
+}
+
+// Stories from the rest of the site under a short section or topic, so the page never stops after a story or two.
+// Rows of three pictures (each with its section's name); fewer than three to show become a plain list.
+function fill(site, stories, n) {
+  if (n < 1 || !stories.length) return '';
+  const rows = stories.length >= 3 ? stories.slice(0, Math.min(n, stories.length) - (Math.min(n, stories.length) % 3)) : stories;
+  return `<section class="sx-block sx-fill" aria-labelledby="sx-fill-h"><h2 class="sx-label" id="sx-fill-h">More news</h2>${rows.length >= 3
+    ? `<div class="sx-grid">${rows.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div>`
+    : `<div class="sx-list">${rows.map((a) => storyCard(site, a, 'text')).join('')}</div>`}</section>`;
 }
 
 const adSlot = () => (SHOW_AD_SLOT ? '<div class="sx-ad" role="complementary" aria-label="Advertisement"><p class="sx-ad-label">Advertisement</p><div class="sx-ad-box"></div></div>' : '');
@@ -92,13 +103,19 @@ function rail(site, { briefs = {}, events = [] } = {}) {
 //   kickers     show each card's section over its headline (topic pages mix sections)
 //   empty, foot extra HTML: instead of the stories when there are none, and under them on the first page
 //   briefs, events  for the side column (see rail)
+// Fewer than eleven stories: "More news" from the rest of the site follows them, so a new section never looks empty.
 function indexPages(site, layout, { base, name, description, active = '', stories, head, kickers = false, empty = '', foot = '', briefs = {}, events = [] }) {
   const all = list(stories);
-  const after = all.length - 1; // stories after the top one
-  let nMore = Math.min(MORE, Math.max(0, after));
-  if (after - nMore === 1 && nMore > 2) nMore -= 1; // never leave a single card alone in the grid
-  const first = 1 + nMore + GRID + FIRST_LIST;
+  const after = Math.max(0, all.length - 1); // stories after the top one
+  const nMore = Math.min(MORE, after);
+  // The picture grid has three columns: it takes whole rows only, and anything left over goes to the plain list.
+  const nGrid = Math.min(GRID, after - nMore - ((after - nMore) % 3));
+  const first = 1 + nMore + nGrid + FIRST_LIST;
   const pages = 1 + Math.ceil(Math.max(0, all.length - first) / PER_PAGE);
+  // A short section or topic carries on with the top stories from elsewhere (two rows, or one under a grid).
+  const shown = new Set(all.map((a) => a && a.slug));
+  const others = all.length < 1 + MORE + GRID ? list(site.front || site.articles).filter((a) => a && has(a.slug) && !shown.has(a.slug)) : [];
+  const more = fill(site, others, nGrid ? 3 : GRID);
   const href = (n) => (n <= 1 ? base : `${base}page/${n}/`);
   const rows = (items) => `<div class="sx-list">${items.map((a) => storyCard(site, a, 'text')).join('')}</div>`;
   const pager = (n) => (pages < 2 ? '' : `<nav class="sx-pager" aria-label="More ${esc(name)} stories">
@@ -111,17 +128,18 @@ function indexPages(site, layout, { base, name, description, active = '', storie
   for (let n = 1; n <= pages; n++) {
     let main;
     if (!all.length) {
-      main = empty;
+      main = [empty, more].filter(Boolean).join('\n    ');
     } else if (n === 1) {
-      const more = all.slice(1, 1 + nMore);
-      const grid = all.slice(1 + nMore, 1 + nMore + GRID);
-      const rest = all.slice(1 + nMore + GRID, first);
+      const top = all.slice(1, 1 + nMore);
+      const grid = all.slice(1 + nMore, 1 + nMore + nGrid);
+      const rest = all.slice(1 + nMore + nGrid, first);
       main = [
-        pack(site, all[0], more),
+        pack(site, all[0], top),
         grid.length ? `<section class="sx-block" aria-label="More ${esc(name)} stories"><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>` : '',
         rest.length ? `<section class="sx-block" aria-labelledby="sx-earlier"><h2 class="sx-label" id="sx-earlier">Earlier</h2>${rows(rest)}</section>` : '',
         pager(n),
         foot,
+        more,
       ].filter(Boolean).join('\n    ');
     } else {
       const from = first + (n - 2) * PER_PAGE;
@@ -174,7 +192,7 @@ function sectionPages(site, layout) {
       }),
       empty: `<div class="sx-empty">
       <h2 class="sx-empty-big">Nothing here yet.</h2>
-      <p>We have not published any ${esc(s.name)} stories so far. Check the live updates, or head back to the front page.</p>
+      <p>We have not published any ${esc(s.name)} stories so far.${list(site.articles).length ? ` The top stories from the rest of ${esc(site.name)} are below, and the live updates run all day.` : ' Check the live updates, or head back to the front page.'}</p>
       <p class="sx-empty-links"><a class="btn" href="${url.latest()}">Live updates</a><a class="btn btn-ghost" href="/">Front page</a></p>
     </div>`,
       briefs: { id: s.id, name: s.name },

@@ -94,7 +94,7 @@ ${go('hm-rail-more', url.latest(), 'See all updates')}
     // The row over the package: the story's first topic in bold (its section when it has no topic), then related topics.
     const main = topics[0] ? { label: topics[0].name, href: url.topic(topics[0]) } : sec ? { label: sec.name, href: url.section(sec.id) } : { label: 'Top story', href: url.story(lead) };
     const links = topicLinks([...topics.slice(1), ...(sec && typeof site.sectionTopics === 'function' ? list(site.sectionTopics(sec.id)) : [])], topics[0] ? topics[0].slug : '');
-    for (const t of list(site.trending)) if (links.length < 3 && t && t.label && !links.some((l) => l.label === t.label)) links.push({ label: t.label, href: t.href });
+    for (const t of list(site.trending)) if (links.length < 3 && t && t.label && t.label !== main.label && t.href !== main.href && !links.some((l) => l.label === t.label || l.href === t.href)) links.push({ label: t.label, href: t.href });
     // The solid block that overlaps the picture: red LIVE when the story is part of live coverage, else lavender.
     const ev = liveEventOf(site, lead);
     const flag = ev && url.event ? `<a class="hm-flag is-live" href="${url.event(ev)}"><i aria-hidden="true"></i>Live</a>`
@@ -174,7 +174,8 @@ function pack(site, g, { folded = false } = {}) {
   const [first, ...rest] = stories;
   const more = rest.slice(0, PKG_MORE);
   const topics = typeof site.sectionTopics === 'function' ? list(site.sectionTopics(s.id)) : [];
-  return `<section class="hm-pkg${folded ? ' hm-fold' : ''}" aria-labelledby="hm-s-${esc(s.id)}">
+  // A section with a single new story gets a smaller picture, so its short text column does not leave a hole beside it.
+  return `<section class="hm-pkg${more.length ? '' : ' hm-pkg-c'}${folded ? ' hm-fold' : ''}" aria-labelledby="hm-s-${esc(s.id)}">
 ${subRow({ label: s.name, href: url.section(s.id) }, topicLinks(topics), { id: `hm-s-${s.id}`, budget: 84 })}
 <div class="hm-pkg-grid">
 <div class="hm-pkg-head"><h3 class="hm-pkg-title"><a href="${url.story(first)}">${esc(first.title)}</a></h3></div>

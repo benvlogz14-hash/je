@@ -161,7 +161,7 @@ function afterStory(a) {
       return `<li>${s.link ? `<a href="${esc(s.link)}"${host ? ` ${newTab}` : ''}>${esc(s.label)}${host ? opens : ''}</a>${host && host !== s.label ? ` <span class="st-src-site">${esc(host)}</span>` : ''}` : esc(s.label)}</li>`;
     }).join('')}</ul></section>` : '',
     method.length ? `<section class="st-after st-method" aria-labelledby="st-how-h"><h2 id="st-how-h">How we reported this</h2>${method.map((m) => `<p>${esc(m)}</p>`).join('')}</section>` : '',
-    fixes.length ? `<aside class="st-fix" id="correction" aria-labelledby="st-fix-h"><h2 id="st-fix-h">${fixes.length > 1 ? 'Corrections' : 'Correction'}</h2>${fixes.map((c) => `<p>${c.date ? `<time datetime="${esc(c.date)}">${esc(fmtDate(c.date))}</time> ` : ''}${esc(c.text)}</p>`).join('')}</aside>` : '',
+    fixes.length ? `<aside class="st-fix" id="correction" aria-labelledby="st-fix-h"><h2 id="st-fix-h">${fixes.length > 1 ? 'Corrections' : 'Correction'}</h2>${fixes.map((c) => `<p>${c.date ? `<time datetime="${esc(c.date)}">${esc(fmtDate(c.date))}</time> ` : ''}${esc(c.text)}</p>`).join('')}<p class="st-fix-all"><a class="more" href="/corrections/">Every correction we have made <span aria-hidden="true">→</span></a></p></aside>` : '',
   ].filter(Boolean).join('\n');
   return { html, fixes };
 }
@@ -214,12 +214,14 @@ function page(site, a, layout) {
   const read = !(Number(a.readMins) > 0) ? '' : typeof h.readTime === 'function' ? h.readTime(a) : `<span class="read">${Math.round(a.readMins)} min read</span>`; // the same "3 min read" the cards show
   const fixed = after.fixes.length ? `<a class="st-fixed" href="#correction">Corrected${after.fixes[0].date ? ` ${esc(fmtDate(after.fixes[0].date))}` : ''}</a>` : '';
 
-  // "More coverage": stories that share a topic, then the same section. With next to nothing related, the top stories instead.
+  // "More coverage": stories that share a topic, then the same section, then the top stories, so the row is always full.
+  // With next to nothing related it is called "More top stories". With fewer than three to show, a plain list instead of a row.
   const rel = related(site, a);
-  let more = rel.slice(0, MORE), moreLabel = 'More coverage';
-  if (more.length < 2) {
-    moreLabel = 'More top stories';
-    more = [...more, ...list(site.front || site.articles).filter((x) => x.slug !== a.slug && !more.includes(x))].slice(0, MORE);
+  const moreLabel = rel.length >= 2 ? 'More coverage' : 'More top stories';
+  const more = [];
+  for (const x of [...rel, ...list(site.front || site.articles)]) {
+    if (more.length >= MORE) break;
+    if (x && has(x.slug) && x.slug !== a.slug && !more.includes(x)) more.push(x);
   }
   // Side column: live coverage this story belongs to, live updates, the ad slot, then more from the same section.
   const shown = new Set([a.slug, ...more.map((x) => x.slug)]);
@@ -255,7 +257,9 @@ function page(site, a, layout) {
       ${after.html}
       ${topics.length ? `<nav class="st-tags" aria-label="Topics in this story"><span class="st-tags-label">Topics</span>${topics.map((t) => `<a href="${esc(t.href)}">${esc(t.name)}</a>`).join('')}</nav>` : ''}
     </article>
-    ${more.length ? `<section class="st-more" aria-labelledby="st-more-h"><h2 class="st-more-h" id="st-more-h">${moreLabel}</h2><div class="st-more-grid">${more.map((x) => storyCard(site, x, 'std')).join('')}</div></section>` : ''}
+    ${more.length ? `<section class="st-more" aria-labelledby="st-more-h"><h2 class="st-more-h" id="st-more-h">${moreLabel}</h2>${more.length >= 3
+      ? `<div class="st-more-grid${more.length === 3 ? ' st-more-3' : ''}">${more.map((x) => storyCard(site, x, 'std')).join('')}</div>`
+      : `<div class="st-more-list">${more.map((x) => storyCard(site, x, 'text', { dek: true })).join('')}</div>`}</section>` : ''}
     ${rail}
   </div>
 </div>`;

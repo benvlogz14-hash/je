@@ -1,5 +1,5 @@
 /* Live coverage of one event: the event page and the list page (templates/event.js), the home page band,
-   the event card and the ticker chip (lib/event.js), and the states js/event.js will switch on.
+   the event card and the ticker chip (lib/event.js), and the states js/event.js switches on.
    Every class starts with lv-ev-: the live channel page (30-video.css) owns the rest of lv-.
    House style: ink on white, square corners, hairlines and 4px ink rules, lavender only as solid shapes
    (a block label, a bar, the band), red only for the LIVE badge. The phone comes first; wider screens add to it. */
@@ -45,6 +45,13 @@
 .lv-ev-know h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
 .lv-ev-know-col > h2 { padding-top: 12px; }
 .lv-ev-know-flag { padding: 4px 7px 3px; background: var(--lav); color: #fff; font-size: 12px; font-weight: 900; letter-spacing: .08em; line-height: 1; }
+/* Phones show the first two points; this opens the rest. It sits on the heading's row, its tap area reaching up into the gap above. */
+.lv-ev-know-col { position: relative; }
+.lv-ev-know-all { position: absolute; top: 0; right: 0; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 6px 0 0 16px; border: 0; background: none; color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: .08em; line-height: 1; text-transform: uppercase; white-space: nowrap; }
+.lv-ev-know-all::before { content: ''; position: absolute; inset: -14px 0 0 -6px; }
+.lv-ev-know-all::after { content: ''; flex: none; width: 7px; height: 7px; margin: -5px 2px 0 0; border-right: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink); transform: rotate(45deg); }
+.lv-ev-know-all[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(225deg); }
+.lv-ev-know-all:hover { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
 .lv-ev-know ul { display: grid; gap: 9px; margin-top: 12px; padding-bottom: 16px; }
 .lv-ev-know li { position: relative; padding-left: 22px; font-size: 16.5px; line-height: 1.38; font-weight: 600; overflow-wrap: break-word; }
 .lv-ev-know li::before { content: ''; position: absolute; left: 1px; top: .46em; width: 8px; height: 8px; background: var(--lav); }
@@ -56,7 +63,8 @@
 .lv-ev-unknown li { font-weight: 500; }
 .lv-ev-unknown li::before { background: none; border: 2px solid var(--ink); } /* an open square: not known yet */
 
-/* The video, under the summary: a small row that opens the video's page (until the shared player exists) */
+/* The video, under the summary: kept to a small row that opens the video's page, so nothing big sits between the
+   summary and the stream on a phone. Videos inside updates play in place (lib/watch.js). */
 .lv-ev-watch { position: relative; display: grid; grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 14px; align-items: center; margin-top: 6px; padding: 14px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .lv-ev-watch.is-player { display: block; max-width: 760px; }
 .lv-ev-watch-art { position: relative; display: block; }
@@ -102,8 +110,9 @@
 .lv-ev-nojs { margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 15px; }
 
 /* It waits under the header and never moves the page: pressing it brings the new updates in. */
-.lv-ev-new-wrap { position: sticky; top: calc(var(--sticky-top, 60px) + 10px); z-index: 6; height: 0; display: flex; justify-content: center; pointer-events: none; }
-.lv-ev-new { pointer-events: auto; min-height: 44px; margin-top: 8px; padding: 0 18px; white-space: nowrap; animation: lv-ev-drop .28s ease-out; }
+/* The holder's top is exactly --sticky-top: js/event.js reads it to know how much of the window the header covers. */
+.lv-ev-new-wrap { position: sticky; top: var(--sticky-top, 60px); z-index: 6; height: 0; display: flex; justify-content: center; pointer-events: none; overflow-anchor: none; }
+.lv-ev-new { pointer-events: auto; min-height: 44px; margin-top: 18px; padding: 0 18px; white-space: nowrap; animation: lv-ev-drop .28s ease-out; }
 .lv-ev-new::after { content: '\2191'; font-size: 16px; font-weight: 900; line-height: 1; }
 .lv-ev-new.is-down::after { content: '\2193'; }
 @keyframes lv-ev-drop { from { opacity: 0; transform: translateY(-10px); } }
@@ -144,6 +153,16 @@
 .lv-ev-vid-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; line-height: 1.18; }
 .lv-ev-vid strong { font-weight: 800; font-stretch: 90%; font-size: 17px; letter-spacing: -.01em; }
 .lv-ev-inline { max-width: 560px; }
+.lv-ev-sub { margin-top: 1em; font-weight: 800; font-stretch: 90%; font-size: 18px; line-height: 1.2; letter-spacing: -.005em; overflow-wrap: break-word; }
+.lv-ev-fig { max-width: 680px; }
+.lv-ev-fig img { width: 100%; height: auto; background: var(--lav); }
+.lv-ev-fig figcaption { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.4; overflow-wrap: break-word; }
+.lv-ev-credit { color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.lv-ev-embed { margin: 0; }
+.lv-ev-embed-note { color: var(--ink-3); font-size: 13px; font-weight: 500; }
+.lv-ev-post .lv-ev-vid-body { padding-left: 14px; border-left: 4px solid var(--lav); }
+.lv-ev-frame { position: relative; max-width: 560px; aspect-ratio: 16 / 9; background: var(--ink); }
+.lv-ev-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .lv-ev-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; min-height: 44px; }
 .lv-ev-by { min-width: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.3; color: var(--ink-2); }
 .lv-ev-copy { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-left: auto; padding-left: 12px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
@@ -160,7 +179,7 @@
 /* The update a link points at: a lavender bar beside it. One that arrived while the page was open: a NEW label. */
 .lv-ev-item.is-target::before, .lv-ev:not(.is-js) .lv-ev-item:target::before { content: ''; position: absolute; left: -14px; top: -1px; bottom: 0; width: 6px; background: var(--lav); }
 .lv-ev-item.is-new .lv-ev-when::after { content: 'New'; align-self: center; padding: 3px 6px 2px; border: 2px solid var(--ink); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
-.lv-ev-item.is-new .lv-ev-entry { animation: lv-ev-in .6s ease-out; }
+.lv-ev-item.is-in .lv-ev-entry { animation: lv-ev-in .6s ease-out; } /* only as it comes in, not when it is redrawn after an edit */
 @keyframes lv-ev-in { from { opacity: 0; transform: translateY(-10px); } }
 
 .lv-ev-none { margin: 18px 0; color: var(--ink-2); font-size: 17px; font-weight: 600; }
@@ -170,6 +189,47 @@
 .lv-ev-more .more { position: relative; }
 .lv-ev-more .more::after { content: ''; position: absolute; inset: -14px -6px; }
 .lv-ev-more-grid, .lv-ev-hub-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px var(--gap); }
+
+/* Phones: everything above the stream is kept tight, so the newest update is one short scroll away.
+   A long headline steps down a size so it stays within about four lines (templates/event.js sets the class). */
+@media (max-width: 560px) {
+  .lv-ev-title.is-long { font-size: 23.5px; }
+  .lv-ev-title.is-longer { font-size: 21.5px; }
+  /* One line: the time and the count, then Share as a square icon button (its word shows only after a copy). */
+  .lv-ev-meta { min-height: 46px; margin-top: 10px; padding: 0; }
+  .lv-ev-facts > span { white-space: nowrap; }
+  .lv-ev-facts > .lv-ev-auto.is-off { flex-basis: 100%; white-space: normal; } /* offline: its own line under the time */
+  .lv-ev-facts > .lv-ev-auto.is-off::before { content: none; }
+  .lv-ev-share { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .lv-ev-share > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lv-ev-share.is-done { width: auto; padding: 0 12px; }
+  .lv-ev-share.is-done::before { display: none; }
+  .lv-ev-share.is-done > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .lv-ev-ended strong { font-size: 20px; }
+  /* What we know: the same points in smaller, tighter type */
+  .lv-ev-know { margin-top: 14px; }
+  .lv-ev-know-col > h2 { padding-top: 10px; }
+  .lv-ev-know ul { gap: 7px; margin-top: 9px; padding-bottom: 12px; }
+  .lv-ev-know li { padding-left: 19px; font-size: 15.5px; line-height: 1.36; }
+  .lv-ev-know li::before { top: .45em; width: 7px; height: 7px; }
+  .lv-ev-know-col.is-short [data-ev-summary] > li:nth-child(n+3) { display: none; } /* js/event.js: FIRST = 2 */
+  .lv-ev-know-col:has(.lv-ev-know-all:not([hidden])) > h2 { padding-right: 120px; }
+  .lv-ev-unknown > summary { min-height: 46px; }
+  /* The video: a slim row */
+  .lv-ev-watch { grid-template-columns: minmax(0, 104px) minmax(0, 1fr); gap: 12px; margin-top: 2px; padding: 10px 0; }
+  .lv-ev-watch-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 1.15; }
+  .lv-ev-watch-art .play { width: 26px; height: 26px; }
+  .lv-ev-watch-art .play::after { left: 9px; top: 7px; border-width: 6px; border-left-width: 9px; }
+  /* Key moments: one row of two-line cards to swipe */
+  .lv-ev-keys { margin-top: 14px; }
+  .lv-ev-keys-list { gap: 14px; margin-top: 8px; }
+  .lv-ev-keys-list li { flex-basis: min(64vw, 232px); }
+  .lv-ev-keys-a { padding: 7px 0 2px; border-top-width: 5px; }
+  .lv-ev-keys-text { -webkit-line-clamp: 2; margin-top: 3px; font-size: 15.5px; line-height: 1.2; }
+  .lv-ev-feed { margin-top: 16px; }
+  .lv-ev-day { padding: 9px 0 7px; }
+}
+@media (min-width: 561px) { .lv-ev-know-all { display: none !important; } }
 
 /* Bigger phones and up: the standfirst and the longer wording have room. */
 @media (min-width: 561px) {
@@ -236,7 +296,9 @@
   .lv-ev-watch { grid-area: watch; }
   .lv-ev-keys { grid-area: keys; }
   .lv-ev-feed { grid-area: feed; }
-  .lv-ev-keys, .lv-ev-keys.is-empty { display: block; margin-top: 0; }
+  /* overflow-anchor: the column runs the full height of the page, so the browser must not hold the reader's place by it
+     (it would, and then an update edited above the reader would move what they are reading). */
+  .lv-ev-keys, .lv-ev-keys.is-empty { display: block; margin-top: 0; overflow-anchor: none; }
   .lv-ev-keys-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); max-height: calc(100vh - var(--sticky-top, 60px) - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 4px solid var(--ink); padding: 12px 0 4px; }
   .lv-ev-keys-h { gap: 10px; font: italic 900 24px/1 var(--display); letter-spacing: -.03em; text-transform: none; }
   .lv-ev-keys-n { font: 800 14px/1 var(--sans); letter-spacing: 0; }
@@ -256,7 +318,7 @@
 .lv-ev-hub-live { display: grid; gap: 24px; }
 .lv-ev-hub-none { max-width: 760px; color: var(--ink-2); font-size: 18px; font-weight: 600; line-height: 1.4; }
 .lv-ev-hub-also { color: var(--ink-2); }
-.lv-ev-hub-none a, .lv-ev-hub-also a { color: var(--ink); font-weight: 800; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lv-ev-hub-none a, .lv-ev-hub-also a { padding: 13px 0; color: var(--ink); font-weight: 800; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; } /* the padding: a taller place to tap, without moving the lines */
 .lv-ev-hub-none a:hover, .lv-ev-hub-also a:hover { text-decoration-color: var(--ink); }
 
 /* ---------- Event card (lists and rails) ---------- */
@@ -276,7 +338,7 @@
 .lv-ev-strip-in { display: flex; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 12px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--pad, 20px); scrollbar-width: none; overscroll-behavior-x: contain; }
 .lv-ev-strip-in::-webkit-scrollbar { display: none; }
 .lv-ev-strip-in::after { content: ''; flex: 0 0 1px; } /* keeps the space after the last card */
-.lv-ev-strip-main { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 8px; width: min(42vw, 176px); min-width: 0; padding-right: 4px; scroll-snap-align: start; }
+.lv-ev-strip-main { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 8px; width: min(46vw, 176px); min-width: 0; padding-right: 4px; scroll-snap-align: start; }
 .lv-ev-strip-top { display: flex; }
 .lv-ev-strip-title { font: 900 25px/1.02 var(--sans); font-stretch: 88%; letter-spacing: -.015em; overflow-wrap: break-word; }
 .lv-ev-strip-title a, .lv-ev-strip-title a:hover { color: #fff; text-decoration: none; }
@@ -330,6 +392,7 @@
 }
 @media (min-width: 1000px) {
   .lv-ev-strip-in, .lv-ev-strip.is-block .lv-ev-strip-in { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 24px 40px; align-items: center; }
+  .lv-ev-strip-list, .lv-ev-strip.is-block .lv-ev-strip-list { align-self: center; } /* the cards as tall as their words, beside the title */
 }
 
 /* ---------- Ticker chip: a small solid red rectangle ---------- */

@@ -1,0 +1,18 @@
+/* Inside the editor's preview only (after /site.css). Keeps the page still and marks what the preview cannot show. */
+html, body { background: #fff; }
+body { padding: 0 0 48px !important; }
+.zp-page { padding-top: 20px; }
+.zp-page > .wrap, .zp-page > article.wrap { padding-top: 4px; }
+/* The preview is for reading: no moving ticker, no pulsing dots. */
+.ticker-track { animation: none !important; transform: none !important; }
+.ticker-view { mask-image: none; -webkit-mask-image: none; }
+.lv-ev-badge i, .ticker-label i { animation: none !important; }
+/* A small grey label that says what each part of the preview is. */
+.zp-note { margin: 18px var(--pad, 24px) 10px; color: var(--ink-3, #6f6a7c); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.zp-update .ticker { margin: 0 0 8px; }
+.zp-update .briefs { max-width: 680px; }
+/* Videos and social posts: a plain block (nothing is loaded from other sites in the preview). */
+.zp-media { display: flex; flex-direction: column; gap: 4px; margin: 1.4em 0; padding: 16px 18px; border: 2px solid var(--ink, #14121a); border-left-width: 8px; border-left-color: var(--lav, #b5a4e2); }
+.zp-media-label { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3, #6f6a7c); }
+.zp-media strong { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.zp-media-hint { font-size: 14px; color: var(--ink-2, #4b4658); }

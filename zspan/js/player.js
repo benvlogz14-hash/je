@@ -16,10 +16,11 @@
   function playable(v) { return !!(v && (v.src || v.yt || v.vimeo || v.embed)); }
 
   // ---- Drawing a player in the browser (the same markup lib/watch.js writes) ----
-  function picture(v, label) {
+  // The poster, or with none yet a solid ink block with the wordmark (lib/watch.js draws the same).
+  function picture(v) {
     var art = make('span', 'art ' + (v.tall ? 'r-9x16' : 'r-16x9'));
     if (v.poster) { var img = make('img'); img.src = v.poster; img.alt = v.alt || ''; img.decoding = 'async'; art.appendChild(img); }
-    else { var ph = make('span', 'art-ph', label || 'zspan'); ph.setAttribute('aria-hidden', 'true'); art.appendChild(ph); }
+    else { art.className += ' vp-blank'; var w = make('span', 'vp-word', 'zspan'); w.appendChild(make('b', '', '.')); w.setAttribute('aria-hidden', 'true'); art.appendChild(w); }
     return art;
   }
   function chips(v) {
@@ -135,7 +136,6 @@
         kick.textContent = '';
         if (v.sec) { var a = make('a', '', v.sec); a.href = v.secUrl || '#'; kick.appendChild(a); }
         if (v.strand) kick.appendChild(make('span', '', v.strand));
-        if (v.len) kick.appendChild(make('span', '', v.len));
       }
       var title = watch.querySelector('[data-watch-title]'); if (title) { title.textContent = v.title; title.setAttribute('href', v.url); }
       var dek = watch.querySelector('[data-watch-dek]'); if (dek) { dek.textContent = v.dek || ''; dek.hidden = !v.dek; }
@@ -144,8 +144,12 @@
       [].forEach.call(watch.querySelectorAll('[data-watch-item]'), function (x) { if (x === item) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
     }
     if (play) start(cur);
-    var r = holder.getBoundingClientRect(); // phones: the list sits under the player, so bring the player back into view
-    if (r.top < 60 || r.bottom > window.innerHeight) holder.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+    // Phones: the list sits under the player, so bring the whole player back into view, just under the stuck header.
+    var mast = document.querySelector('.mast'), bar = document.querySelector('.tabbar');
+    var top = mast ? Math.max(0, mast.getBoundingClientRect().bottom) : 0;
+    var bottom = window.innerHeight - (bar && bar.offsetHeight ? bar.offsetHeight : 0);
+    var r = holder.getBoundingClientRect();
+    if (r.top < top || r.bottom > bottom) window.scrollBy({ top: r.top - top - 12, behavior: calm ? 'auto' : 'smooth' });
     return true;
   }
 
@@ -192,8 +196,9 @@
 
   // ---- Copy link ----
   function say(text) {
-    var s = document.getElementById('vp-status');
-    if (!s) { s = make('div', 'vp-sr'); s.id = 'vp-status'; s.setAttribute('role', 'status'); s.setAttribute('aria-live', 'polite'); document.body.appendChild(s); }
+    // Inside the Shorts viewer while it is open (the page behind it is hidden from screen readers then).
+    var box = document.querySelector('.sv.is-open') || document.body, s = box.querySelector(':scope > .vp-status');
+    if (!s) { s = make('div', 'vp-sr vp-status'); s.setAttribute('role', 'status'); s.setAttribute('aria-live', 'polite'); box.appendChild(s); }
     s.textContent = '';
     setTimeout(function () { s.textContent = text; }, 30);
   }

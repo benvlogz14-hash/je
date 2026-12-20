@@ -1,5 +1,7 @@
 // /search/ plus the small index it reads (data/search.json). js/search.js does the searching in the browser.
-const { esc, url, sectionName } = require('../lib/h');
+const { esc, url, sectionName, briefItem, sectionHead } = require('../lib/h');
+
+const SIDE_BRIEFS = 6; // live updates in the side column (js/ticker.js keeps them fresh)
 
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') : s; };
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -41,7 +43,15 @@ module.exports = function (site, layout) {
   const browse = site.sections.map((s) => link(url.section(s.id), s.name)).join('') + link(url.videos(), 'Video') + link(url.latest(), 'Live updates')
     + (typeof url.events === 'function' && list(site.events).length ? link(url.events(), 'Live coverage') : '');
 
-  const body = `<div class="wrap sr">
+  // Side column: the newest live updates, kept fresh while the page is open, so there is news here before anything is typed.
+  const latest = list(site.briefs).filter((b) => b && b.text && b.id != null).slice(0, SIDE_BRIEFS);
+  const side = latest.length ? `<aside class="sr-side" aria-label="Latest updates">
+${sectionHead('Latest updates', url.latest(), 'See all')}
+<ol class="briefs sr-briefs" data-briefs data-limit="${SIDE_BRIEFS}">${latest.map((b) => briefItem(site, b)).join('')}</ol>
+</aside>` : '';
+
+  const body = `<div class="wrap sr${side ? ' has-side' : ''}">
+<div class="sr-main">
 <h1 class="sr-title">Search</h1>
 <form class="sr-form" role="search" action="/search/" method="get" data-sr-form>
 <label class="sr-label" for="sr-q">Search ${esc(site.name)}</label>
@@ -59,6 +69,8 @@ module.exports = function (site, layout) {
 ${trending ? `<nav class="sr-row" aria-label="Trending"><span class="sr-row-h">Trending</span>${trending}</nav>` : ''}
 <nav class="sr-row" aria-label="Sections"><span class="sr-row-h">Browse</span>${browse}</nav>
 </div>
+</div>
+${side}
 </div>`;
 
   return [

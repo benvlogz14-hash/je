@@ -1,9 +1,14 @@
 {
-  "on": false,
+  "on": true,
+  "sample": true,
   "title": "zspan Live",
-  "note": "Our 24/7 stream is on its way. Until then, catch the latest video and live updates.",
+  "now": "Sample stream",
+  "src": "/assets/video/sample-live.mp4",
+  "loop": true,
+  "captions": "/assets/video/sample-live.vtt",
   "youtubeId": "",
   "hlsUrl": "",
+  "note": "Our 24/7 stream is on its way. Until then, catch the latest video and live updates.",
   "schedule": [
     { "time": "07:00", "show": "The Morning Span", "about": "The overnight news in 30 minutes." },
     { "time": "12:00", "show": "Midday Brief", "about": "What changed since this morning." },

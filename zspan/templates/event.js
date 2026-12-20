@@ -9,9 +9,9 @@ const { esc, url, time, dur, art, kicker, sectionName, sectionHead } = require('
 const ev = require('../lib/event');
 const { has, list, entries, blocks, kindOf, KIND_LABEL, line, clock, dayKey, dayName, plural, isLive, okDate, okLink } = ev;
 
-// js/event.js (sorting, the key moments filter, copy link, new updates without a reload) is still to be written.
-// Until that file exists the page leaves out the script, the buttons only it can work, and the
-// "updates by itself" note. Create js/event.js and all three switch on by themselves.
+// js/event.js does the sorting, the key moments filter, copy link, Share and new updates without a reload.
+// If that file were missing the page would leave out the script, the buttons only it can work, and the
+// "updates by itself" note, rather than show controls that do nothing.
 const hasJs = fs.existsSync(path.join(__dirname, '../js/event.js'));
 
 // The video player other pages use, once lib/watch exists. Until then a link card stands in.
@@ -25,10 +25,28 @@ function player(site, v) {
   try { const html = inlineVideo(site, v); return has(html) ? html : ''; } catch (e) { console.warn(`live coverage: inlineVideo failed for "${v.id}": ${e.message}`); return ''; }
 }
 
-// One block of an update's body.
+// YouTube or Vimeo inside an update: a card until the reader presses it (js/event.js then puts the player there).
+// Nothing loads from those sites before that; without JavaScript the card opens the video on their site.
+function embedCard(kind, id, b) {
+  const name = kind === 'y' ? 'YouTube' : 'Vimeo';
+  const open = kind === 'y' ? `https://www.youtube.com/watch?v=${id}` : `https://vimeo.com/${id}`;
+  const src = kind === 'y' ? `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0` : `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1`;
+  const cap = has(b.caption) ? String(b.caption) : '';
+  return `<figure class="lv-ev-embed" data-ev-media="${kind}:${esc(id)}" data-ev-embed="${esc(src)}" data-ev-title="${esc(cap || `${name} video`)}"><a class="lv-ev-vid lv-ev-embed-go" href="${esc(open)}" target="_blank" rel="noopener"><span class="lv-ev-vid-art"><i aria-hidden="true"></i></span><span class="lv-ev-vid-body"><span class="lv-ev-vid-label">Video · ${name}</span><strong>${esc(cap || `Play the ${name} video`)}</strong><span class="lv-ev-embed-note">Loads from ${name} when you press play</span></span></a></figure>`;
+}
+// A post on another site: a card that opens it in a new tab. Their scripts never load here.
+function postCard(link, b) {
+  const host = ev.hostOf(link);
+  const known = ev.SOCIAL.find((s) => s[0].test(host));
+  return `<a class="lv-ev-vid lv-ev-post" href="${esc(link)}" target="_blank" rel="noopener" data-ev-media="e:${esc(link)}"><span class="lv-ev-vid-body"><span class="lv-ev-vid-label">${esc(known ? known[1] : `On ${host}`)}</span>${has(b.caption) ? `<strong>${esc(b.caption)}</strong>` : ''}<span class="lv-ev-embed-note">Opens ${esc(host)} in a new tab</span></span></a>`;
+}
+
+// One block of an update's body. js/event.js draws the same (block()) for updates that arrive while the page is open.
+// data-ev-media names a video or picture, so an update edited later keeps the one already on the page (and playing).
 function block(site, b) {
   if (typeof b === 'string') return b.trim() ? `<p>${esc(b)}</p>` : '';
   if (!b || typeof b !== 'object') return '';
+  if (has(b.h)) return `<h5 class="lv-ev-sub">${esc(b.h)}</h5>`;
   if (has(b.quote)) return `<figure class="lv-ev-quote"><blockquote><p>${esc(b.quote)}</p></blockquote>${has(b.by) ? `<figcaption>${esc(b.by)}</figcaption>` : ''}</figure>`;
   if (Array.isArray(b.list)) {
     const items = b.list.filter(has);
@@ -37,9 +55,25 @@ function block(site, b) {
   if (has(b.video)) {
     const v = findVideo(site, b.video);
     if (!v) return '';
+    const media = `data-ev-media="v:${esc(v.id)}"`;
     const play = player(site, v);
-    if (play) return `<div class="lv-ev-inline">${play}</div>`;
-    return `<a class="lv-ev-vid" href="${url.video(v)}"><span class="lv-ev-vid-art">${okLink(v.poster) ? `<img src="${esc(v.poster)}" alt="" loading="lazy" decoding="async">` : ''}<i aria-hidden="true"></i></span><span class="lv-ev-vid-body"><span class="lv-ev-vid-label">Watch${v.duration ? ` · ${esc(dur(v.duration))}` : ''}</span><strong>${esc(v.title)}</strong></span></a>`;
+    if (play) return `<div class="lv-ev-inline" ${media}>${play}</div>`;
+    return `<a class="lv-ev-vid" href="${url.video(v)}" ${media}><span class="lv-ev-vid-art">${okLink(v.poster) ? `<img src="${esc(v.poster)}" alt="" loading="lazy" decoding="async">` : ''}<i aria-hidden="true"></i></span><span class="lv-ev-vid-body"><span class="lv-ev-vid-label">Watch${v.duration ? ` · ${esc(dur(v.duration))}` : ''}</span><strong>${esc(v.title)}</strong></span></a>`;
+  }
+  if (has(b.image)) {
+    if (!okLink(b.image)) return '';
+    const cap = [has(b.caption) ? `<span>${esc(b.caption)}</span>` : '', has(b.credit) ? `<span class="lv-ev-credit">${esc(b.credit)}</span>` : ''].filter(Boolean).join(' ');
+    return `<figure class="lv-ev-fig" data-ev-media="i:${esc(b.image)}"><img src="${esc(b.image)}" alt="${has(b.alt) ? esc(b.alt) : ''}" loading="lazy" decoding="async">${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
+  }
+  if (has(b.youtube)) { const id = ev.ytId(b.youtube); return id ? embedCard('y', id, b) : ''; }
+  if (has(b.vimeo)) { const id = ev.vimeoId(b.vimeo); return id ? embedCard('m', id, b) : ''; }
+  if (has(b.embed)) {
+    const link = String(b.embed).trim();
+    if (!/^https?:\/\//i.test(link)) return '';
+    const yt = /(^|\.)(youtube(-nocookie)?\.com|youtu\.be)$/.test(ev.hostOf(link)) ? ev.ytId(link) : '';
+    if (yt) return embedCard('y', yt, b);
+    const vm = ev.vimeoId(link);
+    return vm ? embedCard('m', vm, b) : postCard(link, b);
   }
   return '';
 }
@@ -94,6 +128,9 @@ function onward(site, e) {
   return { label: 'See all live coverage', href: url.events() };
 }
 
+// A long headline is set a little smaller on phones, so it stays within about four lines there.
+const titleSize = (t) => { const n = String(t || '').length; return n > 112 ? ' is-longer' : n > 84 ? ' is-long' : ''; };
+
 function page(site, e, layout) {
   const live = isLive(e);
   const all = entries(e);
@@ -107,7 +144,7 @@ function page(site, e, layout) {
 
   const head = `<header class="lv-ev-head">
 <p class="lv-ev-top"><span class="lv-ev-badge-box" data-ev-badge>${ev.badge(e)}</span>${kicker(site, e.section)}</p>
-<h1 class="lv-ev-title" data-ev-title>${esc(e.title)}</h1>
+<h1 class="lv-ev-title${titleSize(e.title)}" data-ev-title>${esc(e.title)}</h1>
 ${has(e.dek) ? `<p class="lv-ev-dek" data-ev-dek>${esc(e.dek)}</p>` : ''}
 <div class="lv-ev-meta">
 <p class="lv-ev-facts">${okDate(e.updated) ? `<span class="lv-ev-upd"><span data-ev-upd-label>${live ? 'Updated' : 'Last update'}</span> ${time(e.updated, 'lv-ev-upd-time')}</span>` : ''}<span data-ev-count>${plural(all.length, 'update')}</span>${hasJs ? `<span class="lv-ev-auto" data-ev-auto${live ? '' : ' hidden'}>This page updates by itself</span>` : ''}</p>
@@ -117,7 +154,7 @@ ${hasJs ? '<button class="btn btn-ghost lv-ev-share" type="button" data-ev-share
 </header>`;
 
   const know = `<section class="lv-ev-know${unknowns.length ? ' has-unknown' : ''}" aria-label="The story so far" data-ev-know${summary.length || unknowns.length ? '' : ' hidden'}>
-<div class="lv-ev-know-col" data-ev-known-box${summary.length ? '' : ' hidden'}><h2><span data-ev-know-h>${live ? 'What we know' : 'What happened'}</span><span class="lv-ev-know-flag" data-ev-know-flag hidden>Updated</span></h2><ul role="list" data-ev-summary>${summary.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+<div class="lv-ev-know-col" data-ev-known-box${summary.length ? '' : ' hidden'}><h2><span data-ev-know-h>${live ? 'What we know' : 'What happened'}</span><span class="lv-ev-know-flag" data-ev-know-flag hidden>Updated</span></h2>${hasJs ? '<button class="lv-ev-know-all" type="button" aria-expanded="false" aria-controls="lv-ev-summary" data-ev-know-all hidden>Show all</button>' : ''}<ul role="list" id="lv-ev-summary" data-ev-summary>${summary.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
 <details class="lv-ev-know-col lv-ev-unknown" data-ev-unknown-box${unknowns.length ? '' : ' hidden'}><summary><h2>What we don't know yet</h2></summary><ul role="list" data-ev-unknowns>${unknowns.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
 </section>`;
 

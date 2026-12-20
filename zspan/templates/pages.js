@@ -8,12 +8,18 @@ const okDate = (iso) => Boolean(iso) && !isNaN(new Date(iso));
 const firstDate = (...list) => list.find(okDate) || '';
 
 function about(site, layout) {
-  const body = `<div class="wrap pg">
-  <header class="pg-head">
+  // The tagline in heavy white type on a lavender block, then the text, with a side column on wide screens:
+  // the jump links (they go above the text on phones and tablets) and the other pages about how zspan works.
+  const body = `<div class="wrap pg pg-about">
+  <header class="pg-hero">
     <h1 class="pg-title">About ${esc(site.name)}</h1>
-    <p class="pg-dek">${esc(site.tagline)}</p>
-    <nav class="pg-jump" aria-label="On this page"><a class="more" href="#labels">What the labels mean</a><a class="more" href="#standards">Standards and corrections</a><a class="more" href="#contact">Contact and tips</a></nav>
+    <p class="pg-hero-line">${esc(site.tagline)}</p>
   </header>
+  <div class="pg-cols">
+  <aside class="pg-side">
+    <nav class="pg-jump" aria-labelledby="pg-jump-h"><h2 class="pg-side-h" id="pg-jump-h">On this page</h2><a class="more" href="#labels">What the labels mean</a><a class="more" href="#standards">Standards and corrections</a><a class="more" href="#contact">Contact and tips</a></nav>
+    <nav class="pg-also" aria-labelledby="pg-also-h"><h2 class="pg-side-h" id="pg-also-h">Related pages</h2><a href="/corrections/">Corrections</a><a href="/privacy/">Privacy</a><a href="/newsletter/">${esc((site.newsletter || {}).name || 'Newsletter')}</a><a href="/feed.xml">RSS feed</a></nav>
+  </aside>
   <div class="pg-body">
     <p class="pg-draft" role="note"><b>Draft</b> This page is placeholder text. The founders still need to replace it with the real details before launch.</p>
     <p>${esc(site.description)}</p>
@@ -34,6 +40,7 @@ function about(site, layout) {
       <li>How news reporting is kept apart from opinion and from paid content.</li>
       <li>How a mistake is corrected. The site already shows a dated correction note at the bottom of a corrected story.</li>
     </ul>
+    <p>Every correction we publish is also listed in one place: <a href="/corrections/">see all corrections</a>.</p>
     <p>Draft: tell readers how to report an error and how quickly they can expect an answer.</p>
 
     <h2 id="contact">Contact and tips</h2>
@@ -43,6 +50,7 @@ function about(site, layout) {
       <li>News tips: to be added.</li>
       <li>Corrections: to be added.</li>
     </ul>
+  </div>
   </div>
 </div>`;
   return { path: 'about/index.html', html: layout(site, { title: 'About', description: `About ${site.name}, our standards and how to reach us.`, path: '/about/', body }) };

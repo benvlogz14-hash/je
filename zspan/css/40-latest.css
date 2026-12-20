@@ -3,9 +3,14 @@
    Sticky pieces sit under the header with var(--sticky-top); rows that bleed to the screen edge use var(--pad). */
 
 /* A brief that arrived while the page was open (js/ticker.js adds .is-new): a solid bar beside it that fades away */
-.brief.is-new::after { content: ''; position: absolute; left: -4px; top: 0; bottom: 0; width: 6px; background: var(--lav); animation: brief-new 8s ease-out 1 forwards; }
+.brief.is-new::after { content: ''; position: absolute; left: -4px; top: 0; bottom: 0; width: 6px; background: var(--lav); animation: brief-new 8s ease-out var(--new-at, 0s) 1 forwards; }
 .brief.is-new::before { z-index: 1; }
 @keyframes brief-new { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+/* The ticker with nothing to run: one still line */
+.ticker-track.is-empty { animation: none; }
+.tick-none { display: inline-flex; align-items: center; padding: 0 22px 0 30px; color: #fff; font-weight: 600; opacity: .85; }
+/* A brief tabbed to in the band: the focus ring drawn inside it, so the band's edges do not cut it off */
+.ticker-view .tick:focus-visible { outline-offset: -5px; }
 /* The ticker coming back in after it starts again with fresh news */
 .ticker-view.bk-swap { animation: bk-fade .6s ease-out 1; }
 @keyframes bk-fade { from { opacity: 0; } }
@@ -14,9 +19,9 @@
 .bk-bar { background: var(--red); color: #fff; animation: bk-in .3s ease-out; }
 @keyframes bk-in { from { opacity: 0; transform: translateY(-6px); } }
 .bk-in { display: flex; align-items: center; gap: 14px; min-height: 48px; }
-.bk-tag { flex: none; padding: 6px 8px 5px; background: #fff; color: var(--red); font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
-.bk-text { flex: 1; min-width: 0; padding: 10px 0; color: #fff; font-weight: 800; font-stretch: 92%; font-size: 17px; line-height: 1.22; overflow-wrap: anywhere; }
+.bk-text { flex: 1; min-width: 0; padding: 11px 0; color: #fff; font-weight: 800; font-stretch: 92%; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
 .bk-text:hover { color: #fff; text-decoration-color: #fff; text-decoration-thickness: 2px; }
+.bk-tag { display: inline-block; margin-right: 8px; padding: 5px 8px 4px; vertical-align: 2px; background: #fff; color: var(--red); font-size: 11.5px; font-weight: 800; font-stretch: 100%; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
 .bk-x { flex: none; position: relative; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: #fff; }
 .bk-x::before, .bk-x::after { content: ''; position: absolute; left: 13px; right: 13px; top: 50%; height: 3px; margin-top: -1.5px; background: currentColor; transform: rotate(45deg); }
 .bk-x::after { transform: rotate(-45deg); }
@@ -50,13 +55,16 @@
 .lt-feed { margin-top: var(--lt-gap); }
 .lt-day[hidden] { display: none; }
 .lt-day + .lt-day { margin-top: 30px; }
-.lt-day-h { position: sticky; top: calc(var(--sticky-top) - 1px); z-index: 5; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; min-height: var(--lt-day); padding: 10px 0 8px; background: #fff; border-top: 4px solid var(--ink); border-bottom: 1px solid var(--line); }
-.lt-day-name { font: italic 900 22px/1.1 var(--display); letter-spacing: -.03em; }
-.lt-day-date { color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+/* One line, always the same height, so an update linked to lands just under it (scroll-margin-top below) */
+.lt-day-h { position: sticky; top: calc(var(--sticky-top) - 1px); z-index: 5; display: flex; align-items: baseline; gap: 12px; height: var(--lt-day); padding-top: 10px; background: #fff; border-top: 4px solid var(--ink); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lt-day-name { flex: none; font: italic 900 22px/1.1 var(--display); letter-spacing: -.03em; }
+.lt-day-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 
 /* One update. Wide screens: the time in its own column, the topic over the words. Phones: time and topic on one line on top. */
 .lt-list { margin-left: 4px; padding-top: 4px; }
-.lt-item { display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-areas: 'clock sec' 'ago text' '. acts'; column-gap: 18px; padding: 20px 12px 12px 22px; scroll-margin-top: calc(var(--sticky-top) + var(--lt-day) + 12px); }
+.lt-item { display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-areas: 'clock sec' 'ago text' '. acts'; column-gap: 18px; padding: 20px 12px 12px 22px; }
+/* Linked to (#b-<id>, the ticker, the Breaking bar): the update lands just under the sticky day heading */
+.lt-feed .lt-item { scroll-margin-top: calc(var(--sticky-top) + var(--lt-day) - 2px); } /* its top rule tucks under the heading's */
 .lt-item[hidden] { display: none; }
 .lt-item::before { top: 26px; z-index: 1; }
 .lt-item + .lt-item { border-top: 1px solid var(--line); }
@@ -94,6 +102,9 @@
 .lt-cov-list > * { padding: 16px 0; border-top: 1px solid var(--line); }
 .lt-cov-list > :first-child { padding-top: 0; border-top: 0; }
 .lt-cov-list > :last-child { padding-bottom: 0; }
+/* The shared live coverage cards (lib/event.js) as a list in this column: hairlines between them, rail-sized titles */
+.lt-cov .lt-cov-list > * + * { padding-top: 16px; border-top: 1px solid var(--line); }
+.lt-cov .lv-ev-ecard-title { font-size: 19px; line-height: 1.16; }
 .lt-ev-top { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
 .lt-ev-tag, .sr-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
 .lt-ev-tag.is-live, .sr-tag.is-live { padding: 5px 7px 4px; background: var(--red); color: #fff; }
@@ -123,6 +134,8 @@
 }
 @media (max-width: 760px) {
   /* Phones: the title small, the tabs in one row, and the first updates on the first screen */
+  .bk-in { gap: 8px; }
+  .bk-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 10px 0; font-size: 15.5px; line-height: 1.3; }
   .lt { --lt-gap: 10px; --lt-day: 40px; row-gap: 36px; }
   .lt-title { font-size: 28px; }
   .lt-sub { margin-top: 5px; font-size: 13.5px; line-height: 1.35; }
@@ -130,7 +143,7 @@
   .lt-sub-short { display: inline; }
   .lt-tabs { margin-top: 4px; gap: 24px; }
   .lt-tab { min-height: 44px; }
-  .lt-day-h { padding: 8px 0 6px; }
+  .lt-day-h { padding-top: 8px; }
   .lt-day-name { font-size: 18px; }
   .lt-day-date { font-size: 11.5px; }
   .lt-new-wrap { justify-content: center; }
@@ -156,11 +169,19 @@
   .lt-top-list .card-title { font-size: 17px; }
 }
 @media (max-width: 400px) {
+  .lt-watch { grid-template-columns: minmax(0, 1fr) auto; }
   .lt-watch-tag { display: none; } /* the name and the button need the room */
 }
 
 /* ---- Search page ---- */
-.sr { max-width: 920px; }
+/* The same grid as the Live updates page: the reading column, and a side column of live updates beside it */
+.sr { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sr.has-side { grid-template-columns: minmax(0, 1fr) 372px; column-gap: 40px; align-items: start; }
+.sr-main { min-width: 0; max-width: 920px; }
+.sr-side { min-width: 0; padding-left: 32px; border-left: 1px solid var(--line); }
+.sr-side .sec-head { padding-bottom: 14px; }
+.sr-side .sec-head h2 { font-size: 26px; }
+.sr-briefs .brief-text { font-size: 15.5px; }
 .sr-title { font: italic 900 clamp(40px, 5vw, 66px)/.95 var(--display); letter-spacing: -.045em; }
 .sr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sr-form { margin-top: 18px; }
@@ -190,7 +211,7 @@
 .sr-when { margin-right: -8px; }
 .sr-head { font-weight: 800; font-stretch: 90%; font-size: 23px; line-height: 1.15; letter-spacing: -.01em; }
 .sr-brief { font-weight: 600; font-stretch: 94%; font-size: 18px; line-height: 1.34; }
-.sr-dek, .sr-snip { margin-top: 6px; color: var(--ink-2); font-size: 16px; }
+.sr-dek, .sr-snip { max-width: 72ch; margin-top: 6px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
 .sr-snip { color: var(--ink-3); font-size: 14px; }
 .sr-mark { background: var(--lav); color: var(--ink); }
 /* Topics: plain links in a row, the best match in bold */
@@ -211,8 +232,16 @@
 .sr-row a.is-lead { font-weight: 800; }
 .sr-row a i { flex: none; width: 8px; height: 8px; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
 
+@media (max-width: 1100px) {
+  .sr.has-side { grid-template-columns: minmax(0, 1fr); row-gap: 44px; }
+  .sr-main { max-width: none; }
+  .sr-side { padding-left: 0; border-left: 0; }
+}
 @media (max-width: 760px) {
   /* Phones: the box stays under the header while the results scroll */
+  .sr.has-side { row-gap: 36px; }
+  .sr-side .sec-head { padding: 10px 0 12px; }
+  .sr-side .sec-head h2 { font-size: 22px; }
   .sr-title { font-size: 28px; }
   .sr-form { position: sticky; top: var(--sticky-top); z-index: 6; margin: 6px calc(-1 * var(--pad)) 0; padding: 8px var(--pad) 10px; background: #fff; border-bottom: 1px solid var(--line); }
   .sr-box { height: 52px; gap: 10px; padding: 0 2px 0 14px; }

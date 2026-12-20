@@ -1,18 +1,13 @@
 // /latest/: the live updates page (AP style). The wire feed: every brief, newest first, grouped by day.
 // The page carries the newest PAGE briefs; js/latest.js loads older ones on demand from /data/briefs.json
 // and adds the section filter, "N new updates", copy link and the jump to #b-<id>.
-const fs = require('fs');
-const path = require('path');
 const { esc, url, time, fmtTime, sectionName, storyCard, sectionHead } = require('../lib/h');
 
-// Live coverage cards come from lib/event.js (eventCard) when it and its look are there; a plain list is used when not.
-// The cards' look is in another stylesheet (classes lv-ev-ecard...): without it they would come out as bare text.
+// Live coverage cards are the shared eventCard from lib/event.js (its look is in css/50-event.css).
+// If that file is missing or a card cannot be drawn, the side column falls back to a plain card of its own.
 let eventCard = null;
-try {
-  const cssDir = path.join(__dirname, '..', 'css');
-  const styled = fs.readdirSync(cssDir).some((f) => f.endsWith('.css') && fs.readFileSync(path.join(cssDir, f), 'utf8').includes('.lv-ev-ecard'));
-  if (styled) eventCard = require('../lib/event').eventCard || null;
-} catch (e) { eventCard = null; }
+try { eventCard = require('../lib/event').eventCard || null; } catch (e) { eventCard = null; }
+if (typeof eventCard !== 'function') eventCard = null;
 
 const PAGE = 30;        // briefs in the page itself, and how many "Show older updates" adds
 const COVERAGE = 4;     // live coverage events in the side column (live ones first)
@@ -108,7 +103,7 @@ module.exports = function (site, layout) {
 <p class="lt-older-note" data-lt-older-note role="status"></p>
 </div>
 ${older > 0 ? `<noscript><p class="lt-older-note">These are the newest ${PAGE} updates. Older ones load with JavaScript switched on.</p></noscript>` : ''}
-<p class="lt-end" data-lt-end${all.length && older <= 0 ? '' : ' hidden'}>You are all caught up.</p>
+<p class="lt-end" data-lt-end${all.length && older <= 0 ? '' : ' hidden'}>You are all caught up</p>
 </div>
 <aside class="lt-side" aria-label="More from ${esc(site.name)}">
 ${coverage(site)}

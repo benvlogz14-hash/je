@@ -28,6 +28,9 @@ module.exports = function (site, layout) {
     const known = sections.filter((id) => list(site.sections).some((s) => s.id === id)); // sections that have a page
     const related = relatedTopics(site, t, sections);
     const slugs = new Set(stories.map((a) => a.slug));
+    // "in Politics", "in Tech and Politics", "in Tech, Politics and Money"
+    const secLinks = known.map((id) => `<a href="${url.section(id)}">${esc(sectionName(site, id))}</a>`);
+    const inSections = secLinks.length > 1 ? `${secLinks.slice(0, -1).join('<span class="sx-c">, </span>')} and ${secLinks[secLinks.length - 1]}` : secLinks.join('');
     out.push(...indexPages(site, layout, {
       base: url.topic(t),
       name,
@@ -36,7 +39,7 @@ module.exports = function (site, layout) {
       stories,
       kickers: sections.length > 1,
       head: (n, pages) => topRow({
-        kick: `<span class="sx-label">Topic</span>${known.length ? `<span class="sx-kick-in">in ${known.map((id) => `<a href="${url.section(id)}">${esc(sectionName(site, id))}</a>`).join(', ')}</span>` : ''}`,
+        kick: `<span class="sx-label">Topic</span>${known.length ? `<span class="sx-kick-in">in ${inSections}</span>` : ''}`,
         name,
         links: n === 1 ? related.map((o) => ({ label: o.name || o.slug, href: url.topic(o) })) : [],
         linksLabel: 'Related topics',

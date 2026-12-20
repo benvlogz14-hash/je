@@ -1,0 +1,21 @@
+WEBVTT
+
+NOTE
+Sample captions for the sample live stream (sample-live.mp4, 16 seconds, plays on a loop).
+The real stream brings its own captions. line:58% keeps them above the lower third.
+
+1
+00:00:00.400 --> 00:00:03.600 line:58% align:center
+Sample caption: the words said on air show up here.
+
+2
+00:00:04.200 --> 00:00:07.400 line:58% align:center
+Sample caption: captions stay on while the sound is off.
+
+3
+00:00:08.400 --> 00:00:11.600 line:58% align:center
+Sample caption: this sample stream has no sound.
+
+4
+00:00:12.200 --> 00:00:15.400 line:58% align:center
+Sample caption: the real zspan stream will play here.
