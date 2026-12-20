@@ -55,10 +55,10 @@
 .hm-lead-title.is-xlong { font-size: clamp(30px, 2.6vw, 38px); }
 .hm-lead-dek { color: var(--ink-2); font-size: 17px; line-height: 1.45; margin-bottom: 12px; overflow-wrap: break-word; }
 /* The solid lavender block that overlaps the picture's corner (red when the story is part of live coverage) */
-.hm-flag { position: absolute; left: -12px; bottom: -14px; display: inline-flex; align-items: center; gap: 10px; max-width: calc(100% + 12px); background: var(--lav); color: #fff; padding: 12px 20px 11px; font-weight: 900; font-stretch: 88%; font-size: 24px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
-a.hm-flag:hover { background: var(--ink); text-decoration: none; }
+.hm-flag { position: absolute; left: -12px; bottom: -14px; display: inline-flex; align-items: center; gap: 10px; max-width: calc(100% + 12px); background: var(--lav); color: var(--on-lav); padding: 12px 20px 11px; font-weight: 900; font-stretch: 88%; font-size: 24px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; overflow-wrap: anywhere; }
+a.hm-flag:hover { background: var(--frame); text-decoration: none; }
 .hm-flag.is-live { background: var(--red); }
-.hm-flag.is-live i { width: 10px; height: 10px; background: #fff; flex: none; animation: pulse 1.6s ease-in-out infinite; }
+.hm-flag.is-live i { width: 10px; height: 10px; background: var(--on-lav); flex: none; animation: pulse 1.6s ease-in-out infinite; }
 
 .hm-rail { min-width: 0; }
 .hm-rail-head { border-top: 2px solid var(--ink); padding: 12px 0 4px; } /* the same thin rule as the lead's, one line across the top */
@@ -74,12 +74,12 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 /* 2. Live coverage right under the lead. lib/event draws its own band; the bar below stands in if it is missing:
    a solid lavender block, heavy white type, the small print on a white rectangle. */
 .hm-livebar { display: grid; gap: 8px; }
-.hm-livebar a { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 18px; background: var(--lav); color: #fff; }
-.hm-livebar a:hover { background: var(--ink); text-decoration: none; }
+.hm-livebar a { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 18px; background: var(--lav); color: var(--on-lav); }
+.hm-livebar a:hover { background: var(--frame); text-decoration: none; }
 .hm-livebar strong { min-width: 0; font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.1; overflow-wrap: anywhere; }
-.hm-livebar-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--red); color: #fff; padding: 6px 9px 5px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
-.hm-livebar-tag i { width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-.hm-livebar-time { flex: none; background: #fff; color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.hm-livebar-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--red); color: var(--on-lav); padding: 6px 9px 5px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
+.hm-livebar-tag i { width: 8px; height: 8px; background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
+.hm-livebar-time { flex: none; background: var(--stage-card); color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .hm-livebar-time time { color: inherit; }
 .hm-livebar-go { margin-left: auto; font-weight: 900; font-size: 22px; line-height: 1; }
 
@@ -94,44 +94,44 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 
 /* 4. Watch band (stands in if lib/watch is missing). Solid lavender like the logo: only big heavy white type sits
    straight on it; everything small is ink on a white rectangle. */
-.hm-watch { background: var(--lav); color: #fff; padding: 30px 0 40px; }
+.hm-watch { background: var(--stage); color: var(--on-lav); padding: 30px 0 40px; }
 .hm-watch-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; }
 .hm-watch-head h2 { font: italic 900 48px/1 var(--display); letter-spacing: -.04em; }
 .hm-watch-links { display: flex; align-items: center; gap: 10px; }
 .hm-watch-links .btn { min-height: 44px; }
-.hm-watch-links .btn:hover { background: #fff; border-color: #fff; color: var(--ink); }
+.hm-watch-links .btn:hover { background: var(--stage-card); border-color: var(--stage-card); color: var(--ink); }
 .hm-watch-live i { width: 9px; height: 9px; background: var(--ink-3); }
-.hm-watch-live.is-on { background: var(--red); border-color: var(--red); color: #fff; }
-.hm-watch-live.is-on i { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.hm-watch-live.is-on { background: var(--red); border-color: var(--red); color: var(--on-lav); }
+.hm-watch-live.is-on i { background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
 .hm-watch-top { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .hm-watch-solo { grid-template-columns: minmax(0, 1fr); }
-.hm-watch :focus-visible { outline-color: #fff; }
+.hm-watch :focus-visible { outline-color: var(--on-lav); }
 .hm-watch-list :focus-visible, .hm-feat .card-body :focus-visible, .hm-live:focus-visible { outline-color: var(--ink); }
 
 /* the big video: a large play square in the middle, its title on a white block that overlaps the picture's corner */
 .hm-feat { min-width: 0; }
 .hm-feat .vcard { position: relative; gap: 0; padding-bottom: 22px; }
-.hm-feat .card-body { position: absolute; left: 0; bottom: 0; max-width: min(78%, 640px); gap: 8px; background: #fff; color: var(--ink); padding: 18px 24px 20px; }
+.hm-feat .card-body { position: absolute; left: 0; bottom: 0; max-width: min(78%, 640px); gap: 8px; background: var(--stage-card); color: var(--ink); padding: 18px 24px 20px; }
 .hm-feat .card-title { font-size: clamp(22px, 2.3vw, 32px); font-weight: 900; font-stretch: 88%; line-height: 1.06; letter-spacing: -.018em; }
 .hm-feat .play { left: 50%; top: 42%; bottom: auto; width: 84px; height: 84px; margin: -42px 0 0 -42px; }
 .hm-feat .play::after { left: 50%; top: 50%; margin: -18px 0 0 -12px; border-width: 18px; border-left-width: 28px; }
-.hm-feat .vcard-art:hover .play { background: var(--ink); }
+.hm-feat .vcard-art:hover .play { background: var(--frame); }
 .hm-feat .vdur { left: auto; right: 0; top: 0; bottom: auto; font-size: 13px; padding: 4px 10px; }
 
 /* the live stream as the big picture (when it is on, or when there is no video yet): a white rectangle
    holding a solid lavender screen with the name in heavy white type */
-.hm-live { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); padding: 10px 10px 0; }
+.hm-live { display: flex; flex-direction: column; min-width: 0; background: var(--stage-card); color: var(--ink); padding: 10px 10px 0; }
 .hm-live:hover { text-decoration: none; }
 .hm-live-screen { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--lav); }
-.hm-live-mark { position: absolute; left: 5%; right: 5%; bottom: 7%; max-height: 1.84em; overflow: hidden; font: italic 900 clamp(34px, 6.4vw, 96px)/.92 var(--display); letter-spacing: -.045em; color: #fff; overflow-wrap: anywhere; }
+.hm-live-mark { position: absolute; left: 5%; right: 5%; bottom: 7%; max-height: 1.84em; overflow: hidden; font: italic 900 clamp(34px, 6.4vw, 96px)/.92 var(--display); letter-spacing: -.045em; color: var(--on-lav); overflow-wrap: anywhere; }
 .hm-live-mark.is-long { max-height: 2.82em; font-size: clamp(22px, 3.9vw, 56px); line-height: .94; }
-.hm-live-badge { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; padding: 8px 12px; }
-.hm-live-badge.is-on { background: var(--red); color: #fff; }
-.hm-live-badge.is-on i { width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-.hm-live-play { position: absolute; right: 0; top: 0; width: 56px; height: 56px; background: #fff; }
+.hm-live-badge { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 8px; background: var(--stage-card); color: var(--ink); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; padding: 8px 12px; }
+.hm-live-badge.is-on { background: var(--red); color: var(--on-lav); }
+.hm-live-badge.is-on i { width: 8px; height: 8px; background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
+.hm-live-play { position: absolute; right: 0; top: 0; width: 56px; height: 56px; background: var(--stage-card); }
 .hm-live-play::after { content: ''; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -8px; border: 12px solid transparent; border-left: 18px solid var(--ink); border-right: 0; }
 .hm-live:hover .hm-live-play { background: var(--ink); }
-.hm-live:hover .hm-live-play::after { border-left-color: #fff; }
+.hm-live:hover .hm-live-play::after { border-left-color: var(--on-ink); }
 .hm-live-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 12px 20px; overflow-wrap: break-word; }
 .hm-live-title { font-size: 26px; font-weight: 900; font-stretch: 88%; line-height: 1.08; }
 .hm-live-note { color: var(--ink-2); font-size: 16px; max-width: 60ch; }
@@ -139,7 +139,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-live:hover .hm-live-cta { border-bottom-color: var(--ink); }
 
 /* the next videos, on a white rectangle */
-.hm-watch-list { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); padding: 18px 20px 20px; }
+.hm-watch-list { display: flex; flex-direction: column; min-width: 0; background: var(--stage-card); color: var(--ink); padding: 18px 20px 20px; }
 .hm-watch-list .hm-label { padding-bottom: 14px; }
 .hm-watch-list .vcard { flex-direction: row; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
 .hm-watch-list .vcard:last-child { padding-bottom: 0; }
@@ -153,9 +153,9 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-shorts { margin-top: 30px; }
 .hm-shorts-h { font: italic 900 28px/1 var(--display); letter-spacing: -.035em; }
 /* the 6px of padding (pulled back by the margin) leaves room for the focus ring, which the scrolling box would otherwise cut off */
-.hm-shorts-row { display: flex; gap: 14px; margin: 8px -6px 0; padding: 6px 6px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #fff transparent; }
+.hm-shorts-row { display: flex; gap: 14px; margin: 8px -6px 0; padding: 6px 6px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: var(--on-lav) transparent; }
 .hm-shorts-row > li { flex: 0 0 176px; display: flex; scroll-snap-align: start; min-width: 0; }
-.hm-shorts-row .vcard { flex: 1; gap: 0; background: #fff; color: var(--ink); }
+.hm-shorts-row .vcard { flex: 1; gap: 0; background: var(--stage-card); color: var(--ink); }
 .hm-shorts-row .card-body { padding: 10px 12px 14px; gap: 4px; }
 .hm-shorts-row .card-title { font-size: 16px; line-height: 1.16; }
 .hm-shorts-row .play { width: 34px; height: 34px; }
@@ -298,7 +298,7 @@ a.hm-flag:hover { background: var(--ink); text-decoration: none; }
   .hm-feat, .hm-watch-list .vcard { flex: 0 0 82%; scroll-snap-align: start; }
   .hm-watch-solo .hm-feat { flex-basis: 100%; }
   .hm-feat .vcard { height: 100%; }
-  .hm-feat .vcard, .hm-watch-list .vcard { position: relative; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; background: #fff; color: var(--ink); }
+  .hm-feat .vcard, .hm-watch-list .vcard { position: relative; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; background: var(--stage-card); color: var(--ink); }
   .hm-watch-list .vcard-art { flex: none; }
   .hm-feat .card-body, .hm-watch-list .card-body { position: static; max-width: none; padding: 12px 14px 14px; gap: 5px; }
   .hm-feat .card-title, .hm-watch-list .card-title { font-size: 19px; font-weight: 900; font-stretch: 88%; line-height: 1.1; letter-spacing: -.01em; }

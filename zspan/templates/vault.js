@@ -54,8 +54,9 @@ module.exports = function (site) {
   <div class="vt-wrap">
     <h1 class="vt-title">Open the editor</h1>
     <p class="vt-lead">Set the three dials and type both passwords. All five have to be right, and the vault never says which part was wrong.</p>
-    <noscript><p class="vt-note"><b>Turn on JavaScript</b> The vault needs it. Turn it on in your browser, then reload this page.</p></noscript>
-    <p class="vt-note" id="vt-setup" hidden><b>Not set up yet</b> The vault has no combination yet, so the editor stays closed to everyone. To set it up, open tools/vault-setup.html from the site's files on your computer and follow the steps.</p>
+    <noscript><div class="vt-note"><p class="vt-note-h">Turn on JavaScript</p><p>The vault needs it. Turn it on in your browser, then reload this page.</p></div></noscript>
+    <div class="vt-note" id="vt-notice" role="status" hidden><p class="vt-note-h" id="vt-notice-h"></p><p id="vt-notice-p"></p></div>
+    <div class="vt-note" id="vt-setup" hidden><p class="vt-note-h">Not set up yet</p><p>The vault has no combination yet, so the editor stays closed to everyone. To set it up, open tools/vault-setup.html from the site's files on your computer and follow the steps.</p></div>
 
     <section class="vt-open" id="vt-open" aria-labelledby="vt-open-h" hidden>
       <h2 class="vt-open-h" id="vt-open-h">The editor is open on this computer</h2>

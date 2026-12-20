@@ -1,7 +1,7 @@
 // One page per topic (the tags on stories): /topic/<name>/. The trending line, the section menus and story pages link here.
 // Same build as a section page (templates/section.js): the name with related topics beside it, the top story as a
 // package with "More coverage", a grid, a plain list, and the side column. Older stories go on /topic/<name>/page/2/.
-const { esc, url, sectionName } = require('../lib/h');
+const { esc, url, sectionName, t } = require('../lib/h');
 const { indexPages, topRow, count, list, has } = require('./section');
 
 const RELATED = 8; // related topics in the row beside the name
@@ -30,22 +30,22 @@ module.exports = function (site, layout) {
     const slugs = new Set(stories.map((a) => a.slug));
     // "in Politics", "in Tech and Politics", "in Tech, Politics and Money"
     const secLinks = known.map((id) => `<a href="${url.section(id)}">${esc(sectionName(site, id))}</a>`);
-    const inSections = secLinks.length > 1 ? `${secLinks.slice(0, -1).join('<span class="sx-c">, </span>')} and ${secLinks[secLinks.length - 1]}` : secLinks.join('');
+    const inSections = secLinks.length > 1 ? `${secLinks.slice(0, -1).join('<span class="sx-c">, </span>')} ${t('and')} ${secLinks[secLinks.length - 1]}` : secLinks.join('');
     out.push(...indexPages(site, layout, {
       base: url.topic(t),
       name,
-      description: `The latest on ${name} from ${site.name}.`,
+      description: t('The latest on {name} from {site}.', { name, site: site.name }),
       active: known[0] || '',
       stories,
       kickers: sections.length > 1,
       head: (n, pages) => topRow({
-        kick: `<span class="sx-label">Topic</span>${known.length ? `<span class="sx-kick-in">in ${inSections}</span>` : ''}`,
+        kick: `<span class="sx-label">${t('Topic')}</span>${known.length ? `<span class="sx-kick-in">${t('in')} ${inSections}</span>` : ''}`,
         name,
         links: n === 1 ? related.map((o) => ({ label: o.name || o.slug, href: url.topic(o) })) : [],
-        linksLabel: 'Related topics',
-        note: n > 1 ? `Page ${n} of ${pages}` : count(stories.length),
+        linksLabel: t('Related topics'),
+        note: n > 1 ? t('Page {n} of {pages}', { n, pages }) : count(stories.length),
       }),
-      foot: known.length ? `<nav class="sx-back" aria-label="Sections"><span class="sx-label">More from</span>${known.map((id) => `<a class="btn btn-ghost" href="${url.section(id)}">All ${esc(sectionName(site, id))} <span aria-hidden="true">→</span></a>`).join('')}</nav>` : '',
+      foot: known.length ? `<nav class="sx-back" aria-label="${esc(t('Sections'))}"><span class="sx-label">${t('More from')}</span>${known.map((id) => `<a class="btn btn-ghost" href="${url.section(id)}">${esc(t('All {name}', { name: sectionName(site, id) }))} <span aria-hidden="true">→</span></a>`).join('')}</nav>` : '',
       // Live updates carry a section, not a topic: a topic that lives in one section shows that section's updates.
       briefs: known.length === 1 ? { id: known[0], name: sectionName(site, known[0]) } : {},
       // Live coverage that one of these stories belongs to.

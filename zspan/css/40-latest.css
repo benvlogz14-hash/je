@@ -9,7 +9,7 @@
 @keyframes brief-new { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 /* The ticker with nothing to run: one still line */
 .ticker-track.is-empty { animation: none; }
-.tick-none { display: inline-flex; align-items: center; padding: 0 22px 0 30px; color: #fff; font-weight: 600; opacity: .85; }
+.tick-none { display: inline-flex; align-items: center; padding: 0 22px 0 30px; color: var(--on-lav); font-weight: 600; opacity: .85; }
 /* A brief tabbed to in the band: the focus ring drawn inside it, so the band's edges do not cut it off */
 .ticker-view .tick:focus-visible { outline-offset: -5px; }
 /* The ticker coming back in after it starts again with fresh news */
@@ -17,17 +17,17 @@
 @keyframes bk-fade { from { opacity: 0; } }
 
 /* Breaking bar: a red band right under the ticker, on every page. Only for a brief that arrives while you read. */
-.bk-bar { background: var(--red); color: #fff; animation: bk-in .3s ease-out; }
+.bk-bar { background: var(--red); color: var(--on-lav); animation: bk-in .3s ease-out; }
 @keyframes bk-in { from { opacity: 0; transform: translateY(-6px); } }
 .bk-in { display: flex; align-items: center; gap: 14px; min-height: 48px; }
-.bk-text { flex: 1; min-width: 0; padding: 11px 0; color: #fff; font-weight: 800; font-stretch: 92%; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
-.bk-text:hover { color: #fff; text-decoration-color: #fff; text-decoration-thickness: 2px; }
-.bk-tag { display: inline-block; margin-right: 8px; padding: 5px 8px 4px; vertical-align: 2px; background: #fff; color: var(--red); font-size: 11.5px; font-weight: 800; font-stretch: 100%; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
-.bk-x { flex: none; position: relative; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: #fff; }
+.bk-text { flex: 1; min-width: 0; padding: 11px 0; color: var(--on-lav); font-weight: 800; font-stretch: 92%; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.bk-text:hover { color: var(--on-lav); text-decoration-color: var(--on-lav); text-decoration-thickness: 2px; }
+.bk-tag { display: inline-block; margin-right: 8px; padding: 5px 8px 4px; vertical-align: 2px; background: var(--on-lav); color: var(--red); font-size: 11.5px; font-weight: 800; font-stretch: 100%; text-transform: uppercase; letter-spacing: .08em; line-height: 1; }
+.bk-x { flex: none; position: relative; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--on-lav); }
 .bk-x::before, .bk-x::after { content: ''; position: absolute; left: 13px; right: 13px; top: 50%; height: 3px; margin-top: -1.5px; background: currentColor; transform: rotate(45deg); }
 .bk-x::after { transform: rotate(-45deg); }
-.bk-x:hover { background: #fff; color: var(--red); }
-.bk-bar :focus-visible { outline-color: #fff; }
+.bk-x:hover { background: var(--on-lav); color: var(--red); }
+.bk-bar :focus-visible { outline-color: var(--on-lav); }
 
 /* ---- Live updates page ---- */
 .lt { --lt-gap: 18px; --lt-day: 46px; display: grid; grid-template-columns: minmax(0, 1fr) 372px; column-gap: 40px; align-items: start; }
@@ -57,7 +57,7 @@
 .lt-day[hidden] { display: none; }
 .lt-day + .lt-day { margin-top: 30px; }
 /* One line, always the same height, so an update linked to lands just under it (scroll-margin-top below) */
-.lt-day-h { position: sticky; top: calc(var(--sticky-top) - 1px); z-index: 5; display: flex; align-items: baseline; gap: 12px; height: var(--lt-day); padding-top: 10px; background: #fff; border-top: 4px solid var(--ink); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lt-day-h { position: sticky; top: calc(var(--sticky-top) - 1px); z-index: 5; display: flex; align-items: baseline; gap: 12px; height: var(--lt-day); padding-top: 10px; background: var(--bg); border-top: 4px solid var(--ink); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .lt-day-name { flex: none; font: italic 900 22px/1.1 var(--display); letter-spacing: -.03em; }
 .lt-day-date { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 
@@ -108,21 +108,21 @@
 .lt-cov .lv-ev-ecard-title { font-size: 19px; line-height: 1.16; }
 .lt-ev-top { display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
 .lt-ev-tag, .sr-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
-.lt-ev-tag.is-live, .sr-tag.is-live { padding: 5px 7px 4px; background: var(--red); color: #fff; }
-.lt-ev-tag i, .sr-tag i { width: 7px; height: 7px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.lt-ev-tag.is-live, .sr-tag.is-live { padding: 5px 7px 4px; background: var(--red); color: var(--on-lav); }
+.lt-ev-tag i, .sr-tag i { width: 7px; height: 7px; background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
 .lt-ev-title { font-weight: 800; font-stretch: 90%; font-size: 19px; line-height: 1.16; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: break-word; }
 .lt-ev-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 7px; color: var(--ink-3); font-size: 13px; }
 
 /* The live channel: a solid block of the logo's lavender with heavy white type; the small words sit on white */
-.lt-watch { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px 12px; padding: 16px 18px 18px; background: var(--lav); color: #fff; }
-.lt-watch:hover { color: #fff; text-decoration: none; }
-.lt-watch-tag { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px 5px; background: #fff; color: var(--ink); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
+.lt-watch { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px 12px; padding: 16px 18px 18px; background: var(--lav); color: var(--on-lav); }
+.lt-watch:hover { color: var(--on-lav); text-decoration: none; }
+.lt-watch-tag { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px 5px; background: var(--stage-card); color: var(--ink); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
 .lt-watch-tag i { width: 8px; height: 8px; background: var(--red); }
-.lt-watch-tag.is-on { background: var(--red); color: #fff; }
-.lt-watch-tag.is-on i { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.lt-watch-tag.is-on { background: var(--red); color: var(--on-lav); }
+.lt-watch-tag.is-on i { background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
 .lt-watch-name { min-width: 0; font: italic 900 38px/.95 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
-.lt-watch-go { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-.lt-watch:hover .lt-watch-go { background: var(--ink); color: #fff; }
+.lt-watch-go { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; background: var(--stage-card); color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.lt-watch:hover .lt-watch-go { background: var(--ink); color: var(--on-ink); }
 .lt-watch:focus-visible { outline-offset: 3px; }
 
 .lt-top-list { display: flex; flex-direction: column; gap: 14px; }
@@ -184,7 +184,7 @@
 .sr-title { font: italic 900 clamp(40px, 5vw, 66px)/.95 var(--display); letter-spacing: -.045em; }
 .sr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sr-form { margin-top: 18px; }
-.sr-box { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 8px 0 18px; border: 2px solid var(--ink); background: #fff; color: var(--ink); }
+.sr-box { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 8px 0 18px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); }
 .sr-box:focus-within { outline: 3px solid var(--lav); outline-offset: 0; }
 .sr-box svg { flex: none; }
 .sr-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 800 24px/1.2 var(--sans); font-stretch: 92%; letter-spacing: -.01em; -webkit-appearance: none; appearance: none; }
@@ -194,7 +194,7 @@
 .sr-clear[hidden] { display: none; }
 .sr-clear::before, .sr-clear::after { content: ''; position: absolute; left: 13px; right: 13px; top: 50%; height: 3px; margin-top: -1.5px; background: currentColor; transform: rotate(45deg); }
 .sr-clear::after { transform: rotate(-45deg); }
-.sr-clear:hover { background: var(--ink); color: #fff; }
+.sr-clear:hover { background: var(--ink); color: var(--on-ink); }
 .sr-status { min-height: 22px; margin-top: 14px; color: var(--ink-3); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
 .sr-status:empty { min-height: 0; margin-top: 0; }
 
@@ -212,7 +212,7 @@
 .sr-brief { font-weight: 600; font-stretch: 94%; font-size: 18px; line-height: 1.34; }
 .sr-dek, .sr-snip { max-width: 72ch; margin-top: 6px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
 .sr-snip { color: var(--ink-3); font-size: 14px; }
-.sr-mark { background: var(--lav); color: var(--ink); }
+.sr-mark { background: var(--lav); color: var(--ink-fixed); }
 /* Topics: plain links in a row, the best match in bold */
 .sr-group-topics .sr-list { display: flex; flex-wrap: wrap; gap: 0 28px; padding-top: 6px; }
 .sr-topics { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border-bottom: 0; }
@@ -243,7 +243,7 @@
   .sr-side .sec-head h2 { font-size: 22px; }
   .sr-briefs a.brief-sec { padding: 14px 0; margin: -14px 0; }
   .sr-title { font-size: 28px; }
-  .sr-form { position: sticky; top: var(--sticky-top); z-index: 6; margin: 6px calc(-1 * var(--pad)) 0; padding: 8px var(--pad) 10px; background: #fff; border-bottom: 1px solid var(--line); }
+  .sr-form { position: sticky; top: var(--sticky-top); z-index: 6; margin: 6px calc(-1 * var(--pad)) 0; padding: 8px var(--pad) 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .sr-box { height: 52px; gap: 10px; padding: 0 2px 0 14px; }
   .sr-box svg { width: 22px; height: 22px; }
   .sr-input { font-size: 18px; }

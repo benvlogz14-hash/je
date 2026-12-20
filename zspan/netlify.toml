@@ -1,4 +1,7 @@
 # Hosting on Netlify: build the site, publish dist/.
+# The editor's lock (the vault): netlify/functions/vault-open.mjs checks the combination at /vault/open and
+# netlify/edge-functions/vault-gate.js keeps /admin/ shut. Both set their own addresses: nothing to add here.
+# The combination lives in three environment variables made with tools/vault-setup.html, never in this file.
 [build]
   command = "node build.js"
   publish = "dist"

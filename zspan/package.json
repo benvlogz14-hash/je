@@ -1,0 +1,8 @@
+{
+  "name": "zspan",
+  "private": true,
+  "description": "The zspan news site. Building it needs nothing installed (node build.js). Netlify installs the one package below when it deploys the site: it lets the editor's lock (the vault, netlify/functions/vault-open.mjs) count wrong tries across all of Netlify's servers.",
+  "dependencies": {
+    "@netlify/blobs": "8.2.0"
+  }
+}

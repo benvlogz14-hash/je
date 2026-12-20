@@ -6,33 +6,33 @@
 main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under the header */
 
 /* ---------- The stage ---------- */
-.lv-stage { background: var(--lav); color: #fff; padding: 22px 0 30px; }
+.lv-stage { background: var(--stage); color: var(--on-lav); padding: 22px 0 30px; }
 .lv-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 16px; }
-.lv-badge { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 13px; background: var(--ink); color: #fff; font-weight: 800; font-size: 13.5px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
-.lv-badge i { flex: none; width: 10px; height: 10px; background: #fff; }
-.lv-page.is-on .lv-badge { background: var(--red); }
+.lv-badge { display: inline-flex; align-items: center; gap: 9px; height: 34px; padding: 0 13px; background: var(--ink); color: var(--on-ink); font-weight: 800; font-size: 13.5px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.lv-badge i { flex: none; width: 10px; height: 10px; background: currentColor; }
+.lv-page.is-on .lv-badge { background: var(--red); color: var(--on-lav); }
 .lv-page.is-on .lv-badge i { animation: pulse 1.6s ease-in-out infinite; }
-.lv-title { font: italic 900 clamp(30px, 3.2vw, 46px)/1 var(--display); letter-spacing: -.04em; color: #fff; }
-.lv-sample { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; background: #fff; color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.lv-title { font: italic 900 clamp(30px, 3.2vw, 46px)/1 var(--display); letter-spacing: -.04em; color: var(--on-lav); }
+.lv-sample { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; background: var(--stage-card); color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 
 .lv-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: stretch; }
 .lv-page.is-off .lv-grid, .lv-page.is-off .lv-head { max-width: 1040px; margin-left: auto; margin-right: auto; } /* off air: the slate alone, centred */
 .lv-page.is-off .lv-grid { grid-template-columns: minmax(0, 1fr); }
 
 /* ---------- The player: an ink frame around a 16:9 screen, with the control strip under the picture ---------- */
-.lv-frame { position: relative; min-width: 0; background: var(--ink); padding: 6px; }
+.lv-frame { position: relative; min-width: 0; background: var(--frame); padding: 6px; }
 /* The screen is 16:9 (the ::before sets the height) but grows if the slate needs more room on a small phone. */
-.lv-screen { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--ink); overflow: hidden; container-type: inline-size; }
+.lv-screen { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--frame); overflow: hidden; container-type: inline-size; }
 .lv-screen::before { content: ''; grid-area: 1 / 1; padding-top: 56.25%; pointer-events: none; }
 .lv-media { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; background: transparent; object-fit: contain; }
-.lv-media::cue { background: var(--ink); color: #fff; font-family: var(--sans); font-weight: 600; }
-.lv-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.lv-media::cue { background: var(--frame); color: var(--on-frame); font-family: var(--sans); font-weight: 600; }
+.lv-wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--on-frame); font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 
 /* The slate (off air), the Watch live cover and messages: white panels with ink type */
-.lv-slate, .lv-cover, .lv-msg { grid-area: 1 / 1; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2.2cqi, 16px); padding: clamp(14px, 3.4cqi, 30px) 18px; text-align: center; background: #fff; color: var(--ink); }
-.lv-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
-.lv-chip.is-on { background: var(--red); }
-.lv-chip i { flex: none; width: 9px; height: 9px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.lv-slate, .lv-cover, .lv-msg { grid-area: 1 / 1; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2.2cqi, 16px); padding: clamp(14px, 3.4cqi, 30px) 18px; text-align: center; background: var(--surface); color: var(--ink); }
+.lv-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; background: var(--ink); color: var(--on-ink); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; }
+.lv-chip.is-on { background: var(--red); color: var(--on-lav); }
+.lv-chip i { flex: none; width: 9px; height: 9px; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
 .lv-word { font: italic 900 clamp(38px, 12.5cqi, 128px)/.86 var(--display); letter-spacing: -.05em; color: var(--ink); }
 .lv-word b { font-weight: 900; }
 .lv-slate .lv-word, .lv-cover .lv-word { padding-bottom: .1em; } /* room for the p's tail above the button */
@@ -40,41 +40,41 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-note { color: var(--ink-2); font-size: clamp(15px, 2cqi, 19px); line-height: 1.4; max-width: 46ch; }
 .lv-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lv-actions .btn, .lv-msg .btn { min-height: 46px; }
-.lv-start { display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 26px 0 22px; border: 0; background: var(--red); color: #fff; font-weight: 800; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
-.lv-start::before { content: ''; flex: none; width: 14px; height: 16px; background: #fff; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-.lv-start:hover { background: var(--ink); color: #fff; text-decoration: none; }
+.lv-start { display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 26px 0 22px; border: 0; background: var(--red); color: var(--on-lav); font-weight: 800; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; }
+.lv-start::before { content: ''; flex: none; width: 14px; height: 16px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.lv-start:hover { background: var(--ink); color: var(--on-ink); text-decoration: none; }
 .lv-start:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .lv-cover-note { color: var(--ink-3); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
 
 /* "Tap for sound" over the picture, and the note that replaces it for a moment */
-.lv-sound { position: absolute; left: 12px; top: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px 0 12px; border: 0; background: var(--ink); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.lv-sound { position: absolute; left: 12px; top: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px 0 12px; border: 0; background: var(--frame); color: var(--on-frame); font-weight: 800; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .lv-sound svg { flex: none; }
 .lv-sound:hover { background: var(--lav); }
-.lv-sound:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.lv-toast { position: absolute; left: 12px; top: 12px; z-index: 3; max-width: calc(100% - 24px); padding: 11px 14px; background: #fff; color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1.3; }
+.lv-sound:focus-visible { outline: 3px solid var(--on-frame); outline-offset: 2px; }
+.lv-toast { position: absolute; left: 12px; top: 12px; z-index: 3; max-width: calc(100% - 24px); padding: 11px 14px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 14px; line-height: 1.3; }
 
 /* The control strip */
-.lv-bar { display: flex; align-items: center; gap: 2px; padding-top: 6px; color: #fff; }
-.lv-ctl { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fff; }
+.lv-bar { display: flex; align-items: center; gap: 2px; padding-top: 6px; color: var(--on-frame); }
+.lv-ctl { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--on-frame); }
 .lv-ctl:hover { background: var(--lav); }
-.lv-ctl:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.lv-ctl:focus-visible { outline: 3px solid var(--on-frame); outline-offset: -3px; }
 .lv-ctl svg[data-i="pause"], .lv-ctl.is-playing svg[data-i="play"], .lv-ctl svg[data-i="on"], .lv-ctl[aria-pressed="true"] svg[data-i="off"], .lv-ctl svg[data-i="exit"], .lv-ctl.is-full svg[data-i="full"] { display: none; }
 .lv-ctl.is-playing svg[data-i="pause"], .lv-ctl[aria-pressed="true"] svg[data-i="on"], .lv-ctl.is-full svg[data-i="exit"] { display: block; }
-.lv-cc span { display: block; padding: 3px 4px 2px; border: 2px solid #fff; font-weight: 900; font-size: 12.5px; line-height: 1; letter-spacing: .04em; }
-.lv-cc[aria-pressed="true"] span { background: #fff; color: var(--ink); }
+.lv-cc span { display: block; padding: 3px 4px 2px; border: 2px solid var(--on-frame); font-weight: 900; font-size: 12.5px; line-height: 1; letter-spacing: .04em; }
+.lv-cc[aria-pressed="true"] span { background: var(--on-frame); color: var(--frame); }
 .lv-bar-live { display: inline-flex; align-items: center; gap: 8px; margin: 0 auto 0 12px; font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
 .lv-bar-live i { flex: none; width: 9px; height: 9px; background: var(--red); animation: pulse 1.6s ease-in-out infinite; }
 .lv-bar.is-paused .lv-bar-live i { background: var(--ink-3); animation: none; } /* paused: not live for you right now */
-.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--ink); }
+.lv-frame:fullscreen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); }
 .lv-frame:fullscreen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:fullscreen .lv-screen::before { display: none; }
-.lv-frame:fullscreen .lv-bar { padding: 4px 12px; background: var(--ink); }
-.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--ink); width: 100%; height: 100%; }
+.lv-frame:fullscreen .lv-bar { padding: 4px 12px; background: var(--frame); }
+.lv-frame:-webkit-full-screen { display: flex; flex-direction: column; justify-content: center; padding: 0; background: var(--frame); width: 100%; height: 100%; }
 .lv-frame:-webkit-full-screen .lv-screen { flex: 1; min-height: 0; }
 .lv-frame:-webkit-full-screen .lv-screen::before { display: none; }
 
 /* ---------- On now, Up next, Later ---------- */
-.lv-now { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); border-top: 6px solid var(--ink); }
+.lv-now { display: flex; flex-direction: column; min-width: 0; background: var(--stage-card); color: var(--ink); border-top: 6px solid var(--ink); }
 .lv-now-col { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; padding: 18px 22px; }
 .lv-now-col + .lv-now-col { border-top: 1px solid var(--line); }
 .lv-now-label { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
@@ -101,8 +101,8 @@ main:has(> .lv-page) { padding-top: 0; } /* the lavender stage sits right under 
 .lv-show-name { font-weight: 800; font-stretch: 90%; font-size: 19px; line-height: 1.15; overflow-wrap: break-word; }
 .lv-show-about { color: var(--ink-2); font-size: 15px; line-height: 1.38; }
 .lv-show.is-now::before { content: ''; position: absolute; left: -14px; top: -1px; bottom: -1px; width: 5px; background: var(--lav); } /* the show that is on: a solid bar in the margin */
-.lv-tag { padding: 3px 7px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.lv-page.is-on .lv-tag.is-live { background: var(--red); }
+.lv-tag { padding: 3px 7px; background: var(--ink); color: var(--on-ink); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.lv-page.is-on .lv-tag.is-live { background: var(--red); color: var(--on-lav); }
 .lv-videos { padding-top: 48px; }
 .lv-vgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 30px var(--gap); }
 .lv-vgrid .card-title { font-size: 18px; }

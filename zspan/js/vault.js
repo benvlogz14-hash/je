@@ -27,6 +27,18 @@
       status.className = 'vt-status' + (kind ? ' is-' + kind : '');
       status.textContent = text || '';
     }
+    // Bring the answer into view: on a laptop screen it can sit just below the bottom edge.
+    function reveal() {
+      if (status.textContent) status.scrollIntoView({ block: 'nearest' });
+    }
+    // A message at the top of the page (after Lock)
+    function notice(title, text) {
+      document.getElementById('vt-notice').hidden = false; // shown first, then filled, so screen readers announce it
+      setTimeout(function () {
+        document.getElementById('vt-notice-h').textContent = title;
+        document.getElementById('vt-notice-p').textContent = text;
+      }, 50);
+    }
     function setBlocked(on) {
       if (on) submit.setAttribute('aria-disabled', 'true');
       else submit.removeAttribute('aria-disabled');
@@ -98,7 +110,7 @@
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (busy) return;
-      if (lockedUntil > Date.now()) { tick(); return; }
+      if (lockedUntil > Date.now()) { tick(); reveal(); return; }
       if (submit.getAttribute('aria-disabled') === 'true') return;
       for (var i = 0; i < pw.length; i++) {
         if (!pw[i].value.trim()) {
@@ -111,6 +123,7 @@
       setBlocked(true);
       submit.textContent = 'Checking';
       say('Checking the combination. This takes a moment.');
+      reveal();
       var body = JSON.stringify({ dials: dials.map(function (d) { return d.value(); }), passwords: pw.map(function (p) { return p.value; }) });
       fetch('/vault/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
@@ -120,6 +133,10 @@
     });
 
     function answer(code, data) {
+      settle(code, data);
+      reveal();
+    }
+    function settle(code, data) {
       busy = false;
       submit.textContent = 'Open the editor';
       setBlocked(false);
@@ -129,17 +146,30 @@
         say('Right. Opening the editor.');
         submit.textContent = 'Opening';
         setBlocked(true);
-        location.assign(editorAddress());
+        // The browser must keep the vault's cookie, or the editor would just send it back here.
+        fetch('/vault/status', { cache: 'no-store', credentials: 'same-origin' })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .catch(function () { return null; })
+          .then(function (s) {
+            if (s && s.ready && !s.open) {
+              submit.textContent = 'Open the editor';
+              setBlocked(false);
+              say('That was right, but this browser did not keep the vault\'s cookie. Allow cookies for this site in the browser\'s settings, then try again.');
+              reveal();
+              return;
+            }
+            location.assign(editorAddress());
+          });
         return;
       }
-      if (code === 401 && data.status === 'wrong') {
-        if (data.retryAfter) { lockFor(data.retryAfter); return; }
+      if (code === 200 && data.status === 'wrong') {
+        if (data.retryAfter) { lockFor(Number(data.retryAfter)); return; }
         var left = Number(data.left);
         say('That combination is not right.' + (left > 0 ? ' ' + left + (left === 1 ? ' try' : ' tries') + ' left before a 15-minute lock.' : ''));
         return;
       }
-      if (code === 429 && data.status === 'locked') { lockFor(Number(data.retryAfter) || 900); return; }
-      if (code === 503 && data.status === 'setup') { showSetup(); return; }
+      if (code === 200 && data.status === 'locked') { lockFor(Number(data.retryAfter) || 900); return; }
+      if (code === 200 && data.status === 'setup') { showSetup(); return; }
       if (code === 0) { say('The vault could not be reached. Check your internet connection, then try again.'); return; }
       if (code === 404 || code === 405) { say('The vault only works on the live site, once it is on Netlify. On your own computer there is nothing to unlock.'); return; }
       say('Something went wrong. Reload the page and try again.');
@@ -163,10 +193,10 @@
     var params = new URLSearchParams(location.search);
     if (params.has('locked')) {
       EDITOR_SIGN_INS.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
-      say('Locked. The editor is closed on this computer and has forgotten your sign-in here.');
+      notice('Locked', 'The editor is closed on this computer and has forgotten your sign-in here. To open it again, enter the combination.');
       try { history.replaceState(null, '', '/vault/' + location.hash); } catch (e) {}
     } else if (params.has('lock')) {
-      say('Locking works once the site is on Netlify.');
+      notice('Not locked', 'Locking works once the site is on Netlify. On your own computer there is nothing to lock.');
     }
 
     // Is the vault set up, and is it already open on this computer? (Only the server can tell: the cookie is hidden.)
@@ -213,10 +243,11 @@
         case 'End': next = 100; break;
         default:
           if (/^[0-9]$/.test(e.key)) {
+            // Typed digits within a second of each other make one number; past 100, the newest digits count.
             var now = Date.now();
             typed = (now - typedAt < 1200 ? typed : '') + e.key;
             typedAt = now;
-            if (Number(typed) > 100) typed = e.key;
+            while (typed.length > 1 && (Number(typed) > 100 || typed.charAt(0) === '0')) typed = typed.slice(1);
             if (Number(typed) >= 1) next = Number(typed);
             e.preventDefault();
           }

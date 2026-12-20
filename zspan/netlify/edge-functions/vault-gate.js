@@ -19,10 +19,10 @@ export default async (request, context) => {
 
 export const config = {
   pattern: [
-    // The editor, however the address is written: capital letters, letters written as codes (%61 is "a"), extra slashes.
-    '^[/\\\\]+(?:[Aa]|%[46]1)(?:[Dd]|%[46]4)(?:[Mm]|%[46][Dd])(?:[Ii]|%[46]9)(?:[Nn]|%[46][Ee])(?:[/\\\\%].*)?$',
+    // The editor, however the address is written: capital letters, letters written as codes (%61 or %2561 is "a"), extra slashes.
+    '^[/\\\\]+(?:[Aa]|%(?:25)*[46]1)(?:[Dd]|%(?:25)*[46]4)(?:[Mm]|%(?:25)*[46][Dd])(?:[Ii]|%(?:25)*[46]9)(?:[Nn]|%(?:25)*[46][Ee])(?:[/\\\\%].*)?$',
     // Addresses with "." or ".." parts, which browsers never send: checked in code in case one leads to the editor.
-    '^.*(?:[/\\\\]|%2[Ff]|%5[Cc])(?:\\.|%2[Ee]){1,2}(?:[/\\\\]|%2[Ff]|%5[Cc]|$).*$',
+    '^.*(?:[/\\\\]|%(?:25)*2[Ff]|%(?:25)*5[Cc])(?:\\.|%(?:25)*2[Ee]){1,2}(?:[/\\\\]|%(?:25)*2[Ff]|%(?:25)*5[Cc]|$).*$',
     // The vault page, its status and its Lock link.
     '^/vault(?:/(?:index\\.html|status)?)?$',
   ],

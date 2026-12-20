@@ -5,7 +5,8 @@
 //
 // templates/topic.js builds its pages with the same pieces (see indexPages near the bottom).
 const h = require('../lib/h');
-const { esc, url, time, art, storyCard, briefItem } = h;
+const { esc, url, time, art, storyCard, briefItem, t } = h;
+const i18n = require('../lib/i18n');
 
 const SHOW_AD_SLOT = true; // the grey "Advertisement" box in the side column. Set to false to take it off section and topic pages.
 const MORE = 4;            // "More coverage" headlines under the top story
@@ -28,13 +29,13 @@ const eventLib = optional('../lib/event');
 const list = (x) => (Array.isArray(x) ? x : []);
 const has = (v) => (typeof v === 'string' ? v.trim() !== '' : v != null && v !== false);
 const okDate = (iso) => has(iso) && !isNaN(new Date(iso));
-const count = (n) => (n === 1 ? '1 story' : `${n} stories`);
+const count = (n) => h.n(n, '1 story', '{n} stories');
 
 // Read time and "12 min ago": the small line under a headline.
 function meta(a) {
   const when = [a.updated, a.published].find(okDate);
   const read = typeof h.readTime === 'function' ? h.readTime(a) : '';
-  return read || when ? `<p class="sx-meta">${read}${when ? time(when) : ''}</p>` : '';
+  return read || when || h.inEnglish(a) ? `<p class="sx-meta">${h.enTag(a)}${read}${when ? time(when) : ''}</p>` : '';
 }
 
 // The row on top: the page's name in bold, then related links in regular weight (AP's "sub indent" row).
@@ -55,15 +56,15 @@ function topRow({ name, links = [], linksLabel = '', kick = '', note = '' }) {
 // and run "More coverage" across the whole width under both, in as many columns as there are headlines (two for four).
 // opts (the home page uses it for each of its packages): id makes the ids unique, label names the headline list,
 // tag is the headline's heading level.
-function pack(site, lead, more, { id = 'sx-lead', label = 'More coverage', tag = 'h2', eager = true } = {}) {
+function pack(site, lead, more, { id = 'sx-lead', label = t('More coverage'), tag = 'h2', eager = true } = {}) {
   return `<section class="sx-pkg" aria-labelledby="${esc(id)}-h">
-      <div class="sx-pkg-head"><${tag} class="sx-pkg-title" id="${esc(id)}-h"><a href="${url.story(lead)}">${esc(lead.title)}</a></${tag}></div>
+      <div class="sx-pkg-head"><${tag} class="sx-pkg-title" id="${esc(id)}-h"><a href="${url.story(lead)}"${h.lang(lead)}>${esc(lead.title)}</a></${tag}></div>
       <a class="sx-pkg-pic${has(lead.image) ? '' : ' sx-pkg-nopic'}" href="${url.story(lead)}" tabindex="-1" aria-hidden="true">${art(lead, { ratio: '16x9', eager })}</a>
       <div class="sx-pkg-body">
-        ${has(lead.dek) ? `<p class="sx-pkg-dek">${esc(lead.dek)}</p>` : ''}
+        ${has(lead.dek) ? `<p class="sx-pkg-dek"${h.lang(lead)}>${esc(lead.dek)}</p>` : ''}
         ${meta(lead)}
       </div>
-      ${more.length ? `<div class="sx-more sx-more-${more.length === 4 ? 2 : more.length}"><p class="sx-label" id="${esc(id)}-more-h">${esc(label)}</p><ul aria-labelledby="${esc(id)}-more-h">${more.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ul></div>` : ''}
+      ${more.length ? `<div class="sx-more sx-more-${more.length === 4 ? 2 : more.length}"><p class="sx-label" id="${esc(id)}-more-h">${esc(label)}</p><ul aria-labelledby="${esc(id)}-more-h">${more.map((a) => `<li><a href="${url.story(a)}"${h.lang(a)}>${esc(a.title)}</a>${h.enTag(a)}</li>`).join('')}</ul></div>` : ''}
     </section>`;
 }
 
@@ -72,12 +73,12 @@ function pack(site, lead, more, { id = 'sx-lead', label = 'More coverage', tag =
 function fill(site, stories, n) {
   if (n < 1 || !stories.length) return '';
   const rows = stories.length >= 3 ? stories.slice(0, Math.min(n, stories.length) - (Math.min(n, stories.length) % 3)) : stories;
-  return `<section class="sx-block sx-fill" aria-labelledby="sx-fill-h"><h2 class="sx-label" id="sx-fill-h">More news</h2>${rows.length >= 3
+  return `<section class="sx-block sx-fill" aria-labelledby="sx-fill-h"><h2 class="sx-label" id="sx-fill-h">${t('More news')}</h2>${rows.length >= 3
     ? `<div class="sx-grid">${rows.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div>`
     : `<div class="sx-list">${rows.map((a) => storyCard(site, a, 'text')).join('')}</div>`}</section>`;
 }
 
-const adSlot = () => (SHOW_AD_SLOT ? '<div class="sx-ad" role="complementary" aria-label="Advertisement"><p class="sx-ad-label">Advertisement</p><div class="sx-ad-box"></div></div>' : '');
+const adSlot = () => (SHOW_AD_SLOT ? `<div class="sx-ad" role="complementary" aria-label="${esc(t('Advertisement'))}"><p class="sx-ad-label">${t('Advertisement')}</p><div class="sx-ad-box"></div></div>` : '');
 
 // The side column: live coverage (when an event is live here), live updates, the ad slot.
 // briefs: { id, name } limits the updates to one section; without it the newest from every section are shown.
@@ -86,12 +87,12 @@ function rail(site, { briefs = {}, events = [] } = {}) {
   const rows = (briefs.id ? all.filter((b) => b.section === briefs.id) : all).slice(0, RAIL_BRIEFS);
   const cards = typeof eventLib.eventCard === 'function' ? list(events).map((e) => attempt('eventCard', () => eventLib.eventCard(site, e))).filter(Boolean).join('') : '';
   // No space inside an empty list: the "no updates yet" line shows through the stylesheet's :empty rule, also when js/ticker.js refills the list.
-  return `<aside class="sx-rail" aria-label="Live updates">
-      ${cards ? `<section class="sx-rail-box sx-rail-live" aria-label="Live coverage">${cards}</section>` : ''}
+  return `<aside class="sx-rail" aria-label="${esc(t('Live updates'))}">
+      ${cards ? `<section class="sx-rail-box sx-rail-live" aria-label="${esc(t('Live coverage'))}">${cards}</section>` : ''}
       <section class="sx-rail-box" aria-labelledby="sx-live-h">
-        <header class="sx-rail-head"><h2 id="sx-live-h"><i aria-hidden="true"></i>Live updates</h2>${briefs.id ? `<span class="sx-label">${esc(briefs.name)}</span>` : ''}</header>
-        <ol class="briefs" data-briefs data-limit="${RAIL_BRIEFS}"${briefs.id ? ` data-section="${esc(briefs.id)}"` : ''}>${rows.map((b) => briefItem(site, b)).join('')}</ol><p class="sx-none">${briefs.id ? `No ${esc(briefs.name)} updates yet.` : 'No updates yet today.'}</p>
-        <a class="more sx-rail-more" href="${url.latest()}">See all updates <span aria-hidden="true">→</span></a>
+        <header class="sx-rail-head"><h2 id="sx-live-h"><i aria-hidden="true"></i>${t('Live updates')}</h2>${briefs.id ? `<span class="sx-label">${esc(briefs.name)}</span>` : ''}</header>
+        <ol class="briefs" data-briefs data-limit="${RAIL_BRIEFS}"${briefs.id ? ` data-section="${esc(briefs.id)}"` : ''}>${rows.map((b) => briefItem(site, b)).join('')}</ol><p class="sx-none">${briefs.id ? esc(t('No {name} updates yet.', { name: briefs.name })) : t('No updates yet today.')}</p>
+        <a class="more sx-rail-more" href="${url.latest()}">${t('See all updates')} <span aria-hidden="true">→</span></a>
       </section>
       ${adSlot()}
     </aside>`;
@@ -120,10 +121,10 @@ function indexPages(site, layout, { base, name, description, active = '', storie
   const more = fill(site, others, nGrid ? 3 : GRID);
   const href = (n) => (n <= 1 ? base : `${base}page/${n}/`);
   const rows = (items) => `<div class="sx-list">${items.map((a) => storyCard(site, a, 'text')).join('')}</div>`;
-  const pager = (n) => (pages < 2 ? '' : `<nav class="sx-pager" aria-label="More ${esc(name)} stories">
-      ${n > 1 ? `<a class="btn btn-ghost" href="${href(n - 1)}" rel="prev"><span aria-hidden="true">←</span> Newer</a>` : '<span></span>'}
-      <span class="sx-pager-at">Page ${n} of ${pages}</span>
-      ${n < pages ? `<a class="btn btn-ghost" href="${href(n + 1)}" rel="next">Older <span aria-hidden="true">→</span></a>` : '<span></span>'}
+  const pager = (n) => (pages < 2 ? '' : `<nav class="sx-pager" aria-label="${esc(t('More {name} stories', { name }))}">
+      ${n > 1 ? `<a class="btn btn-ghost" href="${href(n - 1)}" rel="prev"><span aria-hidden="true">←</span> ${t('Newer')}</a>` : '<span></span>'}
+      <span class="sx-pager-at">${t('Page {n} of {pages}', { n, pages })}</span>
+      ${n < pages ? `<a class="btn btn-ghost" href="${href(n + 1)}" rel="next">${t('Older')} <span aria-hidden="true">→</span></a>` : '<span></span>'}
     </nav>`);
 
   const out = [];
@@ -137,21 +138,21 @@ function indexPages(site, layout, { base, name, description, active = '', storie
       const rest = all.slice(1 + nMore + nGrid, first);
       main = [
         pack(site, all[0], top),
-        grid.length ? `<section class="sx-block" aria-label="More ${esc(name)} stories"><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>` : '',
-        rest.length ? `<section class="sx-block" aria-labelledby="sx-earlier"><h2 class="sx-label" id="sx-earlier">Earlier</h2>${rows(rest)}</section>` : '',
+        grid.length ? `<section class="sx-block" aria-label="${esc(t('More {name} stories', { name }))}"><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>` : '',
+        rest.length ? `<section class="sx-block" aria-labelledby="sx-earlier"><h2 class="sx-label" id="sx-earlier">${t('Earlier')}</h2>${rows(rest)}</section>` : '',
         pager(n),
         foot,
         more,
       ].filter(Boolean).join('\n    ');
     } else {
       const from = first + (n - 2) * PER_PAGE;
-      main = `<section class="sx-older" aria-labelledby="sx-older-h"><h2 class="st-sr" id="sx-older-h">Older ${esc(name)} stories</h2>${rows(all.slice(from, from + PER_PAGE))}</section>\n    ${pager(n)}`;
+      main = `<section class="sx-older" aria-labelledby="sx-older-h"><h2 class="st-sr" id="sx-older-h">${esc(t('Older {name} stories', { name }))}</h2>${rows(all.slice(from, from + PER_PAGE))}</section>\n    ${pager(n)}`;
     }
     const path = href(n);
     out.push({
-      path: `${path.slice(1)}index.html`,
+      path: `${i18n.english(path).slice(1)}index.html`, // build.js puts the Spanish pages under es/ itself
       html: layout(site, {
-        title: n > 1 ? `${name}, page ${n}` : name,
+        title: n > 1 ? t('{name}, page {n}', { name, n }) : name,
         description,
         path,
         active,
@@ -183,19 +184,19 @@ function sectionPages(site, layout) {
     out.push(...indexPages(site, layout, {
       base: url.section(s.id),
       name: s.name,
-      description: `The latest ${s.name} news from ${site.name}.`,
+      description: t('The latest {name} news from {site}.', { name: s.name, site: site.name }),
       active: s.id,
       stories: ordered,
       head: (n, pages) => topRow({
         name: s.name,
         links: n === 1 ? topics.map((t) => ({ label: t.name, href: url.topic(t) })) : [],
-        linksLabel: `${s.name} topics`,
-        note: !stories.length ? '' : n > 1 ? `Page ${n} of ${pages}` : count(stories.length),
+        linksLabel: t('{name} topics', { name: s.name }),
+        note: !stories.length ? '' : n > 1 ? t('Page {n} of {pages}', { n, pages }) : count(stories.length),
       }),
       empty: `<div class="sx-empty">
-      <h2 class="sx-empty-big">Nothing here yet.</h2>
-      <p>We have not published any ${esc(s.name)} stories so far.${list(site.articles).length ? ` The top stories from the rest of ${esc(site.name)} are below, and the live updates run all day.` : ' Check the live updates, or head back to the front page.'}</p>
-      <p class="sx-empty-links"><a class="btn" href="${url.latest()}">Live updates</a><a class="btn btn-ghost" href="/">Front page</a></p>
+      <h2 class="sx-empty-big">${t('Nothing here yet.')}</h2>
+      <p>${esc(t('We have not published any {name} stories so far.', { name: s.name }))}${list(site.articles).length ? esc(t(' The top stories from the rest of {site} are below, and the live updates run all day.', { site: site.name })) : t(' Check the live updates, or head back to the front page.')}</p>
+      <p class="sx-empty-links"><a class="btn" href="${url.latest()}">${t('Live updates')}</a><a class="btn btn-ghost" href="${url.home()}">${t('Front page')}</a></p>
     </div>`,
       briefs: { id: s.id, name: s.name },
       events: list(site.liveEvents).filter((e) => e && e.section === s.id),

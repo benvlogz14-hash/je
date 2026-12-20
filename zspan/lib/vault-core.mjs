@@ -314,8 +314,9 @@ async function readJson(request, max = 8192) {
 
 // POST /vault/open with {"dials":[n,n,n],"passwords":["...","..."]}.
 // deps: { env: name => value, ip, store, now, sleep, floorMs }
-// Answers 200 {status:"open"} (and sets the cookie), 401 {status:"wrong", left}, 429 {status:"locked", retryAfter},
-// 503 {status:"setup"} when the environment variables are missing, or 403/405/415 for requests not sent by the page.
+// Answers (all with HTTP 200, so the page's console stays clean): {status:"open", until} with the cookie,
+// {status:"wrong", left[, retryAfter]}, {status:"locked", retryAfter} (and a Retry-After header), or {status:"setup"}
+// when the environment variables are missing. Requests not sent by the vault page get 403, 405 or 415.
 export async function handleOpen(request, deps = {}) {
   const now = deps.now || Date.now;
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -328,7 +329,7 @@ export async function handleOpen(request, deps = {}) {
   if (!sameOrigin(request)) return reply(403, { status: 'forbidden' });
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') || '')) return reply(415, { status: 'format' });
   const cfg = readConfig(deps.env);
-  if (!cfg.ready) { await floor(); return reply(503, { status: 'setup' }); }
+  if (!cfg.ready) { await floor(); return reply(200, { status: 'setup' }); }
 
   const answer = readAnswer(await readJson(request));
   const store = deps.store || fallbackMemory;
@@ -336,7 +337,7 @@ export async function handleOpen(request, deps = {}) {
   if (attempt.locked) {
     await floor();
     const retryAfter = Math.max(1, Math.ceil((attempt.until - now()) / 1000));
-    return reply(429, { status: 'locked', retryAfter }, { 'retry-after': String(retryAfter) });
+    return reply(200, { status: 'locked', retryAfter }, { 'retry-after': String(retryAfter) });
   }
   // A malformed answer counts as a wrong try and gets the same reply.
   const right = answer ? equalBytes(await hashCombination(answer.dials, answer.passwords, cfg.salt, cfg.iterations), cfg.hash) : false;
@@ -349,7 +350,7 @@ export async function handleOpen(request, deps = {}) {
   }
   const data = { status: 'wrong', left: result.left };
   if (result.until) data.retryAfter = Math.max(1, Math.ceil((result.until - now()) / 1000));
-  return reply(401, data);
+  return reply(200, data);
 }
 const fallbackMemory = memoryStore();
 

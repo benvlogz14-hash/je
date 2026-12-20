@@ -13,14 +13,14 @@
 .st-kick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 26px; }
 .st-kick .kicker { position: relative; font-size: 12px; }
 .st-kick .kicker::after, .st-live::after { content: ''; position: absolute; inset: -13px -4px; } /* a 44px place to tap, nothing moves */
-.st-live { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; background: var(--red); color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
-.st-live:hover { text-decoration-color: #fff; }
-.st-live i { width: 7px; height: 7px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.st-live { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 5px 9px; background: var(--red); color: var(--on-lav); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
+.st-live:hover { text-decoration-color: var(--on-lav); }
+.st-live i { width: 7px; height: 7px; background: var(--on-lav); animation: pulse 1.6s ease-in-out infinite; }
 /* The headline speaks in the same voice as the lead story on the front page. */
 .st-title { margin-top: 8px; font: 900 clamp(30px, 3.6vw, 52px)/1.04 var(--sans); font-stretch: 88%; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: anywhere; }
 /* Not plain news: the label and one plain line that says what it is */
 .st-format { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 14px; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
-.st-format b { padding: 4px 8px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
+.st-format b { padding: 4px 8px; background: var(--ink); color: var(--on-ink); font-size: 11.5px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
 .st-dek { margin-top: 14px; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.42; color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
 .st-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 20px; padding: 12px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .st-by { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 14px; color: var(--ink-3); overflow-wrap: anywhere; }
@@ -79,15 +79,15 @@
 /* Video from YouTube or Vimeo: a flat lavender slate until play is pressed, then the player in the same box */
 .st-embed-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: var(--lav); container-type: inline-size; }
 .st-embed-frame img, .st-embed-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
-.st-embed-go { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #fff; }
+.st-embed-go { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--on-lav); }
 .st-embed-go:hover { text-decoration: none; }
-.st-embed-go .play { position: relative; left: auto; bottom: auto; width: 68px; height: 68px; background: var(--ink); }
+.st-embed-go .play { position: relative; left: auto; bottom: auto; width: 68px; height: 68px; background: var(--frame); }
 .st-embed-go .play::after { left: 26px; top: 19px; border-width: 15px; border-left-width: 22px; }
-.st-embed-go:hover .play, .st-embed-go:focus-visible .play { background: #fff; }
-.st-embed-go:hover .play::after, .st-embed-go:focus-visible .play::after { border-left-color: var(--ink); }
-.st-embed-go .st-embed-name { color: #fff; font-size: clamp(26px, 9cqi, 54px); font-weight: 900; font-stretch: 88%; letter-spacing: -.02em; line-height: 1; text-transform: none; }
-.st-embed-hint { padding: 6px 10px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.2; }
-.st-embed.is-on .st-embed-frame { background: var(--ink); } /* the player itself, once the reader has asked for it */
+.st-embed-go:hover .play, .st-embed-go:focus-visible .play { background: var(--on-frame); }
+.st-embed-go:hover .play::after, .st-embed-go:focus-visible .play::after { border-left-color: var(--frame); }
+.st-embed-go .st-embed-name { color: var(--on-lav); font-size: clamp(26px, 9cqi, 54px); font-weight: 900; font-stretch: 88%; letter-spacing: -.02em; line-height: 1; text-transform: none; }
+.st-embed-hint { padding: 6px 10px; background: var(--stage-card); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.2; }
+.st-embed.is-on .st-embed-frame { background: var(--frame); } /* the player itself, once the reader has asked for it */
 .st-embed figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 10px; font-size: 13.5px; line-height: 1.4; color: var(--ink-3); overflow-wrap: anywhere; }
 .st-embed figcaption .st-embed-cap { flex: 0 0 100%; color: var(--ink); font-size: 15px; font-weight: 600; }
 .st-embed.is-on .st-embed-note { display: none; }
@@ -97,7 +97,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 /* A post on another site: a plain card between two rules that opens it in a new tab */
 .st-embed-card { display: flex; align-items: flex-start; gap: 16px; padding: 16px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
 .st-embed-card:hover { text-decoration: none; }
-.st-embed-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; background: var(--ink); color: #fff; }
+.st-embed-ic { flex: none; display: grid; place-items: center; width: 46px; height: 46px; background: var(--ink); color: var(--on-ink); }
 .st-embed-card:hover .st-embed-ic { background: var(--lav); }
 .st-embed-text { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; font-size: 13.5px; line-height: 1.4; color: var(--ink-3); }
 .st-embed-text .st-embed-cap { color: var(--ink); font-size: 19px; font-weight: 800; font-stretch: 90%; line-height: 1.2; overflow-wrap: anywhere; }
@@ -145,7 +145,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 /* The ad slot: a plain grey box with a small label, so it can never pass for a story */
 .st-ad, .sx-ad { display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .st-ad-label, .sx-ad-label { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; line-height: 1; text-transform: uppercase; color: var(--ink-3); }
-.st-ad-box, .sx-ad-box { width: 300px; max-width: 100%; height: 250px; background: var(--grey, #f4f4f6); }
+.st-ad-box, .sx-ad-box { width: 300px; max-width: 100%; height: 250px; background: var(--grey); }
 
 @media (min-width: 1061px) {
   .st-grid { grid-template-columns: minmax(0, 860px) 320px; grid-template-areas: 'main rail' 'more more'; justify-content: space-between; column-gap: 48px; row-gap: 56px; }
@@ -268,7 +268,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 /* Nothing in the section yet: one solid lavender block with heavy white type, then plain words */
 .sx-empty { margin-bottom: 24px; color: var(--ink-2); }
 .sx-empty > p { max-width: 620px; }
-.sx-empty-big { display: flex; align-items: flex-end; min-height: 150px; margin-bottom: 16px; padding: 20px 22px; background: var(--lav); color: #fff; font-weight: 900; font-stretch: 88%; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.02; letter-spacing: -.02em; }
+.sx-empty-big { display: flex; align-items: flex-end; min-height: 150px; margin-bottom: 16px; padding: 20px 22px; background: var(--lav); color: var(--on-lav); font-weight: 900; font-stretch: 88%; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.02; letter-spacing: -.02em; }
 .sx-empty-links, .pg-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
 /* Side column: this section's live updates and the ad slot */
@@ -340,7 +340,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 .pg-title { font: italic 900 clamp(32px, 4.2vw, 60px)/.98 var(--display); letter-spacing: -.04em; text-wrap: balance; }
 .pg-dek { margin-top: 12px; font-size: clamp(18px, 1.6vw, 21px); line-height: 1.4; color: var(--ink-2); max-width: 40em; text-wrap: balance; }
 /* About: the tagline in heavy white type on a lavender block, then the text with a side column on wide screens */
-.pg-hero { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: clamp(200px, 21vw, 290px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: #fff; }
+.pg-hero { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; min-height: clamp(200px, 21vw, 290px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: var(--on-lav); }
 .pg-hero .pg-title { font-size: clamp(40px, 5.2vw, 76px); }
 .pg-hero-line { max-width: 19em; font: 900 clamp(22px, 2.4vw, 34px)/1.08 var(--sans); font-stretch: 88%; letter-spacing: -.015em; text-wrap: balance; }
 .pg-cols { display: flex; flex-direction: column; margin-top: 26px; }
@@ -361,9 +361,9 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
 .pg-body li { position: relative; padding-left: 22px; }
 .pg-body li::before { content: ''; position: absolute; left: 1px; top: .6em; width: 8px; height: 8px; background: var(--lav); }
 .pg-draft { padding-top: 12px; border-top: 4px solid var(--ink); font-size: 16.5px; line-height: 1.45; }
-.pg-draft b { display: inline-block; margin-right: 8px; padding: 4px 8px; background: var(--ink); color: #fff; font-size: 11.5px; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; vertical-align: 1px; }
+.pg-draft b { display: inline-block; margin-right: 8px; padding: 4px 8px; background: var(--ink); color: var(--on-ink); font-size: 11.5px; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; vertical-align: 1px; }
 /* Not found: the one big lavender block on these pages, with heavy white type */
-.pg-lost { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: clamp(200px, 26vw, 320px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: #fff; }
+.pg-lost { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: clamp(200px, 26vw, 320px); padding: clamp(20px, 3vw, 40px); background: var(--lav); color: var(--on-lav); }
 .pg-code { font: italic 900 clamp(84px, 15vw, 200px)/.8 var(--display); letter-spacing: -.06em; }
 .pg-lost .pg-title { font: 900 clamp(28px, 3.4vw, 46px)/1.04 var(--sans); font-stretch: 88%; letter-spacing: -.02em; }
 .pg-404 .pg-dek { margin-top: 20px; }

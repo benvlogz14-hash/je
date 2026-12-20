@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- This page may not contact anything: no network requests of any kind are allowed (connect-src 'none'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex, nofollow">
+<title>zspan vault setup</title>
+<!--
+  The zspan vault setup. Open this file on your own computer (double-click it, or drag it into Chrome, Edge,
+  Firefox or Safari). It is not part of the website and is never uploaded with it.
+  It turns the vault's combination into three codes for Netlify: VAULT_SALT, VAULT_HASH and VAULT_KEY.
+  For whoever maintains it: normalizePassword, encodeCombination and the hash below must stay exactly as in
+  lib/vault-core.mjs, or the vault will refuse the codes this page makes.
+-->
+<style>
+  :root { --lav: #b5a4e2; --ink: #14121a; --ink-2: #4b4658; --ink-3: #6f6a7c; --line: #e4e2ea; --pad: 24px;
+    --sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+  *, *::before, *::after { box-sizing: border-box; border-radius: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 400 17px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, p, ul, ol { margin: 0; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .in { max-width: 900px; margin: 0 auto; padding-left: var(--pad); padding-right: var(--pad); }
+  .band { background: var(--lav); color: #fff; }
+  .band .in { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding-top: 20px; padding-bottom: 20px; }
+  .mark { font: italic 900 50px/1 var(--sans); letter-spacing: -.045em; }
+  .label { background: #fff; color: var(--ink); padding: 8px 12px; font-weight: 900; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+  main { padding: 36px 0 80px; }
+  h1 { font: italic 900 40px/1.08 var(--sans); letter-spacing: -.02em; }
+  .lead { margin-top: 12px; font-size: 18px; color: var(--ink-2); }
+  .note { margin-top: 22px; padding-top: 10px; border-top: 4px solid var(--ink); }
+  .note b, .micro { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .note b { margin-bottom: 4px; }
+  section { margin-top: 44px; }
+  h2 { padding-top: 10px; border-top: 4px solid var(--ink); font-size: 24px; font-weight: 900; line-height: 1.2; }
+  section > p, section > ul, section > ol { margin-top: 12px; max-width: 46em; }
+  .hint { color: var(--ink-3); font-size: 15px; }
+  ul.plain, ol.steps { padding-left: 0; list-style: none; }
+  ul.plain li { position: relative; padding-left: 20px; margin-top: 8px; }
+  ul.plain li::before { content: ''; position: absolute; left: 0; top: .6em; width: 8px; height: 8px; background: var(--ink); }
+  ol.steps { counter-reset: s; }
+  ol.steps li { position: relative; counter-increment: s; padding-left: 44px; margin-top: 14px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; display: grid; place-items: center; background: var(--ink); color: #fff; font-weight: 900; font-size: 15px; }
+  code, .code { font-family: var(--mono); font-size: .92em; background: #f4f4f6; padding: 1px 5px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border: 2px solid var(--ink); background: var(--ink); color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  .btn:hover { background: var(--lav); border-color: var(--lav); }
+  .btn.ghost { background: #fff; color: var(--ink); }
+  .btn.ghost:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.big { min-height: 56px; padding: 16px 28px; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 16px; }
+  .dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 18px; max-width: 640px; }
+  .dial label { display: block; margin-bottom: 6px; }
+  .dial input { width: 100%; height: 72px; padding: 0 12px; border: 2px solid var(--ink); background: #fff; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .pws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 18px; }
+  .pw { min-width: 0; }
+  .field { margin-top: 12px; }
+  .field label { display: block; margin-bottom: 6px; }
+  .join { display: flex; }
+  .join input { flex: 1; min-width: 0; height: 52px; padding: 0 12px; border: 2px solid var(--ink); border-right: 0; background: #fff; font-size: 17px; font-weight: 600; }
+  .join input:last-child { border-right: 2px solid var(--ink); }
+  .join button { flex: none; min-width: 80px; height: 52px; padding: 0 12px; border: 2px solid var(--ink); background: #fff; font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  .join button:hover { background: var(--lav); color: #fff; }
+  .check { margin-top: 8px; font-size: 15px; font-weight: 700; min-height: 1.5em; }
+  .check.bad { color: var(--ink); }
+  .check.bad::before, .check.good::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; vertical-align: 1px; }
+  .check.good::before { background: var(--lav); }
+  .check.bad::before { background: var(--ink); }
+  .msg { margin-top: 16px; font-weight: 700; min-height: 1.5em; max-width: 46em; }
+  .msg.bad { padding: 12px 14px; border: 2px solid var(--ink); }
+  .codes { margin-top: 18px; display: grid; gap: 16px; }
+  .code-row label { display: block; margin-bottom: 6px; }
+  .code-row input { font-family: var(--mono); font-size: 15px; font-weight: 500; }
+  .summary { margin-top: 18px; padding-top: 10px; border-top: 4px solid var(--lav); }
+  .summary b { display: block; font-size: 22px; font-weight: 900; }
+  .summary span { font-weight: 700; color: var(--ink-2); }
+  .warn { margin-top: 14px; padding: 12px 14px; border: 2px solid var(--ink); font-weight: 700; max-width: 46em; }
+  @media (max-width: 700px) {
+    :root { --pad: 20px; }
+    .mark { font-size: 38px; }
+    h1 { font-size: 30px; }
+    .dials { gap: 12px; }
+    .dial input { height: 64px; font-size: 34px; }
+    .pws { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .btn.big { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<header class="band"><div class="in"><span class="mark">zspan<b>.</b></span><span class="label">Vault setup</span></div></header>
+<main class="in">
+  <h1>Make the vault's combination</h1>
+  <p class="lead">The vault is the lock in front of the editor. Choose its combination here: three dial numbers and two passwords. This page turns them into three codes for Netlify.</p>
+  <p class="note"><b>Nothing leaves this page</b> It sends nothing anywhere and works with Wi-Fi turned off. The codes it makes cannot be turned back into your combination, but keep them private anyway.</p>
+  <p class="warn" id="old-browser" hidden>This browser cannot make the codes. Open this file in a recent Chrome, Edge, Firefox or Safari.</p>
+
+  <form id="setup" novalidate>
+  <section aria-labelledby="h-dials">
+    <h2 id="h-dials">1. Pick the three dial numbers</h2>
+    <p>Each is a whole number from 1 to 100. Pick them yourself or let the page pick.</p>
+    <div class="dials">
+      <div class="dial"><label class="micro" for="d1">Dial 1</label><input id="d1" type="number" inputmode="numeric" min="1" max="100" step="1" autocomplete="off"></div>
+      <div class="dial"><label class="micro" for="d2">Dial 2</label><input id="d2" type="number" inputmode="numeric" min="1" max="100" step="1" autocomplete="off"></div>
+      <div class="dial"><label class="micro" for="d3">Dial 3</label><input id="d3" type="number" inputmode="numeric" min="1" max="100" step="1" autocomplete="off"></div>
+    </div>
+    <div class="row"><button class="btn ghost" type="button" id="random-dials">Pick three random numbers</button></div>
+    <p class="hint">The dials add little on their own: there are a million possible settings, which a computer could try quickly. They are an extra layer. The real strength is in the two passwords.</p>
+  </section>
+
+  <section aria-labelledby="h-pws">
+    <h2 id="h-pws">2. Choose two different passwords</h2>
+    <p>Make each one at least 12 characters. A few random words work best, like <i>velvet ladder orbit cactus</i>: long, easy to type and hard to guess. Use passwords you do not use anywhere else, and not the site's name.</p>
+    <div class="pws">
+      <div class="pw" data-pw="1">
+        <div class="field"><label class="micro" for="p1">Password 1</label><div class="join"><input id="p1" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" data-show="p1">Show</button></div></div>
+        <div class="field"><label class="micro" for="p1b">Password 1 again</label><div class="join"><input id="p1b" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div></div>
+        <p class="check" id="c1" aria-live="polite"></p>
+        <div class="row"><button class="btn ghost" type="button" data-suggest="1">Suggest one for me</button></div>
+      </div>
+      <div class="pw" data-pw="2">
+        <div class="field"><label class="micro" for="p2">Password 2</label><div class="join"><input id="p2" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" data-show="p2">Show</button></div></div>
+        <div class="field"><label class="micro" for="p2b">Password 2 again</label><div class="join"><input id="p2b" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div></div>
+        <p class="check" id="c2" aria-live="polite"></p>
+        <div class="row"><button class="btn ghost" type="button" data-suggest="2">Suggest one for me</button></div>
+      </div>
+    </div>
+    <p class="hint">Capital letters count. Spaces at the start and end are ignored, and several spaces in a row count as one.</p>
+  </section>
+
+  <section aria-labelledby="h-make">
+    <h2 id="h-make">3. Make the codes</h2>
+    <div class="row"><button class="btn big" type="submit" id="make">Make the codes</button></div>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    <div id="out" hidden>
+      <div class="summary"><b>Your combination is ready</b><span id="sum-dials"></span> <span>and your two passwords</span></div>
+      <div class="codes">
+        <div class="code-row"><label class="micro" for="o-salt">VAULT_SALT</label><div class="join"><input id="o-salt" readonly><button type="button" data-copy="o-salt">Copy</button></div></div>
+        <div class="code-row"><label class="micro" for="o-hash">VAULT_HASH</label><div class="join"><input id="o-hash" readonly><button type="button" data-copy="o-hash">Copy</button></div></div>
+        <div class="code-row"><label class="micro" for="o-key">VAULT_KEY</label><div class="join"><input id="o-key" readonly><button type="button" data-copy="o-key">Copy</button></div></div>
+      </div>
+      <div class="row"><button class="btn ghost" type="button" id="copy-all">Copy all three at once</button><span class="hint" id="copied" aria-live="polite"></span></div>
+      <p class="hint">"Copy all three at once" is for Netlify's "Import from a .env file", which takes all three in one go.</p>
+    </div>
+  </section>
+  </form>
+
+  <section aria-labelledby="h-netlify">
+    <h2 id="h-netlify">4. Put the codes into Netlify</h2>
+    <ol class="steps">
+      <li>Sign in at app.netlify.com and open the zspan site.</li>
+      <li>Go to <b>Site configuration</b>, then <b>Environment variables</b>. (Newer screens call it <b>Project configuration</b>.)</li>
+      <li>Click <b>Add a variable</b>, then <b>Add a single variable</b>. For <b>Key</b> type <code>VAULT_SALT</code>, and for <b>Value</b> paste the VAULT_SALT code. If you see <b>Contains secret values</b>, tick it. Leave the scopes on <b>All scopes</b> (or make sure <b>Functions</b> is ticked). Click <b>Create variable</b>.</li>
+      <li>Do the same for <code>VAULT_HASH</code> and <code>VAULT_KEY</code>. Changing the combination? Open each existing variable, choose <b>Edit</b>, and paste the new value instead.</li>
+      <li>Go to <b>Deploys</b>, click <b>Trigger deploy</b>, then <b>Deploy site</b> (newer screens say <b>Deploy project</b>). Netlify only reads the new codes when the site is deployed again: wait until it says <b>Published</b>.</li>
+      <li>Open your site's <code>/vault/</code> page and try the combination.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-safe">
+    <h2 id="h-safe">5. Keep the combination safe</h2>
+    <ul class="plain">
+      <li>Write the three numbers and both passwords on paper and keep it somewhere safe.</li>
+      <li>Never send the combination in a chat, text or email, and never type it anywhere except the vault page.</li>
+      <li>Close this page when you are done.</li>
+      <li>Forgot it, or think someone saw it? Make a new combination here and replace all three values in Netlify. That also closes the editor on every computer that opened it with the old one.</li>
+    </ul>
+    <p class="hint">An honest word: nothing online is literally unhackable. The vault is strong because guessing it means getting all five parts right at once, with no hint about which part was wrong, and only 5 tries every 15 minutes. That strength comes from long passwords. Behind the vault, publishing still needs a GitHub sign-in with two-step verification.</p>
+  </section>
+</main>
+<script>
+(function () {
+  'use strict';
+  // ---- The same rules as lib/vault-core.mjs (keep them identical) ----
+  var VERSION = 'zspan-vault-1';
+  var ITERATIONS = 600000;
+  function normalizePassword(value) {
+    return String(value == null ? '' : value)
+      .normalize('NFC')
+      .replace(/[\u00AD\u180E\u200B-\u200D\u2060\uFEFF]/g, '')
+      .replace(/[\s\u0000-\u001F\u007F-\u009F]+/g, ' ')
+      .trim();
+  }
+  function encodeCombination(dials, passwords) {
+    return JSON.stringify([VERSION, dials[0], dials[1], dials[2], normalizePassword(passwords[0]), normalizePassword(passwords[1])]);
+  }
+  function toB64url(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function hashCombination(dials, passwords, salt, iterations) {
+    var subtle = window.crypto.subtle;
+    return subtle.importKey('raw', new TextEncoder().encode(encodeCombination(dials, passwords)), 'PBKDF2', false, ['deriveBits'])
+      .then(function (key) { return subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iterations }, key, 256); })
+      .then(function (bits) { return new Uint8Array(bits); });
+  }
+  // --------------------------------------------------------------------
+
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('setup');
+  var canHash = !!(window.crypto && window.crypto.subtle && window.crypto.getRandomValues && window.TextEncoder && String.prototype.normalize);
+  if (!canHash) { $('old-browser').hidden = false; $('make').disabled = true; }
+
+  // A fair random whole number from 0 to n - 1
+  function randomBelow(n) {
+    var limit = Math.floor(4294967296 / n) * n, x = new Uint32Array(1);
+    do { window.crypto.getRandomValues(x); } while (x[0] >= limit);
+    return x[0] % n;
+  }
+
+  $('random-dials').addEventListener('click', function () {
+    ['d1', 'd2', 'd3'].forEach(function (id) { $(id).value = String(randomBelow(100) + 1); });
+    say('');
+  });
+
+  // Plain words for suggested passwords: four picked at random from this list
+  var WORDS = Array.from(new Set(('acorn actor adobe album alley amber anchor angle ankle anvil apple apricot apron arena armor arrow aspen atlas attic autumn avocado ' +
+    'badge badger bagel baker balcony ballet bamboo banana banjo barley barrel basil basket beacon beagle beaker beaver bedrock beetle bench beret berry bicycle biscuit bison ' +
+    'blanket blender blimp blossom boat bobcat bongo bonnet border bottle boulder bowl branch bread breeze brick bridge brook bronze broom bubble bucket buffalo bugle bundle bunny ' +
+    'burger butter button cabbage cabin cable cactus camel camera candle canoe canvas canyon captain caramel carbon cargo carpet carrot cashew castle catalog cedar cello cereal ' +
+    'chair chalk channel chapel cherry chess chestnut chimney chorus cider cinema circle citrus clam clarinet clay cliff clock cloud clover coach coast cobalt cobra cocoa coconut ' +
+    'coffee comet compass concert condor copper coral cornet cotton cougar cowboy coyote crab cradle crane crater crayon crepe cricket crown crystal cumin cupcake curtain cushion ' +
+    'dahlia daisy dancer dawn deer delta denim desert diamond diary dingo dinner dolphin domino donkey donut dragon drawer drum duck dune eagle easel echo eclipse elbow elephant ' +
+    'ember emerald engine envelope falcon feather fence ferret ferry fiddle field finch fjord flag flame flamingo flannel flint flute fondue forest fossil fountain fox frost ' +
+    'galaxy garden garlic gazelle gecko geyser ginger giraffe glacier glove goat gondola goose gopher gorilla granite grape gravel gravy guitar gull hammer hamster harbor harp ' +
+    'harvest hazel hedge heron hickory hippo hobby honey hornet horse hotel hummus husky igloo iguana island ivory jacket jaguar jasmine jelly jigsaw jungle kale kayak kazoo ' +
+    'kernel kettle kimono kitten kiwi koala ladder ladle lagoon lake lantern laptop lava lemon lemur lentil leopard lettuce lilac lily lime linen lion lizard llama lobster locket ' +
+    'lotus lumber lynx macaw magnet mammoth mango maple marble marigold market marmot meadow melon meteor minnow mint mirror mitten mocha monkey moose mosaic moss motor muffin ' +
+    'mural museum mustard napkin narwhal nectar needle nest noodle nutmeg oak oasis oatmeal ocean ocelot octopus olive onion opal orange orbit orchard orchid otter oven owl ' +
+    'oyster paddle pancake panda panther papaya paper parade parrot parsley pasta peach peacock peanut pear pebble pecan pelican penguin pepper piano pickle pigeon pillow pine ' +
+    'pirate pizza planet plaza plum pocket poem polar pony popcorn poppy potato pottery prairie puffin pumpkin puppet puzzle quail quartz quiche quilt quokka rabbit raccoon radar ' +
+    'radio radish raft raisin raven reef reindeer rhubarb ribbon rice river robin rocket rose ruby saddle saffron sailor salmon sandal sapphire sardine satin saucer scallop scarf ' +
+    'scooter seal season seed sequoia shadow shell sherbet ship shovel shrimp silver singer skate sketch sled slipper sloth snail soap socket sofa sorbet sparrow spice spider ' +
+    'spinach sponge spoon spruce squash squid stable stamp statue stone stork stove straw stream sugar summer sunset swan sweater syrup table tablet taco tango tapir teapot tent ' +
+    'thimble thistle thunder tiger timber toast tomato topaz torch tortoise toucan tower tractor trail train trumpet truffle tulip tuna tundra tunnel turkey turnip turtle tuxedo ' +
+    'umbrella unicorn valley vanilla velvet violet violin volcano vulture waffle wagon walnut walrus wasabi wave weasel whale wheat whistle willow window winter wizard wolf wombat ' +
+    'yacht yak yarn yogurt zebra zipper brave calm clever cozy crisp eager fancy gentle golden humble jolly lively lucky mellow merry mighty noble polite proud quick quiet rapid ' +
+    'rustic shiny smooth sunny swift tidy tiny vivid warm witty').split(/\s+/).filter(function (w) { return /^[a-z]{3,8}$/.test(w); })));
+
+  function suggestion() {
+    var out = [];
+    for (var i = 0; i < 4; i++) out.push(WORDS[randomBelow(WORDS.length)]);
+    return out.join(' ');
+  }
+
+  // Show / Hide
+  Array.prototype.forEach.call(document.querySelectorAll('[data-show]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-show');
+      var show = $(id).type === 'password';
+      [$(id), $(id + 'b')].forEach(function (el) { el.type = show ? 'text' : 'password'; });
+      btn.textContent = show ? 'Hide' : 'Show';
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-suggest]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var n = btn.getAttribute('data-suggest'), words = suggestion();
+      $('p' + n).value = words;
+      $('p' + n + 'b').value = words;
+      $('p' + n).type = 'text';
+      $('p' + n + 'b').type = 'text';
+      document.querySelector('[data-show="p' + n + '"]').textContent = 'Hide';
+      check('1');
+      check('2');
+      say('');
+    });
+  });
+
+  // Live checks under each password: long enough, typed the same twice, not the same as the other one
+  var COMMON = /password|passwort|zspan|qwerty|123456|letmein|iloveyou|admin/i;
+  function problem(n) {
+    var a = normalizePassword($('p' + n).value), b = normalizePassword($('p' + n + 'b').value);
+    var other = normalizePassword($('p' + (n === '1' ? '2' : '1')).value);
+    if (!a) return 'Type password ' + n + '.';
+    if (a.length < 12) return 'Password ' + n + ' is ' + a.length + (a.length === 1 ? ' character' : ' characters') + ' long. Use at least 12.';
+    if (!b) return 'Type password ' + n + ' again in the box under it.';
+    if (a !== b) return 'The two entries for password ' + n + ' are not the same. Type them again.';
+    if (other && a === other) return 'Password 1 and password 2 are the same. Use two different passwords.';
+    if (COMMON.test(a)) return 'Avoid the site\'s name and common words like "password" or "admin".';
+    return '';
+  }
+  function check(n) {
+    var el = $('c' + n), p = problem(n), typed = $('p' + n).value || $('p' + n + 'b').value;
+    if (!typed) { el.className = 'check'; el.textContent = ''; return; }
+    el.className = 'check ' + (p ? 'bad' : 'good');
+    el.textContent = p || 'Good: long enough, and both entries match.';
+  }
+  ['1', '2'].forEach(function (n) {
+    ['p' + n, 'p' + n + 'b'].forEach(function (id) {
+      $(id).addEventListener('input', function () { check('1'); check('2'); });
+    });
+  });
+
+  function say(text, bad) {
+    var m = $('msg');
+    m.className = 'msg' + (bad ? ' bad' : '');
+    m.textContent = text || '';
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!canHash) return;
+    var dials = [];
+    for (var i = 1; i <= 3; i++) {
+      var raw = $('d' + i).value.trim(), d = Number(raw);
+      if (!/^\d{1,3}$/.test(raw) || d < 1 || d > 100) { say('Dial ' + i + ' needs a whole number from 1 to 100.', true); $('d' + i).focus(); return; }
+      dials.push(d);
+    }
+    for (var n = 1; n <= 2; n++) {
+      var p = problem(String(n));
+      if (p) { say(p, true); $('p' + n).focus(); return; }
+    }
+    var passwords = [$('p1').value, $('p2').value];
+    var salt = window.crypto.getRandomValues(new Uint8Array(16));
+    var key = window.crypto.getRandomValues(new Uint8Array(32));
+    $('make').disabled = true;
+    say('Making the codes. This takes a moment.');
+    hashCombination(dials, passwords, salt, ITERATIONS).then(function (hash) {
+      $('o-salt').value = toB64url(salt);
+      $('o-hash').value = 'pbkdf2-sha256.' + ITERATIONS + '.' + toB64url(hash);
+      $('o-key').value = toB64url(key);
+      $('sum-dials').textContent = 'Dials ' + dials.join(', ');
+      $('out').hidden = false;
+      $('make').disabled = false;
+      $('make').textContent = 'Make new codes';
+      say('Done. Copy each code into Netlify (step 4). Making the codes again gives different codes for the same combination; either set works, as long as all three come from the same go.');
+      $('out').scrollIntoView({ block: 'nearest' });
+    }).catch(function () {
+      $('make').disabled = false;
+      say('Something went wrong while making the codes. Reload this page and try again.', true);
+    });
+  });
+
+  // Copy buttons
+  function copyText(text, done) {
+    var settled = false;
+    var finish = function (ok) { if (!settled) { settled = true; done(ok); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      // If the browser neither copies nor refuses within a second, copy the old way.
+      var guard = setTimeout(function () { finish(fallback(text)); }, 1000);
+      navigator.clipboard.writeText(text).then(function () { clearTimeout(guard); finish(true); }, function () { clearTimeout(guard); finish(fallback(text)); });
+    } else finish(fallback(text));
+  }
+  function fallback(text) {
+    var t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.appendChild(t);
+    t.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    t.remove();
+    return ok;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var input = $(btn.getAttribute('data-copy'));
+      copyText(input.value, function (ok) {
+        btn.textContent = ok ? 'Copied' : 'Select it';
+        if (!ok) input.select();
+        setTimeout(function () { btn.textContent = 'Copy'; }, 2500);
+      });
+    });
+  });
+  $('copy-all').addEventListener('click', function () {
+    var text = 'VAULT_SALT=' + $('o-salt').value + '\nVAULT_HASH=' + $('o-hash').value + '\nVAULT_KEY=' + $('o-key').value + '\n';
+    copyText(text, function (ok) {
+      $('copied').textContent = ok ? 'Copied all three.' : 'Copying did not work here. Copy each code with its own button instead.';
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@
 // On phones it reads headline first: a low wide lead picture, More coverage, three live updates, then the rest.
 const h = require('../lib/h');
 const sectionKit = require('./section'); // topRow, pack, rail: shared with the section pages
-const { esc, url, time, storyCard, videoCard } = h;
+const { esc, url, time, storyCard, videoCard, t } = h;
 
 const SHOW_AD_SLOT = true; // the grey "Advertisement" box in the side rail. Set to false to take it off the page.
 
@@ -63,12 +63,12 @@ function top(site, lead, more, moreLabel, grid) {
   const add = (label, href) => { if (label && href && links.length < 6 && !links.some((l) => l.label === label || l.href === href)) links.push({ label, href }); };
   if (lead) for (const t of list(lead.topics)) add(t.name, url.topic(t));
   for (const t of list(site.trending)) add(t && t.label, t && t.href);
-  const head = sectionKit.topRow({ name: 'Top stories', links, linksLabel: 'In the news' });
+  const head = sectionKit.topRow({ name: t('Top stories'), links, linksLabel: t('In the news') });
   const main = lead
     ? sectionKit.pack(site, lead, more, { id: 'hm-lead', label: moreLabel })
-    : '<section class="hm-empty" aria-label="Top story"><p>No stories yet. Check back soon.</p></section>';
+    : `<section class="hm-empty" aria-label="${esc(t('Top story'))}"><p>${t('No stories yet. Check back soon.')}</p></section>`;
   const cards = grid.length >= 3
-    ? `<section class="sx-block hm-front-grid" aria-labelledby="hm-grid-h"><h2 class="sx-label" id="hm-grid-h">More top stories</h2><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>`
+    ? `<section class="sx-block hm-front-grid" aria-labelledby="hm-grid-h"><h2 class="sx-label" id="hm-grid-h">${t('More top stories')}</h2><div class="sx-grid">${grid.map((a) => storyCard(site, a, 'std', { ratio: '4x3' })).join('')}</div></section>`
     : '';
   // Live coverage has its own lavender strip under this block, so the side column only carries the updates and the ad.
   const side = sectionKit.rail(site, { briefs: {}, events: [] });
@@ -91,7 +91,7 @@ function liveStrip(site) {
   }
   const events = url.event ? list(site.liveEvents).filter((e) => e && e.slug && (e.short || e.title)).slice(0, 2) : [];
   if (!events.length) return '';
-  return `<div class="wrap hm-slot hm-slot-live"><ul class="hm-livebar" aria-label="Live coverage">${events.map((e) => `<li><a href="${url.event(e)}"><span class="hm-livebar-tag"><i aria-hidden="true"></i>Live</span><strong>${esc(e.short || e.title)}</strong>${e.updated ? `<span class="hm-livebar-time">Updated ${time(e.updated)}</span>` : ''}<span class="hm-livebar-go" aria-hidden="true">→</span></a></li>`).join('')}</ul></div>`;
+  return `<div class="wrap hm-slot hm-slot-live"><ul class="hm-livebar" aria-label="${esc(t('Live coverage'))}">${events.map((e) => `<li><a href="${url.event(e)}"><span class="hm-livebar-tag"><i aria-hidden="true"></i>${t('Live')}</span><strong>${esc(e.short || e.title)}</strong>${e.updated ? `<span class="hm-livebar-time">${t('Updated')} ${time(e.updated)}</span>` : ''}<span class="hm-livebar-go" aria-hidden="true">→</span></a></li>`).join('')}</ul></div>`;
 }
 
 // 4. Watch. lib/watch draws the band; this one stands in if it is missing or fails: a lavender band with one big
@@ -106,21 +106,21 @@ function watch(site) {
   const videos = list(site.videos).filter((v) => v && v.id && v.title);
   const full = videos.filter((v) => v.kind !== 'short').slice(0, FULL);
   const shorts = videos.filter((v) => v.kind === 'short').slice(0, SHORTS);
-  const title = live.title || `${site.name} Live`;
+  const title = live.title || t('{name} Live', { name: site.name });
   const liveFirst = live.on || !full.length; // the stream is the big picture when it is on (or when there is no video yet)
   const big = liveFirst ? null : full[0];
   const rest = liveFirst ? full.slice(0, 3) : full.slice(1);
 
   const liveCard = `<a class="hm-live" href="${url.live()}">
-<span class="hm-live-screen">${live.on ? '<span class="hm-live-badge is-on"><i aria-hidden="true"></i>Live</span>' : '<span class="hm-live-badge">Live 24/7 · Coming soon</span>'}<span class="hm-live-play" aria-hidden="true"></span><span class="hm-live-mark${title.length > 16 ? ' is-long' : ''}" aria-hidden="true">${esc(title)}</span></span>
-<span class="hm-live-body"><strong class="hm-live-title">${esc(title)}</strong><span class="hm-live-note">${esc(live.on ? (live.now || 'On air now. The news, around the clock.') : (live.note || 'Our 24/7 stream is on its way.'))}</span><span class="more hm-live-cta">${live.on ? 'Watch live' : 'Go to the live page'} ${arrow}</span></span>
+<span class="hm-live-screen">${live.on ? `<span class="hm-live-badge is-on"><i aria-hidden="true"></i>${t('Live')}</span>` : `<span class="hm-live-badge">${t('Live 24/7 · Coming soon')}</span>`}<span class="hm-live-play" aria-hidden="true"></span><span class="hm-live-mark${title.length > 16 ? ' is-long' : ''}" aria-hidden="true">${esc(title)}</span></span>
+<span class="hm-live-body"><strong class="hm-live-title">${esc(title)}</strong><span class="hm-live-note">${esc(live.on ? (live.now || t('On air now. The news, around the clock.')) : (live.note || t('Our 24/7 stream is on its way.')))}</span><span class="more hm-live-cta">${live.on ? t('Watch live') : t('Go to the live page')} ${arrow}</span></span>
 </a>`;
   const hero = big ? `<div class="hm-feat">${videoCard(site, big, 'std')}</div>` : `<div class="hm-feat hm-feat-live">${liveCard}</div>`;
-  const side = rest.length ? `<div class="hm-watch-list"><p class="hm-label">${big ? 'Up next' : 'Latest video'}</p>${rest.map((v) => videoCard(site, v, 'std')).join('')}</div>` : '';
-  const row = shorts.length ? `<div class="hm-shorts"><h3 class="hm-shorts-h" id="hm-shorts-h">Shorts</h3><ul class="hm-shorts-row" role="list" aria-labelledby="hm-shorts-h">${shorts.map((v) => `<li>${videoCard(site, v, 'short')}</li>`).join('')}</ul></div>` : '';
+  const side = rest.length ? `<div class="hm-watch-list"><p class="hm-label">${big ? t('Up next') : t('Latest video')}</p>${rest.map((v) => videoCard(site, v, 'std')).join('')}</div>` : '';
+  const row = shorts.length ? `<div class="hm-shorts"><h3 class="hm-shorts-h" id="hm-shorts-h">${t('Shorts')}</h3><ul class="hm-shorts-row" role="list" aria-labelledby="hm-shorts-h">${shorts.map((v) => `<li>${videoCard(site, v, 'short')}</li>`).join('')}</ul></div>` : '';
 
   return `<section class="hm-watch hm-slot hm-slot-band" aria-labelledby="hm-watch-h"><div class="wrap">
-<header class="hm-watch-head"><h2 id="hm-watch-h">Watch</h2><p class="hm-watch-links"><a class="btn btn-ghost hm-watch-live${live.on ? ' is-on' : ''}" href="${url.live()}"><i aria-hidden="true"></i>${live.on ? 'Live now' : 'Live 24/7'}</a><a class="btn" href="${url.videos()}">All video ${arrow}</a></p></header>
+<header class="hm-watch-head"><h2 id="hm-watch-h">${t('Watch|heading')}</h2><p class="hm-watch-links"><a class="btn btn-ghost hm-watch-live${live.on ? ' is-on' : ''}" href="${url.live()}"><i aria-hidden="true"></i>${live.on ? t('Live now') : t('Live 24/7')}</a><a class="btn" href="${url.videos()}">${t('All video')} ${arrow}</a></p></header>
 <div class="hm-watch-top${side ? '' : ' hm-watch-solo'}">${hero}${side}</div>
 ${row}
 </div></section>`;
@@ -134,20 +134,20 @@ function pack(site, g, { folded = false } = {}) {
   const more = rest.slice(0, PKG_MORE);
   const topics = typeof site.sectionTopics === 'function' ? topicLinks(list(site.sectionTopics(s.id))).slice(0, 5) : [];
   return `<section class="hm-pkg${folded ? ' hm-fold' : ''}" aria-labelledby="hm-s-${esc(s.id)}">
-<header class="sx-top hm-sec-top"><div class="sx-top-row"><h2 class="sx-name hm-sec-name" id="hm-s-${esc(s.id)}"><a href="${url.section(s.id)}">${esc(s.name)}</a></h2>${topics.length ? `<ul class="sx-sub" aria-label="${esc(s.name)} topics">${topics.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}</div></header>
+<header class="sx-top hm-sec-top"><div class="sx-top-row"><h2 class="sx-name hm-sec-name" id="hm-s-${esc(s.id)}"><a href="${url.section(s.id)}">${esc(s.name)}</a></h2>${topics.length ? `<ul class="sx-sub" aria-label="${esc(t('{name} topics', { name: s.name }))}">${topics.map((l) => `<li><a href="${esc(l.href)}">${esc(l.label)}</a></li>`).join('')}</ul>` : ''}</div></header>
 ${sectionKit.pack(site, first, more, { id: `hm-p-${s.id}`, tag: 'h3', eager: false })}
-${go('hm-pkg-all', url.section(s.id), `More ${esc(s.name)}`)}
+${go('hm-pkg-all', url.section(s.id), esc(t('More {name}', { name: s.name })))}
 </section>`;
 }
 
 // The side rail beside the packages: the most read list and one ad slot.
 function sideRail(site, rows) {
   const most = list(site.front).slice(0, MOST_READ);
-  const read = most.length >= 2 ? `<section class="hm-most" aria-labelledby="hm-most-h">${blockHead('hm-most-h', 'Most read')}<ol>${most.map((a) => `<li><a href="${url.story(a)}">${esc(a.title)}</a></li>`).join('')}</ol></section>` : '';
-  const ad = SHOW_AD_SLOT ? '<div class="hm-ad"><p class="hm-ad-label">Advertisement</p><div class="hm-ad-box"></div></div>' : '';
+  const read = most.length >= 2 ? `<section class="hm-most" aria-labelledby="hm-most-h">${blockHead('hm-most-h', t('Most read'))}<ol>${most.map((a) => `<li><a href="${url.story(a)}"${h.lang(a)}>${esc(a.title)}</a>${h.enTag(a)}</li>`).join('')}</ol></section>` : '';
+  const ad = SHOW_AD_SLOT ? `<div class="hm-ad"><p class="hm-ad-label">${t('Advertisement')}</p><div class="hm-ad-box"></div></div>` : '';
   if (!read && !ad) return '';
   // --hm-rows tells the grid how many packages the rail runs beside.
-  return `<aside class="hm-side" style="--hm-rows:${rows}" aria-label="${read ? 'Most read' : 'Advertisement'}"><div class="hm-side-in">${read}${ad}</div></aside>`;
+  return `<aside class="hm-side" style="--hm-rows:${rows}" aria-label="${esc(read ? t('Most read') : t('Advertisement'))}"><div class="hm-side-in">${read}${ad}</div></aside>`;
 }
 
 function packages(site, used) {
@@ -164,7 +164,7 @@ function packages(site, used) {
   // It is a checkbox and its label, so it works without a script; wide screens never see it.
   const foldAt = groups.length - PHONE_SECTIONS >= 2 ? PHONE_SECTIONS : -1;
   const side = sideRail(site, groups.length);
-  const sw = foldAt < 0 ? '' : `<input class="hm-fold-box" type="checkbox" id="hm-fold"><label class="btn hm-fold-btn" for="hm-fold">Show ${groups.length - foldAt} more sections</label>`;
+  const sw = foldAt < 0 ? '' : `<input class="hm-fold-box" type="checkbox" id="hm-fold"><label class="btn hm-fold-btn" for="hm-fold">${t('Show {n} more sections', { n: groups.length - foldAt })}</label>`;
   const drawn = groups.map((g, i) => pack(site, g, { folded: foldAt >= 0 && i >= foldAt }));
   // On wide screens the rail is placed beside the first package by the grid, wherever it sits in the page.
   // In one column (tablets and phones) it reads after the first few sections, just before the switch.
@@ -180,12 +180,12 @@ module.exports = function (site, layout) {
   const front = list(site.front);
   const lead = front[0];
   const used = new Set(); // stories already on the page
-  let more = [], moreLabel = 'More coverage';
+  let more = [], moreLabel = t('More coverage');
   if (lead) {
     used.add(lead.slug);
     more = relatedTo(site, lead, MORE);
     if (more.length < 2) { // nothing much related yet: fill the column with the next top stories instead
-      moreLabel = 'More top stories';
+      moreLabel = t('More top stories');
       more = [...more, ...front.filter((a) => a.slug !== lead.slug && !more.includes(a))].slice(0, 3);
     }
     more.forEach((a) => used.add(a.slug));
@@ -196,5 +196,5 @@ module.exports = function (site, layout) {
   grid.forEach((a) => used.add(a.slug));
 
   const body = [top(site, lead, more, moreLabel, grid), liveStrip(site), watch(site), packages(site, used)].filter(Boolean).join('\n');
-  return [{ path: 'index.html', html: layout(site, { title: '', description: site.description, path: '/', body, active: 'home', image: (lead && lead.image) || '' }) }];
+  return [{ path: 'index.html', html: layout(site, { title: '', description: site.description, path: url.home(), body, active: 'home', image: (lead && lead.image) || '' }) }];
 };

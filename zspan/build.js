@@ -54,25 +54,95 @@ const blocks = (list) => (Array.isArray(list) ? list.map(block).filter((b) => b 
 // Lists of short text from the editor can come back as [{ text }] instead of ['...'].
 const texts = (list) => (Array.isArray(list) ? list.map((i) => (typeof i === 'string' ? i : i && (i.text || i.point)) || '').filter(Boolean) : list);
 
-function load() {
-  const site = read('content/site.json');
+// zspañol, the Spanish edition (/es/). content/es/ holds Spanish versions of the words only, under the same file names
+// as content/ (content/es/articles/<url-name>.json and so on). Each is laid over its English twin, so pictures, times,
+// videos, links and anything not translated come from English and stay in step as the founders publish.
+// Never taken from a Spanish file: the fields below (what a thing is, when, where it links, which picture or video).
+const KEEP_ENGLISH = new Set(['slug', 'id', 'url', 'href', 'link', 'section', 'tags', 'format', 'featured', 'event', 'story', 'stories', 'videoId',
+  'published', 'updated', 'started', 'time', 'date', 'status', 'kind', 'breaking', 'draft', 'hidden', 'duration', 'on', 'sample', 'loop',
+  'src', 'hlsUrl', 'youtubeId', 'vimeoId', 'embedUrl', 'captions', 'image', 'imageCredit', 'poster', 'posterCredit']);
+// Lists matched by name (in the English order) rather than by position.
+const MATCH = { sections: ['id'], trending: ['topic', 'href'], entries: ['id', 'time'], schedule: ['time'] };
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const topicMap = (x) => (Array.isArray(x) ? Object.fromEntries(x.filter(Boolean).map((t) => [String(t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), t.name])) : isObj(x) ? x : {});
+function over(en, es, field = '') {
+  if (es == null) return en;
+  if (field === 'body') return mediaFromEnglish(blocks(en), blocks(es));
+  if (field === 'topicNames') return { ...topicMap(en), ...topicMap(es) };
+  if (Array.isArray(en) && Array.isArray(es) && en.length && en.every(isObj) && es.every(isObj)) {
+    const key = (MATCH[field] || []).find((k) => es.some((x) => x[k] != null));
+    if (key) {
+      const mine = new Map(es.filter((x) => x[key] != null).map((x) => [String(x[key]), x]));
+      return en.map((x) => (x[key] != null && mine.has(String(x[key])) ? over(x, mine.get(String(x[key]))) : x));
+    }
+    return en.map((x, i) => (i < es.length ? over(x, es[i]) : x)); // by position: sources, corrections
+  }
+  if (isObj(en) && isObj(es)) {
+    const out = { ...en };
+    for (const k of Object.keys(es)) if (!KEEP_ENGLISH.has(k)) out[k] = over(en[k], es[k], k);
+    // Words about a picture only while it is the same picture (a new English picture keeps its English words).
+    for (const [pic, words] of [['image', ['imageAlt', 'imageCaption']], ['poster', ['posterAlt']]]) {
+      if (es[pic] !== en[pic]) for (const w of words) if (w in es) { if (w in en) out[w] = en[w]; else delete out[w]; }
+    }
+    return out;
+  }
+  return Array.isArray(en) && !Array.isArray(es) ? en : es;
+}
+// A Spanish story body is used as written, but each picture or video in it comes from the English body (the same kind,
+// in the same order), so a picture swapped in English is swapped in Spanish too. Its Spanish caption and alt text
+// are kept while it is the same picture or video.
+const MEDIA = ['video', 'image', 'youtube', 'vimeo', 'embed'];
+const mediaKind = (b) => (isObj(b) ? MEDIA.find((k) => b[k]) || '' : '');
+function mediaFromEnglish(en, es) {
+  const pool = {}, seen = {};
+  for (const b of en) { const k = mediaKind(b); if (k) (pool[k] = pool[k] || []).push(b); }
+  return es.map((b) => {
+    const k = mediaKind(b);
+    if (!k) return b;
+    seen[k] = (seen[k] || 0) + 1;
+    const twin = (pool[k] || [])[seen[k] - 1];
+    if (!twin) return null; // the English story no longer has it
+    if (String(twin[k]) !== String(b[k])) return twin;
+    const out = { ...twin };
+    for (const w of ['alt', 'caption']) if (typeof b[w] === 'string' && b[w].trim()) out[w] = b[w];
+    return out;
+  }).filter(Boolean);
+}
+
+function load(lang = 'en') {
+  const es = lang === 'es';
+  const i18n = require('./lib/i18n');
+  // In Spanish: the Spanish file laid over the English one. `mark`: note when there is none (shown with "En inglés").
+  const spanish = (rel, en, mark) => {
+    if (!es) return en;
+    const f = path.join(contentDir, 'es', rel);
+    if (!fs.existsSync(f)) { if (mark && en) en.inEnglish = true; return en; }
+    try { return over(en, JSON.parse(fs.readFileSync(f, 'utf8'))); } catch (e) { console.warn(`content/es/${rel}: could not be read (${e.message}), so the English is shown.`); if (mark && en) en.inEnglish = true; return en; }
+  };
+  const local = es ? i18n.localize : (p) => p; // links to our own pages stay inside /es/ in Spanish
+  const site = spanish('site.json', read('content/site.json'));
+  site.lang = lang;
   const dir = inContent('content/articles');
-  site.articles = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ slug: f.replace(/\.json$/, ''), ...read('content/articles/' + f) }))
+  site.articles = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => spanish('articles/' + f, { slug: f.replace(/\.json$/, ''), ...read('content/articles/' + f) }, true))
     .filter((a) => !isDraft(a))
-    .map((a) => ({ ...a, body: blocks(a.body), keyPoints: texts(a.keyPoints), unknowns: texts(a.unknowns), tags: texts(a.tags) || [] }))
+    .map((a) => ({ ...a, body: blocks(a.body), keyPoints: texts(a.keyPoints), unknowns: texts(a.unknowns), tags: texts(a.tags) || [],
+      ...(es && Array.isArray(a.sources) ? { sources: a.sources.map((s) => (isObj(s) && s.url ? { ...s, url: local(s.url) } : s)) } : {}) }))
     .sort((a, b) => new Date(b.updated || b.published) - new Date(a.updated || a.published));
-  site.briefs = readList('briefs').filter((b) => !isDraft(b) && b.text && b.time)
-    .map((b) => ({ ...b, id: String(b.id || b._file || shortHash(b.time + b.text)) }))
+  // One file per item: the Spanish file has the same name (content/es/briefs/<name>.json).
+  const perFile = (kind) => (x) => (x._file ? spanish(`${kind}/${x._file}.json`, x, true) : (es && (x.inEnglish = true), x));
+  site.briefs = readList('briefs').map(perFile('briefs')).filter((b) => !isDraft(b) && b.text && b.time)
+    .map((b) => ({ ...b, id: String(b.id || b._file || shortHash(b.time + b.text)), ...(es && b.link ? { link: local(b.link) } : {}) }))
     .sort((a, b) => new Date(b.time) - new Date(a.time));
-  site.videos = readList('videos').filter((v) => !isDraft(v))
+  site.videos = readList('videos').map(perFile('videos')).filter((v) => !isDraft(v))
     .map((v) => ({ ...v, id: String(v.id || v._file) }))
     .sort((a, b) => new Date(b.published) - new Date(a.published));
   for (const x of [...site.briefs, ...site.videos]) delete x._file;
-  site.live = read('content/live.json');
+  site.live = spanish('live.json', read('content/live.json'));
   // Live coverage of one event (AP-style live updates pages): content/events/<url-name>.json
   const evDir = inContent('content/events');
   site.events = (fs.existsSync(evDir) ? fs.readdirSync(evDir) : []).filter((f) => f.endsWith('.json')).map((f) => {
-    const e = { slug: f.replace(/\.json$/, ''), ...read('content/events/' + f) };
+    const e = spanish('events/' + f, { slug: f.replace(/\.json$/, ''), ...read('content/events/' + f) }, true);
+    if (es && e.next && e.next.href) e.next = { ...e.next, href: local(e.next.href) };
     e.summary = texts(e.summary); e.unknowns = texts(e.unknowns);
     e.entries = (e.entries || []).filter((x) => !isDraft(x))
       // An update without an id gets a time-based one in lib/event.js, so editing its text never changes its link.
@@ -103,7 +173,13 @@ function load() {
     }
   }
   // The trending line under the sections: live coverage first, then the topics picked in site.json.
-  site.trending = (site.trending || []).map((t) => ({ label: t.label, href: t.href || `/topic/${slugify(t.topic || t.label)}/` }));
+  site.trending = (site.trending || []).map((t) => ({ label: t.label, href: local(t.href || `/topic/${slugify(t.topic || t.label)}/`) }));
+  if (es) { // a topic with no Spanish name shows its English one: say which, so they can be added to content/es/site.json
+    let mine = {};
+    try { mine = topicMap(JSON.parse(fs.readFileSync(path.join(contentDir, 'es', 'site.json'), 'utf8')).topicNames); } catch (e) { /* no Spanish settings yet */ }
+    const left = Object.keys(site.topics).filter((s) => !mine[s]);
+    if (left.length) console.warn(`zspañol: these topics have no Spanish name yet (topicNames in content/es/site.json): ${left.join(', ')}`);
+  }
   site.sectionTopics = (id) => { const seen = new Set(); return site.articles.filter((a) => a.section === id).flatMap((a) => a.topics).filter((t) => !seen.has(t.slug) && seen.add(t.slug)); };
   // Front page order: stories with a "featured" number first (1 = the lead), then newest.
   site.front = [...site.articles].sort((a, b) => (a.featured || 99) - (b.featured || 99));
@@ -111,26 +187,43 @@ function load() {
   return site;
 }
 
+// The Spanish edition is every page again under es/, except these: the editor's lock, and files that exist once.
+const ENGLISH_ONLY = new Set(['vault.js']);
+const ONCE = new Set(['robots.txt', 'sitemap.xml']);
+
 function build() {
   for (const k of Object.keys(require.cache)) if (k.startsWith(root) && !k.includes('node_modules')) delete require.cache[k];
+  const i18n = require('./lib/i18n');
+  i18n.use('en');
   const site = load();
   fs.rmSync(out, { recursive: true, force: true });
   const t = (name) => require('./templates/' + name);
   const pages = []; // every template returns [{ path: 'story/x/index.html', html }]
-  for (const name of fs.readdirSync(path.join(root, 'templates')).filter((f) => f.endsWith('.js') && f !== 'layout.js')) {
-    const made = t(name)(site, t('layout.js'));
-    for (const p of [].concat(made || [])) { write(p.path, p.html); pages.push(p.path); }
-  }
+  // One edition: its pages, then the data its pages re-read while open (ticker, live player) without a full reload.
+  const draw = (s, prefix) => {
+    i18n.use(s.lang, s);
+    for (const name of fs.readdirSync(path.join(root, 'templates')).filter((f) => f.endsWith('.js') && f !== 'layout.js')) {
+      if (prefix && ENGLISH_ONLY.has(name)) continue;
+      const made = t(name)(s, t('layout.js'));
+      for (const p of [].concat(made || [])) { if (prefix && ONCE.has(p.path)) continue; write(prefix + p.path, p.html); pages.push(prefix + p.path); }
+    }
+    const secName = (id) => (s.sections.find((x) => x.id === id) || { name: id || '' }).name;
+    write(prefix + 'data/briefs.json', JSON.stringify(s.briefs.map((b) => ({ ...b, sectionName: secName(b.section) }))));
+    write(prefix + 'data/live.json', JSON.stringify(s.live));
+    for (const e of s.events) write(`${prefix}data/events/${e.slug}.json`, JSON.stringify(e));
+  };
+  draw(site, '');
   const css = fs.readdirSync(path.join(root, 'css')).filter((f) => f.endsWith('.css')).sort().map((f) => fs.readFileSync(path.join(root, 'css', f), 'utf8')).join('\n');
   write('site.css', css);
   copyDir(path.join(root, 'js'), path.join(out, 'js'));
   copyDir(path.join(root, 'assets'), path.join(out, 'assets'));
   copyDir(path.join(root, 'admin'), path.join(out, 'admin')); // the browser editor (Decap CMS), when present
-  // Data the pages re-read while open (ticker, live player) without a full reload.
-  const secName = (id) => (site.sections.find((x) => x.id === id) || { name: id || '' }).name;
-  write('data/briefs.json', JSON.stringify(site.briefs.map((b) => ({ ...b, sectionName: secName(b.section) }))));
-  write('data/live.json', JSON.stringify(site.live));
-  for (const e of site.events) write(`data/events/${e.slug}.json`, JSON.stringify(e));
+  // zspañol: the same site in Spanish under /es/ (content/es/ laid over content/, words from lib/i18n.js).
+  const es = load('es');
+  es.buildId = site.buildId; // one stamp for the files both editions share
+  draw(es, 'es/');
+  i18n.use('en');
+  if (i18n.missing.size) console.warn(`zspañol: ${i18n.missing.size} interface phrase(s) have no Spanish yet (add them to lib/i18n.js): ${[...i18n.missing].map((s) => JSON.stringify(s)).join(', ')}`);
   console.log(`Built ${pages.length} pages into ${path.relative(root, out) || '.'}/`);
   return pages;
 }
@@ -146,7 +239,7 @@ function serve(port = 4173) {
     let f = path.join(out, p);
     if (!f.startsWith(out)) { res.writeHead(403); return res.end(); }
     if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
-    if (!fs.existsSync(f)) { res.writeHead(404, { 'content-type': types.html }); return res.end(fs.existsSync(path.join(out, '404.html')) ? fs.readFileSync(path.join(out, '404.html')) : 'Not found'); }
+    if (!fs.existsSync(f)) { const nf = path.join(out, /^\/es\//.test(p) ? 'es/404.html' : '404.html'); res.writeHead(404, { 'content-type': types.html }); return res.end(fs.existsSync(nf) ? fs.readFileSync(nf) : 'Not found'); }
     const type = types[path.extname(f).slice(1)] || 'application/octet-stream';
     const size = fs.statSync(f).size;
     // Video players (Safari above all) ask for pieces of a file: answer byte-range requests.
@@ -162,7 +255,7 @@ function serve(port = 4173) {
     fs.createReadStream(f).pipe(res);
   }).listen(port, () => console.log(`zspan is at http://localhost:${port}`));
   let timer;
-  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
+  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'content/es', 'content/es/articles', 'content/es/events', 'content/es/briefs', 'content/es/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
 }
 
 if (require.main === module) { build(); if (process.argv.includes('--serve')) serve(Number(process.env.PORT) || 4173); }

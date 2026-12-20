@@ -119,6 +119,44 @@ For whoever looks after the code: Decap CMS 3.19.0 (MIT licence). The settings a
 `admin/editor.js` and `admin/editor.css`. When a template starts reading a new field, add it to config.yml. To try the editor
 without signing in, run `node build.js --serve`, then `npx decap-server` in the site folder, and open http://localhost:4173/admin/.
 
+## The editor's lock (the vault)
+
+Three things stand between the internet and publishing on zspan:
+
+1. **The vault** at `/vault/`: three dials (each from 1 to 100) and two passwords. The editor at `/admin/` does not even load
+   until all five are right. It never says which part was wrong, and after 5 wrong tries from one connection it locks for
+   15 minutes. Once opened it stays open on that computer for 8 hours, or until you press Lock.
+2. **GitHub sign-in.** The editor then asks you to sign in with GitHub. Turn on two-step verification for your GitHub account
+   (GitHub: Settings > Password and authentication).
+3. **Access to the repository.** Only people added to the site's GitHub repository can publish.
+
+**Set it up (once)**
+
+1. Get `tools/vault-setup.html` onto your computer: on GitHub open the zspan folder, then `tools`, then `vault-setup.html`,
+   and press "Download raw file". Open it in Chrome, Edge, Firefox or Safari. It sends nothing anywhere.
+2. Pick the three numbers and type the two passwords, each twice. Use at least 12 characters each; a few random words are
+   best ("Suggest one for me" makes some).
+3. Press **Make the codes**. You get `VAULT_SALT`, `VAULT_HASH` and `VAULT_KEY`.
+4. In Netlify open the site, then **Site configuration** (newer screens: **Project configuration**) > **Environment
+   variables**, and add each code under its name. Tick "Contains secret values" if offered, and keep the Functions scope.
+5. **Deploys > Trigger deploy > Deploy site** (or **Deploy project**). When it says Published, open `/vault/` and try it.
+
+Until those three variables are set, the vault refuses everyone (you included) and says it is not set up yet.
+
+**Change the combination (or if you forget it):** open `tools/vault-setup.html` again, make new codes, replace all three
+values in Netlify, and deploy again. This also closes the editor on every computer that opened it with the old combination.
+A forgotten combination cannot be recovered; just make a new one.
+
+**Lock:** the **Lock the editor** button (or `/vault/?lock=1`) closes the editor on that computer and makes it forget its
+GitHub sign-in there. On a shared computer, also sign out of github.com.
+
+**An honest word:** nothing online is literally unhackable. The vault is strong because a guesser has to get all five parts
+right at once, with no hint about which part was wrong, at 5 tries every 15 minutes, and the combination is only ever stored
+as a slow, salted scramble. The dials alone are weak (a computer can try a million settings quickly); the long passwords and
+two-step verification on GitHub and on the Netlify account (whoever controls Netlify controls the site) are what make it
+strong. Never share the combination in a chat, text or email, and never type it anywhere except the vault page. On your own
+computer (`node build.js --serve`) the vault does nothing: the lock only exists once the site is on Netlify.
+
 ## Newsletter
 
 The sign-up box in every footer and at `/newsletter/` works through Netlify Forms once the site is on Netlify: sign-ups appear
