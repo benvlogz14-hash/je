@@ -1,0 +1,78 @@
+/* Euclidean dark (Dec 20, Ryan: "flesh out a good dark mode, our tech one is so bad, just like light mode").
+   The same soft look as light mode (soft.css: big round cards, pill tabs, mint buttons, green for anything on), in
+   dark: a near-black page, charcoal cards, a lighter card inside a card, the pastel accents dimmed so they glow
+   softly instead of shouting. Loaded after soft.css; only for data-theme="dark" without data-night (the red HUD,
+   now called Tech, keeps night.css). CSS only, no fonts, images or scripts. */
+:root[data-theme="dark"]:not([data-night]) {
+  --bg: #0f1011;
+  --surface: #1a1b1d;
+  --surface-2: #222326;
+  --surface-3: #2b2c30;
+  --line: #2a2b2f;
+  --line-strong: #3a3c41;
+  --ink: #f1f1ee;
+  --ink-2: #b0b0aa;
+  --ink-3: #7a7a75;
+  --ink-inv: #101112;
+  --card: var(--surface);
+
+  /* Ryan, Dec 20: purples (deep, mid, light, lighter), a light pinkish coral and a light pastel yellow, so it
+     reads calm on black instead of rainbow. Every accent family maps onto those six. */
+  --teal: #b4a2f2;  --teal-soft: #251f3d;  --teal-line: #3f3566;  --teal-ink: #d6cbff;   /* main accent: light purple */
+  --lav: #d2c6ff;   --lav-soft: #2b2545;   --lav-line: #463d70;   --lav-ink: #e8e1ff;    /* lighter purple */
+  --sky: #9a86e8;   --sky-soft: #221c3a;   --sky-line: #3b3263;   --sky-ink: #cbbfff;    /* mid purple */
+  --slate: #a39fc4; --slate-soft: #211f2e; --slate-line: #393550; --slate-ink: #cfcbe6;  /* grey purple */
+  --moss: #c3b4ff;  --moss-soft: #27213f;  --moss-line: #433a6a;  --moss-ink: #e0d8ff;    /* "done / approve": light purple */
+  --coral: #f3a5a0; --coral-soft: #3a2325; --coral-line: #5d393b; --coral-ink: #fbc8c3;  /* light pinkish coral */
+  --rose: #f2afc2;  --rose-soft: #3a2430;  --rose-line: #5c3a4b;  --rose-ink: #fbcdd9;
+  --gold: #f2e2a0;  --gold-soft: #322e1d;  --gold-line: #55502f;  --gold-ink: #f8ecbd;    /* light pastel yellow */
+  --primary-bg: #3a2f6b; --primary-line: #554791;
+
+  --accent: var(--teal); --on-accent: #17122b; --accent-soft: var(--teal-soft); --accent-ink: var(--teal-ink);
+  --go: linear-gradient(135deg, #5b45b8 0%, #8a72e6 55%, #b9a8ff 100%);   /* anything switched on: deep to light purple */
+  --go-solid: #8f78ea;
+  --go-soft: #251f3d;
+  --black: #2e2c38;
+  --focus: rgba(160, 138, 240, 0.35);
+
+  --bubble-out: #2f2657; --bubble-out-ink: #efeaff; --bubble-in: #232427; --bubble-ai: #282438;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-3: 0 20px 60px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(0, 0, 0, 0.55);
+
+  --ed-bg: #0d0e0f; --ed-panel: #18191b; --ed-track: #1f2023; --ed-track-alt: #242528;
+  --clip-v: #3a2f66; --clip-v-line: #5a4b96; --clip-a: #2c2745; --clip-a-line: #4a4172; --clip-t: #4a2e3c; --clip-t-line: #8a5568; --clip-fx: #47402a; --clip-fx-line: #a89a5a;
+  color-scheme: dark;
+}
+
+/* cards: a hairline edge so charcoal cards still read on the near-black page */
+:root[data-theme="dark"]:not([data-night]) :is(.panel, .card) { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), var(--shadow-2); }
+:root[data-theme="dark"]:not([data-night]) :is(.panel .panel, .modal .panel, .drawer .panel) { box-shadow: none; }
+:root[data-theme="dark"]:not([data-night]) :is(.modal, .drawer, .menu, .toast) { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), var(--shadow-3); }
+:root[data-theme="dark"]:not([data-night]) .search-trigger { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05); }
+:root[data-theme="dark"]:not([data-night]) .stab.on { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), var(--shadow-2); }
+
+/* buttons */
+:root[data-theme="dark"]:not([data-night]) .btn:not(:is(.primary, .soft, .gold, .moss, .coral, .lav, .slate, .sky, .rose, .ghost)) { --b-bg: var(--surface-2); box-shadow: 0 0 0 1px var(--line-strong) inset; }
+:root[data-theme="dark"]:not([data-night]) .btn.moss { --b-bg: #3a2f6b; --b-fg: #e6deff; --b-line: #554791; }
+:root[data-theme="dark"]:not([data-night]) :is(.btn-group > button.on, .tab.on) { background: var(--surface); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 8px rgba(0, 0, 0, 0.4); }
+
+/* switches, chips, sliders */
+:root[data-theme="dark"]:not([data-night]) .toggle { background: #3a3c41; }
+:root[data-theme="dark"]:not([data-night]) .toggle.on { background: var(--go); }
+:root[data-theme="dark"]:not([data-night]) .chip:hover { background: #34353a; }
+:root[data-theme="dark"]:not([data-night]) .range::-webkit-slider-thumb { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+
+/* fields: a step lighter than the card, the card's colour with a green ring when typing */
+:root[data-theme="dark"]:not([data-night]) :is(.input, .select, .textarea, .input-group) { background-color: var(--surface-3); }
+:root[data-theme="dark"]:not([data-night]) :is(.panel .panel, .modal .panel, .drawer .panel) :is(.input, .select, .textarea, .input-group) { background-color: var(--surface-3); }
+:root[data-theme="dark"]:not([data-night]) :is(.input, .select, .textarea):focus,
+:root[data-theme="dark"]:not([data-night]) .input-group:focus-within { background-color: var(--surface-2); }
+:root[data-theme="dark"]:not([data-night]) ::placeholder { color: var(--ink-3); }
+
+/* small things */
+:root[data-theme="dark"]:not([data-night]) .tooltip { color: var(--ink); }
+:root[data-theme="dark"]:not([data-night]) ::selection { background: #44387a; }
+:root[data-theme="dark"]:not([data-night]) .npad { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 50px rgba(0, 0, 0, 0.6); } /* the notepad stays a yellow sticky note */
+:root[data-theme="dark"]:not([data-night]) .hal-msg.hal .hal-bubble { background: #26272b; }

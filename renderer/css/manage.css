@@ -294,3 +294,15 @@ html[data-night] .npad-st { color: #ff8a95; }
 .tx-mrev i { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--teal-soft, #d8f0e6); border-radius: 6px; }
 .tx-mrow.plan .tx-mrev i { background: repeating-linear-gradient(90deg, var(--teal-soft, #d8f0e6) 0 6px, transparent 6px 9px); }
 .tx-mrev b { position: relative; padding-left: 8px; }
+/* Finance → click a client: quick money window */
+.cm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.cm-tile { display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--surface-2); border: 0; border-radius: 14px; padding: 12px 14px; font: inherit; color: inherit; min-width: 0; }
+button.cm-tile { cursor: pointer; } button.cm-tile:hover { background: var(--surface-3); }
+.cm-tile span { font-size: var(--fs-xs); color: var(--ink-3); } .cm-tile b { font-size: 20px; letter-spacing: -0.02em; } .cm-tile i { font-style: normal; font-size: var(--fs-xs); color: var(--ink-2); }
+.cm-tile.owe b { color: var(--coral-ink); } .cm-tile .select { margin-top: 4px; }
+.cm-pay { display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; }
+.cm-pay-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.cm-pay-row label { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-xs); color: var(--ink-3); min-width: 0; }
+.cm-pay-row label .input { width: 120px; } .cm-pay-row label.grow .input { width: 100%; min-width: 140px; }
+.cm-edit { gap: 6px; } .cm-edit .input { width: 110px; } .cm-edit .input.grow { width: auto; }
+@media (max-width: 640px) { .cm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

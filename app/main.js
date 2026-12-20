@@ -118,10 +118,11 @@ app.whenReady().then(async () => {
   ipcMain.on('eu:lite', (e, on) => applyMode(on ? 'lite' : 'full'));
   ipcMain.on('eu:tray', () => applyMode('background'));
   ipcMain.on('eu:theme', (e, t) => {
-    nativeTheme.themeSource = t === 'system' ? 'system' : t;
-    // Night mode's title bar is the pale bezel with red window buttons.
-    const night = nativeTheme.shouldUseDarkColors;
-    if (process.platform === 'win32') for (const w of BrowserWindow.getAllWindows()) { try { w.setTitleBarOverlay({ color: night ? '#000000' : '#ffffff', symbolColor: night ? '#ff2a2a' : '#1c2024' }); } catch { /* window without an overlay */ } }
+    nativeTheme.themeSource = t === 'system' ? 'system' : t === 'tech' ? 'dark' : t === 'dark' ? 'dark' : 'light';
+    // Window buttons match the page: Tech is black with red buttons, Dark the near-black page, Light the off-white one.
+    const dark = nativeTheme.shouldUseDarkColors;
+    const look = t === 'tech' ? { color: '#000000', symbolColor: '#ff2a2a' } : dark ? { color: '#0f1011', symbolColor: '#f1f1ee' } : { color: '#f3f3f1', symbolColor: '#1c2024' };
+    if (process.platform === 'win32') for (const w of BrowserWindow.getAllWindows()) { try { w.setTitleBarOverlay(look); } catch { /* window without an overlay */ } }
   });
   ipcMain.on('eu:notify', (e, { title, body }) => { if (Notification.isSupported()) { const n = new Notification({ title, body, icon: ICON }); n.on('click', () => createWindow({ lite: false })); n.show(); } });
 

@@ -328,13 +328,14 @@ function Gate({ error }) {
     <p class="muted">${error || 'This window needs an access token. Open Euclidean from the desktop app, or use the link the engine prints when it starts (it ends with ?token=…).'}</p></div></div>`;
 }
 
-/** Light, Night (the red cyberpunk HUD) or follow the system. */
+/** Light, Dark (the soft look in dark), Tech (the red cyberpunk HUD) or follow the system (light or dark). */
 export function applyTheme(t) {
   window.__applyTheme = applyTheme;
   const el = document.documentElement;
-  if (t === 'system') delete el.dataset.theme; else el.dataset.theme = t;
-  const night = t === 'dark' || (t === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-  el.toggleAttribute('data-night', !!night);
+  const dark = t === 'dark' || t === 'tech' || (t === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  el.dataset.theme = dark ? 'dark' : 'light';
+  el.toggleAttribute('data-night', t === 'tech');
+  try { document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'tech' ? '#000000' : dark ? '#0f1011' : '#f3f3f1'); } catch { /* ignore */ }
 }
 try { window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => { let t = 'light'; try { t = localStorage.getItem('eu.theme') || 'light'; } catch { /* ignore */ } if (t === 'system') applyTheme(t); }); } catch { /* old browsers */ }
 
@@ -345,6 +346,7 @@ export async function boot(demoBackend) {
   let theme = 'light'; try { theme = localStorage.getItem('eu.theme') || 'light'; } catch { /* ignore */ }
   if (window.EUCLIDEAN_DEMO) theme = 'light';
   applyTheme(theme);
+  try { window.euclidean?.setTheme?.(theme); } catch { /* browser */ }
   if (!api.init(demoBackend)) return render(html`<${Gate} />`, root);
   let b;
   try { b = await api.get('/api/bootstrap'); } catch (e) { return render(html`<${Gate} error=${e.status === 401 ? 'The access token is not valid. Reopen Euclidean from the desktop app.' : `Could not reach the Euclidean engine: ${e.message}`} />`, root); }

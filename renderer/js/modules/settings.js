@@ -327,7 +327,7 @@ function Appearance() {
   const [motionOff, setMotionOff] = useState(reduced());
   const apply = (t) => { setTheme(t); try { localStorage.setItem('eu.theme', t); } catch { /* ignore */ } window.__applyTheme?.(t); window.euclidean?.setTheme?.(t); };
   return html`<${Section} title="Appearance">
-    <div class="row"><span class="label" style="width:120px">Theme</span><${Seg} value=${theme} onChange=${apply} options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Night', icon: 'moon' }, { value: 'system', label: 'Match system' }]} /></div>
+    <div class="row"><span class="label" style="width:120px">Theme</span><${Seg} value=${theme} onChange=${apply} options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'tech', label: 'Tech' }, { value: 'system', label: 'Match system' }]} /></div>
     <div class="row"><span class="label" style="width:120px">Motion</span><${Toggle} on=${!motionOff} label="Animations" onChange=${(v) => { setReduced(!v); setMotionOff(!v); }} /><span class="muted" style="font-size:var(--fs-sm)">${motionOff ? 'Reduce motion is on: pages and popups appear without sliding' : 'Smooth page changes, gliding lists and springy popups'}</span></div>
     <div class="row"><span class="label" style="width:120px">Sounds</span><${Toggle} on=${snd} label="Sounds" onChange=${(v) => { setSound(v); setSnd(v); }} /><span class="muted" style="font-size:var(--fs-sm)">Soft clicks, send and receive tones</span></div>
     <div class="divider" /><div class="eyebrow">Keyboard</div>
