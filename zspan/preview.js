@@ -69,7 +69,7 @@ ${order.map((s) => `<script src="js/${s}" defer></script>`).join('\n')}
 <script src="js/preview-router.js" defer></script>
 </body>`));
 }
-const en = { page: 'index.html', routes, home: 'home', missing: 'not-found', title: '<title>Zspan news site mock-up</title>\n<meta name="claude:search" content="A click-around mock-up of the zspan news site: a white news front page with lavender accents, a live updates ticker, stories, live coverage pages, a video hub and a live TV page. Open stories, sections, video and search from the menu. All stories are sample filler.">' };
+const en = { page: 'index.html', routes, home: 'home', missing: 'not-found', title: '<title>Zspan news site mock-up</title>\n<meta name="claude:search" content="A click-around mock-up of the zspan news site: a white news front page with lavender accents, a live updates ticker, stories, live coverage pages, a video hub with a shorts viewer and a live TV page, in English and Spanish, with a dark mode. Open stories, sections, video and search from the menu. All stories are sample filler.">' };
 const es = { page: 'es.html', routes: esRoutes, home: 'es', missing: 'es-not-found', title: '<title>zspañol: maqueta del sitio de noticias</title>\n<meta name="claude:search" content="A click-around mock-up of zspañol, the Spanish edition of the zspan news site. All stories are sample filler.">' };
 fs.writeFileSync(path.join(out, 'index.html'), onePage(shell, en, esShell ? { page: es.page, routes: es.routes } : null));
 if (esShell) fs.writeFileSync(path.join(out, 'es.html'), onePage(esShell, es, { page: en.page, routes: en.routes }));
@@ -80,5 +80,17 @@ for (const f of walk(path.join(out, 'js'))) fs.writeFileSync(f, relJs(fs.readFil
 fs.writeFileSync(path.join(out, 'js', 'preview-router.js'), fs.readFileSync(path.join(root, 'preview', 'router.js'), 'utf8'));
 // Page data that carries site-root paths to pictures.
 for (const d of ['data', 'es/data'].filter((d) => fs.existsSync(path.join(out, d)))) for (const f of walk(path.join(out, d)).filter((f) => f.endsWith('.json'))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/"\/assets\//g, '"assets/'));
+// Caption files go inside the pages that use them: some preview hosts refuse to serve .vtt files.
+const vttDir = path.join(out, 'assets', 'video');
+const vtt = {};
+if (fs.existsSync(vttDir)) for (const f of fs.readdirSync(vttDir).filter((f) => f.endsWith('.vtt'))) {
+  vtt[f] = 'data:text/vtt;base64,' + fs.readFileSync(path.join(vttDir, f)).toString('base64');
+  fs.rmSync(path.join(vttDir, f));
+}
+if (Object.keys(vtt).length) for (const f of walk(out).filter((f) => /\.(html|json)$/.test(f))) {
+  const text = fs.readFileSync(f, 'utf8');
+  const next = text.replace(/\/?assets\/video\/([\w.-]+\.vtt)/g, (all, file) => vtt[file] || all);
+  if (next !== text) fs.writeFileSync(f, next);
+}
 
 console.log(`Preview: ${routes.length} pages in ${name}-preview/ (open its index.html through any web server)${esRoutes.length ? `, and the ${esRoutes.length} Spanish pages from es.html` : ''}`);
