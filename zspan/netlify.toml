@@ -38,3 +38,43 @@
   for = "/assets/brand/*"
   [headers.values]
     Cache-Control = "public, max-age=86400"
+
+# zspañol, the Spanish edition (/es/): its own copy of the live data, never kept either.
+[[headers]]
+  for = "/es/data/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+# zspañol: the front page sends Spanish speakers to /es/: browsers set to Spanish (first rule) and visitors in a
+# Spanish-speaking country (third rule). Only the front page: a shared link opens in the language it was shared in,
+# and every page has the ES / EN switch. Pressing ES or EN stores the choice in the nf_lang cookie for a year;
+# Netlify reads that cookie instead of the browser's language for the Language rule, so the choice wins there.
+# The Country rule does not read it, so the middle rule keeps anyone who picked a language (nf_lang set, and not
+# sent on by the first rule, so English) on the English front page.
+# To switch the automatic redirect off, delete these three rules. The Spanish pages and the switch stay.
+[[redirects]]
+  from = "/"
+  to = "/es/"
+  status = 302
+  force = true
+  conditions = {Language = ["es"]}
+
+[[redirects]]
+  from = "/"
+  to = "/index.html"
+  status = 200
+  force = true
+  conditions = {Cookie = ["nf_lang"]}
+
+[[redirects]]
+  from = "/"
+  to = "/es/"
+  status = 302
+  force = true
+  conditions = {Country = ["MX", "ES", "AR", "CO", "CL", "PE", "VE", "EC", "GT", "CU", "BO", "DO", "HN", "PY", "SV", "NI", "CR", "PA", "UY", "PR", "GQ"]}
+
+# A missing page under /es/ shows the Spanish "not found" page.
+[[redirects]]
+  from = "/es/*"
+  to = "/es/404.html"
+  status = 404

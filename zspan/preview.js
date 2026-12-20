@@ -2,6 +2,8 @@
 // Makes a click-around copy of the whole site that works from ONE page, for places that can only
 // open a single page (a shared preview, a file opened from disk). The real site is still `node build.js`.
 //   node preview.js   builds dist/ first, then writes dist-preview/
+// The Spanish edition (zspañol, dist/es/) gets a page of its own, es.html: each page keeps its own header and
+// menus, and the ES / EN switch goes from one to the other (index.html#story-x <-> es.html#es-story-x).
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -23,13 +25,14 @@ const relCss = (c) => c.replace(/url\((['"]?)\/assets\//g, 'url($1assets/');
 
 const nameOf = (file) => {
   if (file === '404.html') return 'not-found';
+  if (file === 'es/404.html') return 'es-not-found';
   const p = file.replace(/index\.html$/, '').replace(/\/+$/, '');
   return p ? p.replace(/\//g, '-') : 'home';
 };
 
-const routes = [];
+const routes = [], esRoutes = [];
 const scripts = new Set();
-let shell = '';
+let shell = '', esShell = '';
 for (const f of walk(src).filter((f) => f.endsWith('.html'))) {
   const file = rel(f);
   const html = fs.readFileSync(f, 'utf8');
@@ -42,31 +45,40 @@ for (const f of walk(src).filter((f) => f.endsWith('.html'))) {
   const frame = html.slice(0, html.indexOf('<main id="main">')) + html.slice(html.lastIndexOf('</main>'));
   const current = [...new Set([...frame.matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]))];
   for (const s of html.matchAll(/<script src="\/js\/([^"?]+)[^"]*"[^>]*><\/script>/g)) scripts.add(s[1]);
-  fs.writeFileSync(path.join(out, 'p', name + '.json'), '[\n' + JSON.stringify({ title, current, html: relHtml(m[1]) }) + '\n]\n');
-  routes.push(name);
+  // Where this page's ES / EN switch goes: the router points the header's switch there when the page is shown.
+  const alt = (frame.match(/<a class="lang-link" href="([^"]+)"/) || [])[1] || '';
+  fs.writeFileSync(path.join(out, 'p', name + '.json'), '[\n' + JSON.stringify({ title, current, alt, html: relHtml(m[1]) }) + '\n]\n');
+  (file.startsWith('es/') ? esRoutes : routes).push(name);
   if (name === 'home') shell = html;
+  if (name === 'es') esShell = html;
 }
 if (!shell) throw new Error('The home page is missing from dist/.');
 
 // The one page: the home page, with every page script loaded once and the router last.
+// ZSPAN_SHELL: this page's home and "not found" routes, and the other edition's page and routes.
 const order = ['site.js', 'ticker.js', ...[...scripts].filter((s) => s !== 'site.js' && s !== 'ticker.js')];
-const homeNav = [...new Set([...(shell.slice(0, shell.indexOf('<main id="main">')) + shell.slice(shell.lastIndexOf('</main>'))).matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]))];
-shell = shell
-  .replace(/<script src="\/js\/[^"]+"[^>]*><\/script>\s*/g, '')
-  .replace(/<link rel="canonical"[^>]*>\s*/, '').replace(/<link rel="alternate"[^>]*>\s*/, '')
-  .replace(/<title>[\s\S]*?<\/title>/, '<title>Zspan news site mock-up</title>\n<meta name="claude:search" content="A click-around mock-up of the zspan news site: a white news front page with lavender accents, a live updates ticker, stories, live coverage pages, a video hub and a live TV page. Open stories, sections, video and search from the menu. All stories are sample filler.">')
-  .replace('</body>', `<style>.pv-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#14121a;color:#fff;font-weight:800;font-size:13px;letter-spacing:.04em;padding:12px 18px;z-index:200}.is-target{scroll-margin-top:130px}</style>
-<script>window.ZSPAN_ROUTES=${JSON.stringify(routes)};window.ZSPAN_HOME_NAV=${JSON.stringify(homeNav)};</script>
+function onePage(html, own, other) {
+  const homeNav = [...new Set([...(html.slice(0, html.indexOf('<main id="main">')) + html.slice(html.lastIndexOf('</main>'))).matchAll(/<a[^>]*href="([^"]+)"[^>]*aria-current="page"/g)].map((x) => x[1]))];
+  return relHtml(html
+    .replace(/<script src="\/js\/[^"]+"[^>]*><\/script>\s*/g, '')
+    .replace(/<link rel="canonical"[^>]*>\s*/, '').replace(/<link rel="alternate"[^>]*>\s*/g, '')
+    .replace(/<title>[\s\S]*?<\/title>/, own.title)
+    .replace('</body>', `<style>.pv-toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#14121a;color:#fff;font-weight:800;font-size:13px;letter-spacing:.04em;padding:12px 18px;z-index:200}.is-target{scroll-margin-top:130px}</style>
+<script>window.ZSPAN_ROUTES=${JSON.stringify(own.routes)};window.ZSPAN_HOME_NAV=${JSON.stringify(homeNav)};window.ZSPAN_SHELL=${JSON.stringify({ home: own.home, missing: own.missing, other })};</script>
 ${order.map((s) => `<script src="js/${s}" defer></script>`).join('\n')}
 <script src="js/preview-router.js" defer></script>
-</body>`);
-fs.writeFileSync(path.join(out, 'index.html'), relHtml(shell));
+</body>`));
+}
+const en = { page: 'index.html', routes, home: 'home', missing: 'not-found', title: '<title>Zspan news site mock-up</title>\n<meta name="claude:search" content="A click-around mock-up of the zspan news site: a white news front page with lavender accents, a live updates ticker, stories, live coverage pages, a video hub and a live TV page. Open stories, sections, video and search from the menu. All stories are sample filler.">' };
+const es = { page: 'es.html', routes: esRoutes, home: 'es', missing: 'es-not-found', title: '<title>zspañol: maqueta del sitio de noticias</title>\n<meta name="claude:search" content="A click-around mock-up of zspañol, the Spanish edition of the zspan news site. All stories are sample filler.">' };
+fs.writeFileSync(path.join(out, 'index.html'), onePage(shell, en, esShell ? { page: es.page, routes: es.routes } : null));
+if (esShell) fs.writeFileSync(path.join(out, 'es.html'), onePage(esShell, es, { page: en.page, routes: en.routes }));
 
 fs.writeFileSync(path.join(out, 'site.css'), relCss(fs.readFileSync(path.join(src, 'site.css'), 'utf8')));
-for (const dir of ['js', 'assets', 'data']) if (fs.existsSync(path.join(src, dir))) fs.cpSync(path.join(src, dir), path.join(out, dir), { recursive: true });
+for (const dir of ['js', 'assets', 'data', 'es/data']) if (fs.existsSync(path.join(src, dir))) fs.cpSync(path.join(src, dir), path.join(out, dir), { recursive: true });
 for (const f of walk(path.join(out, 'js'))) fs.writeFileSync(f, relJs(fs.readFileSync(f, 'utf8')));
 fs.writeFileSync(path.join(out, 'js', 'preview-router.js'), fs.readFileSync(path.join(root, 'preview', 'router.js'), 'utf8'));
 // Page data that carries site-root paths to pictures.
-for (const f of walk(path.join(out, 'data')).filter((f) => f.endsWith('.json'))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/"\/assets\//g, '"assets/'));
+for (const d of ['data', 'es/data'].filter((d) => fs.existsSync(path.join(out, d)))) for (const f of walk(path.join(out, d)).filter((f) => f.endsWith('.json'))) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/"\/assets\//g, '"assets/'));
 
-console.log(`Preview: ${routes.length} pages in ${name}-preview/ (open its index.html through any web server)`);
+console.log(`Preview: ${routes.length} pages in ${name}-preview/ (open its index.html through any web server)${esRoutes.length ? `, and the ${esRoutes.length} Spanish pages from es.html` : ''}`);

@@ -4,6 +4,10 @@
 (function () {
   var main = document.getElementById('main');
   var routes = window.ZSPAN_ROUTES || [];
+  // The English pages live on index.html, the Spanish ones (zspañol) on es.html: each knows its home, its "not found"
+  // page and the other edition's pages, so the ES / EN switch can go across.
+  var shell = window.ZSPAN_SHELL || {}, HOME = shell.home || 'home', MISSING = shell.missing || 'not-found';
+  var other = shell.other && shell.other.routes ? shell.other : null;
   var cache = {}, current = null, pending = null;
 
   function nameOf(path) {
@@ -11,6 +15,7 @@
     return p ? p.replace(/\//g, '-') : 'home';
   }
   function known(name) { return routes.indexOf(name) !== -1; }
+  function elsewhere(name) { return !!other && other.routes.indexOf(name) !== -1; }
 
   function toast(text) {
     var t = document.createElement('div');
@@ -76,14 +81,16 @@
       main.innerHTML = page.html;
       runScripts(main);
       markNav(page.current || []);
+      if (page.alt) document.querySelectorAll('a[data-lang]').forEach(function (a) { a.setAttribute('href', page.alt); });
       if (window.zspan && window.zspan.runPage) window.zspan.runPage();
       settle(extra);
     }).catch(function () {
-      if (name !== 'not-found' && known('not-found')) return show('not-found');
+      if (name !== MISSING && known(MISSING)) return show(MISSING);
     });
   }
 
   function go(name, extra) {
+    if (!known(name) && elsewhere(name)) { location.href = other.page + '#' + name; return; } // the other language
     if (!known(name)) { toast('That link is not part of this preview.'); return; }
     if (name === current) { settle(extra || {}); return; }
     pending = extra || null;
@@ -112,7 +119,7 @@
 
   window.addEventListener('hashchange', function () {
     var name = location.hash.slice(1);
-    if (!name) name = 'home';
+    if (!name) name = HOME;
     if (known(name)) { if (name !== current) show(name); return; }
     // A link to a spot on the current page: go there, then put the page's own name back.
     var el = document.getElementById(name);
@@ -121,6 +128,7 @@
   });
 
   var first = location.hash.slice(1);
-  if (first && first !== 'home' && known(first)) show(first);
-  else { current = 'home'; if (window.ZSPAN_HOME_NAV) markNav(window.ZSPAN_HOME_NAV); }
+  if (first && first !== HOME && known(first)) show(first);
+  else if (first && !known(first) && elsewhere(first)) location.replace(other.page + '#' + first);
+  else { current = HOME; if (window.ZSPAN_HOME_NAV) markNav(window.ZSPAN_HOME_NAV); }
 })();

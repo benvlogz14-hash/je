@@ -120,7 +120,7 @@ function watch(site) {
   const row = shorts.length ? `<div class="hm-shorts"><h3 class="hm-shorts-h" id="hm-shorts-h">${t('Shorts')}</h3><ul class="hm-shorts-row" role="list" aria-labelledby="hm-shorts-h">${shorts.map((v) => `<li>${videoCard(site, v, 'short')}</li>`).join('')}</ul></div>` : '';
 
   return `<section class="hm-watch hm-slot hm-slot-band" aria-labelledby="hm-watch-h"><div class="wrap">
-<header class="hm-watch-head"><h2 id="hm-watch-h">${t('Watch|heading')}</h2><p class="hm-watch-links"><a class="btn btn-ghost hm-watch-live${live.on ? ' is-on' : ''}" href="${url.live()}"><i aria-hidden="true"></i>${live.on ? t('Live now') : t('Live 24/7')}</a><a class="btn" href="${url.videos()}">${t('All video')} ${arrow}</a></p></header>
+<header class="hm-watch-head"><h2 id="hm-watch-h">${t('Watch|heading')}</h2><p class="hm-watch-links"><a class="btn btn-ghost hm-watch-live${live.on ? ' is-on' : ''}" href="${url.live()}"><i aria-hidden="true"></i>${live.on ? t('Live now') : t('Live 24/7')}</a><a class="btn" href="${url.videos()}">${t('All video|band')} ${arrow}</a></p></header>
 <div class="hm-watch-top${side ? '' : ' hm-watch-solo'}">${hero}${side}</div>
 ${row}
 </div></section>`;

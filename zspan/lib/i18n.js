@@ -26,6 +26,7 @@ const PAGES = {
   'Open the More menu': 'Abrir el menú Más',
   'Follow': 'Seguir',
   'Search': 'Buscar',
+  'Switch to dark mode': 'Cambiar a modo oscuro', // the theme button before js/theme.js labels it (the same words)
   'About': 'Quiénes somos',
   'Standards and corrections': 'Normas y correcciones',
   'Contact and tips': 'Contacto y pistas',
@@ -37,6 +38,7 @@ const PAGES = {
   'Home': 'Inicio',
   'Updates': 'Al minuto',
   'Watch|tab': 'Videos',
+  'Live TV|tab': 'En vivo', // the phone bar's Live TV tab: as short as the header's red button
   'Live TV': 'TV en vivo',
   'Watch live': 'Ver en vivo',
   'Watch live|pill': 'En vivo', // the red button in the header: short, as on Spanish-language TV
@@ -79,6 +81,7 @@ const PAGES = {
   'Live now': 'En vivo ahora',
   'Live 24/7': 'En vivo 24/7',
   'All video': 'Todos los videos',
+  'All video|band': 'Ver todos', // the button beside the "Videos" heading of the Watch band (room for phones)
   '{name} topics': 'Temas de {name}',
   'More {name}': 'Más de {name}',
   'Most read': 'Lo más leído',
@@ -122,7 +125,7 @@ const PAGES = {
   "What we don't know yet": 'Lo que aún no sabemos',
   'Sources': 'Fuentes',
   'How we reported this': 'Cómo hicimos esta nota',
-  'Every correction we have made': 'Todas las correcciones que hemos hecho',
+  'Every correction we have made': 'Todas nuestras correcciones',
   'Share this story': 'Compartir esta nota',
   'What to know': 'Lo que debes saber',
   'Corrected': 'Corregido',
@@ -162,6 +165,7 @@ const PAGES = {
   'Sample': 'Muestra',
   'stream|sample': 'de transmisión',
   'All updates': 'Todas las actualizaciones',
+  'All updates|link': 'Ver todas',
   'Watch {title}: the {site} 24/7 news stream, what is on now, the schedule and live updates as they happen.': 'Mira {title}: la transmisión de noticias 24/7 de {site}, lo que hay al aire ahora, la programación y las actualizaciones al minuto.',
 
   // Video (templates/video.js, lib/watch.js)
@@ -214,7 +218,7 @@ const PAGES = {
   'New updates arrive by themselves when JavaScript is on. Without it, reload the page to see the newest ones.': 'Las nuevas actualizaciones llegan solas cuando JavaScript está activado. Sin él, vuelve a cargar la página para ver las más recientes.',
   'No updates yet. The first one will appear here.': 'Todavía no hay actualizaciones. La primera aparecerá aquí.',
   'More live coverage': 'Más cobertura en vivo',
-  'All live coverage': 'Toda la cobertura en vivo',
+  'All live coverage': 'Ver todas',
   'How it happened': 'Cómo pasó',
   'The biggest stories, minute by minute. One page per event, with short, confirmed updates as they come in.': 'Las noticias más grandes, minuto a minuto. Una página por evento, con actualizaciones breves y confirmadas a medida que llegan.',
   'Nothing is being covered live right now. When a big story breaks, it will be here. For everything else, see': 'Ahora mismo no hay ninguna cobertura en vivo. Cuando haya una gran noticia, estará aquí. Para todo lo demás, mira',

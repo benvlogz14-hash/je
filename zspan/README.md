@@ -26,6 +26,7 @@ Then open http://localhost:4173. It rebuilds when a file changes.
 | Page designs | `templates/` (one file per kind of page) and `css/` |
 | The browser editor | `admin/` (see "Writing and publishing" below) |
 | Colours, fonts, page width | the top of `css/00-base.css` |
+| The Spanish edition (zspañol) | `content/es/` (stories, updates, settings in Spanish), `lib/i18n.js` (buttons and labels); see "zspañol" below |
 | Why it is built this way | `RESEARCH.md` |
 
 Everything in `content/` right now is sample filler, marked "Sample", and the pictures are stand-ins
@@ -157,6 +158,51 @@ two-step verification on GitHub and on the Netlify account (whoever controls Net
 strong. Never share the combination in a chat, text or email, and never type it anywhere except the vault page. On your own
 computer (`node build.js --serve`) the vault does nothing: the lock only exists once the site is on Netlify.
 
+## zspañol: the Spanish edition
+
+Every page also exists in Spanish under `/es/` (`yoursite/es/`, `/es/story/<url-name>/` and so on), with the logo
+**zspañol.** and every button, label and date in Spanish.
+
+**Who sees it.** The front page sends visitors to `/es/` when their browser is set to Spanish or they are in a
+Spanish-speaking country (Mexico, Spain, Puerto Rico, Colombia and the rest). Links people share open in the language they
+were shared in. **ES** / **EN** in the header (on phones: at the end of the menu) opens the same page in the other language
+and remembers the choice for a year, so the front page then opens in that language. This happens on Netlify; the local
+preview shows English at `/` and Spanish at `/es/`.
+
+To switch the automatic redirect off: in `netlify.toml`, delete the three `[[redirects]]` rules under "zspañol: the front
+page sends Spanish speakers to /es/". The Spanish pages and the switch stay.
+
+**A Spanish version of a story.** The browser editor writes English only for now, so a Spanish version is added by hand, or
+by asking Claude to translate the story. It is a file with the same name in `content/es/articles/`, holding only the words:
+
+```json
+{
+  "title": "Muestra: El titular en español",
+  "dek": "Una o dos oraciones.",
+  "keyPoints": ["Un punto", "Otro punto"],
+  "body": ["Un párrafo.", { "h": "Un subtítulo" }, { "quote": "Una cita.", "by": "quién la dijo" }, { "video": "a-video-id" }],
+  "unknowns": ["Lo que aún no sabemos"],
+  "sources": [{ "label": "La fuente, en español" }],
+  "method": "Cómo hicimos esta nota.",
+  "correction": { "text": "Qué se corrigió." }
+}
+```
+
+- The picture, the times, the section, the topics, the links and the videos come from the English story, so they stay in step
+  as the story is updated. Pictures and videos inside the body follow the English story too (the same kind, in the same order);
+  add a Spanish `caption` to them if you like.
+- A picture's description for screen readers: add `"image"` (the English story's picture) and `"imageAlt"` in Spanish. It is
+  used only while the English story keeps that picture.
+- A story with no Spanish file shows on the Spanish pages in English, with a small **En inglés** label.
+- The same works for live updates (`content/es/briefs/`, same file name, just `"text"`), live coverage
+  (`content/es/events/<url-name>.json`: title, short, dek, summary, unknowns, and each update by its `id`), videos
+  (`content/es/videos/`: title, dek, strand), the live stream (`content/es/live.json`: title, now, note, the schedule's show and
+  about) and the settings (`content/es/site.json`: tagline, description, section names, trending, topic names, newsletter).
+  Anything left out shows in English.
+- Buttons and labels ("Leer más", "Al minuto", dates) are in `lib/i18n.js`. `node build.js` lists any new label or topic that
+  has no Spanish yet.
+- Spanish newsletter sign-ups arrive in Netlify as their own form, `newsletter-es`.
+
 ## Newsletter
 
 The sign-up box in every footer and at `/newsletter/` works through Netlify Forms once the site is on Netlify: sign-ups appear
@@ -183,6 +229,7 @@ node preview.js
 ```
 
 writes `dist-preview/`, a copy of the whole site that works from one page (for a preview link, or a folder on any web server).
+The Spanish edition opens from `es.html` beside it (ES / EN go back and forth).
 
 ## Hosting
 

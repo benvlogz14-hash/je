@@ -157,7 +157,7 @@ function band(site) {
   const videos = usable(site);
   if (!videos.length) return '';
   return `<section class="wb" aria-labelledby="wb-h"><div class="wrap">
-<header class="wb-head"><h2 class="wb-h" id="wb-h">${t('Watch|heading')}</h2><a class="btn wb-all" href="${url.videos()}">${t('All video')} <span aria-hidden="true">→</span></a></header>
+<header class="wb-head"><h2 class="wb-h" id="wb-h">${t('Watch|heading')}</h2><a class="btn wb-all" href="${url.videos()}">${t('All video|band')} <span aria-hidden="true">→</span></a></header>
 ${watchModule(site, videos, { max: 5, h: 'h3' })}
 ${shortsRow(site, videos.filter(isShort).slice(0, 12), { id: 'wb-shorts', h: 'h3' })}
 </div></section>`;

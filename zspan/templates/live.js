@@ -164,7 +164,7 @@ module.exports = function (site, layout) {
   <div class="wrap lv-below${scheduleSec ? '' : ' is-solo'}">
     ${scheduleSec}
     <section class="lv-updates" id="lv-updates" aria-label="${esc(t('Live updates'))}">
-      ${sectionHead(t('Live updates'), url.latest(), t('All updates'))}
+      ${sectionHead(t('Live updates'), url.latest(), t('All updates|link'))}
       <ol class="briefs" data-briefs data-limit="10">${site.briefs.slice(0, 10).map((b) => briefItem(site, b)).join('')}</ol>
     </section>
   </div>

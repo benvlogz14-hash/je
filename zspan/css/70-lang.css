@@ -6,17 +6,23 @@
 .lang-link:hover { background: var(--on-lav-hover); color: var(--on-lav); text-decoration: none; }
 .lang-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 760px) { .lang-link { display: none; } }
+/* In the phone menu the Español / English row is one big tap target: the whole row, at least 44px tall. */
+@media (max-width: 1060px) { .dr-lang { display: flex; align-items: center; flex: 1; min-height: 44px; } }
 
 /* A story with no Spanish version yet: a small label beside its read time, or after its headline in a list. */
 .en-tag { display: inline-block; margin-right: 12px; color: var(--ink-2); font-weight: 800; font-size: 11.5px; letter-spacing: .08em; line-height: 1.4; text-transform: uppercase; white-space: nowrap; }
 a + .en-tag { margin: 0 0 0 10px; }
+/* In headline lists (Lo más leído, Más cobertura) it sits under the headline, in the headline's column. */
+li > a + .en-tag { display: block; justify-self: start; width: max-content; margin: -6px 0 0; padding-bottom: 12px; }
+.hm-most li > .en-tag { grid-column: 2; }
+.hm-most li:last-child > a + .en-tag { margin-top: 8px; padding-bottom: 0; }
 
 /* "zspañol." has two letters more than "zspan.": on wide screens the logo gets more room and the Spanish tab names
    (Tecnología, Política...) sit a little closer, so everything fits beside the buttons at every width.
-   Measured from 1061px to 1520px: at least 8px to spare everywhere, as with the English header. */
+   Measured from 1061px to 1520px, at the top of the page and scrolled: at least 15px clear between the last tab and the buttons. */
 @media (min-width: 1061px) {
-  html[lang="es"] { --logo-w: 250px; }
-  html[lang="es"] .mast .logo { font-size: 54px; }
+  html[lang="es"] { --logo-w: 246px; }
+  html[lang="es"] .mast .logo { font-size: 53px; }
   html[lang="es"] .mast.is-stuck .logo { font-size: 38px; width: 180px; }
   html[lang="es"] .mast .nav .nav-link { font-size: 14.5px; letter-spacing: .02em; padding-left: 6px; }
   html[lang="es"] .mast .nav .nav-caret { width: 19px; }
@@ -34,17 +40,26 @@ a + .en-tag { margin: 0 0 0 10px; }
   html[lang="es"] .mast .nav .nav-caret { width: 15px; }
 }
 @media (min-width: 1061px) and (max-width: 1220px) {
-  html[lang="es"] { --logo-w: 175px; }
-  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 37px; width: 175px; }
+  html[lang="es"] { --logo-w: 171px; }
+  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 36px; width: 171px; }
   html[lang="es"] .mast .nav .nav-link { font-size: 12.5px; letter-spacing: .01em; padding-left: 4px; }
   html[lang="es"] .mast .nav .nav-caret { width: 14px; }
 }
 @media (min-width: 1061px) and (max-width: 1150px) {
-  html[lang="es"] { --logo-w: 158px; }
-  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 34px; width: 158px; }
+  html[lang="es"] { --logo-w: 154px; }
+  html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 33px; width: 154px; }
   html[lang="es"] .mast .nav .nav-link { font-size: 12px; letter-spacing: 0; padding-left: 3px; }
   html[lang="es"] .mast .nav .nav-caret { width: 12px; }
 }
+/* The phone bar: "Al minuto" stays on one line on the narrowest phones. */
+@media (max-width: 360px) { html[lang="es"] .tabbar a span { white-space: nowrap; letter-spacing: .02em; } }
 /* Phones: nearly the English size (the Spanish live button, "En vivo", is shorter and makes up the difference). */
 @media (max-width: 560px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 36px; } }
 @media (max-width: 360px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 30px; } }
+
+/* Section heads: when the title and its link do not fit on one line (longer Spanish words, the narrowest phones),
+   the link moves under the title, on the right, instead of pushing the page sideways. Both languages. */
+.sec-head { flex-wrap: wrap; row-gap: 4px; }
+.sec-head > h2 + * { margin-left: auto; }
+/* One long Spanish word as a page title ("Correcciones") on the narrowest phones. */
+@media (max-width: 360px) { html[lang="es"] .tr-title { font-size: 38px; } }

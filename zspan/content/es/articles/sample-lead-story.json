@@ -1,6 +1,8 @@
 {
   "title": "Muestra: Aquí va el titular principal del día, y es lo bastante largo como para ocupar una segunda línea",
   "dek": "Texto de muestra. Una o dos oraciones que dicen qué pasó y por qué le importa a quien lee.",
+  "image": "/assets/photos/sample-lead-story.webp",
+  "imageAlt": "Una sala de concejo vacía, con filas de sillas alrededor de largas mesas de madera.",
   "author": "Redacción zspañol",
   "keyPoints": [
     "Punto clave de muestra uno: el dato más importante.",

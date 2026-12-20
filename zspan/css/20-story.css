@@ -320,6 +320,7 @@ a.st-embed-open:hover, .st-embed-card:hover .st-embed-open { text-decoration-col
   .sx-pkg { gap: 10px; }
   .sx-pkg-title { font-size: clamp(25px, 7vw, 28px); line-height: 1.07; }
   .sx-pkg-title a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; position: relative; padding-bottom: 18px; margin-bottom: -18px; } /* never more than four lines; a one-line headline is still 44px to tap */
+  .sx-pkg-title a { -webkit-mask-image: linear-gradient(var(--ink) calc(100% - 18px), transparent 0); mask-image: linear-gradient(var(--ink) calc(100% - 18px), transparent 0); } /* the tap room under the fourth line stays, but the top of a fifth line no longer shows in it */
   .sx-pkg-pic .art { aspect-ratio: 2 / 1; } /* wide and short: the next headlines stay on the first screen */
   .sx-pkg-nopic { display: none; } /* no picture yet: no stand-in block on a phone, the headlines move up instead */
   .sx-pkg-dek { display: none; }
