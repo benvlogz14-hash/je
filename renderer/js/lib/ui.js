@@ -15,7 +15,7 @@ export const RouteContext = createContext(null);
 export function useRoute() { const own = useContext(RouteContext); const global = useStore((s) => s.route); return own || global; }
 
 // ------------------------------------------------------------ global store
-const state = { boot: null, route: { path: '/claude', query: {} }, toasts: [], online: true, typing: {}, modal: null };
+const state = { boot: null, route: { path: '/home', query: {} }, toasts: [], online: true, typing: {}, modal: null };
 const subs = new Set();
 export const store = {
   get: () => state,
@@ -37,7 +37,7 @@ export function navigate(path) {
   if (location.hash !== '#' + path) location.hash = path;
 }
 function parseHash() {
-  const raw = location.hash.replace(/^#/, '') || '/claude';
+  const raw = location.hash.replace(/^#/, '') || '/home';
   const [p, q] = raw.split('?');
   return { path: p, query: Object.fromEntries(new URLSearchParams(q || '')) };
 }
@@ -85,19 +85,26 @@ export async function act(fn, { ok, sound = 'success', quiet = false } = {}) {
 
 // ------------------------------------------------------------ toasts
 let toastId = 0;
-export function toast(text, { kind = 'info', title, ms = 4200 } = {}) {
+/** A pop-up. sticky: stays until clicked (reminders, team messages); route: clicking opens that page; onClose runs when it goes. */
+export function toast(text, { kind = 'info', title, ms = 4200, sticky = false, route = null, onClose = null } = {}) {
   const id = ++toastId;
-  store.set((s) => ({ toasts: [...s.toasts, { id, text, kind, title }] }));
-  setTimeout(() => store.set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, out: true } : t)) })), ms);
-  setTimeout(() => store.set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms + 220);
+  store.set((s) => ({ toasts: [...s.toasts, { id, text, kind, title, sticky, route, onClose }] }));
+  if (!sticky) { setTimeout(() => store.set((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, out: true } : t)) })), ms); setTimeout(() => closeToast(id), ms + 220); }
+  return id;
+}
+export function closeToast(id) {
+  const t = store.get().toasts.find((x) => x.id === id);
+  store.set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) }));
+  if (t?.onClose) try { t.onClose(); } catch { /* fine */ }
 }
 export function Toasts() {
   const toasts = useStore((s) => s.toasts);
-  const icon = { ok: ['check', 'var(--moss)'], error: ['alert', 'var(--coral)'], warn: ['alert', 'var(--gold)'], info: ['info', 'var(--slate)'] };
+  const icon = { ok: ['check', 'var(--moss)'], error: ['alert', 'var(--coral)'], warn: ['alert', 'var(--gold)'], info: ['info', 'var(--slate)'], ring: ['bell', 'var(--gold)'] };
   return html`<div class="toasts" role="status" aria-live="polite">${toasts.map((t) => html`
-    <div class=${'toast' + (t.out ? ' out' : '')} key=${t.id}>
+    <div class=${'toast' + (t.out ? ' out' : '') + (t.sticky ? ' sticky' : '') + (t.route ? ' click' : '')} key=${t.id} onClick=${() => { if (t.route) { navigate(t.route); closeToast(t.id); } }}>
       <span style=${{ color: icon[t.kind]?.[1], marginTop: '1px' }}><${Icon} name=${icon[t.kind]?.[0] || 'info'} size=${17} /></span>
       <div class="grow">${t.title ? html`<div class="t">${t.title}</div><div class="b">${t.text}</div>` : html`<div>${t.text}</div>`}</div>
+      ${t.sticky ? html`<button class="toast-x" aria-label="Dismiss" onClick=${(e) => { e.stopPropagation(); closeToast(t.id); }}>×</button>` : null}
     </div>`)}</div>`;
 }
 

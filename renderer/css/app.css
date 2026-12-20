@@ -947,3 +947,11 @@ button.bot-av { cursor: pointer; }
 .tl-grip::after { content: ''; position: absolute; top: 22%; bottom: 22%; left: 50%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); opacity: 0; transition: opacity 0.1s; pointer-events: none; }
 [data-clip]:hover .tl-grip::after { opacity: 0.3; }
 .tl-grip:hover::after { opacity: 0.85; }
+
+/* Sticky pop-ups that ring (reminders, Team chat) and the sidebar's Video fold. */
+.toast.sticky { border: 2px solid var(--gold); box-shadow: 0 10px 30px rgba(0,0,0,.18); animation: toast-ring 1.2s ease-in-out infinite; }
+.toast.click { cursor: pointer; }
+@keyframes toast-ring { 0%, 100% { transform: translateX(0); } 10% { transform: translateX(-3px); } 20% { transform: translateX(3px); } 30% { transform: translateX(0); } }
+.toast-x { border: 0; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; align-self: flex-start; }
+.rail-fold { position: relative; }
+.rail-caret { position: absolute; right: 2px; bottom: 2px; color: var(--ink-3); }

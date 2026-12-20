@@ -54,7 +54,8 @@ function shape(e) {
   const g = e.g || null;
   return { id: e.id, title: e.title || '(No title)', date: e.date, time, endDate, end, allDay, notes: e.notes || '', location: e.location || '', color: COLORS.includes(e.color) ? e.color : 'teal',
     source: e.source || 'euclidean', calendar: g ? (calName(g.cal) || 'Google') : 'Euclidean', link: g?.link || null, editable: e.readOnly !== true, createdBy: e.createdBy || null,
-    syncing: !!(g && g.dirty), syncError: g?.error || null };
+    syncing: !!(g && g.dirty), syncError: g?.error || null,
+    kind: e.kind === 'reminder' ? 'reminder' : 'event', remind: e.remind === undefined || e.remind === null ? null : Number(e.remind), for: e.for || 'all', done: !!e.done, remindedAt: e.remindedAt || null, snoozedUntil: e.snoozedUntil || null, clientId: e.clientId || null };
 }
 
 // ------------------------------------------------------------ settings
@@ -89,6 +90,14 @@ function clean(b, base = {}) {
   if (b.endDate !== undefined) e.endDate = okDate(b.endDate) ? b.endDate : (e.date || base.date);
   for (const k of ['notes', 'location']) if (b[k] !== undefined) e[k] = String(b[k] || '').slice(0, k === 'notes' ? 4000 : 300);
   if (b.color !== undefined && COLORS.includes(b.color)) e.color = b.color;
+  // Reminders: `remind` = minutes before the start to ring (null = never), `kind` reminder = a to-do with a time
+  // rather than a meeting, `for` = who it rings for ('all' or user ids), `done` ticks it off.
+  if (b.remind !== undefined) e.remind = b.remind === null || b.remind === '' ? null : Math.max(0, Math.min(7 * 24 * 60, Number(b.remind) || 0));
+  if (b.kind !== undefined) e.kind = b.kind === 'reminder' ? 'reminder' : 'event';
+  if (b.for !== undefined) e.for = Array.isArray(b.for) && b.for.length ? b.for.map(String).slice(0, 8) : 'all';
+  if (b.done !== undefined) e.done = !!b.done;
+  if (b.remind !== undefined || b.date !== undefined || b.time !== undefined) { e.remindedAt = null; e.snoozedUntil = null; }
+  if (b.clientId !== undefined) e.clientId = b.clientId || null;
   const date = e.date || base.date; const endDate = e.endDate || base.endDate || date;
   if (endDate < date) e.endDate = date;
   return e;
@@ -98,7 +107,9 @@ function clean(b, base = {}) {
 async function create(b, actor = 'user') {
   const e = clean({ title: b.title || 'New event', ...b });
   if (!e.date) throw Object.assign(new Error('Pick a date.'), { status: 400 });
-  const row = ctx.store.insert('opsEvents', { notes: '', location: '', color: 'teal', time: '', end: '', endDate: e.date, ...e, source: 'euclidean', createdBy: actor });
+  // A timed event made here rings 15 minutes before unless told otherwise; a reminder rings at its time.
+  if (e.remind === undefined && b.remind === undefined) e.remind = e.kind === 'reminder' ? 0 : (e.time ? 15 : null);
+  const row = ctx.store.insert('opsEvents', { notes: '', location: '', color: 'teal', time: '', end: '', endDate: e.date, kind: 'event', for: 'all', done: false, ...e, source: 'euclidean', createdBy: actor });
   audit.log(actor, 'calendar.added', { title: row.title, date: row.date, time: row.time });
   if (googleOn() && gset().write !== false && b.toGoogle !== false) await pushOne(row.id).catch(() => {});
   events.publish('calendar', { id: row.id });
@@ -131,14 +142,17 @@ async function remove(id, actor = 'user') {
 }
 
 // ------------------------------------------------------------ typed events ("lunch with Ben friday 1pm for 30 min")
-function quick(text, actor = 'user') {
-  const hal = require('../hal/index'); const low = String(text || '').toLowerCase();
+function quick(text, actor = 'user', extra = {}) {
+  const hal = require('../hal/index'); let low = String(text || '').toLowerCase();
+  // "remind me tomorrow at 9 to call Stringer" / "reminder: invoice Stringer friday" → a reminder that rings at that time.
+  const rm = /^\s*(?:\/?remind(?:er)?\s*(?:me)?\s*:?\s*(?:to\s+)?)/i.exec(String(text || ''));
+  if (rm) { text = String(text).slice(rm[0].length); low = text.toLowerCase(); extra = { kind: 'reminder', remind: 0, ...extra }; }
   const p = hal.calendarParse(text);
   let durMin = 60; const m = /\bfor\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/.exec(low) || /\b(half an hour|an hour)\b/.exec(low);
   if (m) durMin = m[1] === 'half an hour' ? 30 : m[1] === 'an hour' ? 60 : Math.round(Number(m[1]) * (/^h/.test(m[2]) ? 60 : 1));
   const time = normTime(p.time);
   const title = String(p.title || '').replace(/\bfor\s+\d+(?:\.\d+)?\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/i, '').replace(/\bfor (half an hour|an hour)\b/i, '').replace(/\s+/g, ' ').trim().replace(/^(?:a|an|the)\s+(?=\S)/i, '') || 'New event';
-  return create({ title: title[0].toUpperCase() + title.slice(1), date: p.date, time, end: time ? fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin))) : '' }, actor);
+  return create({ title: title[0].toUpperCase() + title.slice(1), date: p.date, time, end: time ? fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin))) : '', ...extra, ...(extra.kind === 'reminder' && !time ? { time: ctx.setting('reminders.dayAt', '09:00') } : {}) }, actor);
 }
 
 // ------------------------------------------------------------ Google Calendar

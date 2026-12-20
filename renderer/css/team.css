@@ -1,0 +1,95 @@
+/* Team chat (renderer/js/modules/team.js): a messaging-app layout, the Board on the right. Theme variables only. */
+.tm-page { padding: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); }
+.tm-page.with-board { grid-template-columns: minmax(0, 1fr) 300px; }
+.tm-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
+.tm-head { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.tm-title { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.tm-title .faint { font-size: 13px; }
+.tm-scroll { flex: 1; min-height: 0; overflow: auto; }
+.tm-list { max-width: 860px; margin: 0 auto; padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 6px; }
+.tm-day { display: flex; justify-content: center; margin: 14px 0 6px; }
+.tm-day span { font-size: 11.5px; font-weight: 600; color: var(--ink-3); background: var(--surface-2); border-radius: 999px; padding: 3px 10px; }
+.tm-empty { margin: 40px auto; max-width: 440px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--ink-2); }
+.tm-empty p { margin: 0; font-size: 14px; line-height: 1.55; }
+.tm-empty code, .tm-none code { font-family: var(--mono, ui-monospace, monospace); font-size: 0.9em; background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+.tm-empty-mark { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: var(--lav-soft); color: var(--lav-ink); }
+
+.tm-msg { display: flex; gap: 10px; align-items: flex-start; max-width: 78%; min-width: 0; border-radius: 12px; padding: 2px; }
+.tm-msg.mine { align-self: flex-end; flex-direction: row-reverse; }
+.tm-msg.tm-flash { background: var(--gold-soft); transition: background 0.4s; }
+.tm-col { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tm-msg.mine .tm-col { align-items: flex-end; }
+.tm-meta { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--ink-3); padding: 0 4px; }
+.tm-meta b { color: var(--ink-2); }
+.tm-bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 16px 16px 16px 6px; padding: 9px 13px; font-size: 14.5px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.tm-msg.mine .tm-bubble { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); border-radius: 16px 16px 6px 16px; }
+html[data-night] .tm-msg.mine .tm-bubble { color: var(--ink); }
+.tm-msg.k-idea .tm-bubble { border-color: var(--gold-line); background: var(--gold-soft); color: var(--ink); }
+.tm-msg.k-decision .tm-bubble { border-color: var(--moss-line); background: var(--moss-soft); color: var(--ink); }
+.tm-msg.k-handoff .tm-bubble { border-color: var(--lav-line, var(--line)); }
+.tm-msg.done .tm-text { text-decoration: line-through; color: var(--ink-3); }
+.tm-text { white-space: pre-wrap; }
+.tm-at { color: var(--accent-ink); font-weight: 600; }
+.tm-kind { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; background: var(--surface-3); color: var(--ink-2); }
+.tm-kind.idea { background: var(--gold-soft); color: var(--gold-ink); }
+.tm-kind.handoff { background: var(--lav-soft); color: var(--lav-ink); }
+.tm-kind.decision { background: var(--moss-soft); color: var(--moss-ink); }
+.tm-pinned { color: var(--gold-ink); display: inline-flex; }
+.tm-quote { border-left: 3px solid var(--line-strong); padding: 2px 8px; margin-bottom: 6px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-handoff { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.tm-handoff input { margin-top: 4px; width: 16px; height: 16px; flex: none; }
+.tm-sub { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
+.tm-link { margin-top: 6px; display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 999px; padding: 2px 9px; font-size: 12px; cursor: pointer; }
+.tm-foot { display: flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 2px; }
+.tm-react { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 1px 8px; font-size: 12px; cursor: pointer; line-height: 1.5; }
+.tm-react.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.tm-react.ghost { border-color: transparent; background: transparent; }
+.tm-react.ghost:hover { background: var(--surface-3); }
+.tm-tools { display: none; align-items: center; gap: 2px; }
+.tm-msg:hover .tm-tools { display: inline-flex; }
+.tm-sys { align-self: center; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); padding: 2px 10px; }
+
+.tm-input { border-top: 1px solid var(--line); background: var(--surface); padding: 10px 18px 8px; position: relative; }
+.tm-input > * { max-width: 860px; margin-left: auto; margin-right: auto; }
+.tm-row { display: flex; align-items: flex-end; gap: 8px; }
+.tm-box { flex: 1; min-width: 0; resize: none; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); border-radius: 14px; padding: 9px 14px; font: inherit; font-size: 14.5px; line-height: 1.45; max-height: 160px; outline: none; user-select: text; }
+.tm-box:focus { border-color: var(--accent); background: var(--surface); }
+.tm-hints { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; flex-wrap: wrap; }
+.tm-chip { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; font-family: var(--mono, ui-monospace, monospace); }
+.tm-chip:hover { border-color: var(--accent); color: var(--accent-ink); }
+.tm-sug { position: absolute; left: 18px; right: 18px; bottom: 100%; max-width: 860px; margin: 0 auto 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-3); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.tm-sug button { display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--ink); padding: 6px 8px; border-radius: 8px; cursor: pointer; text-align: left; font-size: 14px; }
+.tm-sug button:hover, .tm-sug button:first-child { background: var(--surface-2); }
+.tm-input.compact { border-top: 0; padding: 6px 0 0; background: transparent; }
+.tm-input.compact .tm-box { font-size: 14px; }
+
+.tm-board { border-left: 1px solid var(--line); background: var(--surface-2); min-height: 0; overflow: auto; }
+.tm-boardin { padding: 14px; display: flex; flex-direction: column; gap: 16px; }
+.tm-bsec { display: flex; flex-direction: column; gap: 4px; }
+.tm-bsec .eyebrow { display: flex; gap: 6px; align-items: baseline; margin-bottom: 4px; }
+.tm-brow { display: flex; align-items: flex-start; gap: 6px; }
+.tm-brow input { margin-top: 10px; }
+.tm-brow.done .tm-btext { text-decoration: line-through; color: var(--ink-3); }
+.tm-bitem { flex: 1; min-width: 0; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.tm-bitem:hover { border-color: var(--accent); }
+.tm-bitem .faint { font-size: 11.5px; }
+.tm-btext { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.tm-none { font-size: 12.5px; padding: 2px 0; }
+.tm-x { border: 0; background: none; font-size: 22px; line-height: 1; color: var(--ink-3); cursor: pointer; }
+.tm-sheet-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 55; display: flex; justify-content: flex-end; }
+.tm-sheet { width: min(340px, 92vw); background: var(--surface-2); height: 100%; overflow: auto; box-shadow: var(--shadow-3); }
+
+.tm-widget { display: flex; flex-direction: column; }
+.tm-wlist { display: flex; flex-direction: column; gap: 8px; }
+.tm-wrow { display: flex; gap: 8px; align-items: flex-start; }
+.tm-wtext { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .tm-page.with-board { grid-template-columns: minmax(0, 1fr); }
+  .tm-page.with-board .tm-board { display: none; }
+  .tm-msg { max-width: 92%; }
+  .tm-head { padding: 10px 12px; }
+  .tm-input { padding: 8px 10px; }
+  .tm-list { padding: 12px 10px 18px; }
+  .tm-tools { display: inline-flex; }
+}

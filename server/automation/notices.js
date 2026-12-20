@@ -18,7 +18,9 @@ const KINDS = [
   { id: 'hal', name: "HAL's news watch", hint: 'About every hour while the app is open, HAL reads the news and posts what is new.', sound: false },
   { id: 'agents', name: 'Agent conversations', hint: 'An agent is waiting on you or needs approval.', sound: true },
   { id: 'problems', name: 'Problems', hint: 'A background job failed or something needs fixing.', sound: true },
-  { id: 'reminders', name: 'Reminders', hint: 'A client needs footage, a contract is up for renewal.', sound: true },
+  { id: 'reminders', name: 'Reminders and calendar', hint: 'A reminder you set is due, an event is about to start, an invoice is overdue.', sound: true, ring: true },
+  { id: 'team', name: 'Team chat', hint: 'Ryan or Ben wrote in the Team chat, or mentioned you.', sound: true, ring: true },
+  { id: 'money', name: 'Money', hint: 'An invoice was paid, is due or overdue; a renewal is coming up.', sound: true },
 ];
 const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 
@@ -27,6 +29,7 @@ function classify(type, p = {}) {
   if (p.kind && BY[p.kind]) return p.kind;
   const t = `${p.title || ''} ${p.body || ''}`;
   if (type === 'alert') return /needs footage|renews|renewal/i.test(t) ? 'reminders' : 'problems';
+  if (/invoice|paid|overdue|retainer/i.test(t)) return 'money';
   if (/^HAL\b/.test(p.title || '')) return 'hal';
   if (/callback/i.test(t)) return 'calls';
   if (/ replied$/.test(p.title || '')) return 'replies';
@@ -39,7 +42,7 @@ function classify(type, p = {}) {
 
 function prefs() {
   const saved = ctx.setting('notify.kinds', {}) || {};
-  return { muted: ctx.setting('notify.muted', false) === true, kinds: Object.fromEntries(KINDS.map((k) => [k.id, { sound: saved[k.id]?.sound ?? k.sound, popup: saved[k.id]?.popup ?? true }])) };
+  return { muted: ctx.setting('notify.muted', false) === true, kinds: Object.fromEntries(KINDS.map((k) => [k.id, { sound: saved[k.id]?.sound ?? k.sound, popup: saved[k.id]?.popup ?? true, ring: saved[k.id]?.ring ?? !!k.ring }])) };
 }
 
 /** Called by events.publish for 'notify' / 'alert': store it and add what the window may do. */
@@ -50,7 +53,8 @@ function decorate(type, p) {
     const n = ctx.store.insert('notifications', { kind, level: p.level || null, title: String(p.title || '').slice(0, 200), body: String(p.text || p.body || '').slice(0, 400), route: p.route || (p.conversationId ? `/messages/${p.conversationId}` : null), read: false, at: new Date().toISOString() });
     const all = ctx.store.all('notifications'); if (all.length > 400) for (const x of all.slice(0, all.length - 400)) ctx.store.remove('notifications', x.id);
     setImmediate(() => require('../core/events').publish('notification', { id: n.id }, { coalesceKey: 'notification' }));
-    return { ...p, kind, noticeId: n.id, sound: !pr.muted && k.sound, popup: k.popup };
+    // ring: the window keeps chiming (and the desktop app shows a system notification) until someone clicks it.
+    return { ...p, kind, noticeId: n.id, sound: !pr.muted && k.sound, popup: k.popup, ring: !pr.muted && k.sound && !!k.ring && p.ring !== false };
   } catch { return p; }
 }
 
@@ -60,9 +64,9 @@ function list({ limit = 200 } = {}) {
 }
 function markRead(ids) { for (const x of ctx.store.all('notifications', (n) => !n.read && (!ids || ids.includes(n.id)))) ctx.store.update('notifications', x.id, { read: true }); return { ok: true }; }
 function clear() { for (const x of ctx.store.all('notifications')) ctx.store.remove('notifications', x.id); return { ok: true }; }
-function setPref({ kind, sound, popup, muted }) {
+function setPref({ kind, sound, popup, ring, muted }) {
   if (typeof muted === 'boolean') ctx.store.setSettings({ notify: { muted } });
-  if (kind && BY[kind]) ctx.store.setSettings({ notify: { kinds: { [kind]: { ...(typeof sound === 'boolean' ? { sound } : {}), ...(typeof popup === 'boolean' ? { popup } : {}) } } } });
+  if (kind && BY[kind]) ctx.store.setSettings({ notify: { kinds: { [kind]: { ...(typeof sound === 'boolean' ? { sound } : {}), ...(typeof popup === 'boolean' ? { popup } : {}), ...(typeof ring === 'boolean' ? { ring } : {}) } } } });
   return prefs();
 }
 

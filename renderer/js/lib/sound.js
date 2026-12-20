@@ -33,7 +33,18 @@ const SOUNDS = {
   confirm: () => { tone({ f: 660, dur: 0.08, gain: 0.05 }); tone({ f: 990, dur: 0.16, gain: 0.05, at: 0.06 }); },
   open: () => tone({ f: 700, f2: 980, dur: 0.07, gain: 0.03 }),
   close: () => tone({ f: 900, f2: 640, dur: 0.07, gain: 0.03 }),
+  // A real ring, for reminders and the Team chat: three rising notes, twice, loud enough to hear across the room.
+  ring: () => { for (let r = 0; r < 2; r++) { const at = r * 0.55; tone({ f: 880, dur: 0.14, gain: 0.16, at, type: 'triangle' }); tone({ f: 1108.7, dur: 0.14, gain: 0.16, at: at + 0.13, type: 'triangle' }); tone({ f: 1318.5, dur: 0.28, gain: 0.18, at: at + 0.26, type: 'triangle' }); } },
 };
+
+let ringing = null;
+/** Keep ringing every 2.5 s until stopRing() (a click on the pop-up or anywhere on the page). At most ~45 s. */
+export function startRing() {
+  if (ringing) return; play('ring'); let n = 0;
+  ringing = setInterval(() => { if (++n > 18) return stopRing(); play('ring'); }, 2500);
+}
+export function stopRing() { if (ringing) { clearInterval(ringing); ringing = null; } }
+export function isRinging() { return !!ringing; }
 
 export function play(name) { if (!enabled) return; try { (SOUNDS[name] || SOUNDS.tap)(); } catch { /* audio blocked */ } }
 export function setSound(on) { enabled = !!on; try { localStorage.setItem('eu.sound', on ? '1' : '0'); } catch { /* ignore */ } if (on) play('toggle'); }

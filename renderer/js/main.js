@@ -6,7 +6,7 @@ import { api } from './lib/api.js';
 import { initMotion } from './lib/motion.js';
 import { Component } from '../vendor/preact.mjs';
 import { Icon, BrandMark } from './lib/icons.js';
-import { play, setSound, soundOn } from './lib/sound.js';
+import { play, setSound, soundOn, startRing, stopRing } from './lib/sound.js';
 import { Messages } from './modules/messages.js';
 import { Production } from './modules/production.js';
 import { Approvals } from './modules/approvals.js';
@@ -28,40 +28,46 @@ import { Clipper } from './modules/clipper.js';
 import { Automations } from './modules/automations.js';
 import { Notifications } from './modules/notifications.js';
 import { ClaudeTab } from './modules/claude.js';
+import { Home } from './modules/home.js';
+import { Team } from './modules/team.js';
+import { Notes } from './modules/notes.js';
 
 const NAV = [
+  { path: '/home', tone: 'teal', icon: 'home', label: 'Home', hint: 'Today: reminders, money, clients, what needs you', key: '1' },
   { path: '/claude', tone: 'gold', icon: 'sparkle', label: 'Claude', hint: 'Talk to Claude: it runs Euclidean for you (Ctrl+J)' },
-  { path: '/messages', tone: 'teal', icon: 'messages', label: 'Messages', key: '1' },
-  { path: '/production', tone: 'lav', icon: 'production', label: 'Production', key: '2' },
-  { path: '/approvals', tone: 'moss', icon: 'approvals', label: 'Approvals', key: '3', badge: 'approvals' },
-  { path: '/studio', tone: 'sky', icon: 'studio', label: 'Studio', key: '4' },
-  { path: '/clients', tone: 'gold', icon: 'clients', label: 'Clients', key: '5' },
-  { path: '/calendar', tone: 'moss', icon: 'calendar', label: 'Calendar', hint: 'Your events, Google Calendar and scheduled posts', key: '6' },
-  { path: '/politics', tone: 'rose', icon: 'target', label: 'Politics', hint: 'Find candidates, make their ads, email them, autopilot' },
-  { path: '/growth', tone: 'sky', icon: 'growth', label: 'Outreach', hint: 'Creator outreach, lead pipeline and table', key: '7' },
-  { path: '/clipper', tone: 'gold', icon: 'scissors', label: 'Quick cut', hint: 'Open a video, drag the handles, crop, export' },
-  { path: '/seo', tone: 'sky', icon: 'search', label: 'SEO lab', hint: 'Your SEO research and stats, and a title and description machine' },
-  { path: '/bots', tone: 'teal', icon: 'robot', label: 'Bots', hint: 'Your own team of AI bots: live web, their own browser and computer' },
-  { path: '/data', tone: 'gold', icon: 'layers', label: 'Data', hint: 'Lists, sheets, research packs and pages, read into people and tables' },
-  { path: '/bridge', tone: 'lav', icon: 'sparkle', label: 'Connections', hint: 'Talk to your Grok, Claude and ChatGPT accounts (no API keys)' },
-  'sep',
-  { path: '/notifications', tone: 'gold', icon: 'bell', label: 'Notifications', badge: 'notices', hint: 'Everything that chimed, and which kinds make a sound' },
+  { path: '/team', tone: 'lav', icon: 'user', label: 'Team', badge: 'team', hint: 'Ryan and Ben: chat, ideas, hand-offs, with reminders that ring', key: '2' },
+  { path: '/calendar', tone: 'moss', icon: 'calendar', label: 'Calendar', badge: 'due', hint: 'Events, reminders, Google Calendar and scheduled posts', key: '3' },
+  { path: '/clients', tone: 'gold', icon: 'clients', label: 'Clients', hint: 'Every client: their money, posts, messages, notes and log', key: '4' },
+  { path: '/finance', tone: 'rose', icon: 'finance', label: 'Finance', hint: 'Revenue, invoices, overdue, expenses, payouts', key: '5', owner: true },
+  { path: '/notes', tone: 'sky', icon: 'book', label: 'Notes', hint: 'Notebooks and notes, like Evernote', key: '6' },
+  { path: '/messages', tone: 'teal', icon: 'messages', label: 'Messages', hint: 'Texts and emails with clients and contacts', key: '7' },
+  { path: '/approvals', tone: 'moss', icon: 'approvals', label: 'Approvals', key: '8', badge: 'approvals' },
   { path: '/automations', tone: 'moss', icon: 'bolt', label: 'Automations', hint: 'Everything Euclidean does by itself, with on/off switches and Pause all' },
-  { path: '/analytics', tone: 'slate', icon: 'analytics', label: 'Analytics', key: '8' },
-  { path: '/finance', tone: 'rose', icon: 'finance', label: 'Finance', key: '9', owner: true },
-  { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0' },
+  { path: '/notifications', tone: 'gold', icon: 'bell', label: 'Notifications', badge: 'notices', hint: 'Everything that chimed, and which kinds ring' },
+  { path: '/analytics', tone: 'slate', icon: 'analytics', label: 'Analytics', key: '9' },
+  'sep',
+  { path: '/production', tone: 'lav', icon: 'production', label: 'Production', video: true },
+  { path: '/studio', tone: 'sky', icon: 'studio', label: 'Studio', video: true },
+  { path: '/clipper', tone: 'gold', icon: 'scissors', label: 'Quick cut', hint: 'Open a video, drag the handles, crop, export', video: true },
+  { path: '/politics', tone: 'rose', icon: 'target', label: 'Politics', hint: 'Find candidates, make their ads, email them, autopilot', video: true },
+  { path: '/growth', tone: 'sky', icon: 'growth', label: 'Outreach', hint: 'Creator outreach, lead pipeline and table', video: true },
+  { path: '/seo', tone: 'sky', icon: 'search', label: 'SEO lab', hint: 'Your SEO research and stats, and a title and description machine', video: true },
+  { path: '/bots', tone: 'teal', icon: 'robot', label: 'Bots', hint: 'Your own team of AI bots: live web, their own browser and computer', video: true },
+  { path: '/data', tone: 'gold', icon: 'layers', label: 'Data', hint: 'Lists, sheets, research packs and pages, read into people and tables', video: true },
+  { path: '/bridge', tone: 'lav', icon: 'sparkle', label: 'Connections', hint: 'Talk to your Grok, Claude and ChatGPT accounts (no API keys)', video: true },
+  { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0', video: true },
 ];
-const ROUTES = { '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Approvals, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
+const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Approvals, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
 
 function useCounts() {
-  const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0 });
+  const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0, team: 0, due: 0 });
   const load = async () => {
     try {
-      const [ap, conv, nt] = await Promise.all([api.get('/api/approvals'), api.get('/api/conversations'), api.get('/api/notifications').catch(() => ({ unread: 0 }))]);
-      setCounts({ approvals: ap.length, unread: conv.reduce((t, c) => t + (c.kind === 'contact' ? c.unread || 0 : 0), 0), notices: nt.unread || 0 });
+      const [ap, conv, nt, mg] = await Promise.all([api.get('/api/approvals'), api.get('/api/conversations'), api.get('/api/notifications').catch(() => ({ unread: 0 })), api.get('/api/home/counts').catch(() => ({}))]);
+      setCounts({ approvals: ap.length, unread: conv.reduce((t, c) => t + (c.kind === 'contact' ? c.unread || 0 : 0), 0), notices: nt.unread || 0, team: mg.team || 0, due: mg.due || 0 });
     } catch { /* offline */ }
   };
-  useEffect(() => { load(); const offs = ['approval', 'message', 'conversation', 'clips', 'notification'].map((t) => api.on(t, () => { clearTimeout(load.t); load.t = setTimeout(load, 300); })); return () => offs.forEach((o) => o()); }, []);
+  useEffect(() => { load(); const offs = ['approval', 'message', 'conversation', 'clips', 'notification', 'team', 'calendar', 'notes'].map((t) => api.on(t, () => { clearTimeout(load.t); load.t = setTimeout(load, 300); })); return () => offs.forEach((o) => o()); }, []);
   return counts;
 }
 
@@ -77,7 +83,13 @@ function Rail() {
     return html`<button class=${'rail-btn' + (on ? ' on' : '')} style=${{ '--tone': `var(--${n.tone})`, '--tone-soft': `var(--${n.tone}-soft)`, '--tone-ink': `var(--${n.tone}-ink)` }} title=${`${n.hint || n.label}${n.key ? `  (Ctrl+${n.key})` : ''}`} aria-label=${n.label} onClick=${() => { play('tap'); navigate(n.path); }}>
       <${Icon} name=${n.icon} size=${20} /><span class="rail-l">${n.label}</span>${badge ? html`<span class="dot">${badge > 99 ? '99+' : badge}</span>` : null}</button>`;
   };
-  return html`<nav class="rail">${NAV.map(item)}<div class="spacer" />
+  // The video tools fold away under one button: the app is for running the business first (eu.railVideo remembers).
+  const [videoOpen, setVideoOpen] = useState(() => { try { return localStorage.getItem('eu.railVideo') === '1'; } catch { return false; } });
+  const videoOn = NAV.some((n) => n !== 'sep' && n.video && route.path.startsWith(n.path));
+  const toggleVideo = () => { const v = !videoOpen; setVideoOpen(v); try { localStorage.setItem('eu.railVideo', v ? '1' : '0'); } catch { /* fine */ } play('tap'); };
+  return html`<nav class="rail">${NAV.filter((n) => n === 'sep' || !n.video).map(item)}
+    <button class=${'rail-btn rail-fold' + (videoOn && !videoOpen ? ' on' : '')} style=${{ '--tone': 'var(--lav)', '--tone-soft': 'var(--lav-soft)', '--tone-ink': 'var(--lav-ink)' }} title=${videoOpen ? 'Hide the video tools' : 'Video tools: Production, Studio, Quick cut, Politics, Outreach, SEO, Bots, Data, Connections, System'} aria-label="Video tools" onClick=${toggleVideo}><${Icon} name="film" size=${20} /><span class="rail-l">Video</span><span class="rail-caret"><${Icon} name=${videoOpen ? 'chevronDown' : 'chevronRight'} size=${11} /></span></button>
+    ${videoOpen || videoOn ? NAV.filter((n) => n !== 'sep' && n.video).map(item) : null}<div class="spacer" />
     <button class=${'rail-btn' + (route.path.startsWith('/settings') ? ' on' : '')} title="Settings  (Ctrl+,)" aria-label="Settings" onClick=${() => { play('tap'); navigate('/settings'); }}><${Icon} name="settings" size=${20} /><span class="rail-l">Settings</span></button></nav>`;
 }
 
@@ -262,7 +274,12 @@ function App() {
   useEvent('connection', (c) => store.set({ online: c.online }));
   // Sounds and pop-ups follow Notifications → What makes a sound (the engine says per event); everything is listed there.
   useEvent('alert', (a) => { if (a.sound !== false) play(a.level === 'error' ? 'error' : 'receive'); if (a.popup !== false) toast(a.text, { kind: a.level === 'error' ? 'error' : a.level === 'warn' ? 'warn' : 'info', title: a.title, ms: 7000 }); });
-  useEvent('notify', (n) => { if (n.sound !== false) play('receive'); if (n.popup === false) return; if (window.euclidean?.notify && document.hidden) window.euclidean.notify(n.title, n.body); else toast(n.body || '', { title: n.title, kind: 'info', ms: 6000 }); });
+  useEvent('notify', (n) => {
+    if (n.forUser && n.forUser !== boot?.user?.id) return; // meant for the other founder's window
+    // A ringing one (reminders, Team chat, by Notifications → What makes a sound) keeps chiming until it's clicked, and the desktop app shows a system notification too.
+    if (n.ring) { startRing(); if (window.euclidean?.notify) window.euclidean.notify(n.title, n.body); toast(n.body || '', { title: n.title, kind: 'ring', sticky: true, route: n.route || null, onClose: stopRing }); return; }
+    if (n.sound !== false) play('receive'); if (n.popup === false) return; if (window.euclidean?.notify && document.hidden) window.euclidean.notify(n.title, n.body); else toast(n.body || '', { title: n.title, kind: 'info', ms: 6000, route: n.route || null }); });
+  useEffect(() => { const stop = () => stopRing(); document.addEventListener('pointerdown', stop, true); document.addEventListener('keydown', stop, true); return () => { document.removeEventListener('pointerdown', stop, true); document.removeEventListener('keydown', stop, true); }; }, []);
 
   if (!boot) return null;
   if (route.path === '/lite') return html`<${Lite} /><${Toasts} /><${ModalHost} />`;

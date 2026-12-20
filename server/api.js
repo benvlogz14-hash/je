@@ -1236,8 +1236,8 @@ r.get('/api/finance', (req) => finance.summary(req.query.month || monthKey()), {
 r.get('/api/invoices', () => ctx.store.all('invoices').reverse().map((i) => ({ ...i, client: ctx.store.get('clients', i.clientId)?.name })), { roles: OWNER });
 r.post('/api/invoices/draft', (req) => finance.draftInvoices(actorOf(req)), { roles: OWNER });
 r.post('/api/invoices', (req, b) => { const c = must(ctx.store.get('clients', b.clientId), 'Pick a client'); const seq = (ctx.store.settings._invoiceSeq || 1000) + 1; ctx.store.settings._invoiceSeq = seq; const month = (b.period || now().slice(0, 7)); return ctx.store.insert('invoices', { clientId: c.id, number: `EM-${seq}`, amount: Number(b.amount) || 0, period: month, issuedAt: b.issuedAt || now().slice(0, 10), dueDate: b.dueDate || null, status: 'draft', notes: b.notes || '', createdBy: actorOf(req) }); }, { roles: OWNER });
-r.del('/api/invoices/:id', (req, b, p) => { audit.log(actorOf(req), 'invoice.deleted', { invoiceId: p.id }); return { ok: ctx.store.remove('invoices', p.id) }; }, { roles: OWNER });
-r.patch('/api/invoices/:id', (req, b, p) => { must(ctx.store.get('invoices', p.id)); const patch = {}; for (const k of ['status', 'amount', 'dueDate', 'notes', 'number', 'period', 'issuedAt', 'clientId']) if (b[k] !== undefined) patch[k] = k === 'amount' ? Number(b[k]) || 0 : b[k]; if (patch.status === 'paid') patch.paidAt = now().slice(0, 10); audit.log(actorOf(req), 'invoice.updated', { invoiceId: p.id, ...patch }); return ctx.store.update('invoices', p.id, patch); }, { roles: OWNER });
+r.del('/api/invoices/:id', (req, b, p) => { const inv = ctx.store.get('invoices', p.id); audit.log(actorOf(req), 'invoice.deleted', { invoiceId: p.id, clientId: inv?.clientId || null, number: inv?.number }); return { ok: ctx.store.remove('invoices', p.id) }; }, { roles: OWNER });
+r.patch('/api/invoices/:id', (req, b, p) => { must(ctx.store.get('invoices', p.id)); const patch = {}; for (const k of ['status', 'amount', 'dueDate', 'notes', 'number', 'period', 'issuedAt', 'clientId']) if (b[k] !== undefined) patch[k] = k === 'amount' ? Number(b[k]) || 0 : b[k]; if (patch.status === 'paid') patch.paidAt = now().slice(0, 10); const inv0 = ctx.store.get('invoices', p.id); const out = ctx.store.update('invoices', p.id, patch); audit.log(actorOf(req), 'invoice.updated', { invoiceId: p.id, clientId: out.clientId || inv0.clientId, ...patch }); if (patch.status === 'paid' && inv0.status !== 'paid') events.publish('notify', { title: `${ctx.store.get('clients', out.clientId)?.name || 'A client'} paid ${out.number}`, body: `$${Number(out.amount || 0).toLocaleString()} marked paid.`, kind: 'money', route: '/finance' }); events.publish('invoices', { id: p.id }); return out; }, { roles: OWNER });
 r.get('/api/expenses', () => ctx.store.all('expenses').reverse(), { roles: OWNER });
 r.post('/api/expenses', (req, b) => ctx.store.insert('expenses', { label: b.label, amount: Number(b.amount) || 0, category: b.category || 'other', date: b.date || now().slice(0, 10), recurring: !!b.recurring, clientId: b.clientId || null }), { roles: OWNER });
 r.del('/api/expenses/:id', (req, b, p) => ({ ok: ctx.store.remove('expenses', p.id) }), { roles: OWNER });
@@ -1956,6 +1956,8 @@ r.post('/api/claude/upload', async (req, res) => {
   return send(res, 200, { path: file, name });
 }, { stream: true, raw: true, roles: OWNER });
 
+// The management side: Home, the founders' Team chat, Notes, the client log, reminders and client communication.
+require('./manage/routes')(r);
 // Settings → Agent Connections and the Agent Conversations panel (peer-to-peer agent messaging).
 require('./agents/routes')(r);
 // For Claude (the MCP connector): every feature, searchable, with how careful each one is (server/core/endpoints.js).

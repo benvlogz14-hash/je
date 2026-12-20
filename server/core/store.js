@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const { id: makeId, now } = require('./util');
 
-const COLLECTIONS = ['claudeChats', 'claudeMsgs', 'notifications', 'documents', 'callLists', 'datasets', 'bots', 'botMessages', 'botRuns', 'seoDocs', 'seoStats', 'seoRuns', 'botTasks', 'halMessages', 'halNotes', 'opsEvents', 'protests', 
+const COLLECTIONS = ['notes', 'noteFolders', 'teamMessages', 'clientLog', 'claudeChats', 'claudeMsgs', 'notifications', 'documents', 'callLists', 'datasets', 'bots', 'botMessages', 'botRuns', 'seoDocs', 'seoStats', 'seoRuns', 'botTasks', 'halMessages', 'halNotes', 'opsEvents', 'protests', 
   'users', 'clients', 'contacts', 'conversations', 'messages', 'jobs', 'assets', 'clips',
   'approvals', 'posts', 'prospects', 'invoices', 'expenses', 'usage', 'timelogs', 'projects',
   'workers', 'alerts', 'portalComments', 'processed',
