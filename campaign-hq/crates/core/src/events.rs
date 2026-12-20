@@ -59,11 +59,45 @@ impl EventBus {
     }
 }
 
+/// How often an open stream checks that its session still exists (signed out, password changed, person removed).
+pub const SESSION_CHECK: Duration = Duration::from_secs(30);
+
+/// Resolves when the browser's session ends, so its stream closes instead of receiving events forever.
+async fn session_ended(state: AppState, token: Option<String>) {
+    let Some(token) = token else {
+        return std::future::pending().await;
+    };
+    loop {
+        tokio::time::sleep(SESSION_CHECK).await;
+        let t = token.clone();
+        let alive = state
+            .db
+            .call(move |c| crate::auth::session_user(c, &t, time::now_utc()))
+            .await;
+        match alive {
+            Ok(Some(_)) => {}
+            Ok(None) => return,
+            // A busy database is not a reason to drop the stream; try again later.
+            Err(_) => {}
+        }
+    }
+}
+
 /// `GET /api/events`: the live stream for a signed-in browser, with a keep-alive every 15 seconds.
+/// The stream closes when the browser's session ends.
 pub async fn sse(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
+    headers: axum::http::HeaderMap,
 ) -> Sse<impl Stream<Item = Result<SseEvent, Infallible>>> {
+    let session = session_ended(state.clone(), crate::auth::cookie_token(&headers));
+    let st = state.clone();
+    let ended = async move {
+        tokio::select! {
+            _ = session => {}
+            _ = crate::app::stopped(&st) => {}
+        }
+    };
     let rx = state.bus.subscribe();
     let guard = state.presence.connect(&state, &user.id);
     let hello = futures::stream::once(async {
@@ -87,7 +121,7 @@ pub async fn sse(
             SseEvent::default().data(serde_json::to_string(&ev).unwrap_or_default()),
         )
     });
-    Sse::new(hello.chain(live)).keep_alive(
+    Sse::new(hello.chain(live).take_until(Box::pin(ended))).keep_alive(
         KeepAlive::new()
             .interval(Duration::from_secs(15))
             .text("keep-alive"),

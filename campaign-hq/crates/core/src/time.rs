@@ -1,7 +1,9 @@
 //! Times are UTC text `2026-12-20T08:25:00Z`; dates are `YYYY-MM-DD` in the campaign's time zone.
 //! Logic that depends on the time takes `now` as a parameter so it can be tested.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat, TimeZone, Utc};
+use chrono::{
+    DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, SecondsFormat, TimeZone, Utc,
+};
 use chrono_tz::Tz;
 
 use crate::error::{invalid, Result};

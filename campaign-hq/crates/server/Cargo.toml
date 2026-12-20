@@ -1,0 +1,40 @@
+[package]
+name = "hq-server"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Campaign HQ: the program people run (every module, the web files, one binary)"
+
+[[bin]]
+name = "campaign-hq"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+hq-core.workspace = true
+hq-team.workspace = true
+hq-actblue.workspace = true
+hq-fundraising.workspace = true
+hq-finance.workspace = true
+hq-channels.workspace = true
+hq-inbox.workspace = true
+hq-flows.workspace = true
+hq-broadcasts.workspace = true
+hq-growth.workspace = true
+hq-schedule.workspace = true
+hq-ai.workspace = true
+hq-home.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+rust-embed = { workspace = true, features = ["include-exclude"] }
+mime_guess.workspace = true
+
+[dev-dependencies]
+hq-devkit.workspace = true
+tempfile.workspace = true
+tower.workspace = true
+serde_json.workspace = true

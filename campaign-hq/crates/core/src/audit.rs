@@ -1,5 +1,5 @@
 //! The activity feed: plain English, past tense, starting with the person's first name
-//! ("Ryan added a $240 expense for yard signs"). Publishes `team.activity.new`.
+//! ("Morgan added a $240 expense for yard signs"). Publishes `team.activity.new`.
 
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -13,7 +13,7 @@ use crate::time;
 /// Writes one line of the activity feed and publishes `team.activity.new`. Returns the activity id.
 ///
 /// ```ignore
-/// audit::log(&state, Some(&user), "finance.expense.added", "Ryan added a $240 expense for yard signs",
+/// audit::log(&state, Some(&user), "finance.expense.added", "Morgan added a $240 expense for yard signs",
 ///            Some(("transaction", &id)), json!({})).await?;
 /// ```
 pub async fn log(

@@ -69,9 +69,10 @@ pub async fn request(state: &AppState, a: NewApproval) -> Result<String> {
             Ok(())
         })
         .await?;
-    state
-        .bus
-        .publish("team.approval.changed", json!({ "id": id, "status": "pending" }));
+    state.bus.publish(
+        "team.approval.changed",
+        json!({ "id": id, "status": "pending" }),
+    );
     let to = match for_role {
         Some(Role::Candidate) => vec![To::Role(Role::Candidate)],
         Some(_) => vec![To::Role(Role::Owner), To::Role(Role::Admin)],
@@ -83,7 +84,7 @@ pub async fn request(state: &AppState, a: NewApproval) -> Result<String> {
     };
     for t in to {
         let mut n = Notice::new(t, "approval", &format!("Waiting for your yes: {title}"));
-        n.route = Some(format!("/team/approvals/{id}"));
+        n.route = Some("/team/approvals".into());
         n.tone = Some("butter".into());
         notify::send(state, n).await?;
     }
@@ -232,9 +233,10 @@ pub async fn cancel(state: &AppState, id: &str) -> Result<bool> {
         })
         .await?;
     if n > 0 {
-        state
-            .bus
-            .publish("team.approval.changed", json!({ "id": id, "status": "cancelled" }));
+        state.bus.publish(
+            "team.approval.changed",
+            json!({ "id": id, "status": "cancelled" }),
+        );
     }
     Ok(n > 0)
 }

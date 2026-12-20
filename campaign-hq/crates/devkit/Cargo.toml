@@ -1,0 +1,22 @@
+[package]
+name = "hq-devkit"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Run one Campaign HQ module by itself, and test helpers for API tests"
+
+[dependencies]
+hq-core.workspace = true
+hq-demo.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tower.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tempfile.workspace = true
+ulid.workspace = true
+futures.workspace = true
+
+[dev-dependencies]
+serde.workspace = true

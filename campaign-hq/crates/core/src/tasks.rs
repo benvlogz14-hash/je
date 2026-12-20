@@ -56,8 +56,6 @@ pub async fn create(state: &AppState, t: NewTask) -> Result<String> {
             Ok(())
         })
         .await?;
-    state
-        .bus
-        .publish("team.task.changed", json!({ "id": id }));
+    state.bus.publish("team.task.changed", json!({ "id": id }));
     Ok(id)
 }

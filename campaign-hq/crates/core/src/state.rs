@@ -33,6 +33,8 @@ pub struct Inner {
     pub cfg: Config,
     pub(crate) presence: Presence,
     pub(crate) limiter: RateLimiter,
+    /// Flips to true when the server begins to stop (open event streams close so the server can exit).
+    pub(crate) stopping: tokio::sync::watch::Sender<bool>,
 }
 
 #[derive(Clone, Debug)]

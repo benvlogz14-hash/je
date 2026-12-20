@@ -118,8 +118,12 @@ impl Contact {
 }
 
 pub fn get(c: &Connection, id: &str) -> Result<Option<Contact>> {
-    Ok(c.query_row("SELECT * FROM msg_contacts WHERE id = ?1", [id], Contact::from_row)
-        .optional()?)
+    Ok(c.query_row(
+        "SELECT * FROM msg_contacts WHERE id = ?1",
+        [id],
+        Contact::from_row,
+    )
+    .optional()?)
 }
 
 pub fn by_external(c: &Connection, channel_id: &str, external_id: &str) -> Result<Option<Contact>> {
@@ -145,7 +149,12 @@ pub struct ContactSeed {
 
 /// Finds or creates the contact for a platform user. Known values are filled in where we had none (a newer
 /// name, username or avatar replaces the old one). Returns the contact and whether it is new.
-pub fn upsert_external(c: &Connection, channel_id: &str, external_id: &str, seed: ContactSeed) -> Result<(Contact, bool)> {
+pub fn upsert_external(
+    c: &Connection,
+    channel_id: &str,
+    external_id: &str,
+    seed: ContactSeed,
+) -> Result<(Contact, bool)> {
     let now = time::now();
     if let Some(existing) = by_external(c, channel_id, external_id)? {
         c.execute(
@@ -199,7 +208,9 @@ pub fn ensure_tag(c: &Connection, name: &str) -> Result<String> {
         return Err(invalid("Please keep tag names under 60 characters."));
     }
     if let Some(id) = c
-        .query_row("SELECT id FROM msg_tags WHERE name = ?1", [name], |r| r.get::<_, String>(0))
+        .query_row("SELECT id FROM msg_tags WHERE name = ?1", [name], |r| {
+            r.get::<_, String>(0)
+        })
         .optional()?
     {
         return Ok(id);

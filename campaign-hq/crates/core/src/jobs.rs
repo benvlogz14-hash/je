@@ -190,7 +190,12 @@ impl JobQueue {
     }
 
     /// Queues a job to run at a UTC time.
-    pub async fn enqueue_at(&self, kind: &str, payload: Value, when: DateTime<Utc>) -> Result<String> {
+    pub async fn enqueue_at(
+        &self,
+        kind: &str,
+        payload: Value,
+        when: DateTime<Utc>,
+    ) -> Result<String> {
         let k = kind.to_string();
         let id = self
             .db
@@ -427,7 +432,9 @@ impl JobQueue {
                 let fut = h(state.clone(), job.clone());
                 match AssertUnwindSafe(fut).catch_unwind().await {
                     Ok(r) => r,
-                    Err(_) => Err(crate::error::internal("the job stopped unexpectedly (panic)")),
+                    Err(_) => Err(crate::error::internal(
+                        "the job stopped unexpectedly (panic)",
+                    )),
                 }
             }
             None => Err(crate::error::internal("no handler for this kind of job")),
@@ -437,7 +444,13 @@ impl JobQueue {
         }
     }
 
-    async fn finish(&self, state: &AppState, job: &Job, outcome: Result<()>, reg: &JobRegistry) -> Result<()> {
+    async fn finish(
+        &self,
+        state: &AppState,
+        job: &Job,
+        outcome: Result<()>,
+        reg: &JobRegistry,
+    ) -> Result<()> {
         let repeat = job
             .key
             .as_deref()

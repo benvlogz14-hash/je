@@ -51,10 +51,16 @@ impl Default for RuleSet {
 
 impl RuleSet {
     pub fn all(rules: Vec<Rule>) -> RuleSet {
-        RuleSet { mode: "all".into(), rules }
+        RuleSet {
+            mode: "all".into(),
+            rules,
+        }
     }
     pub fn any(rules: Vec<Rule>) -> RuleSet {
-        RuleSet { mode: "any".into(), rules }
+        RuleSet {
+            mode: "any".into(),
+            rules,
+        }
     }
     fn is_any(&self) -> bool {
         self.mode.eq_ignore_ascii_case("any")
@@ -97,7 +103,17 @@ pub const FIELDS: &[&str] = &[
     "zip",
 ];
 pub const OPS: &[&str] = &[
-    "is", "is_not", "has", "has_not", "contains", "gt", "gte", "lt", "lte", "is_set", "is_not_set",
+    "is",
+    "is_not",
+    "has",
+    "has_not",
+    "contains",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "is_set",
+    "is_not_set",
 ];
 
 enum FieldKind {
@@ -128,16 +144,15 @@ enum NumField {
 
 fn kind_of(field: &str) -> FieldKind {
     match field {
-        "opted_out" | "is_follower" | "has_email" | "has_phone" | "is_donor" | "can_message_now" => {
-            FieldKind::Bool(match field {
-                "opted_out" => "opted_out",
-                "is_follower" => "is_follower",
-                "has_email" => "has_email",
-                "has_phone" => "has_phone",
-                "is_donor" => "is_donor",
-                _ => "can_message_now",
-            })
-        }
+        "opted_out" | "is_follower" | "has_email" | "has_phone" | "is_donor"
+        | "can_message_now" => FieldKind::Bool(match field {
+            "opted_out" => "opted_out",
+            "is_follower" => "is_follower",
+            "has_email" => "has_email",
+            "has_phone" => "has_phone",
+            "is_donor" => "is_donor",
+            _ => "can_message_now",
+        }),
         "tag" => FieldKind::Tag,
         "channel" => FieldKind::Text(TextField::Channel),
         "status" => FieldKind::Text(TextField::Status),
@@ -147,10 +162,20 @@ fn kind_of(field: &str) -> FieldKind {
         "donated_cents" => FieldKind::Num(NumField::Donated),
         "last_inbound_days" => FieldKind::Num(NumField::LastInbound),
         "first_seen_days" => FieldKind::Num(NumField::FirstSeen),
-        f if f.strip_prefix("field.").map(contacts::valid_field_key).unwrap_or(false) => {
+        f if f
+            .strip_prefix("field.")
+            .map(contacts::valid_field_key)
+            .unwrap_or(false) =>
+        {
             FieldKind::Text(TextField::Field)
         }
-        f if f.strip_prefix("var.").map(|n| !n.is_empty()).unwrap_or(false) => FieldKind::Var,
+        f if f
+            .strip_prefix("var.")
+            .map(|n| !n.is_empty())
+            .unwrap_or(false) =>
+        {
+            FieldKind::Var
+        }
         _ => FieldKind::Unknown,
     }
 }
@@ -163,7 +188,10 @@ pub fn validate(rules: &RuleSet) -> Vec<String> {
     }
     for r in &rules.rules {
         if matches!(kind_of(&r.field), FieldKind::Unknown) {
-            out.push(format!("\"{}\" is not something we can filter on.", r.field));
+            out.push(format!(
+                "\"{}\" is not something we can filter on.",
+                r.field
+            ));
         }
         if !OPS.contains(&r.op.as_str()) {
             out.push(format!("\"{}\" is not a comparison we know.", r.op));
@@ -197,7 +225,10 @@ fn truthy(v: &Value) -> bool {
         Value::Null => true,
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().map(|f| f != 0.0).unwrap_or(true),
-        Value::String(s) => !matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "no" | "0" | "off" | ""),
+        Value::String(s) => !matches!(
+            s.trim().to_ascii_lowercase().as_str(),
+            "false" | "no" | "0" | "off" | ""
+        ),
         _ => true,
     }
 }
@@ -244,7 +275,11 @@ fn sqlite_real_prefix(s: &str) -> f64 {
 /// A text value used as a number: only `0-9 . + -` after trimming spaces, as SQLite reads it.
 fn text_as_number(s: &str) -> Option<f64> {
     let t = s.trim_matches(' ');
-    if t.is_empty() || !t.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'+' | b'-')) {
+    if t.is_empty()
+        || !t
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'+' | b'-'))
+    {
         return None;
     }
     Some(sqlite_real_prefix(t))
@@ -331,7 +366,9 @@ fn rule_sql(r: &Rule, now: &str) -> (String, Vec<SqlValue>) {
             let cond = bool_cond(name, now, &mut p);
             let want = match op {
                 "is" | "has" | "is_set" => Some(op == "is_set" || truthy(&r.value)),
-                "is_not" | "has_not" | "is_not_set" => Some(op != "is_not_set" && !truthy(&r.value)),
+                "is_not" | "has_not" | "is_not_set" => {
+                    Some(op != "is_not_set" && !truthy(&r.value))
+                }
                 _ => None,
             };
             match want {
@@ -535,7 +572,13 @@ pub fn matches(c: &Connection, contact_id: &str, rules: &RuleSet, vars: &Value) 
 }
 
 /// [`matches`] measured from a given moment (for tests).
-pub fn matches_at(c: &Connection, contact_id: &str, rules: &RuleSet, vars: &Value, now: DateTime<Utc>) -> Result<bool> {
+pub fn matches_at(
+    c: &Connection,
+    contact_id: &str,
+    rules: &RuleSet,
+    vars: &Value,
+    now: DateTime<Utc>,
+) -> Result<bool> {
     let Some(contact) = contacts::get(c, contact_id)? else {
         return Ok(false);
     };
@@ -671,7 +714,11 @@ fn rule_matches(s: &Subject<'_>, r: &Rule, vars: &Value, now: DateTime<Utc>) -> 
                     field_val.as_deref()
                 }
             };
-            let kind = if tf == TextField::Channel { s.channel_kind } else { None };
+            let kind = if tf == TextField::Channel {
+                s.channel_kind
+            } else {
+                None
+            };
             // Channel kind only counts for equality, as in SQL.
             if tf == TextField::Channel && !matches!(op, "is" | "is_not") {
                 return text_rule(op, &r.value, actual, None);
@@ -752,12 +799,48 @@ fn describe_rule(r: &Rule) -> String {
                 _ => return "matches nobody".into(),
             };
             match name {
-                "opted_out" => if on { "opted out".into() } else { "not opted out".into() },
-                "is_follower" => if on { "follows us".into() } else { "does not follow us".into() },
-                "has_email" => if on { "has an email".into() } else { "has no email".into() },
-                "has_phone" => if on { "has a phone number".into() } else { "has no phone number".into() },
-                "is_donor" => if on { "has given".into() } else { "has not given".into() },
-                _ => if on { "can be messaged now".into() } else { "cannot be messaged now".into() },
+                "opted_out" => {
+                    if on {
+                        "opted out".into()
+                    } else {
+                        "not opted out".into()
+                    }
+                }
+                "is_follower" => {
+                    if on {
+                        "follows us".into()
+                    } else {
+                        "does not follow us".into()
+                    }
+                }
+                "has_email" => {
+                    if on {
+                        "has an email".into()
+                    } else {
+                        "has no email".into()
+                    }
+                }
+                "has_phone" => {
+                    if on {
+                        "has a phone number".into()
+                    } else {
+                        "has no phone number".into()
+                    }
+                }
+                "is_donor" => {
+                    if on {
+                        "has given".into()
+                    } else {
+                        "has not given".into()
+                    }
+                }
+                _ => {
+                    if on {
+                        "can be messaged now".into()
+                    } else {
+                        "cannot be messaged now".into()
+                    }
+                }
             }
         }
         FieldKind::Tag => match op {

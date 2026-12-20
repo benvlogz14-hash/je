@@ -13,7 +13,7 @@ pub const DEFAULT_DISCLOSURE: &str =
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Campaign {
-    /// The campaign's name, e.g. "Rivera for State Senate".
+    /// The campaign's name, e.g. "Jane Doe for State Senate".
     pub name: String,
     pub candidate_name: String,
     /// Filled from `candidate_name` when left empty.
@@ -92,20 +92,21 @@ impl Campaign {
                 }
             }
         }
-        let mut c: Campaign = serde_json::from_value(Value::Object(obj.clone())).unwrap_or_else(|_| {
-            // One bad value should not hide the rest: read field by field.
-            let mut c = Campaign::default();
-            let mut base = serde_json::to_value(&c).unwrap_or(Value::Null);
-            for (k, v) in obj {
-                let mut probe = base.clone();
-                probe[&k] = v;
-                if let Ok(ok) = serde_json::from_value::<Campaign>(probe.clone()) {
-                    c = ok;
-                    base = probe;
+        let mut c: Campaign =
+            serde_json::from_value(Value::Object(obj.clone())).unwrap_or_else(|_| {
+                // One bad value should not hide the rest: read field by field.
+                let mut c = Campaign::default();
+                let mut base = serde_json::to_value(&c).unwrap_or(Value::Null);
+                for (k, v) in obj {
+                    let mut probe = base.clone();
+                    probe[&k] = v;
+                    if let Ok(ok) = serde_json::from_value::<Campaign>(probe.clone()) {
+                        c = ok;
+                        base = probe;
+                    }
                 }
-            }
-            c
-        });
+                c
+            });
         c.fill_derived();
         c
     }
@@ -173,7 +174,9 @@ impl Campaign {
                 }
                 "state" => {
                     let s = v.as_str().unwrap_or("").trim().to_uppercase();
-                    if !s.is_empty() && (s.len() != 2 || !s.chars().all(|c| c.is_ascii_alphabetic())) {
+                    if !s.is_empty()
+                        && (s.len() != 2 || !s.chars().all(|c| c.is_ascii_alphabetic()))
+                    {
                         return Err(invalid("Please use the two-letter state code, like CT."));
                     }
                     Value::from(s)
@@ -195,7 +198,9 @@ impl Campaign {
                 "disclosure_line" => {
                     let s = v.as_str().unwrap_or("").trim();
                     if s.chars().count() > 300 {
-                        return Err(invalid("Please keep the disclosure line under 300 characters."));
+                        return Err(invalid(
+                            "Please keep the disclosure line under 300 characters.",
+                        ));
                     }
                     Value::from(s)
                 }
@@ -245,7 +250,9 @@ mod tests {
         assert!(Campaign::validate_patch(&json!({ "timezone": "Nowhere" })).is_err());
         assert!(Campaign::validate_patch(&json!({ "donate_url": "http://x.org" })).is_err());
         assert!(Campaign::validate_patch(&json!({ "election_date": "Nov 3" })).is_err());
-        let ok = Campaign::validate_patch(&json!({ "state": "ct", "goal_cents": 500000, "nope": 1 })).unwrap();
+        let ok =
+            Campaign::validate_patch(&json!({ "state": "ct", "goal_cents": 500000, "nope": 1 }))
+                .unwrap();
         assert_eq!(ok.len(), 2);
         assert!(ok.contains(&("campaign.state".into(), json!("CT"))));
     }

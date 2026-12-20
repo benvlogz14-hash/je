@@ -28,7 +28,13 @@ pub trait InboundHandler: Send + Sync {
 #[async_trait]
 pub trait FlowStarter: Send + Sync {
     /// Returns the run id.
-    async fn start(&self, state: &AppState, flow_id: &str, contact_id: &str, why: &str) -> Result<String>;
+    async fn start(
+        &self,
+        state: &AppState,
+        flow_id: &str,
+        contact_id: &str,
+        why: &str,
+    ) -> Result<String>;
     /// Stops every run for a person; returns how many.
     async fn stop_for(&self, state: &AppState, contact_id: &str, why: &str) -> Result<usize>;
 }

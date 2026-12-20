@@ -1,0 +1,20 @@
+[package]
+name = "hq-broadcasts"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Campaign HQ module: broadcasts and sequences"
+
+[dependencies]
+hq-core.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+hq-devkit.workspace = true

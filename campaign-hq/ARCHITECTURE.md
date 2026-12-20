@@ -176,8 +176,10 @@ call `user.need(Perm::ViewDonors)?` or blank the fields.
 Sign-in is a session cookie (`hq_session`, HttpOnly, SameSite=Lax, Secure on https, 90 days, renewed on use). Passwords are
 hashed with Argon2id. Every non-GET request under `/api` must carry the header `X-HQ-Request: 1` (the web client adds it);
 the server rejects it otherwise. Core routes: `POST /api/auth/login|logout|setup|accept-invite|password`, `GET /api/auth/me`,
-`GET /api/auth/invite/:token`, `GET /auth/link/:token` (one-time sign-in link), `GET /api/bootstrap`, `GET /api/events` (SSE),
-`GET|PATCH /api/settings/campaign`, `GET|PATCH /api/settings/appearance`, `POST /api/files`, `GET /files/:id`, `GET /l/:code`.
+`GET /api/auth/invite/{token}`, `GET|POST /auth/link/{token}` (one-time sign-in link: the GET shows a Sign in button, the
+POST uses the link), `GET /api/bootstrap`, `GET /api/events` (SSE), `GET|PATCH /api/settings/campaign`,
+`GET|PATCH /api/settings/appearance`, `GET /api/notifications`, `POST /api/notifications/read`, `GET /api/jobs/{id}`,
+`POST /api/files`, `GET /files/{id}`, `GET /files/public/{id}/{name}`, `GET /l/{code}`, `GET /healthz`.
 
 ### Events (live updates)
 
@@ -231,7 +233,7 @@ Keys are `<module>.<name>`. `Campaign::load(&state).await?` gives the typed camp
   `time::local_date(dt, tz)` gives `2026-12-20`; `time::day_bounds_utc(date, tz)` gives the UTC start and end of a local day.
   Logic that depends on the time takes `now` as a parameter so it can be tested.
 - `money::parse("1,234.50")` gives `123450` cents; `money::fmt(123450)` gives `$1,234.50`.
-- `audit::log(&state, Some(&user), "finance.expense.added", "Ryan added a $240 expense for yard signs", Some(("transaction", &id)), json!({}))`
+- `audit::log(&state, Some(&user), "finance.expense.added", "Morgan added a $240 expense for yard signs", Some(("transaction", &id)), json!({}))`
   writes the activity feed (plain English, past tense, starts with the person's first name).
 - `notify::send(&state, Notice { to: To::Everyone | To::User(id) | To::Role(Role::Admin), kind, title, body, route, tone })`
   puts a line under the bell and publishes `notify.new`.
@@ -333,6 +335,54 @@ pub fn module() -> ModuleDef {
         .start(|state| Box::pin(async move { Ok(()) }))   // optional, once at startup
 }
 ```
+
+### Kernel notes (as built, 2026-12-20)
+
+What the kernel does beyond, or slightly differently from, the text above. `crates/core/README.md` is the practical guide.
+
+- **Routes** use axum 0.8 syntax: path parameters are written `/{id}`, not `/:id`. Module routes that match nothing
+  under `/api/<module>/...` answer a JSON 404, never the app shell.
+- **Sign-in links:** `GET /auth/link/{token}` only shows a page with a Sign in button (mail and chat apps open links on
+  their own to preview them, which would use up a one-time link); the button posts to the same address, which signs in
+  and redirects to `/`. Links last 24 hours by default; invites 7 days. People, invites and links are made with
+  `hq_core::auth::{insert_user, create_invite, create_login_link, pending_invites, revoke_invite, list_users,
+  delete_sessions_for}`.
+- **Sign-in limit:** 5 failures per email and 20 per address in 15 minutes ("Too many sign-in attempts. Please wait 15
+  minutes and try again, or ask a teammate for a sign-in link."). A wrong password answers 422 (not 401, so the sign-in
+  page shows the message). `X-Forwarded-For` is only trusted from a proxy on the same computer, and only its last entry.
+- **Bootstrap:** signed in, `setup_needed` is true while the campaign has no name. `appearance` is
+  `{ theme: "auto" | "light" | "dark", text_size: "small" | "default" | "large" | "larger" | "largest", reduce_motion,
+  reduce_transparency, simple_view }` (stored per person; `"system"` is accepted as `"auto"`).
+- **Events over SSE:** each message is a default `message` event whose data is `{ "topic", "data", "at" }`. The first is
+  `hello`; a browser that falls behind gets `events.lagged` (reload what you show). The kernel also publishes
+  `links.link.clicked` (`{ id, source_type, source_id }`). Keep-alive every 15 s. A stream closes when its session ends
+  (checked every 30 s: signed out, password changed, person removed) and when the server stops.
+- **Config** also has `port` (used by `url()` when there is no public address), `Config::new(data_dir)` and `https()`.
+  The server reads `HQ_BIND` too (default `0.0.0.0`). `--dev` / `HQ_DEV=1` mount `/dev` and `/dev/login`; without them
+  those addresses do not exist.
+- **Campaign** also has `disclosure_enabled` (default true) and `days_to_election(today)`. Each field is stored as its
+  own setting `campaign.<field>`; `campaign.sample_data` is the sample label.
+- **Links:** `NewLink` also has `amount_cents` and `recurring` (donate links only) and derives `Default`
+  (`NewLink { kind: "donate".into(), ..Default::default() }`). Codes are 7 characters and ignore case.
+  `links::attribute` takes `Option<&str>` for `refcode` and `refcode2` and returns `Option<Attribution>` with `new`.
+- **Outside addresses:** besides `http::check_public_url`, use `http::fetch_public(url)` (or `http::public_client()`)
+  for any address a person typed: the client refuses names that point inside and redirects to inside addresses, which a
+  check before fetching cannot catch. `state.http` is for the known services (`http::endpoint`).
+- **Jobs:** `hq_core::jobs::insert(tx, kind, key, &payload, when, None)` queues a job inside your own transaction (call
+  `state.jobs.wake()` after it commits); `state.jobs.cancel(id)`, `retry(id)`, `get(id)`; `hq_core::jobs::recent(c,
+  status, limit)` for Settings, Data. A job whose kind has no handler in the running program waits. At most 4 run at once;
+  a stop gives running jobs 10 s, and anything still running is queued again at the next start.
+- **Approvals:** `for_role: Option<Role>`: `Some(Role::Candidate)` = only the candidate, `Some(Role::Admin)` = owners and
+  admins, `None` = anyone with Approve. Also `approvals::{list, get, decide, cancel, may_decide}`.
+- **Files:** `hq_core::files::store(&state, name, mime, bytes, purpose, by)` for files a module makes. Viewers may
+  download only pictures (flow images, avatars) and their own uploads, and may upload only an avatar. Anything that is
+  not a picture, PDF, CSV or plain text is sent as a download, never shown as a page.
+- **Ids:** the kernel also uses `ses`, `inv`, `act` (activity), `ntf`, `fil`, `clk` and `tag`.
+- **Test helpers** beyond the three above: `hq_devkit::test::app_empty` (nobody signed up yet), `app_with(modules,
+  |cfg| ...)`, `app.user(role)`, `app.as_user(id)`, `app.run_jobs()` (the worker does not run in tests; retries are due
+  at once), `app.conn()`, and on a client `send` (full reply with headers), `upload`, `delete`, `put`,
+  `without_request_header()`, `with_header`, `with_session`. Module crates that derive `Deserialize` list `serde` in
+  their `Cargo.toml` (the stubs already do).
 
 ### HTTP conventions
 
@@ -474,11 +524,12 @@ import { useCss } from '/js/lib/css.js';               // useCss('/css/pages/fin
 
 ```bash
 cd campaign-hq
-HQ_PORT=4313 HQ_DEMO=1 cargo run -p hq-finance --example dev     # serves core + your module + web/ with sample data
+HQ_PORT=4313 HQ_DEMO=1 cargo run -p hq-finance --example finance-dev   # serves core + your module + web/ with sample data
 cargo test -p hq-finance
 ```
 
-`examples/dev.rs` in each module crate is `hq_devkit::serve(vec![hq_finance::module()])`. It makes a fresh data folder
+`examples/<module>-dev.rs` in each module crate (for example `examples/finance-dev.rs`; one shared name would collide in
+the shared build folder) is `hq_devkit::serve(vec![hq_finance::module()])`. It makes a fresh data folder
 (or uses `HQ_DATA`), creates five people (owner, admin, staff, candidate, viewer), and prints sign-in links.
 In dev mode `GET /dev/login?as=owner|admin|staff|candidate|viewer` signs the browser in and goes to `/`.
 Only your own crate and the kernel are compiled, so another builder's half-written crate cannot break your build.

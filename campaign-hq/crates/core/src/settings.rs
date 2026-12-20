@@ -56,17 +56,23 @@ impl Settings {
         let raw: Option<String> = self
             .db
             .call(move |c| {
-                Ok(c.query_row("SELECT value FROM settings WHERE key = ?1", [&key], |r| {
-                    r.get(0)
-                })
-                .optional()?)
+                Ok(
+                    c.query_row("SELECT value FROM settings WHERE key = ?1", [&key], |r| {
+                        r.get(0)
+                    })
+                    .optional()?,
+                )
             })
             .await?;
         Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
     }
 
     /// `state.settings.get_or("ai.monthly_budget_cents", 4000).await?`
-    pub async fn get_or<T: DeserializeOwned + Send + 'static>(&self, key: &str, default: T) -> Result<T> {
+    pub async fn get_or<T: DeserializeOwned + Send + 'static>(
+        &self,
+        key: &str,
+        default: T,
+    ) -> Result<T> {
         Ok(self.get(key).await?.unwrap_or(default))
     }
 
@@ -79,7 +85,9 @@ impl Settings {
                     "SELECT key, value FROM settings WHERE key LIKE ?1 ESCAPE '\\' ORDER BY key",
                 )?;
                 let rows = st
-                    .query_map([&like], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                    .query_map([&like], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(rows
                     .into_iter()
@@ -93,7 +101,12 @@ impl Settings {
     }
 
     /// `state.settings.set("finance.limits", &value, Some(&user.id)).await?`. Publishes `settings.changed` with the key.
-    pub async fn set<T: Serialize + ?Sized>(&self, key: &str, value: &T, by: Option<&str>) -> Result<()> {
+    pub async fn set<T: Serialize + ?Sized>(
+        &self,
+        key: &str,
+        value: &T,
+        by: Option<&str>,
+    ) -> Result<()> {
         let text = serde_json::to_string(value)?;
         let k = key.to_string();
         let by = by.map(|s| s.to_string());
@@ -246,9 +259,11 @@ impl Secrets {
         let k = key.to_string();
         self.db
             .call(move |c| {
-                Ok(c.query_row("SELECT 1 FROM secrets WHERE key = ?1", [&k], |_| Ok(()))
-                    .optional()?
-                    .is_some())
+                Ok(
+                    c.query_row("SELECT 1 FROM secrets WHERE key = ?1", [&k], |_| Ok(()))
+                        .optional()?
+                        .is_some(),
+                )
             })
             .await
     }
@@ -267,7 +282,9 @@ impl Secrets {
     pub async fn delete_prefix(&self, prefix: &str) -> Result<usize> {
         let like = format!("{}%", prefix.replace('%', "").replace('_', "\\_"));
         self.db
-            .call(move |c| Ok(c.execute("DELETE FROM secrets WHERE key LIKE ?1 ESCAPE '\\'", [&like])?))
+            .call(move |c| {
+                Ok(c.execute("DELETE FROM secrets WHERE key LIKE ?1 ESCAPE '\\'", [&like])?)
+            })
             .await
     }
 }

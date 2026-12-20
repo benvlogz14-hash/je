@@ -10,7 +10,9 @@ pub mod routes;
 use std::fmt;
 use std::str::FromStr;
 
-use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::{
+    rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString,
+};
 use argon2::Argon2;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -43,7 +45,13 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 5] = [Role::Owner, Role::Admin, Role::Staff, Role::Candidate, Role::Viewer];
+    pub const ALL: [Role; 5] = [
+        Role::Owner,
+        Role::Admin,
+        Role::Staff,
+        Role::Candidate,
+        Role::Viewer,
+    ];
 
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -105,7 +113,9 @@ impl FromStr for Role {
             "staff" => Ok(Role::Staff),
             "candidate" => Ok(Role::Candidate),
             "viewer" => Ok(Role::Viewer),
-            _ => Err(invalid("Please pick a role: owner, admin, staff, candidate or viewer.")),
+            _ => Err(invalid(
+                "Please pick a role: owner, admin, staff, candidate or viewer.",
+            )),
         }
     }
 }
@@ -305,13 +315,17 @@ pub fn clean_email(email: &str) -> Result<String> {
     let e = email.trim().to_string();
     let ok = e.len() <= 254
         && e.split_once('@')
-            .map(|(a, b)| !a.is_empty() && b.contains('.') && !b.starts_with('.') && !b.ends_with('.'))
+            .map(|(a, b)| {
+                !a.is_empty() && b.contains('.') && !b.starts_with('.') && !b.ends_with('.')
+            })
             .unwrap_or(false)
         && !e.chars().any(|c| c.is_whitespace() || c == '<' || c == '>');
     if ok {
         Ok(e)
     } else {
-        Err(invalid("Please enter a full email address, like name@example.org."))
+        Err(invalid(
+            "Please enter a full email address, like name@example.org.",
+        ))
     }
 }
 
@@ -373,7 +387,9 @@ pub fn check_password(pw: &str) -> Result<()> {
         )));
     }
     if n > 200 {
-        return Err(invalid("Please use a password shorter than 200 characters."));
+        return Err(invalid(
+            "Please use a password shorter than 200 characters.",
+        ));
     }
     Ok(())
 }
@@ -409,7 +425,12 @@ pub async fn verify_password_async(pw: String, hash: String) -> bool {
 // ----- sessions --------------------------------------------------------------------------------------------------
 
 /// Starts a session and returns the cookie value (the only time the raw token exists).
-pub fn create_session(c: &Connection, user_id: &str, user_agent: Option<&str>, ip: Option<&str>) -> Result<String> {
+pub fn create_session(
+    c: &Connection,
+    user_id: &str,
+    user_agent: Option<&str>,
+    ip: Option<&str>,
+) -> Result<String> {
     let token = ids::token();
     let now = time::now_utc();
     c.execute(
@@ -441,16 +462,18 @@ pub fn delete_sessions_for(c: &Connection, user_id: &str) -> Result<usize> {
 }
 
 /// The person behind a cookie value, and whether the session was renewed just now (send the cookie again).
-pub fn session_user(c: &Connection, token: &str, now: chrono::DateTime<chrono::Utc>) -> Result<Option<(User, bool)>> {
+pub fn session_user(
+    c: &Connection,
+    token: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Option<(User, bool)>> {
     let hash = ids::sha256_hex(token);
     let found = c
         .query_row(
-            &format!(
-                "SELECT u.id, u.email, u.name, u.role, u.title, u.tone, u.simple_view,
+            "SELECT u.id, u.email, u.name, u.role, u.title, u.tone, u.simple_view,
                         s.expires_at AS s_expires, s.last_used_at AS s_used
                  FROM sessions s JOIN users u ON u.id = s.user_id
-                 WHERE s.token_hash = ?1 AND u.disabled_at IS NULL"
-            ),
+                 WHERE s.token_hash = ?1 AND u.disabled_at IS NULL",
             [&hash],
             |r| {
                 Ok((
@@ -626,7 +649,9 @@ pub fn create_invite(
         ));
     }
     if role == Role::Owner {
-        return Err(invalid("A new person cannot be invited as an owner. Invite them as an admin."));
+        return Err(invalid(
+            "A new person cannot be invited as an owner. Invite them as an admin.",
+        ));
     }
     let now = time::now_utc();
     c.execute(
@@ -649,7 +674,11 @@ pub fn create_invite(
             time::fmt(now + Duration::days(INVITE_DAYS))
         ],
     )?;
-    let invite = c.query_row("SELECT * FROM invites WHERE id = ?1", [&id], Invite::from_row)?;
+    let invite = c.query_row(
+        "SELECT * FROM invites WHERE id = ?1",
+        [&id],
+        Invite::from_row,
+    )?;
     Ok(IssuedInvite {
         invite,
         url: cfg.url(&format!("/invite/{token}")),
@@ -685,7 +714,11 @@ pub fn create_login_link(
             time::fmt(expires)
         ],
     )?;
-    let invite = c.query_row("SELECT * FROM invites WHERE id = ?1", [&id], Invite::from_row)?;
+    let invite = c.query_row(
+        "SELECT * FROM invites WHERE id = ?1",
+        [&id],
+        Invite::from_row,
+    )?;
     Ok(IssuedInvite {
         invite,
         url: cfg.url(&format!("/auth/link/{token}")),
@@ -694,7 +727,12 @@ pub fn create_login_link(
 }
 
 /// An unused, unexpired invite or link by its token.
-pub fn find_invite(c: &Connection, token: &str, kind: &str, now: chrono::DateTime<chrono::Utc>) -> Result<Option<Invite>> {
+pub fn find_invite(
+    c: &Connection,
+    token: &str,
+    kind: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<Option<Invite>> {
     Ok(c.query_row(
         "SELECT * FROM invites WHERE token_hash = ?1 AND kind = ?2 AND used_at IS NULL AND expires_at > ?3",
         rusqlite::params![ids::sha256_hex(token), kind, time::fmt(now)],
@@ -730,17 +768,20 @@ pub fn revoke_invite(c: &Connection, id: &str) -> Result<bool> {
     )? == 1)
 }
 
-/// The client address: the connection's, or the first `X-Forwarded-For` hop when the connection comes from this
-/// computer (a reverse proxy on the same machine).
+/// The client address: the connection's, or the address the reverse proxy saw when the connection comes from this
+/// computer (a proxy on the same machine). That is the **last** `X-Forwarded-For` entry: a proxy appends the address
+/// it saw, while anything before it was sent by the browser and could be made up.
 pub fn client_ip(parts_ext: &axum::http::Extensions, headers: &HeaderMap) -> Option<String> {
     let peer = parts_ext
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|ci| ci.0.ip());
     let forwarded = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|s| s.split(','))
         .map(|s| s.trim().to_string())
+        .rfind(|s| !s.is_empty())
         .filter(|s| s.parse::<std::net::IpAddr>().is_ok());
     match peer {
         Some(ip) if ip.is_loopback() => forwarded.or(Some(ip.to_string())),
@@ -756,7 +797,6 @@ mod tests {
     #[test]
     fn permission_table() {
         use Perm::*;
-        use Role::*;
         let yes = |r: Role, p: Perm| assert!(r.can(p), "{r} should have {p:?}");
         let no = |r: Role, p: Perm| assert!(!r.can(p), "{r} should not have {p:?}");
         // (perm, owner, admin, staff, candidate, viewer)
@@ -794,7 +834,10 @@ mod tests {
             serde_json::to_value(Perm::EditFinance).unwrap(),
             serde_json::json!("edit_finance")
         );
-        assert_eq!(serde_json::to_value(Role::Candidate).unwrap(), serde_json::json!("candidate"));
+        assert_eq!(
+            serde_json::to_value(Role::Candidate).unwrap(),
+            serde_json::json!("candidate")
+        );
     }
 
     #[test]
@@ -807,11 +850,40 @@ mod tests {
     }
 
     #[test]
+    fn the_dummy_hash_is_real() {
+        // If it did not parse, a missing account would answer instantly and give itself away.
+        let parsed = PasswordHash::new(routes::DUMMY).expect("a valid PHC string");
+        assert_eq!(parsed.algorithm.as_str(), "argon2id");
+        let real = hash_password("x").unwrap();
+        let params = |h: &PasswordHash| {
+            h.params
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            params(&parsed),
+            params(&PasswordHash::new(&real).unwrap()),
+            "same cost as real hashes"
+        );
+        assert!(!verify_password("anything", routes::DUMMY));
+    }
+
+    #[test]
     fn reads_cookie() {
         let mut h = HeaderMap::new();
-        h.insert(header::COOKIE, HeaderValue::from_static("a=1; hq_session=abc; b=2"));
+        h.insert(
+            header::COOKIE,
+            HeaderValue::from_static("a=1; hq_session=abc; b=2"),
+        );
         assert_eq!(cookie_token(&h).as_deref(), Some("abc"));
-        assert!(session_cookie("t", true).to_str().unwrap().contains("Secure"));
-        assert!(!session_cookie("t", false).to_str().unwrap().contains("Secure"));
+        assert!(session_cookie("t", true)
+            .to_str()
+            .unwrap()
+            .contains("Secure"));
+        assert!(!session_cookie("t", false)
+            .to_str()
+            .unwrap()
+            .contains("Secure"));
     }
 }

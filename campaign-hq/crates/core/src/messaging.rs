@@ -69,7 +69,11 @@ impl Content {
     /// Checks the limits Meta enforces, with plain messages.
     pub fn validate(&self) -> Result<()> {
         match self {
-            Content::Text { text, quick_replies, buttons } => {
+            Content::Text {
+                text,
+                quick_replies,
+                buttons,
+            } => {
                 if text.trim().is_empty() {
                     return Err(invalid("A message needs some text."));
                 }
@@ -142,10 +146,20 @@ pub enum Button {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Origin {
-    Flow { flow_id: String, node_id: String, run_id: String },
-    Broadcast { id: String },
-    Sequence { id: String },
-    Agent { user_id: String },
+    Flow {
+        flow_id: String,
+        node_id: String,
+        run_id: String,
+    },
+    Broadcast {
+        id: String,
+    },
+    Sequence {
+        id: String,
+    },
+    Agent {
+        user_id: String,
+    },
     Ai,
     System,
 }
@@ -244,16 +258,26 @@ mod tests {
     fn content_shape() {
         let c = Content::Text {
             text: "Hi".into(),
-            quick_replies: vec![QuickReply { title: "Yes".into(), payload: "y".into() }],
-            buttons: vec![Button::Url { title: "Give".into(), url: "https://x.org".into() }],
+            quick_replies: vec![QuickReply {
+                title: "Yes".into(),
+                payload: "y".into(),
+            }],
+            buttons: vec![Button::Url {
+                title: "Give".into(),
+                url: "https://x.org".into(),
+            }],
         };
         let v = serde_json::to_value(&c).unwrap();
         assert_eq!(v["type"], "text");
         assert_eq!(v["buttons"][0]["type"], "url");
-        let back: Content = serde_json::from_value(json!({ "type": "text", "text": "Hello" })).unwrap();
+        let back: Content =
+            serde_json::from_value(json!({ "type": "text", "text": "Hello" })).unwrap();
         assert_eq!(back, Content::text("Hello"));
         assert!(Content::text(" ").validate().is_err());
-        assert_eq!(serde_json::to_value(Origin::Ai).unwrap(), json!({ "kind": "ai" }));
+        assert_eq!(
+            serde_json::to_value(Origin::Ai).unwrap(),
+            json!({ "kind": "ai" })
+        );
         assert_eq!(
             serde_json::to_value(SendStatus::Blocked { reason: "x".into() }).unwrap(),
             json!({ "status": "blocked", "reason": "x" })

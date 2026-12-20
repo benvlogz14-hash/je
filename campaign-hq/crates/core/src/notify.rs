@@ -54,9 +54,10 @@ pub async fn send(state: &AppState, n: Notice) -> Result<Vec<String>> {
     };
     let ids = state.db.call(move |c| write(c, &n)).await?;
     if !ids.is_empty() {
-        state
-            .bus
-            .publish("notify.new", json!({ "ids": ids, "kind": kind, "to": to_label }));
+        state.bus.publish(
+            "notify.new",
+            json!({ "ids": ids, "kind": kind, "to": to_label }),
+        );
     }
     Ok(ids)
 }

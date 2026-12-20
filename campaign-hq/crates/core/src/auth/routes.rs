@@ -22,7 +22,10 @@ pub struct ClientMeta {
 
 impl<S: Send + Sync> FromRequestParts<S> for ClientMeta {
     type Rejection = std::convert::Infallible;
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> std::result::Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
         Ok(ClientMeta {
             ip: client_ip(&parts.extensions, &parts.headers),
             user_agent: parts
@@ -56,6 +59,11 @@ pub struct LoginBody {
 
 const WRONG: &str = "That email and password do not match. Please try again.";
 
+/// A real Argon2id hash with the default cost, checked when there is no account, so a missing account takes as long
+/// as a wrong password.
+pub(crate) const DUMMY: &str =
+    "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$Zq2hRrDpkiJmHNVqPvbBAjtvV0sQLG6PnfB9x1kHH3s";
+
 /// `POST /api/auth/login` with `{ email, password }`.
 pub async fn login(
     State(state): State<AppState>,
@@ -75,13 +83,17 @@ pub async fn login(
                 "SELECT id, email, name, role, title, tone, simple_view, password_hash
                  FROM users WHERE email = ?1 AND disabled_at IS NULL",
                 [&e],
-                |r| Ok((User::from_row(r)?, r.get::<_, Option<String>>("password_hash")?)),
+                |r| {
+                    Ok((
+                        User::from_row(r)?,
+                        r.get::<_, Option<String>>("password_hash")?,
+                    ))
+                },
             )
             .optional()?)
         })
         .await?;
     // Always run one hash check so a missing account takes as long as a wrong password.
-    const DUMMY: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$Zq2hRrDpkiJmHNVqPvbBAjtvV0sQLG6PnfB9x1kHH3s";
     let (user, hash) = match found {
         Some((u, Some(h))) => (Some(u), h),
         Some((_, None)) | None => (None, DUMMY.to_string()),
@@ -103,7 +115,10 @@ pub async fn login(
 }
 
 /// `POST /api/auth/logout`
-pub async fn logout(State(state): State<AppState>, headers: axum::http::HeaderMap) -> Result<Response> {
+pub async fn logout(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> Result<Response> {
     if let Some(token) = cookie_token(&headers) {
         state.db.call(move |c| delete_session(c, &token)).await?;
     }
@@ -147,6 +162,10 @@ pub async fn setup(
     } else {
         Campaign::validate_patch(&b.campaign)?
     };
+    // Cheap check first, so a signed-out browser cannot make the server hash passwords once it is set up.
+    if state.db.call(|c| count_users(c)).await? > 0 {
+        return Err(already_set_up());
+    }
     let hash = hash_password_async(b.password.clone()).await?;
     let (ip, ua) = (meta.ip.clone(), meta.user_agent.clone());
     let title = b.title.clone();
@@ -154,9 +173,7 @@ pub async fn setup(
         .db
         .tx(move |tx| {
             if count_users(tx)? > 0 {
-                return Err(AppError::Conflict(
-                    "This campaign is already set up. Please sign in.".into(),
-                ));
+                return Err(already_set_up());
             }
             let user = insert_user(
                 tx,
@@ -193,8 +210,15 @@ pub async fn setup(
     Ok(signed_in(&state, &token, me_json(&user)))
 }
 
+fn already_set_up() -> AppError {
+    AppError::Conflict("This campaign is already set up. Please sign in.".into())
+}
+
 /// `GET /api/auth/invite/:token`: what the invite page shows before the person picks a password.
-pub async fn invite_info(State(state): State<AppState>, Path(token): Path<String>) -> Result<Json<Value>> {
+pub async fn invite_info(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<Json<Value>> {
     let inv = state
         .db
         .call(move |c| find_invite(c, &token, "invite", time::now_utc()))
@@ -231,14 +255,25 @@ pub async fn accept_invite(
     Json(b): Json<AcceptBody>,
 ) -> Result<Response> {
     check_password(&b.password)?;
+    let token = b.token.trim().to_string();
+    // Cheap check first (the token is checked again, and used, inside the transaction below).
+    let t = token.clone();
+    if state
+        .db
+        .call(move |c| find_invite(c, &t, "invite", time::now_utc()))
+        .await?
+        .is_none()
+    {
+        return Err(expired_invite());
+    }
     let hash = hash_password_async(b.password.clone()).await?;
     let (ip, ua) = (meta.ip.clone(), meta.user_agent.clone());
-    let token = b.token.trim().to_string();
     let name = b.name.clone();
     let (user, session, inviter) = state
         .db
         .tx(move |tx| {
-            let inv = find_invite(tx, &token, "invite", time::now_utc())?.ok_or_else(expired_invite)?;
+            let inv =
+                find_invite(tx, &token, "invite", time::now_utc())?.ok_or_else(expired_invite)?;
             if !use_invite(tx, &inv.id)? {
                 return Err(expired_invite());
             }
@@ -267,7 +302,11 @@ pub async fn accept_invite(
         &state,
         Some(&user),
         "team.person.joined",
-        &format!("{} joined the team as {}", user.first_name(), article(user.role)),
+        &format!(
+            "{} joined the team as {}",
+            user.first_name(),
+            article(user.role)
+        ),
         Some(("user", &user.id)),
         json!({ "invited_by": inviter }),
     )
@@ -301,9 +340,11 @@ pub async fn change_password(
     let current_hash: Option<String> = state
         .db
         .call(move |c| {
-            Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [&uid], |r| {
-                r.get(0)
-            })?)
+            Ok(c.query_row(
+                "SELECT password_hash FROM users WHERE id = ?1",
+                [&uid],
+                |r| r.get(0),
+            )?)
         })
         .await?;
     if let Some(h) = current_hash {
@@ -341,8 +382,62 @@ pub async fn change_password(
     Ok(Json(json!({ "ok": true })))
 }
 
-/// `GET /auth/link/:token`: a one-time sign-in link. Signs the browser in and goes to the app.
+fn link_expired() -> Response {
+    plain_response(
+        StatusCode::GONE,
+        "This sign-in link has expired",
+        "Each sign-in link works once and only for a day. Please ask a teammate for a new link, or sign in with your password.",
+    )
+}
+
+/// `GET /auth/link/:token`: a one-time sign-in link. It only shows a "Sign in" button: apps that preview links
+/// (mail, chat) open addresses on their own, and must not use the link up. The button posts back to the same address.
 pub async fn login_link(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> Result<Response> {
+    let t = token.clone();
+    let found = state
+        .db
+        .call(move |c| find_invite(c, &t, "login_link", time::now_utc()))
+        .await?;
+    let Some(inv) = found else {
+        return Ok(link_expired());
+    };
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let who = inv
+        .name
+        .as_deref()
+        .map(|n| format!(" as {}", esc(n)))
+        .unwrap_or_default();
+    let action = format!("/auth/link/{}", urlencoding::encode(&token));
+    let page = format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>Sign in to Campaign HQ</title></head><body style=\"font-family:-apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f;line-height:1.5\"><h1 style=\"font-size:1.6rem\">Sign in to Campaign HQ</h1><p>This link signs you in{who}. It works once.</p><form method=\"post\" action=\"{action}\"><button type=\"submit\" style=\"font:inherit;font-weight:600;padding:.7rem 1.4rem;border:0;border-radius:999px;background:#0a84ff;color:#fff;cursor:pointer\">Sign in</button></form></body></html>",
+        action = esc(&action)
+    );
+    let mut res = (StatusCode::OK, Html(page)).into_response();
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        ),
+    );
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    Ok(res)
+}
+
+/// `POST /auth/link/:token`: uses the one-time link, signs the browser in and goes to the app.
+pub async fn login_link_use(
     State(state): State<AppState>,
     meta: ClientMeta,
     Path(token): Path<String>,
@@ -367,27 +462,37 @@ pub async fn login_link(
             if active.is_none() || !use_invite(tx, &inv.id)? {
                 return Ok(None);
             }
-            Ok(Some(create_session(tx, &uid, ua.as_deref(), ip.as_deref())?))
+            Ok(Some(create_session(
+                tx,
+                &uid,
+                ua.as_deref(),
+                ip.as_deref(),
+            )?))
         })
         .await?;
     match found {
         Some(session) => {
             let mut res = Redirect::to("/").into_response();
-            res.headers_mut()
-                .append(header::SET_COOKIE, session_cookie(&session, state.cfg.https()));
+            res.headers_mut().append(
+                header::SET_COOKIE,
+                session_cookie(&session, state.cfg.https()),
+            );
             res.headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             Ok(res)
         }
-        None => Ok((
-            StatusCode::GONE,
-            Html(plain_page(
-                "This sign-in link has expired",
-                "Each sign-in link works once and only for a day. Please ask a teammate for a new link, or sign in with your password.",
-            )),
-        )
-            .into_response()),
+        None => Ok(link_expired()),
     }
+}
+
+/// A tiny page as a full answer, with its own Content-Security-Policy (its styles are inline).
+pub fn plain_response(status: StatusCode, title: &str, body: &str) -> Response {
+    let mut res = (status, Html(plain_page(title, body))).into_response();
+    res.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"),
+    );
+    res
 }
 
 /// A tiny page for the few places the server answers a browser directly.
@@ -409,9 +514,12 @@ pub fn plain_page(title: &str, body: &str) -> String {
 
 /// The person's appearance choices (stored per person as `appearance.<user id>`).
 pub async fn appearance_for(state: &AppState, user: &User) -> Result<Value> {
-    let stored: Option<Value> = state.settings.get(&format!("appearance.{}", user.id)).await?;
+    let stored: Option<Value> = state
+        .settings
+        .get(&format!("appearance.{}", user.id))
+        .await?;
     let mut out = json!({
-        "theme": "system",
+        "theme": "auto",
         "text_size": "default",
         "reduce_motion": false,
         "reduce_transparency": false,
@@ -426,11 +534,16 @@ pub async fn appearance_for(state: &AppState, user: &User) -> Result<Value> {
 }
 
 /// `GET /api/bootstrap`: everything the screens need to start.
-pub async fn bootstrap(State(state): State<AppState>, MaybeUser(user): MaybeUser) -> Result<Response> {
+pub async fn bootstrap(
+    State(state): State<AppState>,
+    MaybeUser(user): MaybeUser,
+) -> Result<Response> {
     let Some(user) = user else {
         let n = state.db.call(|c| count_users(c)).await?;
         if n == 0 {
-            return Ok(Json(json!({ "setup_needed": true, "version": state.cfg.version })).into_response());
+            return Ok(
+                Json(json!({ "setup_needed": true, "version": state.cfg.version })).into_response(),
+            );
         }
         return Err(AppError::Unauthorized);
     };
@@ -464,7 +577,10 @@ pub async fn bootstrap(State(state): State<AppState>, MaybeUser(user): MaybeUser
 }
 
 /// `GET /api/settings/campaign`
-pub async fn get_campaign(State(state): State<AppState>, AuthUser(_): AuthUser) -> Result<Json<Value>> {
+pub async fn get_campaign(
+    State(state): State<AppState>,
+    AuthUser(_): AuthUser,
+) -> Result<Json<Value>> {
     let c = Campaign::load(&state).await?;
     let sample: bool = state.settings.get_or("campaign.sample_data", false).await?;
     let mut v = serde_json::to_value(c)?;
@@ -492,7 +608,11 @@ pub async fn patch_campaign(
         &state,
         Some(&user),
         "settings.campaign.changed",
-        &format!("{} updated the campaign {}", user.first_name(), join_words(&fields)),
+        &format!(
+            "{} updated the campaign {}",
+            user.first_name(),
+            join_words(&fields)
+        ),
         None,
         json!({ "fields": fields }),
     )
@@ -505,17 +625,25 @@ fn join_words(list: &[String]) -> String {
         0 => String::new(),
         1 => list[0].clone(),
         2 => format!("{} and {}", list[0], list[1]),
-        _ => format!("{} and {}", list[..list.len() - 1].join(", "), list[list.len() - 1]),
+        _ => format!(
+            "{} and {}",
+            list[..list.len() - 1].join(", "),
+            list[list.len() - 1]
+        ),
     }
 }
 
 /// `GET /api/settings/appearance`
-pub async fn get_appearance(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+pub async fn get_appearance(
+    State(state): State<AppState>,
+    AuthUser(user): AuthUser,
+) -> Result<Json<Value>> {
     Ok(Json(appearance_for(&state, &user).await?))
 }
 
-/// `PATCH /api/settings/appearance` with any of `theme` (system | light | dark), `text_size` (default | large |
-/// larger), `reduce_motion`, `reduce_transparency`, `simple_view`. Applies to the signed-in person.
+/// `PATCH /api/settings/appearance` with any of `theme` (auto | light | dark; "system" also means auto), `text_size`
+/// (small | default | large | larger | largest), `reduce_motion`, `reduce_transparency`, `simple_view`. Applies to the
+/// signed-in person.
 pub async fn patch_appearance(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -534,15 +662,22 @@ pub async fn patch_appearance(
     for (k, v) in obj {
         match k.as_str() {
             "theme" => {
-                let s = v.as_str().unwrap_or("");
-                if !matches!(s, "system" | "light" | "dark") {
-                    return Err(invalid("Please pick light, dark or the same as this device."));
-                }
+                let s = match v.as_str().unwrap_or("") {
+                    // "system" is accepted too and means the same as "auto": follow this device.
+                    "auto" | "system" => "auto",
+                    "light" => "light",
+                    "dark" => "dark",
+                    _ => {
+                        return Err(invalid(
+                            "Please pick light, dark or the same as this device.",
+                        ))
+                    }
+                };
                 stored.insert(k.clone(), Value::from(s));
             }
             "text_size" => {
                 let s = v.as_str().unwrap_or("");
-                if !matches!(s, "default" | "large" | "larger") {
+                if !matches!(s, "small" | "default" | "large" | "larger" | "largest") {
                     return Err(invalid("Please pick a text size from the list."));
                 }
                 stored.insert(k.clone(), Value::from(s));

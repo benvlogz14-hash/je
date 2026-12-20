@@ -5,11 +5,11 @@
 
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::auth::routes::{plain_page, ClientMeta};
+use crate::auth::routes::{plain_response, ClientMeta};
 use crate::error::{internal, invalid, Result};
 use crate::ids;
 use crate::money;
@@ -98,7 +98,9 @@ fn check_web_url(u: &str) -> Result<url::Url> {
     let parsed = url::Url::parse(u.trim())
         .map_err(|_| invalid("Please paste a full web address, starting with https://."))?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
-        return Err(invalid("Please paste a full web address, starting with https://."));
+        return Err(invalid(
+            "Please paste a full web address, starting with https://.",
+        ));
     }
     Ok(parsed)
 }
@@ -147,7 +149,11 @@ pub fn donate_url(
 /// Makes a tracked link. For `kind: "donate"` the stored address is built with [`donate_url`] (using the
 /// campaign's default form when `url` is empty).
 pub async fn create(state: &AppState, l: NewLink) -> Result<Link> {
-    let kind = if l.kind.is_empty() { "generic".to_string() } else { l.kind.clone() };
+    let kind = if l.kind.is_empty() {
+        "generic".to_string()
+    } else {
+        l.kind.clone()
+    };
     if !matches!(kind.as_str(), "generic" | "donate") {
         return Err(invalid("A link is either a donate link or a plain link."));
     }
@@ -216,8 +222,12 @@ pub async fn create(state: &AppState, l: NewLink) -> Result<Link> {
 }
 
 pub fn get_by_code(c: &Connection, cfg: &crate::state::Config, code: &str) -> Result<Option<Link>> {
-    Ok(c.query_row("SELECT * FROM links WHERE code = ?1", [code], |r| Link::from_row(r, cfg))
-        .optional()?)
+    Ok(
+        c.query_row("SELECT * FROM links WHERE code = ?1", [code], |r| {
+            Link::from_row(r, cfg)
+        })
+        .optional()?,
+    )
 }
 
 /// What [`attribute`] tied a gift to.
@@ -336,7 +346,9 @@ pub async fn follow(
         let salt = time::today(chrono_tz::UTC);
         ids::sha256_hex(&format!("{salt}:{ip}"))[..16].to_string()
     });
-    let ua = meta.user_agent.map(|s| s.chars().take(300).collect::<String>());
+    let ua = meta
+        .user_agent
+        .map(|s| s.chars().take(300).collect::<String>());
     let cfg = state.cfg.clone();
     let found = state
         .db
@@ -365,20 +377,19 @@ pub async fn follow(
     }
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    res.headers_mut()
-        .insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    res.headers_mut().insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
     Ok(res)
 }
 
 fn gone() -> Response {
-    (
+    plain_response(
         StatusCode::NOT_FOUND,
-        Html(plain_page(
-            "This link does not work",
-            "The link may have been typed wrong, or it was removed.",
-        )),
+        "This link does not work",
+        "The link may have been typed wrong, or it was removed.",
     )
-        .into_response()
 }
 
 #[cfg(test)]
@@ -399,7 +410,14 @@ mod tests {
             u,
             "https://secure.actblue.com/donate/jane?utm_source=x&refcode=ig_dm&refcode2=hq_abc1234&amount=25&recurring=1"
         );
-        let u = donate_url("https://secure.actblue.com/donate/jane", None, None, None, false).unwrap();
+        let u = donate_url(
+            "https://secure.actblue.com/donate/jane",
+            None,
+            None,
+            None,
+            false,
+        )
+        .unwrap();
         assert_eq!(u, "https://secure.actblue.com/donate/jane");
         assert!(donate_url("javascript:alert(1)", None, None, None, false).is_err());
         assert!(clean_refcode("Bad Code!").is_err());
