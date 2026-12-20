@@ -18,12 +18,13 @@ Then open http://localhost:4173. It rebuilds when a file changes.
 | What | Where |
 | --- | --- |
 | Stories | `content/articles/<url-name>.json`, one file per story |
-| Live updates (the ticker and the Live updates page) | `content/briefs.json` |
+| Live updates (the ticker and the Live updates page) | `content/briefs/`, one file per update |
 | Live coverage of one event | `content/events/<url-name>.json`, one file per event |
-| Videos | `content/videos.json`, files in `assets/video/` |
+| Videos | `content/videos/`, one file per video; video files in `assets/video/` |
 | The live stream and its schedule | `content/live.json` |
 | Name, tagline, sections, the trending line, the newsletter wording | `content/site.json` |
 | Page designs | `templates/` (one file per kind of page) and `css/` |
+| The browser editor | `admin/` (see "Writing and publishing" below) |
 | Colours, fonts, page width | the top of `css/00-base.css` |
 | Why it is built this way | `RESEARCH.md` |
 
@@ -79,6 +80,44 @@ Everything in `content/` right now is sample filler, marked "Sample", and the pi
   each development at the top of `entries` (time, optional headline, the text; `kind` can be `key` for a key moment, `catchup`
   for a recap, or `correction`). Readers' pages pick up new entries by themselves.
 - When it is over, set `status` to `ended` and add `"next": { "label": "Read the full story", "href": "/story/<name>/" }`.
+
+## Writing and publishing: the editor at /admin/
+
+zspan has its own editor at **yoursite/admin/**. Write a live update, a story or an update on a live coverage page, press
+**Publish**, and it is on the site within a minute or two. There is nothing to install, and it works on a phone too.
+
+**Switch it on (once, about 15 minutes)**
+
+1. On GitHub, open `admin/config.yml`, press the pencil, replace `OWNER/REPO` near the top with the repository's name
+   (like `zspan-news/zspan`), and press **Commit changes**. (This assumes the site has its own repository. If it stays in a
+   folder of a bigger repository, every folder in that file needs the folder's name in front, and Netlify's base directory
+   must be set to that folder.)
+2. On GitHub, go to your picture > **Settings** > **Developer settings** > **OAuth Apps** > **New OAuth App** (for an
+   organisation, use the organisation's Settings). Fill in: Application name `zspan editor`; Homepage URL the site's address,
+   like `https://zspan.com`; Authorization callback URL `https://api.netlify.com/auth/done`. Press **Register application**,
+   then **Generate a new client secret**.
+3. In Netlify, open the site > **Site configuration** > **Access & security** > **OAuth** > **Install provider** > **GitHub**.
+   Paste the Client ID and Client secret, and save.
+4. In the repository's **Settings** > **Collaborators**, give each founder **Write** access, and nobody else. Only they can
+   sign in.
+5. Each founder turns on two-step sign-in on GitHub (**Settings** > **Password and authentication**). Then a stolen password
+   alone can't publish on zspan.
+
+**Using it**
+
+1. Go to yoursite/admin/ and press **Sign in with GitHub**. The first time, press **Authorize**.
+2. On the left, pick Live updates, Stories, Live coverage, Videos or Site settings.
+3. Press **New live update** (or New story...). Each box says what goes in it, and the preview shows how it will look.
+4. Press **Publish**, then **Publish now**. The change is live in about a minute (two or three when Netlify is busy).
+
+Good to know: live updates start at the current time; on a live coverage page press **Add update**, and set **Live or ended**
+to Ended when it is over; photos can come straight from your phone (they are made smaller and their location data is
+removed); **Keep it off the site** saves without showing anything; every change is kept in the repository's history with who
+made it, so anything can be put back.
+
+For whoever looks after the code: Decap CMS 3.19.0 (MIT licence). The settings are in `admin/config.yml`, zspan's additions in
+`admin/editor.js` and `admin/editor.css`. When a template starts reading a new field, add it to config.yml. To try the editor
+without signing in, run `node build.js --serve`, then `npx decap-server` in the site folder, and open http://localhost:4173/admin/.
 
 ## Newsletter
 

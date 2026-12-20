@@ -43,8 +43,8 @@ function block(b) {
     case 'quote': return { quote: b.text || '', by: b.by || '' };
     case 'list': return { list: (b.items || []).map((i) => (typeof i === 'string' ? i : i && i.text) || '').filter(Boolean) };
     case 'video': return { video: b.id || b.video || '' };
-    case 'youtube': return { youtube: b.id || '', caption: b.caption || '' };
-    case 'vimeo': return { vimeo: b.id || '', caption: b.caption || '' };
+    case 'youtube': return { youtube: b.id || '', caption: b.caption || '', poster: b.poster || '' };
+    case 'vimeo': return { vimeo: b.id || '', caption: b.caption || '', poster: b.poster || '' };
     case 'embed': return { embed: b.url || '', caption: b.caption || '' };
     case 'image': return { image: b.src || b.image || '', alt: b.alt || '', credit: b.credit || '', caption: b.caption || '' };
     default: { const { type, ...rest } = b; return rest; }

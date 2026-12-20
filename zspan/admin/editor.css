@@ -42,7 +42,8 @@ header [class*="AppHeaderSiteLink"] { color: #fff !important; }
 /* ---- The list on the left and the lists of entries ---- */
 [class*="SidebarNavLink"].sidebar-active { background: none !important; color: var(--ink) !important; font-weight: 800; border-left: 4px solid var(--lav) !important; }
 [class*="SidebarNavLink"].sidebar-active [class*="IconWrapper"] { color: var(--ink) !important; }
-[class*="SidebarNavLink"]:hover { color: var(--ink) !important; background: none !important; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; }
+[class*="SidebarNavLink"]:hover { color: var(--ink) !important; background: none !important; border-left-color: var(--lav) !important; }
+@media (hover: hover) { [class*="SidebarNavLink"]:hover { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; } }
 [class*="CollectionTopHeading"] { font-weight: 800; letter-spacing: -.01em; }
 [class*="ListCardTitle"] { font-weight: 600; line-height: 1.35; }
 

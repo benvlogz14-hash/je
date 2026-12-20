@@ -178,7 +178,7 @@ collections:
         choose_url: false
         # Shared on social media, where JPEG is the safest format.
         media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
-        hint: Optional. A wide photo works best. Only use pictures you have the right to publish.
+        hint: Optional. A wide photo works best. Only use pictures you have the right to publish. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
       - label: Describe the picture (alt text)
         name: imageAlt
         widget: string
@@ -251,7 +251,7 @@ collections:
             widget: object
             summary: 'Picture: {{fields.alt}}'
             fields:
-              - { label: Picture, name: src, widget: image, choose_url: false }
+              - { label: Picture, name: src, widget: image, choose_url: false, hint: "To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour." }
               - { label: Describe the picture (alt text), name: alt, widget: string, hint: For readers who cannot see it. What is in the picture, in one plain sentence. }
               - { label: Caption, name: caption, widget: string, required: false }
               - { label: Credit, name: credit, widget: string, required: false, hint: Who took it and where it is from. }
@@ -504,7 +504,7 @@ collections:
         required: false
         choose_url: false
         media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
-        hint: Optional. Shown when the page is shared on social media.
+        hint: Optional. Shown when the page is shared on social media. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
       - label: Video at the top
         name: videoId
         widget: relation
@@ -621,20 +621,20 @@ collections:
         widget: file
         required: false
         choose_url: true
-        hint: An MP4 file, for short clips only. Long videos belong on YouTube or Vimeo; paste the link above instead.
+        hint: An MP4 file, for short clips only. Long videos belong on YouTube or Vimeo; paste the link above instead. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
       - label: Captions file
         name: captions
         widget: file
         required: false
         choose_url: false
-        hint: Optional. A .vtt captions file for the video file above. Most people watch with captions on.
+        hint: Optional. A .vtt captions file for the video file above. Most people watch with captions on. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
       - label: Picture shown before it plays
         name: poster
         widget: image
         required: false
         choose_url: false
         media_processing: { enabled: true, format: { enabled: true, default: jpeg }, quality: 82, strip_metadata: true, width: 1600 }
-        hint: Optional but strongly recommended. Without one, a plain lavender block shows.
+        hint: Optional but strongly recommended. Without one, a solid ink block with the white zspan wordmark shows. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
       - label: Describe the picture (alt text)
         name: posterAlt
         widget: string
@@ -701,7 +701,7 @@ collections:
             widget: file
             required: false
             choose_url: true
-            hint: Optional. A video file to loop, used only when there is no YouTube or stream address. Upload one, or press Use a link instead and type its path, like /assets/video/name.mp4.
+            hint: Optional. A video file to loop, used only when there is no YouTube or stream address. Upload one, or press Use a link instead and type its path, like /assets/video/name.mp4. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
           - label: Loop the video file
             name: loop
             widget: boolean
@@ -713,7 +713,7 @@ collections:
             widget: file
             required: false
             choose_url: true
-            hint: Optional. Captions for the video file or the stream address.
+            hint: Optional. Captions for the video file or the stream address. To replace a file, upload it under a new name (the editor does this for you); the old one may stay in readers' browsers for up to an hour.
           - label: YouTube
             name: youtubeId
             widget: string

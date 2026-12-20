@@ -1,0 +1,13 @@
+{
+  "title": "Sample: The long conversation, a full interview that runs about thirteen minutes",
+  "dek": "Placeholder for a long interview. It tests how a longer running time and a long title look on a card.",
+  "section": "world",
+  "kind": "full",
+  "duration": 780,
+  "published": "2026-12-17T19:30:00Z",
+  "youtubeId": "",
+  "src": "/assets/video/sample-wide.mp4",
+  "poster": "",
+  "captions": "/assets/video/sample-wide.vtt",
+  "strand": "Interviews"
+}

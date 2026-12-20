@@ -1,0 +1,114 @@
+/* The vault (/vault/): the lock in front of the editor. Its own small page, outside the site's frame.
+   Everything is scoped to .vt-page / .vt-* so nothing here touches the public pages. */
+body.vt-page { padding-bottom: 0; }
+.vt-page [hidden] { display: none !important; }
+.vt-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* The lavender band: the wordmark, and "Editor access" on a white label */
+.vt-band { background: var(--lav); color: #fff; }
+.vt-band-in { max-width: 1040px; margin: 0 auto; padding: 22px var(--pad) 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.vt-mark { font: italic 900 56px/1 var(--display); letter-spacing: -.045em; color: #fff; }
+.vt-mark:hover { color: #fff; opacity: .88; text-decoration: none; }
+.vt-mark b { font-weight: 900; }
+.vt-band-label { background: #fff; color: var(--ink); padding: 8px 12px; font-weight: 900; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+
+.vt-main { padding: 40px 0 80px; min-height: 0; }
+.vt-wrap { max-width: 1040px; margin: 0 auto; padding: 0 var(--pad); }
+.vt-title { font: italic 900 44px/1.05 var(--display); letter-spacing: -.02em; }
+.vt-lead { margin-top: 12px; max-width: 44em; font-size: 18px; color: var(--ink-2); }
+.vt-note { margin-top: 24px; padding-top: 12px; border-top: 4px solid var(--ink); max-width: 44em; font-size: 17px; }
+.vt-note b { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+
+/* Groups: a 4px ink rule with a micro-label over each */
+.vt-form { margin-top: 36px; }
+.vt-set { margin-bottom: 36px; min-width: 0; }
+.vt-set-h { padding-top: 10px; border-top: 4px solid var(--ink); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.vt-label { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+.vt-help { margin-top: 18px; max-width: 46em; font-size: 15px; color: var(--ink-3); }
+
+/* The dials: a big number, then minus, the slider, plus */
+.vt-dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 18px; }
+.vt-dial { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'label' 'num' 'row' 'scale'; gap: 8px; min-width: 0; }
+.vt-dial .vt-label { grid-area: label; }
+.vt-num { grid-area: num; font-weight: 900; font-size: 88px; line-height: .92; font-stretch: 88%; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.vt-row { grid-area: row; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 10px; }
+.vt-step { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-size: 28px; font-weight: 800; line-height: 1;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.vt-step:hover { background: var(--lav); color: #fff; }
+.vt-step:active { background: var(--ink); color: #fff; }
+.vt-scale { grid-area: scale; display: flex; justify-content: space-between; padding: 0 58px; font-size: 12px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* The slider: a grey bar, lavender up to the handle, a square ink handle. --f (0 to 1) is set by js/vault.js. */
+.vt-track { position: relative; height: 48px; --f: .4949; --thumb: 22px; }
+.vt-track::before, .vt-fill { content: ''; position: absolute; left: 0; top: 50%; height: 8px; margin-top: -4px; pointer-events: none; }
+.vt-track::before { right: 0; background: var(--line); }
+.vt-fill { width: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--f)); background: var(--lav); }
+.vt-track:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.vt-range { position: relative; z-index: 1; display: block; width: 100%; height: 48px; margin: 0; padding: 0; background: transparent; cursor: pointer; -webkit-appearance: none; appearance: none; touch-action: pan-y; }
+.vt-range:focus, .vt-range:focus-visible { outline: none; }
+.vt-range::-webkit-slider-runnable-track { height: 48px; background: transparent; border: 0; }
+.vt-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 40px; margin-top: 4px; border: 0; background: var(--ink); }
+.vt-range::-moz-range-track { height: 48px; background: transparent; border: 0; }
+.vt-range::-moz-range-progress { background: transparent; }
+.vt-range::-moz-range-thumb { width: 22px; height: 40px; border: 0; background: var(--ink); }
+.vt-range:active::-webkit-slider-thumb { background: var(--lav); outline: 3px solid var(--ink); }
+.vt-range:active::-moz-range-thumb { background: var(--lav); outline: 3px solid var(--ink); }
+
+/* The passwords: a square field with a Show button joined on */
+.vt-pws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 18px; }
+.vt-pw { min-width: 0; }
+.vt-pw .vt-label { display: block; margin-bottom: 8px; }
+.vt-pw-row { display: flex; }
+.vt-input { flex: 1; min-width: 0; height: 54px; padding: 0 14px; border: 2px solid var(--ink); border-right: 0; background: #fff; color: var(--ink); font: 600 18px/1.2 var(--sans); }
+.vt-input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.vt-show { flex: none; min-width: 84px; height: 54px; padding: 0 14px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+.vt-show:hover { background: var(--lav); color: #fff; }
+
+/* Open the editor, the rule about wrong tries, and the status line */
+.vt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 24px; }
+.btn.vt-go { justify-content: center; min-height: 56px; padding: 16px 30px; font-size: 15px; }
+.btn.vt-go[aria-disabled="true"] { background: var(--ink-3); border-color: var(--ink-3); cursor: not-allowed; }
+.vt-rule { font-size: 15px; color: var(--ink-3); }
+.vt-status { margin-top: 20px; min-height: 28px; max-width: 46em; font-size: 17px; font-weight: 700; }
+.vt-status.is-locked { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; padding: 16px 18px; background: var(--red); color: #fff; font-weight: 800; }
+.vt-wait { font-size: 30px; font-weight: 900; font-stretch: 88%; font-variant-numeric: tabular-nums; }
+
+/* When the vault is already open on this computer */
+.vt-open { margin-top: 32px; padding-top: 12px; border-top: 4px solid var(--ink); display: grid; gap: 12px; justify-items: start; }
+.vt-open-h { font-weight: 900; font-size: 28px; line-height: 1.15; font-stretch: 90%; }
+.vt-open-p { font-size: 17px; color: var(--ink-2); }
+
+/* Lock, at the bottom */
+.vt-foot { margin-top: 56px; display: grid; gap: 12px; justify-items: start; max-width: 46em; }
+.vt-foot-p { font-size: 16px; color: var(--ink-2); }
+
+@media (max-width: 1000px) {
+  .vt-dials { gap: 24px; }
+  .vt-num { font-size: 72px; }
+}
+@media (max-width: 760px) {
+  .vt-band-in { padding-top: 16px; padding-bottom: 16px; }
+  .vt-mark { font-size: 42px; }
+  .vt-band-label { font-size: 12px; padding: 6px 10px; }
+  .vt-main { padding: 26px 0 56px; }
+  .vt-title { font-size: 34px; }
+  .vt-lead { font-size: 17px; }
+  .vt-form { margin-top: 28px; }
+  .vt-set { margin-bottom: 30px; }
+  /* Dials one under another: the label and the number on one line, the slider under them */
+  .vt-dials { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+  .vt-dial { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'label num' 'row row' 'scale scale'; align-items: end; gap: 4px 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .vt-dial:last-child { border-bottom: 0; padding-bottom: 0; }
+  .vt-dial .vt-label { align-self: center; font-size: 13px; }
+  .vt-num { font-size: 52px; line-height: 1; }
+  .vt-pws { grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 14px; }
+  .vt-actions .vt-go { width: 100%; }
+  .vt-foot { margin-top: 44px; }
+}
+@media (max-width: 380px) {
+  .vt-mark { font-size: 36px; }
+  .vt-title { font-size: 30px; }
+  .vt-row { grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; }
+  .vt-step { width: 44px; height: 44px; }
+  .vt-scale { padding: 0 52px; }
+}
