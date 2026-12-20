@@ -12,7 +12,7 @@ function about(site, layout) {
   <header class="pg-head">
     <h1 class="pg-title">About ${esc(site.name)}</h1>
     <p class="pg-dek">${esc(site.tagline)}</p>
-    <nav class="pg-jump" aria-label="On this page"><a href="#labels">What the labels mean</a><a href="#standards">Standards and corrections</a><a href="#contact">Contact and tips</a></nav>
+    <nav class="pg-jump" aria-label="On this page"><a class="more" href="#labels">What the labels mean</a><a class="more" href="#standards">Standards and corrections</a><a class="more" href="#contact">Contact and tips</a></nav>
   </header>
   <div class="pg-body">
     <p class="pg-draft" role="note"><b>Draft</b> This page is placeholder text. The founders still need to replace it with the real details before launch.</p>

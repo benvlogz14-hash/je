@@ -24,7 +24,7 @@ module.exports = function (site, layout) {
   <p class="lv-chip">Off air</p>
   <p class="lv-word" aria-hidden="true">zspan<b>.</b><span>live</span></p>
   <p class="lv-note">${esc(live.note || 'We are off air right now. Catch the latest video and live updates.')}</p>
-  <p class="lv-actions">${newest ? `<a class="btn lv-btn" href="${url.video(newest)}">Watch the latest video</a>` : `<a class="btn lv-btn" href="${url.videos()}">Watch video</a>`}<a class="btn lv-btn-ghost" href="#lv-updates">Live updates</a></p>
+  <p class="lv-actions">${newest ? `<a class="btn lv-btn" href="${url.video(newest)}">Watch the latest video</a>` : `<a class="btn lv-btn" href="${url.videos()}">Watch video</a>`}<a class="btn btn-ghost" href="#lv-updates">Live updates</a></p>
 </div>`;
   const stage = m === 'yt'
     ? `<iframe class="lv-media" src="${esc(ytSrc(live.youtubeId))}" title="${esc(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
@@ -35,10 +35,10 @@ module.exports = function (site, layout) {
   const body = `<div class="lv-page">
   <section class="lv-stage${schedule.length ? '' : ' is-solo'}" aria-labelledby="lv-title">
     <div class="wrap">
-      <header class="lv-head"><h1 class="lv-title" id="lv-title" data-lv-title>${esc(title)}</h1><span class="lv-status${m === 'off' ? '' : ' is-on'}" data-lv-status><i aria-hidden="true"></i><span>${m === 'off' ? 'Off air' : 'Live'}</span></span></header>
+      <header class="lv-head"><h1 class="lv-title" id="lv-title" data-lv-title>${esc(title)}</h1><span class="live-badge lv-status${m === 'off' ? '' : ' is-on'}" data-lv-status><i aria-hidden="true"></i><span>${m === 'off' ? 'Off air' : 'Live'}</span></span></header>
       <div class="lv-grid">
         <div class="lv-frame" data-lv-frame data-mode="${m}" data-key="${esc(keyOf(live, m))}" data-live="${esc(JSON.stringify({ on: !!live.on, title, note: live.note || '', youtubeId: live.youtubeId || '', hlsUrl: live.hlsUrl || '' }))}" data-latest="${esc(newest ? url.video(newest) : url.videos())}" data-latest-label="${newest ? 'Watch the latest video' : 'Watch video'}">${stage}</div>
-        ${schedule.length ? `<aside class="lv-rail" aria-labelledby="lv-sched-h">
+        ${schedule.length ? `<aside class="lv-card lv-rail" aria-labelledby="lv-sched-h">
           <h2 class="lv-rail-h" id="lv-sched-h">${m === 'off' ? 'The schedule' : 'On now and up next'}</h2>
           <ol class="lv-sched" data-lv-sched>${schedule.map((s) => `<li class="lv-show" data-time="${esc(s.time)}"><span class="lv-show-time">${clock(s.time)}</span><span class="lv-show-body"><b class="lv-show-name">${esc(s.show)}</b>${s.about ? `<span class="lv-show-about">${esc(s.about)}</span>` : ''}</span></li>`).join('')}</ol>
           <p class="lv-tz">All times Eastern (New York).</p>

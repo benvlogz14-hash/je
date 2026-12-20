@@ -38,6 +38,16 @@
     return (Array.isArray(list) ? list : []).filter(function (b) { return b && b.id != null && b.text; })
       .sort(function (a, b) { return new Date(b.time) - new Date(a.time); });
   }
+  // Safari does not hold the reader's place when something above them changes height (other browsers do).
+  // Where it is missing, move the page by the same amount, at once, so the words being read stay put.
+  var anchored = !!(window.CSS && CSS.supports && CSS.supports('overflow-anchor', 'auto'));
+  function shift(by) {
+    if (anchored || !by) return;
+    var root = document.documentElement, was = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollBy(0, by);
+    root.style.scrollBehavior = was;
+  }
   function store(key, value) {
     try {
       if (value === undefined) return JSON.parse(sessionStorage.getItem(key) || 'null');
@@ -159,12 +169,13 @@
       if (limit > 0) rows = rows.slice(0, limit);
       var sig = rows.map(function (b) { return [b.id, b.time, b.section, b.text, b.link || '', b.breaking ? 1 : 0, isNew(b.id) ? 1 : 0].join('\u0001'); }).join('\u0002');
       if (ol.zspanSig === sig) return; // already showing exactly this
-      var box = document.createDocumentFragment();
+      var was = ol.getBoundingClientRect(), box = document.createDocumentFragment();
       rows.forEach(function (b) { box.appendChild(briefItem(b)); });
       ol.textContent = '';
       ol.appendChild(box);
       ol.zspanSig = sig;
       if (z.times) z.times(ol);
+      if (was.bottom < 0) shift(ol.getBoundingClientRect().height - was.height); // the list is above what is being read
     });
   }
 
@@ -175,13 +186,14 @@
       return x.breaking && off.indexOf(String(x.id)) < 0 && (arrived[x.id] || String(x.id) === live) && Date.now() - new Date(x.time) < 3 * 3600000;
     })[0];
     var bar = document.querySelector('.bk-bar');
-    if (!b) { if (bar) bar.remove(); return; }
+    function away() { var was = bar.getBoundingClientRect(); bar.remove(); if (was.bottom <= 0) shift(-was.height); }
+    if (!b) { if (bar) away(); return; }
     if (bar && bar.getAttribute('data-id') === String(b.id)) {
       var shown = bar.querySelector('.bk-text');
       if (shown && shown.textContent !== b.text) shown.textContent = b.text; // corrected since it went up
       return;
     }
-    if (bar) bar.remove();
+    if (bar) away();
     store('zspan.bk.live', String(b.id));
     bar = el('div', 'bk-bar');
     bar.setAttribute('role', 'alert');
@@ -203,6 +215,8 @@
     var after = document.querySelector('.ticker');
     if (after && after.parentNode) after.parentNode.insertBefore(bar, after.nextSibling);
     else document.body.insertBefore(bar, document.body.firstChild);
+    var at = bar.getBoundingClientRect();
+    if (at.bottom <= 0) shift(at.height); // it went in above a reader who is further down the page
   }
 
   // ---- Checking for news ----

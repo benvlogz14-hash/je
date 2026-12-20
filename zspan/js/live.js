@@ -22,7 +22,7 @@
     s.appendChild(el('p', 'lv-note', note));
     var a = el('p', 'lv-actions');
     var v = el('a', 'btn lv-btn', frame.getAttribute('data-latest-label') || 'Watch video'); v.href = frame.getAttribute('data-latest') || '/video/';
-    var u = el('a', 'btn lv-btn-ghost', 'Live updates'); u.href = '#lv-updates';
+    var u = el('a', 'btn btn-ghost', 'Live updates'); u.href = '#lv-updates';
     a.appendChild(v); a.appendChild(u); s.appendChild(a);
     return s;
   }

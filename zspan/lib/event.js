@@ -137,7 +137,7 @@ function band(site, e, { block = false, h = 'h2', more = 0 } = {}) {
 <div class="${block ? '' : 'wrap '}lv-ev-strip-in">
 <div class="lv-ev-strip-main">
 <p class="lv-ev-strip-top">${badge(e)}</p>
-<${h} class="lv-ev-strip-title"><a href="${url.event(e)}">${esc(e.title)}</a></${h}>
+<${h} class="lv-ev-strip-title"><a href="${url.event(e)}"><span class="lv-ev-strip-full">${esc(e.title)}</span><span class="lv-ev-strip-short" aria-hidden="true">${esc(shortName(e))}</span></a></${h}>
 <p class="lv-ev-strip-go"><a class="lv-ev-strip-btn" href="${url.event(e)}">Follow live <span aria-hidden="true">→</span></a>${more > 0 ? `<a class="lv-ev-strip-btn is-quiet" href="${url.events()}">${more} more live</a>` : ''}</p>
 </div>
 ${items ? `<ol class="lv-ev-strip-list" role="list" aria-label="Newest updates">${items}</ol>` : ''}

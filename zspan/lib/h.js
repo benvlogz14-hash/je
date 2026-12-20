@@ -18,7 +18,7 @@ const d = (iso) => new Date(iso);
 const fmtDate = (iso) => d(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' });
 const fmtTime = (iso) => d(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 // <time> that js/time.js turns into "12 min ago" in the browser.
-const time = (iso, cls = '') => `<time class="${cls}" datetime="${esc(iso)}" data-ago>${esc(fmtTime(iso))} ET · ${esc(fmtDate(iso))}</time>`;
+const time = (iso, cls = '') => (iso && !isNaN(d(iso)) ? `<time class="${cls}" datetime="${esc(iso)}" data-ago>${esc(fmtTime(iso))} ET · ${esc(fmtDate(iso))}</time>` : '');
 // "3 min read", AP style.
 const readTime = (a) => (a.readMins ? `<span class="read">${a.readMins} min read</span>` : '');
 const dur = (sec) => { sec = Math.round(sec || 0); const m = Math.floor(sec / 60); return `${m}:${String(sec % 60).padStart(2, '0')}`; };

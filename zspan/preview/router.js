@@ -26,10 +26,21 @@
       .then(function (rows) { return (cache[name] = rows[0]); });
   }
 
+  // Files already loaded (the preview loads every page script up front). A page that carries its own
+  // <script src> for one of them must not load it a second time.
+  var loaded = {};
+  function srcKey(src) { return String(src || '').split('?')[0].replace(/^.*?\/?(js\/)/, '$1'); }
+  document.querySelectorAll('script[src]').forEach(function (s) { loaded[srcKey(s.getAttribute('src'))] = true; });
+
   function runScripts(root) {
     root.querySelectorAll('script').forEach(function (old) {
       var type = old.getAttribute('type') || '';
       if (type && type !== 'module' && type.indexOf('javascript') === -1) return; // data blocks stay as they are
+      if (old.hasAttribute('src')) {
+        var key = srcKey(old.getAttribute('src'));
+        if (loaded[key]) { old.remove(); return; }
+        loaded[key] = true;
+      }
       var s = document.createElement('script');
       for (var i = 0; i < old.attributes.length; i++) s.setAttribute(old.attributes[i].name, old.attributes[i].value);
       s.textContent = old.textContent;

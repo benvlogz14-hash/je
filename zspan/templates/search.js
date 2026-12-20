@@ -17,7 +17,7 @@ module.exports = function (site, layout) {
     })),
     // Live coverage: pages that follow one event (/live-updates/<name>/).
     events: (typeof url.event === 'function' ? list(site.events) : []).filter((e) => e && e.title && e.slug).map((e) => ({
-      t: e.title, d: e.dek || '', s: sec(e.section), at: e.updated || e.started || '', u: url.event(e), x: e.status === 'live' ? 1 : 0,
+      t: e.title, d: e.dek || '', s: sec(e.section), k: e.shortTitle || e.short || '', at: e.updated || e.started || '', u: url.event(e), x: e.status === 'live' ? 1 : 0,
       b: clip([...list(e.summary), ...list(e.entries).map((x) => (x && x.title) || '')].filter((x) => typeof x === 'string' && x).join(' ') + ' ' + list(e.entries).map((x) => words(x && x.body)).join(' '), 600),
     })),
     topics: (typeof url.topic === 'function' ? Object.values(site.topics || {}) : []).filter((t) => t && t.name && t.slug).map((t) => ({
@@ -31,13 +31,15 @@ module.exports = function (site, layout) {
     })),
   };
 
-  // What to offer before anything is typed: what is live and trending, then every section.
-  const chip = (href, label, live) => `<a class="sr-chip${live ? ' is-live' : ''}" href="${esc(href)}">${live ? '<i aria-hidden="true"></i>' : ''}${esc(label)}</a>`;
+  // What to offer before anything is typed: what is live and trending, then every section. Plain links in a row.
+  const link = (href, label, live) => `<a${live ? ' class="is-lead"' : ''} href="${esc(href)}">${live ? '<i aria-hidden="true"></i>' : ''}${esc(label)}</a>`;
+  // Like the header's trending line: anything live first, in bold with the red marker, then the picked topics.
   const trending = [
-    ...list(site.liveEvents).filter((e) => e && e.title && e.slug && typeof url.event === 'function').map((e) => chip(url.event(e), `Live: ${e.shortTitle || e.short || e.title}`, true)),
-    ...list(site.trending).filter((t) => t && t.label && t.href).map((t) => chip(t.href, t.label)),
+    ...list(site.liveEvents).filter((e) => e && e.title && e.slug && typeof url.event === 'function').map((e) => link(url.event(e), `Live: ${e.shortTitle || e.short || e.title}`, true)),
+    ...list(site.trending).filter((t) => t && t.label && t.href).map((t) => link(t.href, t.label)),
   ].join('');
-  const browse = site.sections.map((s) => chip(url.section(s.id), s.name)).join('') + chip(url.videos(), 'Video') + chip(url.latest(), 'Live updates');
+  const browse = site.sections.map((s) => link(url.section(s.id), s.name)).join('') + link(url.videos(), 'Video') + link(url.latest(), 'Live updates')
+    + (typeof url.events === 'function' && list(site.events).length ? link(url.events(), 'Live coverage') : '');
 
   const body = `<div class="wrap sr">
 <h1 class="sr-title">Search</h1>
@@ -54,9 +56,8 @@ module.exports = function (site, layout) {
 <div class="sr-idle" data-sr-idle>
 <p class="sr-hint" data-sr-hint>Type a word or two. Results show up as you type.</p>
 <noscript><p class="sr-hint">Search needs JavaScript switched on. You can still browse by section below.</p></noscript>
-${trending ? `<p class="sr-browse-h">Trending</p>\n<div class="sr-browse">${trending}</div>` : ''}
-<p class="sr-browse-h">Browse</p>
-<div class="sr-browse">${browse}</div>
+${trending ? `<nav class="sr-row" aria-label="Trending"><span class="sr-row-h">Trending</span>${trending}</nav>` : ''}
+<nav class="sr-row" aria-label="Sections"><span class="sr-row-h">Browse</span>${browse}</nav>
 </div>
 </div>`;
 

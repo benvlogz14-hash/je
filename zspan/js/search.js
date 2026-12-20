@@ -88,10 +88,9 @@
 
   function row(kind, it, words) {
     var li = el('li', 'sr-item sr-' + kind);
-    if (kind === 'topics') { // a topic is a chip: its name and how many stories it holds
-      var chip = link(it, words, 'sr-chip sr-topic');
-      if (it.n) chip.appendChild(el('span', 'sr-topic-n', it.n === 1 ? '1 story' : it.n + ' stories'));
-      li.appendChild(chip);
+    if (kind === 'topics') { // a topic is a plain link: its name, then how many stories it holds
+      li.appendChild(link(it, words, 'sr-link sr-topic'));
+      if (it.n) li.appendChild(el('span', 'sr-topic-n', it.n === 1 ? '1 story' : it.n + ' stories'));
       return li;
     }
     var meta = el('p', 'sr-meta');

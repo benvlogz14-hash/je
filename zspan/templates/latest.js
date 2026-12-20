@@ -85,10 +85,10 @@ module.exports = function (site, layout) {
     const [name, date] = dayParts(day.key);
     return `<section class="lt-day" data-day="${esc(day.key)}"><h2 class="lt-day-h"><span class="lt-day-name">${esc(name)}</span>${date ? ` <span class="lt-day-date">${esc(date)}</span>` : ''}</h2><ol class="briefs lt-list">${day.items.map((b) => item(site, b)).join('')}</ol></section>`;
   }).join('');
-  // A chip for every section; the ones with no briefs at all stay hidden until one arrives.
+  // The filter: a text tab for every section; the ones with no briefs at all stay hidden until one arrives.
   const used = new Set(all.map((b) => b.section));
-  const chips = `<button class="lt-chip" type="button" data-section="" aria-pressed="true">All</button>` +
-    site.sections.map((s) => `<button class="lt-chip" type="button" data-section="${esc(s.id)}" aria-pressed="false"${used.has(s.id) ? '' : ' hidden'}>${esc(s.name)}</button>`).join('');
+  const tabs = `<button class="lt-tab" type="button" data-section="" aria-pressed="true">All</button>` +
+    site.sections.map((s) => `<button class="lt-tab" type="button" data-section="${esc(s.id)}" aria-pressed="false"${used.has(s.id) ? '' : ' hidden'}>${esc(s.name)}</button>`).join('');
   const top = (site.front || site.articles || []).slice(0, TOP);
   const live = site.live || {};
   const older = all.length - shown.length;
@@ -99,8 +99,8 @@ module.exports = function (site, layout) {
 <h1 class="lt-title"><i aria-hidden="true"></i>Live updates</h1>
 <p class="lt-sub"><span class="lt-sub-long">Short, confirmed updates as the news comes in. This page refreshes by itself.</span><span class="lt-sub-short">Refreshes by itself.</span> <span class="lt-checked" data-lt-checked></span></p>
 </header>
-<div class="lt-chips" role="group" aria-label="Show one section" data-lt-chips hidden>${chips}</div>
-<div class="lt-new-wrap" aria-live="polite"><button class="lt-new" type="button" data-lt-new hidden></button></div>
+<div class="lt-tabs" role="group" aria-label="Show one section" data-lt-tabs hidden>${tabs}</div>
+<div class="lt-new-wrap" aria-live="polite"><button class="btn lt-new" type="button" data-lt-new hidden></button></div>
 <div class="lt-feed" data-lt-feed data-page="${PAGE}">${feed}</div>
 <p class="lt-none" data-lt-none${all.length ? ' hidden' : ''}>${all.length ? 'No updates in this section yet.' : 'No updates yet. Check back soon.'}</p>
 <div class="lt-older" data-lt-older${older > 0 ? '' : ' hidden'}>

@@ -28,9 +28,29 @@
     },
     "A real guide would link to the official election office for each area. No dates, rules or deadlines appear here because this is filler.",
     {
+      "vimeo": "000000000",
+      "caption": "Sample: a short walk-through of the steps, on Vimeo"
+    },
+    {
+      "embed": "https://www.tiktok.com/@zspan.sample/video/0000000000000000000",
+      "caption": "Sample: this guide in 30 seconds"
+    },
+    {
+      "embed": "https://www.instagram.com/p/SAMPLE00000/",
+      "caption": "Sample: the steps as a swipe-through post"
+    },
+    {
       "quote": "Placeholder quote. The most common problem we see is people leaving it until the last day.",
       "by": "an election office worker"
     },
     "Placeholder closing paragraph. It would point readers to the official source and remind them that rules differ from place to place."
-  ]
+  ],
+  "format": "explainer",
+  "sources": [
+    {
+      "label": "Sample source: the official election office",
+      "url": "https://example.com/sample-election-office"
+    }
+  ],
+  "method": "Placeholder. A real guide would say which official pages were checked, and on what date."
 }

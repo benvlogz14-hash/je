@@ -31,6 +31,23 @@
     runPage: function () { times(); fns.forEach(run); }
   };
 
+  // Newsletter: send the form without leaving the page (Netlify Forms takes a normal form post to /).
+  // Without JavaScript the form posts to /newsletter/thanks/ as usual.
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.hasAttribute || !form.hasAttribute('data-newsletter')) return;
+    e.preventDefault();
+    var note = form.querySelector('[data-newsletter-note]');
+    var say = function (text, done) { if (note) note.textContent = text; form.classList.toggle('is-done', !!done); };
+    if (window.ZSPAN_ROUTES) { say('This is a preview of the site, so nothing was sent. On the live site this signs you up.'); return; }
+    var btn = form.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(new FormData(form)).toString() })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); say("You're signed up. Look out for your first edition next weekday morning.", true); })
+      .catch(function () { say('That did not go through. Check your connection and try again.'); })
+      .then(function () { if (btn) btn.disabled = false; });
+  });
+
   // Phone tabs: bring the current section's tab into view (without moving the page).
   function showTab() {
     var row = document.querySelector('[data-mtabs]');

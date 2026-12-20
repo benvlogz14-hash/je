@@ -55,12 +55,41 @@
       "topic": "voting"
     }
   ],
-  "topicNames": {
-    "recovery": "Storm recovery",
-    "transit": "Late-night transit",
-    "phones": "Phone rules in schools",
-    "rent": "Rent and pay",
-    "voting": "First-time voters",
-    "local-government": "Local government"
+  "topicNames": [
+    {
+      "slug": "recovery",
+      "name": "Storm recovery"
+    },
+    {
+      "slug": "transit",
+      "name": "Late-night transit"
+    },
+    {
+      "slug": "phones",
+      "name": "Phone rules in schools"
+    },
+    {
+      "slug": "rent",
+      "name": "Rent and pay"
+    },
+    {
+      "slug": "voting",
+      "name": "First-time voters"
+    },
+    {
+      "slug": "local-government",
+      "name": "Local government"
+    }
+  ],
+  "newsletter": {
+    "name": "The Morning Span",
+    "pitch": "The news you need before your first class or shift. Five minutes, every weekday morning. Free.",
+    "label": "Your email",
+    "points": [
+      "The five stories that matter today, each in a few lines.",
+      "What changed overnight, with links to the full reporting.",
+      "One thing explained properly.",
+      "Nothing else. Unsubscribe with one click."
+    ]
   }
 }

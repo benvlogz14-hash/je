@@ -81,7 +81,7 @@ function player(kind, id, b) {
   const cap = has(b.caption) ? String(b.caption) : '';
   const poster = typeof b.poster === 'string' && /^\/(?!\/)/.test(b.poster.trim()) ? b.poster.trim() : ''; // a picture of our own, never one fetched from the video site
   return `<figure class="st-embed st-embed-video" data-st-embed data-src="${esc(p.src)}" data-title="${esc(cap || `${p.name} video`)}">
-<div class="st-embed-frame">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ''}<a class="st-embed-go" href="${esc(p.open)}" ${newTab} data-st-embed-go aria-label="${esc(`Play the ${p.name} video${cap ? `: ${cap}` : ''}`)}"><span class="st-embed-name">${p.name}</span><span class="st-embed-btn" aria-hidden="true"></span><span class="st-embed-hint">Press play to load the video</span></a></div>
+<div class="st-embed-frame">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ''}<a class="st-embed-go" href="${esc(p.open)}" ${newTab} data-st-embed-go aria-label="${esc(`Play the ${p.name} video${cap ? `: ${cap}` : ''}`)}"><span class="play" aria-hidden="true"></span><span class="st-embed-name">${p.name}</span><span class="st-embed-hint">Press play to load the video</span></a></div>
 <figcaption>${cap ? `<span class="st-embed-cap">${esc(cap)}</span>` : ''}<span class="st-embed-note">Nothing loads from ${p.name} until you press play. After that, ${p.name} may set cookies.</span><a class="st-embed-open" href="${esc(p.open)}" ${newTab}>Open on ${p.name}${opens}</a></figcaption>
 </figure>`;
 }
@@ -189,10 +189,10 @@ function page(site, a, layout) {
   const q = encodeURIComponent;
 
   const share = `<div class="st-share" role="group" aria-label="Share this story" data-share data-url="${esc(link)}" data-title="${esc(a.title)}">
-      <button type="button" class="st-share-btn st-share-main" data-native hidden>${icon.share}<span>Share</span></button>
-      <button type="button" class="st-share-btn" data-copy>${icon.link}<span data-copy-label>Copy link</span></button>
-      <a class="st-share-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" ${newTab}>X${opens}</a>
-      <a class="st-share-btn" href="https://wa.me/?text=${q(`${a.title || ''} ${link}`)}" ${newTab}>WhatsApp${opens}</a>
+      <button type="button" class="btn st-btn" data-native hidden>${icon.share}<span>Share</span></button>
+      <button type="button" class="btn btn-ghost st-btn" data-copy>${icon.link}<span data-copy-label>Copy link</span></button>
+      <a class="btn btn-ghost st-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" ${newTab}>X${opens}</a>
+      <a class="btn btn-ghost st-btn" href="https://wa.me/?text=${q(`${a.title || ''} ${link}`)}" ${newTab}>WhatsApp${opens}</a>
       <span class="st-sr" role="status" aria-live="polite" data-copy-status></span>
     </div>`;
 
@@ -202,7 +202,7 @@ function page(site, a, layout) {
     : `<div class="st-lead st-lead-ph">${art(a, { label: secName || site.name })}</div>`;
 
   const points = texts(a.keyPoints);
-  const key = points.length ? `<aside class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">What to know</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></aside>` : '';
+  const key = points.length ? `<section class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">What to know</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></section>` : '';
   const blocks = Array.isArray(a.body) ? a.body : typeof a.body === 'string' ? a.body.split(/\n\s*\n/) : [];
   const body = blocks.map((b) => block(site, b)).filter(Boolean).join('\n');
   const after = afterStory(a);

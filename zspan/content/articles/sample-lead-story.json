@@ -34,15 +34,40 @@
       "video": "sample-explainer"
     },
     {
-      "h": "What we do not know yet"
+      "h": "What people are saying"
+    },
+    "Placeholder paragraph that introduces a public post. A real story would say who posted it and why it matters.",
+    {
+      "embed": "https://x.com/i/status/0000000000000000000",
+      "caption": "Sample: a public post from someone involved in the story"
     },
     {
-      "list": [
-        "Placeholder open question one.",
-        "Placeholder open question two.",
-        "Placeholder open question three."
-      ]
+      "youtube": "SAMPLE_ID_0",
+      "caption": "Sample: the full public meeting, on YouTube"
     },
     "Placeholder closing paragraph: what happens next, when to expect it, and how this page will be updated."
-  ]
+  ],
+  "unknowns": [
+    "Placeholder open question one.",
+    "Placeholder open question two.",
+    "Placeholder open question three."
+  ],
+  "sources": [
+    {
+      "label": "Sample source: the official notice",
+      "url": "https://example.com/sample-official-notice"
+    },
+    {
+      "label": "Sample source: the public records page",
+      "url": "https://example.com/sample-public-records"
+    },
+    {
+      "label": "Sample source: an interview with a local official"
+    }
+  ],
+  "method": "Placeholder. This paragraph says in plain words how the story was reported: who was interviewed, which documents were read, and what could not be checked. Nothing here describes real reporting.",
+  "correction": {
+    "date": "2026-12-20T07:40:00Z",
+    "text": "Placeholder correction. An earlier version of this sample story gave the wrong stand-in figure. It has been fixed."
+  }
 }

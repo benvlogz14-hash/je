@@ -1,0 +1,348 @@
+/* Live coverage of one event: the event page and the list page (templates/event.js), the home page band,
+   the event card and the ticker chip (lib/event.js), and the states js/event.js will switch on.
+   Every class starts with lv-ev-: the live channel page (30-video.css) owns the rest of lv-.
+   House style: ink on white, square corners, hairlines and 4px ink rules, lavender only as solid shapes
+   (a block label, a bar, the band), red only for the LIVE badge. The phone comes first; wider screens add to it. */
+.lv-ev-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lv-ev [hidden], .lv-ev-hub [hidden] { display: none !important; }
+
+/* ---------- The badge: a solid red rectangle while live, a grey outline once coverage has ended ---------- */
+.lv-ev-badge { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 26px; padding: 1px 10px 0; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.lv-ev-badge.is-live { background: var(--red); color: #fff; }
+.lv-ev-badge.is-live i { flex: none; width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.lv-ev-badge.is-ended { border: 2px solid var(--ink-3); color: var(--ink-2); }
+
+/* ---------- Event page ---------- */
+.lv-ev { --lv-ev-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='square'%3E%3Cpath d='M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2'/%3E%3Cpath d='M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2'/%3E%3C/svg%3E"); --lv-ev-share: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='square'%3E%3Cpath d='M12 15V4'/%3E%3Cpath d='m7 8 5-5 5 5'/%3E%3Cpath d='M5 13v8h14v-8'/%3E%3C/svg%3E"); }
+.lv-ev-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.lv-ev-head, .lv-ev-know, .lv-ev-watch, .lv-ev-keys, .lv-ev-feed { min-width: 0; }
+
+.lv-ev-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.lv-ev-badge-box { display: inline-flex; }
+.lv-ev-top .kicker { position: relative; }
+.lv-ev-top .kicker::after { content: ''; position: absolute; inset: -14px -6px; } /* a taller place to tap */
+/* Same voice as a story's headline: heavy, slightly narrow, upright. About 26px and three lines on a phone. */
+.lv-ev-title { margin-top: 10px; font: 900 26px/1.06 var(--sans); font-stretch: 88%; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: break-word; }
+.lv-ev-dek { display: none; margin-top: 14px; max-width: 46em; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; overflow-wrap: break-word; }
+.lv-ev-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 46px; margin-top: 12px; padding: 6px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.lv-ev-facts { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--ink-3); }
+.lv-ev-facts > span + span::before { content: '\00b7'; margin: 0 8px; font-weight: 400; color: var(--ink-3); }
+.lv-ev-upd { color: var(--ink); font-weight: 800; font-size: 15px; white-space: nowrap; }
+.lv-ev-auto:not(.is-off) { display: none; } /* on a phone the blinking LIVE badge says it; the note shows only if the page cannot reach us */
+.lv-ev-auto.is-off { color: var(--ink); font-weight: 700; }
+.lv-ev-share { flex: none; min-height: 44px; padding: 0 14px; }
+.lv-ev-share::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor; -webkit-mask: var(--lv-ev-share) center / contain no-repeat; mask: var(--lv-ev-share) center / contain no-repeat; }
+/* Coverage is over: a solid lavender block says so, with the way onward on a white rectangle. */
+.lv-ev-ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-top: 14px; padding: 14px 16px; background: var(--lav); color: #fff; }
+.lv-ev-ended strong { font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.08; }
+.lv-ev-ended a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; background: #fff; color: var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+.lv-ev-ended a:hover { background: var(--ink); color: #fff; text-decoration: none; }
+
+/* What we know / What we don't know yet: a bold label under a 4px rule, then a plain list.
+   On a phone the second list is folded to one row (tap to open) so the stream is a short scroll away. */
+.lv-ev-know { margin-top: 16px; }
+.lv-ev-know-col { border-top: 4px solid var(--ink); }
+.lv-ev-know h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; font-weight: 800; letter-spacing: .08em; line-height: 1.2; text-transform: uppercase; }
+.lv-ev-know-col > h2 { padding-top: 12px; }
+.lv-ev-know-flag { padding: 4px 7px 3px; background: var(--lav); color: #fff; font-size: 12px; font-weight: 900; letter-spacing: .08em; line-height: 1; }
+.lv-ev-know ul { display: grid; gap: 9px; margin-top: 12px; padding-bottom: 16px; }
+.lv-ev-know li { position: relative; padding-left: 22px; font-size: 16.5px; line-height: 1.38; font-weight: 600; overflow-wrap: break-word; }
+.lv-ev-know li::before { content: ''; position: absolute; left: 1px; top: .46em; width: 8px; height: 8px; background: var(--lav); }
+.lv-ev-unknown > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; list-style: none; cursor: pointer; }
+.lv-ev-unknown > summary::-webkit-details-marker { display: none; }
+.lv-ev-unknown > summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -5px 5px 0 0; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(45deg); }
+.lv-ev-unknown[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+.lv-ev-unknown > ul { margin-top: 0; }
+.lv-ev-unknown li { font-weight: 500; }
+.lv-ev-unknown li::before { background: none; border: 2px solid var(--ink); } /* an open square: not known yet */
+
+/* The video, under the summary: a small row that opens the video's page (until the shared player exists) */
+.lv-ev-watch { position: relative; display: grid; grid-template-columns: minmax(0, 132px) minmax(0, 1fr); gap: 14px; align-items: center; margin-top: 6px; padding: 14px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
+.lv-ev-watch.is-player { display: block; max-width: 760px; }
+.lv-ev-watch-art { position: relative; display: block; }
+.lv-ev-watch-art .play { width: 30px; height: 30px; }
+.lv-ev-watch-art .play::after { left: 11px; top: 8px; border-width: 7px; border-left-width: 10px; }
+.lv-ev-watch-art .vdur { font-size: 11px; padding: 2px 6px; }
+.lv-ev-watch-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lv-ev-watch-label, .lv-ev-vid-label { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; color: var(--ink); }
+.lv-ev-watch-title { font-weight: 800; font-stretch: 88%; font-size: 18px; line-height: 1.14; letter-spacing: -.01em; overflow-wrap: break-word; }
+.lv-ev-watch-title a::after { content: ''; position: absolute; inset: 0; } /* the whole row opens the video */
+.lv-ev-watch-dek { display: none; color: var(--ink-2); font-size: 16px; line-height: 1.4; }
+
+/* Key moments: one row to swipe above the stream (a column that stays beside it on wide screens) */
+.lv-ev-keys { margin-top: 22px; }
+.lv-ev-keys.is-empty { display: none; }
+.lv-ev-keys-h { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; }
+.lv-ev-keys-n { font-weight: 800; color: var(--ink-3); }
+.lv-ev-keys-list { display: flex; gap: 16px; margin: 10px calc(-1 * var(--pad, 20px)) 0; padding: 0 var(--pad, 20px) 2px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--pad, 20px); scrollbar-width: none; overscroll-behavior-x: contain; }
+.lv-ev-keys-list::-webkit-scrollbar { display: none; }
+.lv-ev-keys-list li { flex: 0 0 min(62vw, 236px); min-width: 0; scroll-snap-align: start; }
+.lv-ev-keys-a { display: flex; flex-direction: column; height: 100%; min-height: 44px; padding: 9px 0 4px; border-top: 6px solid var(--lav); }
+.lv-ev-keys-a:hover { text-decoration: none; }
+.lv-ev-keys-a:hover .lv-ev-keys-text { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lv-ev-keys-a.is-on { border-top-color: var(--ink); }
+.lv-ev-keys-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; line-height: 1.3; }
+.lv-ev-keys-ago { font-size: 13px; font-weight: 800; white-space: nowrap; }
+.lv-ev-keys-new { align-self: center; padding: 2px 5px 1px; border: 2px solid var(--ink); font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
+.lv-ev-clock { font-size: 13px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
+.lv-ev-keys-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 4px; font-weight: 800; font-stretch: 90%; font-size: 16.5px; line-height: 1.18; letter-spacing: -.005em; overflow-wrap: break-word; }
+.lv-ev-keys-none { display: none; }
+
+/* The stream's heading, the three text tabs and the "N new updates" button */
+.lv-ev-feed { margin-top: 22px; }
+.lv-ev-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 24px; border-top: 4px solid var(--ink); }
+.lv-ev-bar h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* shown from tablets up */
+.lv-ev-ctl { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0 20px; }
+.lv-ev-tab { min-height: 44px; padding: 5px 0 0; border: 0; border-bottom: 4px solid transparent; background: none; color: var(--ink-2); font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.lv-ev-tab:hover { color: var(--ink); border-bottom-color: var(--lav); }
+.lv-ev-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.lv-ev-tab-key { position: relative; margin-left: 4px; padding-left: 20px; }
+.lv-ev-tab-key::before { content: ''; position: absolute; left: 0; top: 13px; bottom: 9px; width: 1px; background: var(--ink-3); } /* a thin rule between the order and the filter */
+.lv-ev-x { display: none; } /* the longer wording of a tab, from bigger phones up */
+.lv-ev-nojs { margin-top: 14px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 15px; }
+
+/* It waits under the header and never moves the page: pressing it brings the new updates in. */
+.lv-ev-new-wrap { position: sticky; top: calc(var(--sticky-top, 60px) + 10px); z-index: 6; height: 0; display: flex; justify-content: center; pointer-events: none; }
+.lv-ev-new { pointer-events: auto; min-height: 44px; margin-top: 8px; padding: 0 18px; white-space: nowrap; animation: lv-ev-drop .28s ease-out; }
+.lv-ev-new::after { content: '\2191'; font-size: 16px; font-weight: 900; line-height: 1; }
+.lv-ev-new.is-down::after { content: '\2193'; }
+@keyframes lv-ev-drop { from { opacity: 0; transform: translateY(-10px); } }
+
+/* ---------- The stream: hairlines between updates, the time in heavy type, no boxes ---------- */
+.lv-ev-stream { border-bottom: 1px solid var(--line); }
+.lv-ev-stream:not(:has(.lv-ev-item)) { border-bottom: 0; }
+.lv-ev-item { position: relative; padding: 16px 0 6px; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--sticky-top, 60px) + 12px); }
+.lv-ev-item:focus { outline: none; }
+.lv-ev-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 9px; line-height: 1.15; }
+.lv-ev-ago { font-weight: 900; font-stretch: 90%; font-size: 16px; color: var(--ink); white-space: nowrap; }
+.lv-ev-card { min-width: 0; }
+.lv-ev-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.lv-ev-tag { display: inline-flex; align-items: center; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.lv-ev-tag.is-key { padding: 6px 9px 5px; background: var(--lav); color: #fff; font-weight: 900; font-size: 12.5px; } /* a key moment: the solid lavender block */
+.lv-ev-tag.is-catchup::before { content: ''; flex: none; width: 9px; height: 9px; margin-right: 7px; background: var(--lav); }
+.lv-ev-tag.is-fix { padding: 4px 7px 3px; border: 2px solid var(--ink); }
+.lv-ev-h { margin: 0; font-weight: 800; font-stretch: 88%; font-size: 21px; line-height: 1.12; letter-spacing: -.012em; text-wrap: balance; overflow-wrap: break-word; }
+.lv-ev-item.is-key .lv-ev-h { font-weight: 900; font-size: 23px; }
+.lv-ev-h + .lv-ev-body { margin-top: 8px; }
+.lv-ev-body { font-size: 16.5px; line-height: 1.55; color: var(--ink); overflow-wrap: break-word; }
+.lv-ev-body > * + * { margin-top: .7em; }
+.lv-ev-body > p { text-wrap: pretty; }
+.lv-ev-body > ul { display: grid; gap: .42em; }
+.lv-ev-body > ul li { position: relative; padding-left: 22px; }
+.lv-ev-body > ul li::before { content: ''; position: absolute; left: 1px; top: .58em; width: 8px; height: 8px; background: var(--lav); }
+.lv-ev-quote { margin: .9em 0 0; padding-left: 16px; border-left: 4px solid var(--lav); }
+.lv-ev-quote blockquote { margin: 0; }
+.lv-ev-quote p { font-weight: 800; font-stretch: 88%; font-size: clamp(20px, 2vw, 24px); line-height: 1.2; letter-spacing: -.012em; text-wrap: balance; }
+.lv-ev-quote figcaption { margin-top: 8px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.lv-ev-vid { display: flex; align-items: center; gap: 14px; max-width: 540px; padding: 12px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
+.lv-ev-vid:hover { text-decoration: none; }
+.lv-ev-vid:hover strong { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lv-ev-vid-art { position: relative; flex: none; width: 108px; aspect-ratio: 16 / 9; overflow: hidden; background: var(--lav); }
+.lv-ev-vid-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.lv-ev-vid-art i { position: absolute; left: 0; bottom: 0; width: 30px; height: 30px; background: var(--lav); }
+.lv-ev-vid-art i::after { content: ''; position: absolute; left: 11px; top: 8px; border: 7px solid transparent; border-left: 10px solid #fff; border-right: 0; }
+.lv-ev-vid-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; line-height: 1.18; }
+.lv-ev-vid strong { font-weight: 800; font-stretch: 90%; font-size: 17px; letter-spacing: -.01em; }
+.lv-ev-inline { max-width: 560px; }
+.lv-ev-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; min-height: 44px; }
+.lv-ev-by { min-width: 0; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.3; color: var(--ink-2); }
+.lv-ev-copy { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-left: auto; padding-left: 12px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.lv-ev-copy::before { content: ''; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--lv-ev-link) center / contain no-repeat; mask: var(--lv-ev-link) center / contain no-repeat; }
+.lv-ev-copy:hover, .lv-ev-copy.is-done { color: var(--ink); }
+/* Catch up (for someone just arriving): between two 4px rules */
+.lv-ev-item.is-catchup { margin: 4px 0; padding-top: 18px; border-top: 4px solid var(--ink); border-bottom: 4px solid var(--ink); }
+.lv-ev-item.is-catchup + .lv-ev-item { border-top: 0; }
+.lv-ev-item.is-catchup .lv-ev-body > ul li { font-weight: 600; }
+/* A new day (New York time): the label sits under a 4px rule, like the days of the live updates feed */
+.lv-ev-day { padding: 12px 0 10px; }
+.lv-ev-item + .lv-ev-day { border-top: 4px solid var(--ink); }
+.lv-ev-day h3 { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.3; color: var(--ink-2); }
+/* The update a link points at: a lavender bar beside it. One that arrived while the page was open: a NEW label. */
+.lv-ev-item.is-target::before, .lv-ev:not(.is-js) .lv-ev-item:target::before { content: ''; position: absolute; left: -14px; top: -1px; bottom: 0; width: 6px; background: var(--lav); }
+.lv-ev-item.is-new .lv-ev-when::after { content: 'New'; align-self: center; padding: 3px 6px 2px; border: 2px solid var(--ink); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1; }
+.lv-ev-item.is-new .lv-ev-entry { animation: lv-ev-in .6s ease-out; }
+@keyframes lv-ev-in { from { opacity: 0; transform: translateY(-10px); } }
+
+.lv-ev-none { margin: 18px 0; color: var(--ink-2); font-size: 17px; font-weight: 600; }
+.lv-ev-began { margin-top: 12px; color: var(--ink-3); font-size: 14px; }
+
+.lv-ev-more { margin-top: 48px; }
+.lv-ev-more .more { position: relative; }
+.lv-ev-more .more::after { content: ''; position: absolute; inset: -14px -6px; }
+.lv-ev-more-grid, .lv-ev-hub-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px var(--gap); }
+
+/* Bigger phones and up: the standfirst and the longer wording have room. */
+@media (min-width: 561px) {
+  .lv-ev-dek { display: block; }
+  .lv-ev-title { margin-top: 12px; font-size: clamp(30px, 3.6vw, 52px); line-height: 1.04; letter-spacing: -.022em; }
+  .lv-ev-meta { flex-wrap: wrap; margin-top: 20px; padding: 10px 0; }
+  .lv-ev-auto:not(.is-off) { display: inline; }
+  .lv-ev-share { min-height: 40px; }
+  .lv-ev-ended { margin-top: 18px; padding: 16px 20px; }
+  .lv-ev-ended strong { font-size: 26px; }
+  .lv-ev-x { display: inline; }
+  .lv-ev-more-grid, .lv-ev-hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Tablets and up: both lists of the summary are open side by side, and the time moves into its own column. */
+@media (min-width: 700px) {
+  .lv-ev-know { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 24px; }
+  .lv-ev-know.has-unknown { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 0 40px; }
+  .lv-ev-know li { font-size: 17.5px; line-height: 1.4; }
+  .lv-ev-know ul { gap: 10px; padding-bottom: 6px; }
+  .lv-ev-unknown::details-content { display: block; content-visibility: visible; } /* always open here, whatever its state */
+  .lv-ev-unknown > summary { min-height: 0; padding-top: 12px; pointer-events: none; cursor: default; }
+  .lv-ev-unknown > summary::after { display: none; }
+  .lv-ev-unknown > ul { margin-top: 12px; }
+  .lv-ev-watch { grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 22px; margin-top: 22px; padding: 16px 0; }
+  .lv-ev-watch-art .play { width: 46px; height: 46px; }
+  .lv-ev-watch-art .play::after { left: 17px; top: 13px; border-width: 10px; border-left-width: 15px; }
+  .lv-ev-watch-art .vdur { font-size: 12px; padding: 3px 8px; }
+  .lv-ev-watch-title { font-size: 24px; line-height: 1.12; text-wrap: balance; }
+  .lv-ev-watch-dek { display: block; }
+  .lv-ev-keys { margin-top: 28px; }
+  .lv-ev-keys-list li { flex-basis: 250px; }
+  .lv-ev-feed { margin-top: 32px; }
+  .lv-ev-bar { align-items: center; padding: 8px 0 6px; }
+  .lv-ev-bar h2 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font: italic 900 30px/1 var(--display); letter-spacing: -.03em; }
+  .lv-ev-ctl { gap: 0 24px; }
+  .lv-ev-item { padding: 18px 0 8px; }
+  .lv-ev-entry { display: grid; grid-template-columns: 108px minmax(0, 680px); column-gap: 28px; }
+  .lv-ev-when { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 4px; margin: 0; padding-top: 1px; }
+  .lv-ev-ago { font-size: 17px; }
+  .lv-ev-item.is-new .lv-ev-when::after { align-self: flex-start; margin-top: 4px; }
+  .lv-ev-h { font-size: 24px; }
+  .lv-ev-item.is-key .lv-ev-h { font-size: 27px; }
+  .lv-ev-h + .lv-ev-body { margin-top: 9px; }
+  .lv-ev-body { font-size: 18px; line-height: 1.58; }
+  .lv-ev-quote { padding-left: 18px; }
+  .lv-ev-vid-art { width: 132px; }
+  .lv-ev-vid strong { font-size: 18px; }
+  .lv-ev-foot { min-height: 40px; margin-top: 6px; }
+  .lv-ev-copy { min-height: 40px; }
+  .lv-ev-item.is-catchup { margin: 6px 0; padding-top: 20px; }
+  .lv-ev-item.is-target::before, .lv-ev:not(.is-js) .lv-ev-item:target::before { left: -16px; }
+  .lv-ev-more { margin-top: 56px; }
+}
+@media (min-width: 900px) {
+  .lv-ev-more-grid, .lv-ev-hub-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px var(--gap); }
+}
+
+/* Wide screens: the key moments become a column that stays beside the stream. */
+@media (min-width: 1100px) {
+  .lv-ev-grid { grid-template-columns: minmax(0, 1fr) 320px; column-gap: 64px; grid-template-rows: auto auto auto 1fr; grid-template-areas: 'head keys' 'know keys' 'watch keys' 'feed keys'; }
+  .lv-ev-head { grid-area: head; }
+  .lv-ev-know { grid-area: know; }
+  .lv-ev-watch { grid-area: watch; }
+  .lv-ev-keys { grid-area: keys; }
+  .lv-ev-feed { grid-area: feed; }
+  .lv-ev-keys, .lv-ev-keys.is-empty { display: block; margin-top: 0; }
+  .lv-ev-keys-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); max-height: calc(100vh - var(--sticky-top, 60px) - 48px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-top: 4px solid var(--ink); padding: 12px 0 4px; }
+  .lv-ev-keys-h { gap: 10px; font: italic 900 24px/1 var(--display); letter-spacing: -.03em; text-transform: none; }
+  .lv-ev-keys-n { font: 800 14px/1 var(--sans); letter-spacing: 0; }
+  .lv-ev-keys.is-empty .lv-ev-keys-n { display: none; }
+  .lv-ev-keys-list { display: block; margin: 12px 0 0; padding: 0; overflow: visible; }
+  .lv-ev-keys-list li + li { border-top: 1px solid var(--line); }
+  .lv-ev-keys-a { display: block; height: auto; padding: 12px 0 13px 14px; border-top: 0; border-left: 6px solid var(--lav); }
+  .lv-ev-keys-a.is-on { border-left-color: var(--ink); }
+  .lv-ev-keys-text { display: block; font-size: 17.5px; }
+  .lv-ev-keys.is-empty .lv-ev-keys-none { display: block; margin-top: 12px; color: var(--ink-3); font-size: 15px; line-height: 1.4; }
+}
+
+/* ---------- /live-updates/: what is live now, then earlier coverage ---------- */
+.lv-ev-hub { display: flex; flex-direction: column; gap: 32px; }
+.lv-ev-hub-title { font: italic 900 clamp(34px, 5vw, 66px)/.95 var(--display); letter-spacing: -.045em; }
+.lv-ev-hub-dek { margin-top: 10px; max-width: 44em; color: var(--ink-2); font-size: clamp(16px, 1.5vw, 19px); line-height: 1.4; }
+.lv-ev-hub-live { display: grid; gap: 24px; }
+.lv-ev-hub-none { max-width: 760px; color: var(--ink-2); font-size: 18px; font-weight: 600; line-height: 1.4; }
+.lv-ev-hub-also { color: var(--ink-2); }
+.lv-ev-hub-none a, .lv-ev-hub-also a { color: var(--ink); font-weight: 800; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lv-ev-hub-none a:hover, .lv-ev-hub-also a:hover { text-decoration-color: var(--ink); }
+
+/* ---------- Event card (lists and rails) ---------- */
+.lv-ev-ecard { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-top: 12px; border-top: 4px solid var(--ink); }
+.lv-ev-ecard-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.lv-ev-ecard-title { font-weight: 800; font-stretch: 90%; font-size: 21px; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: break-word; }
+.lv-ev-ecard-title a::after { content: ''; position: absolute; inset: 0; } /* the whole card is the link */
+.lv-ev-ecard-meta { display: flex; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); }
+.lv-ev-ecard-meta span + span::before { content: '\00b7'; margin: 0 8px; }
+.lv-ev-ecard-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 15px; line-height: 1.4; color: var(--ink-2); overflow-wrap: break-word; }
+.lv-ev-ecard-time { margin-right: 7px; color: var(--ink); font-weight: 800; font-size: 12.5px; }
+
+/* ---------- The lavender band: heavy white type on the lavender, the newest updates on white rectangles.
+   On a phone: one compact row to swipe, about 120px tall (the event's short name, then its newest updates).
+   Wider: the full title beside three cards. ---------- */
+.lv-ev-strip { margin: 28px 0; background: var(--lav); color: #fff; }
+.lv-ev-strip-in { display: flex; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 12px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--pad, 20px); scrollbar-width: none; overscroll-behavior-x: contain; }
+.lv-ev-strip-in::-webkit-scrollbar { display: none; }
+.lv-ev-strip-in::after { content: ''; flex: 0 0 1px; } /* keeps the space after the last card */
+.lv-ev-strip-main { position: relative; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 8px; width: min(42vw, 176px); min-width: 0; padding-right: 4px; scroll-snap-align: start; }
+.lv-ev-strip-top { display: flex; }
+.lv-ev-strip-title { font: 900 25px/1.02 var(--sans); font-stretch: 88%; letter-spacing: -.015em; overflow-wrap: break-word; }
+.lv-ev-strip-title a, .lv-ev-strip-title a:hover { color: #fff; text-decoration: none; }
+.lv-ev-strip-title a::after { content: ''; position: absolute; inset: 0; z-index: 1; } /* the whole first cell opens the coverage */
+.lv-ev-strip-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lv-ev-strip-short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lv-ev-strip-go { display: flex; flex-wrap: wrap; gap: 10px; }
+.lv-ev-strip-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 1px 10px 0; background: #fff; color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.lv-ev-strip-btn:hover { background: var(--ink); color: #fff; text-decoration: none; }
+.lv-ev-strip-btn.is-quiet { display: none; }
+.lv-ev-strip-list { display: flex; flex: none; gap: 10px; }
+.lv-ev-strip-list li { display: flex; flex: 0 0 min(66vw, 264px); min-width: 0; scroll-snap-align: start; }
+.lv-ev-strip-item { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 11px 13px 12px; background: #fff; color: var(--ink); }
+.lv-ev-strip-item:hover { color: var(--ink); text-decoration: none; }
+.lv-ev-strip-item:hover .lv-ev-strip-line { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.lv-ev-strip-when { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-height: 18px; }
+.lv-ev-strip-time { font-size: 13px; font-weight: 800; line-height: 1; white-space: nowrap; }
+.lv-ev-strip-kind { padding: 4px 6px 3px; background: var(--lav); color: #fff; font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; line-height: 1; white-space: nowrap; }
+.lv-ev-strip-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 800; font-stretch: 90%; font-size: 16px; line-height: 1.18; letter-spacing: -.008em; overflow-wrap: break-word; }
+/* On the Live coverage page the band is a block with the full title on top. */
+.lv-ev-strip.is-block { margin: 0; overflow: hidden; }
+.lv-ev-strip.is-block .lv-ev-strip-in { display: block; padding: 20px var(--pad, 20px); overflow: visible; }
+.lv-ev-strip.is-block .lv-ev-strip-main { width: auto; padding: 0; gap: 12px; }
+.lv-ev-strip.is-block .lv-ev-strip-title { font-size: clamp(26px, 2.7vw, 40px); text-wrap: balance; }
+.lv-ev-strip.is-block .lv-ev-strip-title a::after { content: none; }
+.lv-ev-strip.is-block .lv-ev-strip-full { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.lv-ev-strip.is-block .lv-ev-strip-short { display: none; }
+.lv-ev-strip.is-block .lv-ev-strip-btn { min-height: 44px; padding: 0 18px; font-size: 13px; }
+.lv-ev-strip.is-block .lv-ev-strip-btn.is-quiet { display: inline-flex; }
+.lv-ev-strip.is-block .lv-ev-strip-list { margin: 18px calc(-1 * var(--pad, 20px)) 0; padding: 0 var(--pad, 20px); overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--pad, 20px); scrollbar-width: none; }
+.lv-ev-strip.is-block .lv-ev-strip-list::-webkit-scrollbar { display: none; }
+@media (min-width: 761px) {
+  .lv-ev-strip { margin: 40px 0; }
+  .lv-ev-strip-in, .lv-ev-strip.is-block .lv-ev-strip-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 28px; padding-bottom: 28px; overflow: visible; }
+  .lv-ev-strip.is-block .lv-ev-strip-in { padding: 30px 32px; }
+  .lv-ev-strip-in::after { content: none; }
+  .lv-ev-strip-main, .lv-ev-strip.is-block .lv-ev-strip-main { width: auto; gap: 0; padding: 0; }
+  .lv-ev-strip-title { margin-top: 12px; font-size: clamp(26px, 2.7vw, 40px); letter-spacing: -.02em; text-wrap: balance; }
+  .lv-ev-strip-title a::after { content: none; }
+  .lv-ev-strip-title a:hover { text-decoration: underline; text-decoration-color: #fff; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+  .lv-ev-strip-full { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+  .lv-ev-strip-short { display: none; }
+  .lv-ev-strip-go { margin-top: 18px; }
+  .lv-ev-strip-btn, .lv-ev-strip.is-block .lv-ev-strip-btn { min-height: 44px; padding: 0 18px; gap: 8px; font-size: 13px; }
+  .lv-ev-strip-btn.is-quiet { display: inline-flex; }
+  .lv-ev-strip-list, .lv-ev-strip.is-block .lv-ev-strip-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-self: stretch; margin: 0; padding: 0; overflow: visible; }
+  .lv-ev-strip-list li { flex: none; }
+  .lv-ev-strip-item { gap: 8px; padding: 16px 18px 18px; }
+  .lv-ev-strip-when { min-height: 20px; }
+  .lv-ev-strip-line { -webkit-line-clamp: 4; font-size: 18px; }
+}
+@media (min-width: 1000px) {
+  .lv-ev-strip-in, .lv-ev-strip.is-block .lv-ev-strip-in { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 24px 40px; align-items: center; }
+}
+
+/* ---------- Ticker chip: a small solid red rectangle ---------- */
+.lv-ev-tchip { display: inline-flex; align-items: center; gap: 7px; flex: none; max-width: min(52vw, 340px); height: 26px; padding: 1px 10px 0; background: var(--red); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.lv-ev-tchip:hover { color: #fff; text-decoration: underline; text-decoration-color: #fff; text-decoration-thickness: 2px; }
+.lv-ev-tchip i { flex: none; width: 7px; height: 7px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.lv-ev-tchip b { flex: none; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.lv-ev-tchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.lv-ev) { scroll-behavior: auto; } /* jumps to an update happen at once */
+}
+@media print {
+  .lv-ev-ctl, .lv-ev-share, .lv-ev-new-wrap, .lv-ev-copy, .lv-ev-keys, .lv-ev-more { display: none !important; }
+  .lv-ev-grid { display: block; }
+}

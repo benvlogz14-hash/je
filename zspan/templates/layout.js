@@ -1,5 +1,6 @@
 // The frame around every page: top strip, logo, sections, the live ticker, footer.
 const { esc, url, time, art } = require('../lib/h');
+const { signupForm } = require('../lib/newsletter');
 
 module.exports = function layout(site, { title, description, path = '/', body, active = '', type = 'website', image = '', scripts = [], head = '' }) {
   const full = title ? `${title} | ${site.name}` : `${site.name}: ${site.tagline}`;
@@ -72,12 +73,16 @@ module.exports = function layout(site, { title, description, path = '/', body, a
 <meta property="og:type" content="${esc(type)}">
 <meta property="og:title" content="${esc(title || site.name)}">
 <meta property="og:description" content="${esc(description || site.description)}">
-${image ? `<meta property="og:image" content="${esc(image.startsWith('http') ? image : site.url + image)}">` : ''}
+<meta property="og:image" content="${esc((image || '/assets/brand/og-default.jpg').startsWith('http') ? image : site.url + (image || '/assets/brand/og-default.jpg'))}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#b5a4e2">
 <link rel="preload" href="/assets/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css?v=${site.buildId}">
-<link rel="icon" href="/assets/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/assets/brand/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link rel="manifest" href="/assets/brand/site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="${esc(site.name)}">
 <link rel="alternate" type="application/rss+xml" title="${esc(site.name)}" href="/feed.xml">
 ${head}
 </head>
@@ -90,7 +95,7 @@ ${head}
     <nav class="nav" aria-label="Sections"><ul>${site.sections.map(tab).join('')}${more}</ul></nav>
     <div class="mast-tools">
       <a class="search-link" href="/search/" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></a>
-      <a class="live-pill${live.on ? ' is-on' : ''}" href="${url.live()}"${cur(active === 'live')}><i aria-hidden="true"></i>${live.on ? 'Watch live' : 'Live TV'}</a>
+      <a class="live-pill${live.on ? ' is-on' : ''}" href="${url.live()}"${cur(active === 'live')} data-on="Watch live" data-off="Live TV"><i aria-hidden="true"></i>${live.on ? 'Watch live' : 'Live TV'}</a>
     </div>
   </div>
   <nav class="mtabs" aria-label="Sections"><div class="mtabs-in" data-mtabs>${mtabs}</div></nav>
@@ -113,11 +118,13 @@ ${body}
 </main>
 <footer class="foot">
   <div class="wrap foot-in">
-    <div class="foot-brand"><a class="logo" href="/">zspan<b>.</b></a><p>${esc(site.tagline)}</p></div>
+    <div class="foot-brand"><a class="logo" href="/">zspan<b>.</b></a><p>${esc(site.tagline)}</p>
+      <div class="foot-nl"><h3 class="foot-nl-h"><a href="/newsletter/">${esc((site.newsletter || {}).name || 'The Morning Span')}</a></h3>${signupForm(site, { id: 'foot-nl' })}</div>
+    </div>
     <nav class="foot-nav" aria-label="Footer">
       <div><h3>Sections</h3>${nav}</div>
-      <div><h3>Watch</h3><a href="${url.live()}">Live 24/7</a><a href="${url.videos()}">Video</a><a href="${url.latest()}">Live updates</a></div>
-      <div><h3>zspan</h3><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/feed.xml">RSS</a></div>
+      <div><h3>Watch and follow</h3><a href="${url.live()}">Live TV</a><a href="${url.videos()}">Video</a><a href="${url.latest()}">Live updates</a><a href="${url.events()}">Live coverage</a></div>
+      <div><h3>zspan</h3><a href="/newsletter/">Newsletter</a><a href="/about/">About</a><a href="/about/#standards">Standards and corrections</a><a href="/about/#contact">Contact and tips</a><a href="/feed.xml">RSS</a></div>
     </nav>
   </div>
   <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. All rights reserved.</div>

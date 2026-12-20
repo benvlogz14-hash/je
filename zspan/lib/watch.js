@@ -22,7 +22,7 @@ const embedOk = (u) => /^https:\/\//.test(u || '');
 const isHls = (u) => /\.m3u8(\?|#|$)/i.test(u || '');
 // "3 minutes 4 seconds", for screen readers.
 const spoken = (sec) => { sec = Math.round(sec || 0); const m = Math.floor(sec / 60), s = sec % 60; return [m ? `${m} minute${m === 1 ? '' : 's'}` : '', s || !m ? `${s} second${s === 1 ? '' : 's'}` : ''].filter(Boolean).join(' '); };
-const scripts = ['player.js', 'shorts.js'];
+const scripts = ['player.js']; // add 'shorts.js' here once the Shorts viewer (js/shorts.js) is written
 const tags = (site) => scripts.map((s) => `<script src="/js/${s}?v=${esc(site.buildId || '')}" defer></script>`).join('');
 
 // What the browser needs to know about one video (kept small: it sits in the page as JSON).
@@ -55,9 +55,9 @@ function player(site, v, { eager = false } = {}) {
   return `<div class="${cls}" data-player="${json(i)}"><button class="vp-start" type="button" aria-label="${esc(`Play video: ${v.title}${v.duration ? `, ${spoken(v.duration)}` : ''}`)}">${picture}<span class="vp-play" aria-hidden="true"></span>${chips(v)}${from ? `<span class="vp-from">Plays from ${from}</span>` : ''}</button>${plain}</div>`;
 }
 
-const copyBtn = (site, v) => `<button class="vp-copy" type="button" data-copy="${esc((site.url || '') + url.video(v))}" data-copy-path="${esc(url.video(v))}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Copy link</span></button>`;
+const copyBtn = (site, v) => `<button class="btn btn-ghost vp-copy" type="button" data-copy="${esc((site.url || '') + url.video(v))}" data-copy-path="${esc(url.video(v))}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Copy link</span></button>`;
 const arrows = (what) => `<span class="row-nav" data-row-nav hidden>${[[-1, `Scroll ${what} back`, 'm15 6-6 6 6 6'], [1, `Scroll ${what} forward`, 'm9 6 6 6-6 6']].map(([dir, label, d]) => `<button class="row-btn" type="button" data-row-dir="${dir}" aria-label="${label}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</span>`;
-const meta = (site, v) => [v.section ? esc(sectionName(site, v.section)) : '', v.strand ? esc(v.strand) : ''].filter(Boolean).join(' <span aria-hidden="true">·</span> ');
+const meta = (site, v) => [v.section ? `<b>${esc(sectionName(site, v.section))}</b>` : '', v.strand ? `<span>${esc(v.strand)}</span>` : ''].filter(Boolean).join('');
 
 // One vertical short: the whole card is the picture, with the title over its foot. Pressing it opens the Shorts viewer.
 function shortCard(site, v) {
@@ -85,7 +85,7 @@ function liveCard(site) {
   const on = liveOn(live);
   const title = live.title || `${site.name} Live`;
   const sub = on ? (live.now ? `On now: ${live.now}` : 'On air now') : 'The 24/7 stream, the schedule and live updates';
-  return `<li><a class="vrow wb-live${on ? ' is-on' : ''}" href="${url.live()}"><span class="vrow-art wb-live-art"><span class="wb-live-word" aria-hidden="true">zspan<b>.</b></span><span class="live-badge${on ? ' is-on' : ''}"><i aria-hidden="true"></i>${on ? 'Live' : 'Live TV'}</span></span><span class="vrow-body"><span class="vrow-kick">${on ? 'Watch live' : 'Live TV'}</span><span class="vrow-title">${esc(title)}</span><span class="vrow-sub">${esc(sub)}</span></span></a></li>`;
+  return `<li><a class="vrow wb-live${on ? ' is-on' : ''}" href="${url.live()}"><span class="vrow-art wb-live-art"><span class="wb-live-word" aria-hidden="true">zspan<b>.</b></span><span class="live-badge${on ? ' is-on' : ''}"><i aria-hidden="true"></i>${on ? 'Live' : 'Live TV'}</span></span><span class="vrow-body"><span class="vrow-kick"><b>${on ? 'Watch live' : 'Live TV'}</b></span><span class="vrow-title">${esc(title)}</span><span class="vrow-sub">${esc(sub)}</span></span></a></li>`;
 }
 
 // The words under the big player. js/player.js rewrites them when another video is picked from the list.
@@ -114,7 +114,7 @@ function band(site) {
   const videos = usable(site);
   if (!videos.length) return '';
   return `<section class="wb" aria-labelledby="wb-h"><div class="wrap">
-<header class="wb-head"><h2 class="wb-h" id="wb-h">Watch</h2><a class="wb-all" href="${url.videos()}">All video <span aria-hidden="true">→</span></a></header>
+<header class="wb-head"><h2 class="wb-h" id="wb-h">Watch</h2><a class="btn wb-all" href="${url.videos()}">All video <span aria-hidden="true">→</span></a></header>
 ${watchModule(site, videos, { max: 5, h: 'h3' })}
 ${shortsRow(site, videos.filter(isShort).slice(0, 12), { id: 'wb-shorts', h: 'h3' })}
 </div></section>`;

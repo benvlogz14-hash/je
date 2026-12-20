@@ -86,9 +86,9 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 .np-topics a { padding: 7px 0; font-weight: 700; font-size: 16px; }
 .np-topics .np-all { font-weight: 900; font-size: 19px; padding-bottom: 12px; margin-bottom: 6px; border-bottom: 4px solid var(--ink); }
 .np-label { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding-bottom: 8px; }
-.np-stories { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.np-stories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .np-story { display: flex; flex-direction: column; gap: 10px; }
-.np-title { font-weight: 800; font-stretch: 90%; font-size: 17px; line-height: 1.2; }
+.np-title { font-weight: 800; font-stretch: 90%; font-size: 17px; line-height: 1.2; overflow-wrap: anywhere; }
 .np-empty { color: var(--ink-3); }
 .np-more { grid-template-columns: repeat(3, 220px); }
 
@@ -195,15 +195,36 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 .brief-text a:hover { text-decoration-color: var(--ink); }
 .tag-breaking { background: var(--red); color: #fff; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; }
 
-/* Topic pages */
-.tp { display: flex; flex-direction: column; gap: 32px; }
-.tp-head { border-top: 4px solid var(--ink); padding-top: 16px; display: flex; flex-direction: column; gap: 6px; }
-.tp-title { font: italic 900 clamp(38px, 6vw, 72px)/.95 var(--display); letter-spacing: -.04em; }
-.tp-count { color: var(--ink-3); font-weight: 800; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
-.tp-lead .card-lead { display: grid; grid-template-columns: 1.5fr 1fr; gap: 28px; align-items: center; }
-.tp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px var(--gap); }
-.tp-more { display: flex; flex-wrap: wrap; gap: 10px; }
-@media (max-width: 800px) { .tp-lead .card-lead { grid-template-columns: 1fr; } .tp-grid { grid-template-columns: 1fr; } }
+/* Newsletter sign-up (footer and /newsletter/) */
+.nl-form { display: flex; flex-direction: column; gap: 8px; max-width: 460px; }
+.nl-hp { position: absolute; left: -9999px; }
+.nl-label { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.nl-row { display: flex; }
+.nl-input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-right: 0; background: #fff; color: var(--ink); font: 600 16px var(--sans); }
+.nl-input:focus { outline: 3px solid var(--ink); outline-offset: 0; }
+.nl-btn { height: 48px; padding: 0 20px; white-space: nowrap; }
+.nl-note { font-size: 13px; }
+.nl-form.is-done .nl-row, .nl-form.is-done .nl-label { display: none; }
+.nl-form.is-done .nl-note { font-size: 16px; font-weight: 800; }
+.nl-page { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 56px; padding-top: 24px; padding-bottom: 24px; }
+.nl-hero { display: flex; flex-direction: column; gap: 16px; border-top: 4px solid var(--ink); padding-top: 18px; }
+.nl-title { font: italic 900 clamp(44px, 6vw, 84px)/.92 var(--display); letter-spacing: -.045em; }
+.nl-dek { font-size: 20px; color: var(--ink-2); max-width: 34ch; }
+.nl-form-big { max-width: 560px; margin-top: 8px; }
+.nl-form-big .nl-input, .nl-form-big .nl-btn { height: 56px; }
+.nl-what { border-top: 4px solid var(--ink); padding-top: 18px; }
+.nl-h { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; }
+.nl-list li { position: relative; padding: 12px 0 12px 22px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 700; }
+.nl-list li::before { content: ''; position: absolute; left: 0; top: 21px; width: 9px; height: 9px; background: var(--lav); }
+.foot-nl { margin-top: 26px; }
+.foot-nl-h { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 800; margin-bottom: 4px; }
+.foot-nl-h a { color: #fff; }
+.foot .nl-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.foot .nl-input { border-color: #fff; }
+.foot .nl-btn { background: var(--ink); border-color: var(--ink); }
+.foot .nl-btn:hover { background: #fff; border-color: #fff; color: var(--ink); }
+.foot .nl-note { color: #fff; font-weight: 600; }
+@media (max-width: 760px) { .nl-page { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
 
 /* Footer: the same lavender as the header, white type */
 .foot { background: var(--lav); color: #fff; padding: 52px 0 26px; }
@@ -285,6 +306,7 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
   .ticker-label { font-size: 0; gap: 0; } /* just the red dot on phones */
 }
 @media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .ticker-view { overflow-x: auto; }
 }

@@ -103,8 +103,8 @@
     }
     if (fresh) li.classList.add('is-new');
     list.insertBefore(li, next);
-    var chip = S.chips && b.section ? [].filter.call(S.chips.children, function (c) { return c.getAttribute('data-section') === b.section; })[0] : null;
-    if (chip) chip.hidden = false;
+    var tab = S.tabs && b.section ? [].filter.call(S.tabs.children, function (c) { return c.getAttribute('data-section') === b.section; })[0] : null;
+    if (tab) tab.hidden = false;
     return li;
   }
   function drop(li) { var ol = li.parentNode; li.remove(); if (ol && !ol.children.length && ol.parentNode) ol.parentNode.remove(); }
@@ -131,7 +131,7 @@
       day.hidden = !any;
       shown += any;
     });
-    if (S.chips) [].forEach.call(S.chips.children, function (c) { c.setAttribute('aria-pressed', String((c.getAttribute('data-section') || '') === S.filter)); });
+    if (S.tabs) [].forEach.call(S.tabs.children, function (c) { c.setAttribute('aria-pressed', String((c.getAttribute('data-section') || '') === S.filter)); });
 
     var waiting = S.pending.filter(function (b) { return match(b.section); }).length;
     if (!waiting && S.pending.length) return release(false); // nothing the reader can see would move: just add them
@@ -287,7 +287,7 @@
     stop();
     var root = feed.closest('.lt') || document;
     S = {
-      feed: feed, chips: root.querySelector('[data-lt-chips]'), newBtn: root.querySelector('[data-lt-new]'), none: root.querySelector('[data-lt-none]'),
+      feed: feed, tabs: root.querySelector('[data-lt-tabs]'), newBtn: root.querySelector('[data-lt-new]'), none: root.querySelector('[data-lt-none]'),
       checked: root.querySelector('[data-lt-checked]'), older: root.querySelector('[data-lt-older]'), olderBtn: root.querySelector('[data-lt-older-btn]'),
       olderNote: root.querySelector('[data-lt-older-note]'), end: root.querySelector('[data-lt-end]'),
       page: parseInt(feed.getAttribute('data-page'), 10) || 30, filter: '', pending: [], rest: [], data: null, names: {},
@@ -295,11 +295,11 @@
     };
     var me = S;
 
-    if (S.chips) {
-      [].forEach.call(S.chips.children, function (c) { if (c.getAttribute('data-section')) S.names[c.getAttribute('data-section')] = c.textContent; });
-      S.chips.hidden = false;
-      S.chips.addEventListener('click', function (e) {
-        var c = e.target.closest('.lt-chip');
+    if (S.tabs) {
+      [].forEach.call(S.tabs.children, function (c) { if (c.getAttribute('data-section')) S.names[c.getAttribute('data-section')] = c.textContent; });
+      S.tabs.hidden = false;
+      S.tabs.addEventListener('click', function (e) {
+        var c = e.target.closest('.lt-tab');
         if (!c || S !== me) return;
         S.filter = c.getAttribute('data-section') || '';
         if (S.pending.length) release(false); else refresh();

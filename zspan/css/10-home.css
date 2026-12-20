@@ -1,22 +1,24 @@
 /* Home page (templates/home.js). Every class here starts with hm-.
-   The look: AP's structure (a thin dark rule, a topic row, headline beside the picture, "More coverage"),
-   heavy condensed black headlines, thin rules, and purple only as the accent. */
+   The structure is AP's (a rule, a plain topic row, headline beside the picture, "More coverage"); the weight is
+   heavy narrow black headlines. House style: square corners, ink text, white page, solid lavender shapes, red for live. */
 .hm-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.hm-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; line-height: 1.2; color: var(--ink); }
-.hm-label-inv { color: var(--lav); }
+.hm-label { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; line-height: 1.2; color: var(--ink); }
 .hm-meta { color: var(--ink-3); font-size: 13px; line-height: 1.3; }
 .hm-meta time { color: inherit; }
 .hm-empty { padding: 48px 0; color: var(--ink-2); font-size: 19px; }
+/* a small link that is a comfortable tap target: the shared .more look sits on the words inside it */
+.hm-go { display: inline-flex; align-items: center; min-height: 44px; }
+.hm-go:hover { text-decoration: none; }
+.hm-go:hover .more { border-bottom-color: var(--ink); }
 
-/* The topic row that opens every block: what it is about in bold, related links in regular weight */
-.hm-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; border-top: 1px solid var(--ink); padding: 13px 0 18px; font-size: 16px; line-height: 1.35; }
+/* The topic row that opens every block, plain text like AP's: what it is about in bold, related links in regular weight */
+.hm-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 26px; border-top: 4px solid var(--ink); padding: 11px 0 18px; font-size: 16px; line-height: 1.35; }
 .hm-sub-topic { flex: none; font-size: inherit; line-height: inherit; font-weight: 800; font-stretch: 94%; }
 .hm-sub ul { display: flex; flex-wrap: wrap; gap: 4px 26px; min-width: 0; }
 .hm-sub li { flex: none; }
 .hm-sub ul a { color: var(--ink-2); }
-.hm-sub a:hover { color: var(--purple); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 
-/* "More coverage": a small label over a list of headlines with thin rules between */
+/* "More coverage": a small label over a list of headlines with hairlines between */
 .hm-more { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .hm-more ul { margin-top: 2px; }
 .hm-more li { border-bottom: 1px solid var(--line); }
@@ -34,107 +36,101 @@
 .hm-lead-art { display: block; }
 .hm-lead-title { font-weight: 900; font-stretch: 88%; font-size: clamp(34px, 3.05vw, 44px); line-height: 1.04; letter-spacing: -.022em; text-wrap: balance; overflow-wrap: break-word; }
 .hm-lead-dek { color: var(--ink-2); font-size: 17px; line-height: 1.45; margin-bottom: 12px; overflow-wrap: break-word; }
-/* The block that overlaps the picture's corner */
+/* The solid lavender block that overlaps the picture's corner (red when the story is part of live coverage) */
 .hm-flag { position: absolute; left: -12px; bottom: -14px; display: inline-flex; align-items: center; gap: 10px; background: var(--lav); color: #fff; padding: 12px 20px 11px; font-weight: 900; font-stretch: 88%; font-size: 24px; line-height: 1; letter-spacing: .04em; text-transform: uppercase; }
-a.hm-flag:hover { background: var(--purple); color: #fff; }
-.hm-flag:focus-visible { outline-color: var(--ink); box-shadow: 0 0 0 2px #fff; border-radius: 0; }
+a.hm-flag:hover { background: var(--ink); text-decoration: none; }
 .hm-flag.is-live { background: var(--red); }
-.hm-flag.is-live i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.hm-flag.is-live i { width: 10px; height: 10px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
 
 .hm-rail { min-width: 0; }
-.hm-rail-head { border-top: 1px solid var(--ink); padding: 12px 0 4px; }
-.hm-rail-head h2 { display: flex; align-items: center; gap: 9px; font: italic 900 22px/1 var(--display); letter-spacing: -.03em; }
-.hm-rail-head i { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex: none; animation: pulse 1.6s ease-in-out infinite; }
+.hm-rail-head { border-top: 4px solid var(--ink); padding: 10px 0 4px; }
+.hm-rail-head h2 { display: flex; align-items: center; gap: 10px; font: italic 900 22px/1 var(--display); letter-spacing: -.03em; }
+.hm-rail-head i { width: 10px; height: 10px; background: var(--red); flex: none; animation: pulse 1.6s ease-in-out infinite; }
 .hm-rail .briefs { margin-left: 4px; }
 .hm-rail .brief { padding: 10px 0 10px 16px; }
 .hm-rail .brief-text { overflow-wrap: anywhere; }
-.hm-rail .brief-text a { text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.hm-rail .brief-text a:hover { text-decoration-color: currentColor; }
 .hm-rail-none { display: none; color: var(--ink-3); font-size: 15px; padding: 8px 0; } /* shown only while the list is empty */
 .hm-rail .briefs:empty + .hm-rail-none { display: block; }
-.hm-rail-more { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; }
-.hm-rail-more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hm-rail-more { margin-top: 2px; }
 
-/* 2. Live coverage right under the lead. lib/event draws its own band; the bar below stands in until it exists. */
+/* 2. Live coverage right under the lead. lib/event draws its own band; the bar below stands in if it is missing:
+   a solid lavender block, heavy white type, the small print on a white rectangle. */
 .hm-slot { margin-top: 36px; }
 .hm-livebar { display: grid; gap: 8px; }
-.hm-livebar a { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: var(--lav-soft); font-size: 17px; line-height: 1.25; }
-.hm-livebar a:hover { background: var(--lav-line); color: var(--ink); }
-.hm-livebar strong { font-weight: 800; font-stretch: 92%; min-width: 0; overflow-wrap: break-word; }
-.hm-livebar-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--red); color: #fff; padding: 5px 9px 4px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
-.hm-livebar-tag i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-.hm-livebar-time { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+.hm-livebar a { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 10px 18px; background: var(--lav); color: #fff; }
+.hm-livebar a:hover { background: var(--ink); text-decoration: none; }
+.hm-livebar strong { min-width: 0; font-weight: 900; font-stretch: 88%; font-size: 22px; line-height: 1.1; overflow-wrap: break-word; }
+.hm-livebar-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--red); color: #fff; padding: 6px 9px 5px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; line-height: 1; }
+.hm-livebar-tag i { width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.hm-livebar-time { flex: none; background: #fff; color: var(--ink); padding: 4px 8px; font-size: 12px; font-weight: 800; white-space: nowrap; }
 .hm-livebar-time time { color: inherit; }
-.hm-livebar-go { margin-left: auto; font-weight: 800; color: var(--purple); }
+.hm-livebar-go { margin-left: auto; font-weight: 900; font-size: 22px; line-height: 1; }
 
-/* 3. Watch band (stands in until lib/watch draws it). Lavender like the logo: only big heavy white type sits
-   straight on the lavender; everything small is dark text on a white card. */
+/* 3. Watch band (stands in if lib/watch is missing). Solid lavender like the logo: only big heavy white type sits
+   straight on it; everything small is ink on a white rectangle. */
 .hm-watch { background: var(--lav); color: #fff; margin-top: 44px; padding: 30px 0 40px; }
-.hm-watch :focus-visible { outline-color: var(--ink); }
 .hm-watch-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 18px; }
 .hm-watch-head h2 { font: italic 900 48px/1 var(--display); letter-spacing: -.04em; }
 .hm-watch-links { display: flex; align-items: center; gap: 10px; }
-.hm-watch-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 99px; background: #fff; color: var(--ink); font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-.hm-watch-btn:hover { background: var(--ink); color: #fff; }
-.hm-watch-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
-.hm-watch-live.is-on { background: var(--red); color: #fff; }
+.hm-watch-live i { width: 9px; height: 9px; background: var(--ink-3); }
+.hm-watch-live:hover i { background: #fff; }
+.hm-watch-live.is-on { background: var(--red); border-color: var(--red); color: #fff; }
 .hm-watch-live.is-on i { background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-.hm-watch-live.is-on:hover { background: var(--ink); }
 .hm-watch-top { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .hm-watch-solo { grid-template-columns: minmax(0, 1fr); }
 
-/* the big video: a large play button, and its title on a white block that overlaps the picture's corner */
+/* the big video: a large play square in the middle, its title on a white block that overlaps the picture's corner */
 .hm-feat { min-width: 0; }
 .hm-feat .vcard { position: relative; gap: 0; padding-bottom: 22px; }
 .hm-feat .card-body { position: absolute; left: 0; bottom: 0; max-width: min(78%, 640px); gap: 8px; background: #fff; color: var(--ink); padding: 18px 24px 20px; }
 .hm-feat .card-title { font-size: clamp(22px, 2.3vw, 32px); font-weight: 900; font-stretch: 88%; line-height: 1.06; letter-spacing: -.018em; }
-.hm-feat .play { left: 50%; top: 42%; bottom: auto; width: 84px; height: 84px; margin: -42px 0 0 -42px; transition: transform .2s ease; }
-.hm-feat .play::after { left: 33px; top: 24px; border-width: 18px; border-left-width: 28px; }
-.hm-feat .vcard-art:hover .play { transform: scale(1.08); }
-.hm-feat .vdur { left: auto; right: 14px; top: 14px; bottom: auto; font-size: 13px; padding: 3px 9px; }
+.hm-feat .play { left: 50%; top: 42%; bottom: auto; width: 84px; height: 84px; margin: -42px 0 0 -42px; }
+.hm-feat .play::after { left: 50%; top: 50%; margin: -18px 0 0 -12px; border-width: 18px; border-left-width: 28px; }
+.hm-feat .vcard-art:hover .play { background: var(--ink); }
+.hm-feat .vdur { left: auto; right: 0; top: 0; bottom: auto; font-size: 13px; padding: 4px 10px; }
 
-/* the live stream as the big picture (when it is on, or when there is no video yet): a white card */
-.hm-live { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); border-radius: var(--r); overflow: hidden; }
-.hm-live:hover { color: var(--ink); }
-.hm-live-screen { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--lav-soft); }
-.hm-live-mark { position: absolute; left: 5%; right: 5%; bottom: 7%; max-height: 1.84em; overflow: hidden; font: italic 900 clamp(34px, 6.4vw, 96px)/.92 var(--display); letter-spacing: -.045em; color: var(--lav); overflow-wrap: anywhere; }
+/* the live stream as the big picture (when it is on, or when there is no video yet): a white rectangle
+   holding a solid lavender screen with the name in heavy white type */
+.hm-live { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); padding: 10px 10px 0; }
+.hm-live:hover { text-decoration: none; }
+.hm-live-screen { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--lav); }
+.hm-live-mark { position: absolute; left: 5%; right: 5%; bottom: 7%; max-height: 1.84em; overflow: hidden; font: italic 900 clamp(34px, 6.4vw, 96px)/.92 var(--display); letter-spacing: -.045em; color: #fff; overflow-wrap: anywhere; }
 .hm-live-mark.is-long { max-height: 2.82em; font-size: clamp(22px, 3.9vw, 56px); line-height: .94; }
-.hm-live-badge { position: absolute; left: 16px; top: 16px; display: inline-flex; align-items: center; gap: 7px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; padding: 6px 12px; border-radius: 99px; }
+.hm-live-badge { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 8px; background: #fff; color: var(--ink); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; padding: 8px 12px; }
 .hm-live-badge.is-on { background: var(--red); color: #fff; }
-.hm-live-badge.is-on i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
-.hm-live-play { position: absolute; right: 16px; top: 16px; width: 56px; height: 56px; border-radius: 50%; background: var(--purple); transition: transform .2s ease; }
-.hm-live-play::after { content: ''; position: absolute; left: 22px; top: 16px; border: 12px solid transparent; border-left: 18px solid #fff; border-right: 0; }
-.hm-live:hover .hm-live-play { transform: scale(1.08); }
-.hm-live-body { display: flex; flex-direction: column; gap: 6px; padding: 18px 22px 20px; overflow-wrap: break-word; }
+.hm-live-badge.is-on i { width: 8px; height: 8px; background: #fff; animation: pulse 1.6s ease-in-out infinite; }
+.hm-live-play { position: absolute; right: 0; top: 0; width: 56px; height: 56px; background: #fff; }
+.hm-live-play::after { content: ''; position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -8px; border: 12px solid transparent; border-left: 18px solid var(--ink); border-right: 0; }
+.hm-live:hover .hm-live-play { background: var(--ink); }
+.hm-live:hover .hm-live-play::after { border-left-color: #fff; }
+.hm-live-body { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 12px 20px; overflow-wrap: break-word; }
 .hm-live-title { font-size: 26px; font-weight: 900; font-stretch: 88%; line-height: 1.08; }
 .hm-live-note { color: var(--ink-2); font-size: 16px; max-width: 60ch; }
-.hm-live-cta { font-weight: 800; font-size: 14px; color: var(--purple); margin-top: 2px; }
-.hm-live:hover .hm-live-cta { text-decoration: underline; text-underline-offset: 3px; }
+.hm-live-cta { margin-top: 6px; }
+.hm-live:hover .hm-live-cta { border-bottom-color: var(--ink); }
 
-/* the next videos, on a white card */
-.hm-watch-list { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); border-radius: var(--r); padding: 18px 20px 20px; }
+/* the next videos, on a white rectangle */
+.hm-watch-list { display: flex; flex-direction: column; min-width: 0; background: #fff; color: var(--ink); padding: 18px 20px 20px; }
 .hm-watch-list .hm-label { padding-bottom: 14px; }
 .hm-watch-list .vcard { flex-direction: row; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
 .hm-watch-list .vcard:last-child { padding-bottom: 0; }
 .hm-watch-list .vcard-art { flex: 0 0 min(42%, 180px); }
-.hm-watch-list .art { border-radius: 6px; }
 .hm-watch-list .card-title { font-size: 17px; font-weight: 800; }
-.hm-watch-list .play { width: 28px; height: 28px; left: 7px; bottom: 7px; }
-.hm-watch-list .play::after { left: 11px; top: 8px; border-width: 6px; border-left-width: 9px; }
-.hm-watch-list .vdur { right: 6px; bottom: 6px; font-size: 11px; padding: 1px 6px; }
+.hm-watch-list .play { width: 28px; height: 28px; }
+.hm-watch-list .play::after { left: 50%; top: 50%; margin: -6px 0 0 -4px; border-width: 6px; border-left-width: 9px; }
+.hm-watch-list .vdur { font-size: 11px; padding: 2px 6px; }
 
-/* shorts: white cards in a row that scrolls sideways */
+/* shorts: white rectangles in a row that scrolls sideways */
 .hm-shorts { margin-top: 30px; }
 .hm-shorts-h { font: italic 900 28px/1 var(--display); letter-spacing: -.035em; }
 /* the 6px of padding (pulled back by the margin) leaves room for the focus ring, which the scrolling box would otherwise cut off */
 .hm-shorts-row { display: flex; gap: 14px; margin: 8px -6px 0; padding: 6px 6px 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #fff transparent; }
 .hm-shorts-row > li { flex: 0 0 176px; display: flex; scroll-snap-align: start; min-width: 0; }
-.hm-shorts-row .vcard { flex: 1; gap: 0; background: #fff; color: var(--ink); border-radius: var(--r); overflow: hidden; }
-.hm-shorts-row .art { border-radius: 0; }
+.hm-shorts-row .vcard { flex: 1; gap: 0; background: #fff; color: var(--ink); }
 .hm-shorts-row .card-body { padding: 10px 12px 14px; gap: 4px; }
 .hm-shorts-row .card-title { font-size: 16px; line-height: 1.16; }
-.hm-shorts-row .play { width: 32px; height: 32px; left: 8px; bottom: 8px; }
-.hm-shorts-row .play::after { left: 12px; top: 9px; border-width: 7px; border-left-width: 11px; }
+.hm-shorts-row .play { width: 34px; height: 34px; }
+.hm-shorts-row .play::after { left: 50%; top: 50%; margin: -7px 0 0 -5px; border-width: 7px; border-left-width: 11px; }
 
 /* 4. The next stories: picture, big headline, read time */
 .hm-row2 { margin-top: 44px; }
@@ -172,19 +168,20 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
 
 .hm-side { grid-column: 2; grid-row: 1 / span var(--hm-rows, 1); align-self: stretch; min-width: 0; }
 .hm-side-in { position: sticky; top: calc(var(--sticky-top, 60px) + 24px); display: flex; flex-direction: column; gap: 36px; }
+/* Most read: big ink numerals */
 .hm-most ol { counter-reset: hm-n; }
-.hm-most li { counter-increment: hm-n; display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 12px; border-bottom: 1px solid var(--line); }
+.hm-most li { counter-increment: hm-n; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; border-bottom: 1px solid var(--line); }
 .hm-most li:last-child { border-bottom: 0; }
-.hm-most li::before { content: counter(hm-n); padding-top: 12px; font-weight: 900; font-stretch: 80%; font-size: 32px; line-height: .86; color: var(--purple); }
+.hm-most li::before { content: counter(hm-n); padding-top: 12px; font-weight: 900; font-stretch: 80%; font-size: 34px; line-height: .86; color: var(--ink); }
 .hm-most li a { display: block; padding: 12px 0; font-weight: 800; font-stretch: 90%; font-size: 17px; line-height: 1.2; text-wrap: balance; overflow-wrap: break-word; }
 .hm-most li:first-child::before, .hm-most li:first-child a { padding-top: 0; }
 .hm-most li:last-child a { padding-bottom: 0; }
-/* Phones only (see the end of this file): "More World" under a package, and the switch that shows the later sections */
-.hm-pkg-all, .hm-fold-box, .hm-fold-btn { display: none; }
-/* The ad slot: a quiet grey box with a label, nothing that could pass for a story */
+/* The ad slot: a plain light-grey rectangle under a small label. Nothing that could pass for a story. */
 .hm-ad { display: flex; flex-direction: column; align-items: center; gap: 7px; }
 .hm-ad-label { font-size: 10.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); line-height: 1; }
-.hm-ad-box { width: 300px; max-width: 100%; height: 250px; background: #f4f3f7; }
+.hm-ad-box { width: 300px; max-width: 100%; height: 250px; background: #f1f0f4; }
+/* Phones only (see the end of this file): "More World" under a package, and the switch that shows the later sections */
+.hm-pkg-all, .hm-fold-box, .hm-fold-btn { display: none; }
 
 @media (max-width: 1100px) {
   /* the lead reads headline, picture, text in one column, with the feed still beside it */
@@ -225,7 +222,7 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   /* topic row: one line, the bold part holds still and the links swipe sideways */
   .hm-sub { flex-wrap: nowrap; align-items: stretch; gap: 0 18px; padding: 0; font-size: 15px; }
   .hm-sub-topic, .hm-sub-topic a, .hm-sub ul a { display: flex; align-items: center; min-height: 44px; }
-  .hm-sub ul { flex: 1; flex-wrap: nowrap; gap: 0 18px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; scroll-snap-type: x proximity; margin-right: calc(-1 * var(--pad)); padding-right: calc(var(--pad) + 14px); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+  .hm-sub ul { flex: 1; flex-wrap: nowrap; gap: 0 18px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; scroll-snap-type: x proximity; margin-right: calc(-1 * var(--pad)); padding-right: var(--pad); }
   .hm-sub ul::-webkit-scrollbar { display: none; }
   .hm-sub li { scroll-snap-align: start; }
 
@@ -249,11 +246,10 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   .hm-rail .brief-sec { pointer-events: none; }
   .hm-rail .brief-text a { padding-block: 6px; }
 
-  /* Watch: the videos become one row to swipe (each a white card, the picture 16:9), then the shorts row */
+  /* Watch: the videos become one row to swipe (each a white rectangle, the picture 16:9), then the shorts row */
   .hm-watch { margin-top: 30px; padding: 18px 0 24px; }
   .hm-watch-head { padding-bottom: 12px; }
   .hm-watch-head h2 { font-size: 36px; }
-  .hm-watch-btn { height: 44px; }
   .hm-watch-live:not(.is-on) { display: none; } /* the header and the bottom bar already have Live TV */
   .hm-watch-top, .hm-watch-solo { display: flex; align-items: stretch; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); scroll-padding-inline: var(--pad); }
   .hm-watch-top::-webkit-scrollbar { display: none; }
@@ -262,17 +258,17 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   .hm-feat, .hm-watch-list .vcard { flex: 0 0 82%; scroll-snap-align: start; }
   .hm-watch-solo .hm-feat { flex-basis: 100%; }
   .hm-feat .vcard { height: 100%; }
-  .hm-feat .vcard, .hm-watch-list .vcard { position: relative; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; background: #fff; color: var(--ink); border-radius: var(--r); overflow: hidden; }
+  .hm-feat .vcard, .hm-watch-list .vcard { position: relative; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; background: #fff; color: var(--ink); }
   .hm-watch-list .vcard-art { flex: none; }
-  .hm-feat .art, .hm-watch-list .art { border-radius: 0; }
   .hm-feat .card-body, .hm-watch-list .card-body { position: static; max-width: none; padding: 12px 14px 14px; gap: 5px; }
   .hm-feat .card-title, .hm-watch-list .card-title { font-size: 19px; font-weight: 900; font-stretch: 88%; line-height: 1.1; letter-spacing: -.01em; }
-  .hm-feat .play, .hm-watch-list .play { left: 50%; top: 50%; bottom: auto; width: 56px; height: 56px; margin: -28px 0 0 -28px; }
-  .hm-feat .play::after, .hm-watch-list .play::after { left: 22px; top: 16px; border-width: 12px; border-left-width: 18px; }
-  .hm-feat .vdur, .hm-watch-list .vdur { left: auto; right: 10px; top: 10px; bottom: auto; font-size: 12px; padding: 2px 7px; }
+  .hm-feat .play, .hm-watch-list .play { left: 0; top: auto; bottom: 0; width: 48px; height: 48px; margin: 0; }
+  .hm-feat .play::after, .hm-watch-list .play::after { left: 50%; top: 50%; margin: -10px 0 0 -7px; border-width: 10px; border-left-width: 15px; }
+  .hm-feat .vdur, .hm-watch-list .vdur { left: auto; right: 0; top: auto; bottom: 0; font-size: 12px; padding: 3px 8px; }
+  .hm-live { padding: 8px 8px 0; }
   .hm-live-play { width: 44px; height: 44px; }
-  .hm-live-play::after { left: 17px; top: 13px; border-width: 9px; border-left-width: 14px; }
-  .hm-live-body { padding: 12px 14px 16px; }
+  .hm-live-play::after { margin: -9px 0 0 -6px; border-width: 9px; border-left-width: 14px; }
+  .hm-live-body { padding: 12px 8px 16px; }
   .hm-live-title { font-size: 21px; }
   .hm-live-note { font-size: 15px; }
   .hm-shorts { margin-top: 20px; }
@@ -293,7 +289,7 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   .hm-row2 .card:first-child { padding-top: 0; }
   .hm-row2 .card:last-child { border-bottom: 0; padding-bottom: 0; }
   .hm-row2 .card-art { flex: 0 0 96px; }
-  .hm-row2 .art, .hm-row2-2 .art, .hm-row2-3 .art { aspect-ratio: 4 / 3; border-radius: 6px; }
+  .hm-row2 .art, .hm-row2-2 .art, .hm-row2-3 .art { aspect-ratio: 4 / 3; }
   .hm-row2 .card-body { flex: 1; gap: 5px; min-height: 72px; }
   .hm-row2 .card-title, .hm-row2-3 .card-title, .hm-row2-2 .card-title { font-size: 19px; line-height: 1.12; letter-spacing: -.01em; }
   .hm-row2 .card-title a::after { content: ''; position: absolute; inset: 0; }
@@ -305,7 +301,7 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   .hm-pkg-grid, .hm-pkg-flip .hm-pkg-grid, .hm-pkg-s .hm-pkg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-template-rows: auto auto auto; column-gap: 14px; }
   .hm-pkg-head, .hm-pkg-flip .hm-pkg-head { grid-column: 1; grid-row: 1; }
   .hm-pkg-pic, .hm-pkg-flip .hm-pkg-pic, .hm-pkg-s .hm-pkg-pic { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin: 0; }
-  .hm-pkg-pic .art { aspect-ratio: 4 / 3; border-radius: 6px; }
+  .hm-pkg-pic .art { aspect-ratio: 4 / 3; }
   .hm-pkg-body { display: contents; } /* its parts take their own places: the time line under the headline, the list across */
   .hm-pkg-body > .hm-meta { grid-column: 1; grid-row: 2; margin-top: 4px; }
   .hm-pkg-body > .hm-more { grid-column: 1 / -1; grid-row: 3; }
@@ -316,19 +312,19 @@ a.hm-flag:hover { background: var(--purple); color: #fff; }
   .hm-pkg .hm-more li:nth-child(n+3) { display: none; }
   .hm-pkg .hm-more li:nth-child(2) { border-bottom: 0; }
   .hm-pkg .hm-more li:last-child a { padding-bottom: 12px; }
-  .hm-pkg-all { display: flex; align-items: center; gap: 6px; min-height: 44px; border-top: 1px solid var(--line); }
+  .hm-pkg-all { display: flex; border-top: 1px solid var(--line); }
 
   .hm-side-in { flex-direction: column; align-items: stretch; gap: 28px; }
 
   /* "Show more sections": a checkbox and its label, so it needs no script. Once switched on it goes away. */
   .hm-fold-box { display: block; position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  .hm-fold-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 99px; background: var(--purple); color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }
+  .hm-fold-btn { display: flex; justify-content: center; min-height: 48px; cursor: pointer; }
   .hm-fold-box:focus-visible + .hm-fold-btn { outline: 3px solid var(--ink); outline-offset: 2px; }
   .hm-fold-box:not(:checked) ~ .hm-fold { display: none; }
   .hm-fold-box:checked, .hm-fold-box:checked + .hm-fold-btn { display: none; }
 
-  .hm-livebar a { flex-wrap: wrap; gap: 6px 12px; padding: 12px 14px; font-size: 16px; min-height: 44px; }
-  .hm-livebar strong { flex: 1 1 100%; order: 2; }
+  .hm-livebar a { flex-wrap: wrap; gap: 8px 12px; padding: 12px 14px; }
+  .hm-livebar strong { flex: 1 1 100%; order: 2; font-size: 20px; }
   .hm-livebar-time { order: 3; }
   .hm-livebar-go { order: 4; }
 }

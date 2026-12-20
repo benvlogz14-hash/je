@@ -3,9 +3,16 @@
 // While a live page is open, js/event.js re-reads /data/events/<url-name>.json (written by build.js)
 // and brings in new updates without a reload. The markup of one update is written twice: entry() here
 // and item() in js/event.js. Keep the two the same.
+const fs = require('fs');
+const path = require('path');
 const { esc, url, time, dur, art, kicker, sectionName, sectionHead } = require('../lib/h');
 const ev = require('../lib/event');
 const { has, list, entries, blocks, kindOf, KIND_LABEL, line, clock, dayKey, dayName, plural, isLive, okDate, okLink } = ev;
+
+// js/event.js (sorting, the key moments filter, copy link, new updates without a reload) is still to be written.
+// Until that file exists the page leaves out the script, the buttons only it can work, and the
+// "updates by itself" note. Create js/event.js and all three switch on by themselves.
+const hasJs = fs.existsSync(path.join(__dirname, '../js/event.js'));
 
 // The video player other pages use, once lib/watch exists. Until then a link card stands in.
 let inlineVideo = null;
@@ -65,12 +72,13 @@ function stream(site, all) {
 
 const keyItem = (x) => `<li><a class="lv-ev-keys-a" href="#e-${esc(x.id)}"><span class="lv-ev-keys-when">${time(x.time, 'lv-ev-keys-ago')}<span class="lv-ev-clock">${esc(clock(x.time))}</span></span><span class="lv-ev-keys-text">${esc(line(x, 90))}</span></a></li>`;
 
-// The video at the top: the shared player when lib/watch has one, else a card that opens the video's page.
+// The video at the top: a small row that opens the video's page.
 function watch(site, e) {
   const v = findVideo(site, e.videoId);
   if (!v) return '';
-  const play = player(site, v);
-  if (play) return `<section class="lv-ev-watch is-player" aria-label="Video">${play}</section>`;
+  // Kept to one small row on purpose (phones first: nothing big between the summary and the stream).
+  // The shared player is used for videos inside updates; to play this one here too, return
+  // `<section class="lv-ev-watch is-player" aria-label="Video">${player(site, v)}</section>` when player() gives one.
   const href = url.video(v);
   return `<section class="lv-ev-watch" aria-label="Video">
 <a class="lv-ev-watch-art" href="${href}" tabindex="-1" aria-hidden="true">${art(v, { ratio: '16x9', label: 'video' })}<span class="play"></span>${v.duration ? `<span class="vdur">${esc(dur(v.duration))}</span>` : ''}</a>
@@ -102,15 +110,15 @@ function page(site, e, layout) {
 <h1 class="lv-ev-title" data-ev-title>${esc(e.title)}</h1>
 ${has(e.dek) ? `<p class="lv-ev-dek" data-ev-dek>${esc(e.dek)}</p>` : ''}
 <div class="lv-ev-meta">
-<p class="lv-ev-facts">${okDate(e.updated) ? `<span class="lv-ev-upd"><span data-ev-upd-label>${live ? 'Updated' : 'Last update'}</span> ${time(e.updated, 'lv-ev-upd-time')}</span>` : ''}<span data-ev-count>${plural(all.length, 'update')}</span><span class="lv-ev-auto" data-ev-auto${live ? '' : ' hidden'}>This page updates by itself</span></p>
-<button class="lv-ev-share" type="button" data-ev-share><span data-ev-share-label>Share</span></button>
+<p class="lv-ev-facts">${okDate(e.updated) ? `<span class="lv-ev-upd"><span data-ev-upd-label>${live ? 'Updated' : 'Last update'}</span> ${time(e.updated, 'lv-ev-upd-time')}</span>` : ''}<span data-ev-count>${plural(all.length, 'update')}</span>${hasJs ? `<span class="lv-ev-auto" data-ev-auto${live ? '' : ' hidden'}>This page updates by itself</span>` : ''}</p>
+${hasJs ? '<button class="btn btn-ghost lv-ev-share" type="button" data-ev-share><span data-ev-share-label>Share</span></button>' : ''}
 </div>
 <p class="lv-ev-ended" data-ev-ended${live ? ' hidden' : ''}><strong>This live coverage has ended.</strong> <a href="${esc(next.href)}" data-ev-next>${esc(next.label)} <span aria-hidden="true">→</span></a></p>
 </header>`;
 
   const know = `<section class="lv-ev-know${unknowns.length ? ' has-unknown' : ''}" aria-label="The story so far" data-ev-know${summary.length || unknowns.length ? '' : ' hidden'}>
 <div class="lv-ev-know-col" data-ev-known-box${summary.length ? '' : ' hidden'}><h2><span data-ev-know-h>${live ? 'What we know' : 'What happened'}</span><span class="lv-ev-know-flag" data-ev-know-flag hidden>Updated</span></h2><ul role="list" data-ev-summary>${summary.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
-<div class="lv-ev-know-col lv-ev-unknown" data-ev-unknown-box${unknowns.length ? '' : ' hidden'}><h2>What we don't know yet</h2><ul role="list" data-ev-unknowns>${unknowns.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+<details class="lv-ev-know-col lv-ev-unknown" data-ev-unknown-box${unknowns.length ? '' : ' hidden'}><summary><h2>What we don't know yet</h2></summary><ul role="list" data-ev-unknowns>${unknowns.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
 </section>`;
 
   const side = `<aside class="lv-ev-keys${keys.length ? '' : ' is-empty'}" aria-labelledby="lv-ev-keys-h" data-ev-keys-box>
@@ -125,13 +133,14 @@ ${has(e.dek) ? `<p class="lv-ev-dek" data-ev-dek>${esc(e.dek)}</p>` : ''}
   const feed = `<section class="lv-ev-feed" aria-labelledby="lv-ev-feed-h">
 <div class="lv-ev-bar">
 <h2 id="lv-ev-feed-h">All updates</h2>
-<div class="lv-ev-ctl" role="group" aria-label="How the updates are shown">
-<span class="lv-ev-seg" role="group" aria-label="Order"><button type="button" data-ev-sort="new" aria-pressed="true">Newest first</button><button type="button" data-ev-sort="old" aria-pressed="false">Oldest first</button></span>
-<button class="lv-ev-keyonly" type="button" data-ev-keyonly aria-pressed="false"${keys.length ? '' : ' hidden'}><i aria-hidden="true"></i>Key moments only</button>
+${hasJs ? `<div class="lv-ev-ctl" role="group" aria-label="How the updates are shown">
+<button class="lv-ev-tab" type="button" data-ev-sort="new" aria-pressed="true">Newest<span class="lv-ev-x"> first</span></button>
+<button class="lv-ev-tab" type="button" data-ev-sort="old" aria-pressed="false">Oldest<span class="lv-ev-x"> first</span></button>
+<button class="lv-ev-tab lv-ev-tab-key" type="button" data-ev-keyonly aria-pressed="false"${keys.length ? '' : ' hidden'}>Key moments<span class="lv-ev-x"> only</span></button>
+</div>` : ''}
 </div>
-</div>
-${live ? '<noscript><p class="lv-ev-nojs">New updates arrive by themselves when JavaScript is on. Without it, reload the page to see the newest ones.</p></noscript>' : ''}
-<div class="lv-ev-new-wrap"><button class="lv-ev-new" type="button" data-ev-new hidden></button></div>
+${live && hasJs ? '<noscript><p class="lv-ev-nojs">New updates arrive by themselves when JavaScript is on. Without it, reload the page to see the newest ones.</p></noscript>' : ''}
+<div class="lv-ev-new-wrap"><button class="btn lv-ev-new" type="button" data-ev-new hidden></button></div>
 <ol class="lv-ev-stream" role="list" data-ev-stream>${stream(site, all)}</ol>
 <p class="lv-ev-none" data-ev-none${all.length ? ' hidden' : ''}>No updates yet. The first one will appear here.</p>
 ${began ? `<p class="lv-ev-began" data-ev-began>${live ? 'Live coverage began at' : 'Live coverage ran from'} ${began}${!live && okDate(e.updated) ? ` to ${esc(clock(e.updated))}, ${esc(ev.fmtDate(e.updated))}` : ''}.</p>` : ''}
@@ -197,7 +206,7 @@ ${more}`;
       active: e.section || '',
       type: 'article',
       image: has(e.image) ? e.image : '',
-      scripts: ['event.js'],
+      scripts: hasJs ? ['event.js'] : [],
       head: headHtml,
     }),
   };
