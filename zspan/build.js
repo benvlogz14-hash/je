@@ -75,7 +75,8 @@ function load() {
     const e = { slug: f.replace(/\.json$/, ''), ...read('content/events/' + f) };
     e.summary = texts(e.summary); e.unknowns = texts(e.unknowns);
     e.entries = (e.entries || []).filter((x) => !isDraft(x))
-      .map((x) => ({ ...x, body: blocks(x.body), id: String(x.id || shortHash(x.time + (x.title || '') + JSON.stringify(x.body || ''))) }))
+      // An update without an id gets a time-based one in lib/event.js, so editing its text never changes its link.
+      .map((x) => ({ ...x, body: blocks(x.body), id: x.id != null && String(x.id).trim() ? String(x.id) : '' }))
       .sort((a, b) => new Date(b.time) - new Date(a.time));
     e.updated = e.entries.length ? e.entries[0].time : (e.updated || e.started);
     return e;

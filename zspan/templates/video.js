@@ -1,7 +1,11 @@
 // Video: the hub (/video/) and one page per video (/video/<id>/). The player, the Watch module, the Shorts row
 // and the list rows all come from lib/watch.js (see the top of that file for the fields a video can have).
+const fs = require('fs');
+const { join } = require('path');
 const { esc, url, time, dur, sectionName, videoCard, storyCard, sectionHead } = require('../lib/h');
 const watch = require('../lib/watch');
+// Search engines want a picture for every video: with no poster yet, the site's own share picture stands in.
+const SHARE_PIC = fs.existsSync(join(__dirname, '../assets/brand/og-default.jpg')) ? '/assets/brand/og-default.jpg' : '';
 
 const { isShort } = watch;
 const abs = (site, u) => (/^https?:/i.test(u) ? u : site.url + u);
@@ -60,14 +64,14 @@ function page(site, layout, all, v, i) {
   const next = rest.filter((x) => isShort(x) === short).concat(rest.filter((x) => isShort(x) !== short)).slice(0, 6);
   const path = url.video(v);
   const i2 = watch.info(site, v);
-  const thumb = v.poster ? abs(site, v.poster) : i2.yt ? `https://i.ytimg.com/vi/${i2.yt}/hqdefault.jpg` : '';
+  const thumb = v.poster ? abs(site, v.poster) : i2.yt ? `https://i.ytimg.com/vi/${i2.yt}/hqdefault.jpg` : SHARE_PIC ? abs(site, SHARE_PIC) : '';
   const data = { '@context': 'https://schema.org', '@type': 'VideoObject', name: v.title, description: v.dek || v.title, url: site.url + path, publisher: { '@type': 'Organization', name: site.name, url: site.url } };
   if (v.published) data.uploadDate = v.published;
   if (v.duration) data.duration = isoDur(v.duration);
   if (thumb) data.thumbnailUrl = [thumb];
   if (i2.src) data.contentUrl = abs(site, i2.src);
   else if (i2.yt) data.embedUrl = `https://www.youtube-nocookie.com/embed/${i2.yt}`;
-  else if (i2.vimeo) data.embedUrl = `https://player.vimeo.com/video/${i2.vimeo}`;
+  else if (i2.vimeo) data.embedUrl = `https://player.vimeo.com/video/${i2.vimeo}${i2.vh ? `?h=${i2.vh}` : ''}`;
   else if (i2.embed) data.embedUrl = i2.embed;
   const rel = related(site, v);
 

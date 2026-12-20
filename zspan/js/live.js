@@ -288,7 +288,8 @@
     } else {
       var wait = waitForPress(), v = makeVideo(live, mode, wait);
       if (!v) {
-        sc.appendChild(message('We are live, but this browser cannot play our stream. Try Safari, or open this page on your phone.', false));
+        sc.appendChild(message('We are live, but this browser cannot play our stream. Try another browser, or open this page on your phone.', false));
+        S.failed = true; // nothing to control: the strip goes
       } else {
         var hold = el('span', 'lv-wait', 'Starting the stream');
         hold.setAttribute('aria-hidden', 'true');

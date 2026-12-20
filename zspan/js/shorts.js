@@ -256,7 +256,7 @@
     } else if (v.yt || v.vimeo || v.embed) {
       frame = make('iframe', 'sv-media sv-frame');
       frame.src = v.yt ? 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(v.yt) + '?autoplay=1&playsinline=1&rel=0'
-        : v.vimeo ? 'https://player.vimeo.com/video/' + encodeURIComponent(v.vimeo) + '?autoplay=1&dnt=1' : v.embed;
+        : v.vimeo ? 'https://player.vimeo.com/video/' + encodeURIComponent(v.vimeo) + '?autoplay=1&dnt=1' + (v.vh ? '&h=' + encodeURIComponent(v.vh) : '') : v.embed;
       frame.title = v.title;
       frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       frame.allowFullscreen = true;

@@ -247,7 +247,8 @@
       var tries = 0;
       (function reopen() {
         if (location.hash.slice(1).split('?')[0] !== here) return; // they moved on
-        if (document.querySelector('[class*="BackStatusChanged"]')) return; // typing again: leave it
+        // Wait for the editor to show the save as done ("Published"). While someone keeps typing it never
+        // does, and after five seconds this gives up, so nothing they type is ever thrown away.
         if (!document.querySelector('[class*="BackStatusUnchanged"]')) { if (++tries < 50) setTimeout(reopen, 100); return; }
         var back = location.hash;
         location.replace('#/collections/' + entry.get('collection'));

@@ -29,12 +29,19 @@ function youtubeId(x) {
   } catch (e) { /* not a link */ }
   return '';
 }
-function vimeoId(x) {
+// Vimeo: the id, and for an unlisted video the private part of its link (vimeo.com/<id>/<hash> or ...?h=<hash>).
+function vimeoLink(x) {
   const s = String(x == null ? '' : x).trim();
-  if (/^\d{4,14}$/.test(s)) return s;
-  try { const u = new URL(s); if (/(^|\.)vimeo\.com$/.test(u.hostname)) return (u.pathname.match(/\/(\d{4,14})(?:\/|$)/) || [])[1] || ''; } catch (e) { /* not a link */ }
-  return '';
+  if (/^\d{4,14}$/.test(s)) return { id: s, h: '' };
+  try {
+    const u = new URL(s);
+    if (!/(^|\.)vimeo\.com$/.test(u.hostname)) return null;
+    const m = u.pathname.match(/\/(\d{4,14})(?:\/([0-9a-f]{6,20}))?(?:\/|$)/i);
+    if (m) return { id: m[1], h: u.searchParams.get('h') || m[2] || '' };
+  } catch (e) { /* not a link */ }
+  return null;
 }
+const vimeoId = (x) => (vimeoLink(x) || {}).id || '';
 const fileOk = (u) => /^(https?:\/\/|\/(?!\/))/.test(u || '');
 const embedOk = (u) => /^https:\/\//.test(u || '');
 const isHls = (u) => /\.m3u8(\?|#|$)/i.test(u || '');
@@ -55,10 +62,10 @@ function info(site, v) {
   if (v.poster) { o.poster = v.poster; o.alt = v.posterAlt || ''; }
   // A YouTube or Vimeo link pasted as "another player's link" still plays through YouTube's or Vimeo's own player.
   const yt = youtubeId(v.youtubeId) || (embedOk(v.embedUrl) ? youtubeId(v.embedUrl) : '');
-  const vimeo = vimeoId(v.vimeoId) || (embedOk(v.embedUrl) ? vimeoId(v.embedUrl) : '');
+  const vimeo = vimeoLink(v.vimeoId) || (embedOk(v.embedUrl) ? vimeoLink(v.embedUrl) : null);
   if (fileOk(v.src)) { o.src = v.src; if (isHls(v.src)) o.hls = 1; if (v.captions) o.cc = v.captions; }
   else if (yt) o.yt = yt;
-  else if (vimeo) o.vimeo = vimeo;
+  else if (vimeo) { o.vimeo = vimeo.id; if (/^[0-9a-f]+$/i.test(vimeo.h)) o.vh = vimeo.h; }
   else if (embedOk(v.embedUrl)) o.embed = v.embedUrl;
   return o;
 }
