@@ -1,0 +1,7 @@
+target/
+data/
+*.log
+tests/e2e/shots/
+design-lab/*/shots-work/
+.DS_Store
+design-lab/*/shots/
