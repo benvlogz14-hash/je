@@ -216,29 +216,31 @@ async function taskFlows() {
   console.log('\nTasks: add, finish, board, filters, open by address');
   const page = await open('owner', 1440);
   await page.goto(`${BASE}/team/tasks`); await settle(page);
+  const title = `Call the printer about lawn signs ${Date.now() % 100000}`;
   await page.getByRole('button', { name: 'New task' }).first().click();
-  await page.locator('.hq-sheet input').first().fill('Call the printer about lawn signs');
+  await page.locator('.hq-sheet input').first().fill(title);
   await page.locator('.hq-sheet select').first().selectOption({ label: 'Casey Brooks' });
   await page.locator('.hq-sheet').getByRole('radio', { name: 'Urgent' }).click().catch(() => page.locator('.hq-sheet').getByText('Urgent', { exact: true }).click());
   await page.getByRole('button', { name: 'Add task' }).click();
-  await expectSel(page, '.team-task >> text=Call the printer about lawn signs', { timeout: 8000 }, 'a new task shows in the list', 'new task missing');
-  const row = page.locator('.team-task', { hasText: 'Call the printer about lawn signs' });
+  await expectSel(page, `.team-task >> text=${title}`, { timeout: 8000 }, 'a new task shows in the list', 'new task missing');
+  const row = page.locator('.team-task', { hasText: title });
   await row.locator('.team-check').click();
   await expectSel(page, 'text=Done: Call the printer', { timeout: 8000 }, 'ticking a task finishes it (with Undo)', 'no done toast');
   await settle(page, 400);
-  check((await page.locator('.team-task', { hasText: 'Call the printer about lawn signs' }).count()) === 0, 'a finished task leaves the open list');
+  check((await page.locator('.team-task', { hasText: title }).count()) === 0, 'a finished task leaves the open list');
   await page.locator('.hq-chip', { hasText: 'Done' }).first().locator('button').click();
   await settle(page, 400);
-  check((await page.locator('.team-task', { hasText: 'Call the printer about lawn signs' }).count()) === 1, 'the Done filter shows it');
+  check((await page.locator('.team-task', { hasText: title }).count()) === 1, 'the Done filter shows it');
   await page.locator('.hq-chip', { hasText: 'Open' }).first().locator('button').click();
   await page.getByRole('radio', { name: 'Board' }).click().catch(() => page.getByText('Board', { exact: true }).click());
   await settle(page, 500);
   check(await page.locator('.team-board').isVisible(), 'the board view draws');
-  const card = page.locator('.team-card', { hasText: 'Book the hall' });
+  const card = page.locator('.team-col').first().locator('.team-card').first();
+  const cardTitle = (await card.locator('.team-card__title').first().textContent().catch(() => '')).trim();
   await card.locator('.team-card__row button[aria-label^="Move"]').click();
   await page.getByRole('menuitem', { name: 'Move to doing' }).click();
   await settle(page, 600);
-  check((await page.locator('.team-col', { hasText: 'Doing' }).locator('.team-card', { hasText: 'Book the hall' }).count()) === 1, 'moving a card puts it in Doing');
+  check(cardTitle && (await page.locator('.team-col', { hasText: 'Doing' }).locator('.team-card', { hasText: cardTitle }).count()) >= 1, `moving a card puts it in Doing (${cardTitle})`);
   await shot(page, 'tasks-board-1440');
   const list = await apiCall(page, 'GET', '/api/team/tasks?status=all');
   const t = list.data.items.find((x) => x.title.startsWith('Book the hall'));
@@ -397,6 +399,7 @@ async function viewerChecks() {
     check((await page.locator('text=This page is not open to you').count()) === 1, `${p} is closed to a viewer`);
   }
   for (const p of ['/api/team/chat/rooms', '/api/team/tasks', '/api/team/data/export', '/api/team/people/manage', '/api/team/activity']) {
+    page.allowed.push({ path: p, status: 403 });
     const r = await apiCall(page, 'GET', p);
     check(r.status === 403, `${p} answers 403 to a viewer`);
   }

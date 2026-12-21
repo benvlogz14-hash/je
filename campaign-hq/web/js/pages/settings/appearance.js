@@ -114,7 +114,7 @@ function PasswordSheet({ open, hasPassword, onClose, onDone }) {
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (open) { setCur(''); setNext(''); setAgain(''); setErr(''); } }, [open]);
+  useEffect(() => { if (!open) { setCur(''); setNext(''); setAgain(''); setErr(''); } }, [open]);
   const go = async () => {
     setErr('');
     if (next.length < 8) { setErr('Please use at least 8 characters.'); return; }

@@ -168,7 +168,7 @@ export default function ApprovalsPage() {
 function NoteSheet({ state, onClose, onDone }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (state) setNote(''); }, [state]);
+  useEffect(() => { if (!state) setNote(''); }, [state]);
   const approve = state && state.decision === 'approve';
   const go = async () => {
     setBusy(true);
@@ -186,7 +186,7 @@ function NoteSheet({ state, onClose, onDone }) {
 function AskSheet({ open, onClose, onDone }) {
   const [f, setF] = useState({ title: '', text: '', for_role: 'candidate' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setF({ title: '', text: '', for_role: 'candidate' }); }, [open]);
+  useEffect(() => { if (!open) setF({ title: '', text: '', for_role: 'candidate' }); }, [open]);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const go = async () => {
     if (!f.title.trim()) { toast('Please say what needs a yes.', { tone: 'bad' }); return; }

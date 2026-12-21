@@ -156,7 +156,7 @@ export default function PeopleSettings() {
 function InviteSheet({ open, onClose, onDone }) {
   const [f, setF] = useState({ name: '', email: '', role: 'staff' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setF({ name: '', email: '', role: 'staff' }); }, [open]);
+  useEffect(() => { if (!open) setF({ name: '', email: '', role: 'staff' }); }, [open]);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const go = async () => {
     setBusy(true);
@@ -171,7 +171,7 @@ function InviteSheet({ open, onClose, onDone }) {
       <${Field} label="Their name"><${Input} value=${f.name} onInput=${set('name')} autofocus maxLength="80" placeholder="Pat Rivera" /><//>
       <${Field} label="Their email" hint="They sign in with it."><${Input} type="email" value=${f.email} onInput=${set('email')} placeholder="pat@example.org" /><//>
       <${Field} label="What they can do"><${RolePicker} value=${f.role} onChange=${set('role')} allowOwner=${false} /><//>
-      <button type="submit" class="team-sr" tabindex="-1" style=${{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Make the invite link</button>
+      <button type="submit" class="team-sr" tabindex="-1" aria-hidden="true" style=${{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Make the invite link</button>
     </form>
   <//>`;
 }

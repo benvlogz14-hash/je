@@ -258,3 +258,5 @@ html[data-reduce-motion] .home-tour__step > *, html[data-reduce-motion] .home-to
   .home .hq-card__action .hq-iconbtn[data-tip]:focus-visible::after { transform: none; }
 }
 .home { overflow-x: clip; }
+/* Needs you: let long task and conversation lines wrap instead of cutting them short. */
+.home-needlist .hq-row__title, .home-needlist .hq-row__sub { white-space: normal; overflow: visible; text-overflow: clip; display: block; -webkit-line-clamp: unset; }

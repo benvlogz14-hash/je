@@ -1,7 +1,7 @@
 // Team, Tasks: a list grouped by when things are due, and a board (to do, doing, done) you can drag between.
 // ?task=<id> opens one task (bell notices link here).
 
-import { html, useState, useEffect, useMemo } from '/js/lib/html.js';
+import { html, useState, useEffect, useMemo, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
@@ -179,7 +179,7 @@ export default function TasksPage() {
                 </li>`)}
               </ul>
             </section>`)}
-    <${TaskSheet} task=${editing} team=${team} onClose=${closeSheet} onSaved=${() => tasks.reload()} today=${today} />
+    <${TaskSheet} key=${editing ? editing.id || 'new' : 'none'} task=${editing} team=${team} onClose=${closeSheet} onSaved=${() => tasks.reload()} today=${today} />
   <//>`;
 }
 
@@ -222,16 +222,20 @@ function Board({ items, today, onOpen, onMove, onToggle }) {
 function TaskSheet({ task, team, onClose, onSaved, today }) {
   const open = !!task;
   const isNew = open && !task.id;
-  const [form, setForm] = useState({});
+  const formOf = (t) => (t ? {
+    title: t.title || '', notes: t.notes || '', assignee_id: t.assignee_id || '', due_date: t.due_date || '',
+    priority: t.priority || 0, status: t.status || 'todo',
+  } : {});
+  const [form, setForm] = useState(() => formOf(task));
   const [busy, setBusy] = useState(false);
   const [discuss, setDiscuss] = useState(false);
+  // The sheet is keyed by the task (see the parent), so the form starts filled in on the first draw and typing right
+  // away is never wiped. A live change to the same task refreshes it.
+  const first = useRef(true);
   useEffect(() => {
-    if (!task) return;
-    setForm({
-      title: task.title || '', notes: task.notes || '', assignee_id: task.assignee_id || '', due_date: task.due_date || '',
-      priority: task.priority || 0, status: task.status || 'todo',
-    });
-  }, [task && (task.id || 'new'), task && task.updated_at]);
+    if (first.current) { first.current = false; return; }
+    if (task) setForm(formOf(task));
+  }, [task && task.updated_at]);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const save = async () => {
     if (!form.title.trim()) { toast('Please give the task a name.', { tone: 'bad' }); return; }
@@ -276,7 +280,7 @@ function TaskSheet({ task, team, onClose, onSaved, today }) {
         <div class="team-ref__text"><div class="team-ref__label">This task is about a ${refLabel(task.ref_type).toLowerCase()}</div></div>
         <${Button} size="sm" href=${href} icon="external-link">Open it<//>
       </div>`}
-      <button type="submit" class="team-sr" tabindex="-1">Save</button>
+      <button type="submit" class="team-sr" tabindex="-1" aria-hidden="true">Save</button>
     </form>`}
     ${task && task.id && html`<${ThreadDrawer} open=${discuss} onClose=${() => setDiscuss(false)} type="task" id=${task.id} title=${task.title} href=${`/team/tasks?task=${task.id}`} />`}
   <//>`;
