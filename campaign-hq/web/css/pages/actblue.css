@@ -80,3 +80,7 @@
   .ab-running__row { grid-template-columns: minmax(0, 1fr) auto; }
   .ab-running__row .hq-progress { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* Section headings with a control beside them wrap under the title on narrow screens instead of squeezing it. */
+.ab-page .hq-section__head { flex-wrap: wrap; }
+.ab-page .hq-section__titles { flex: 1 1 280px; }

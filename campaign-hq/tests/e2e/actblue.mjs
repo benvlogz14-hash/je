@@ -57,7 +57,12 @@ async function newPage(browser, role, width) {
   const page = await ctx.newPage();
   lastPage = page;
   const allowed = []; // [regex] of replies we expect to be errors
-  page.on('console', (m) => { if (m.type() === 'error') fail(`[${role} ${width}] console: ${m.text()}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    // Error replies are already checked one by one below (some are expected, such as a wrong secret).
+    if (/^Failed to load resource: the server responded with a status of \d+/.test(m.text())) return;
+    fail(`[${role} ${width}] console: ${m.text()}`);
+  });
   page.on('pageerror', (e) => fail(`[${role} ${width}] page error: ${e.message}`));
   page.on('requestfailed', (r) => {
     const f = r.failure();
@@ -201,7 +206,7 @@ try {
     await page.getByText('ActBlue contributions file').first().waitFor({ timeout: 15000 });
     await page.getByText('Already here').first().waitFor();
     await shot(page, 'upload-preview-390');
-    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).last().click();
     await ctx.close();
   }
 
@@ -228,9 +233,11 @@ try {
     step('alert');
     // Alert threshold.
     const money = page.locator('.ab-money input');
-    await money.fill('750');
+    // Pick a value that differs from what is saved (the dev data folder may be reused between runs).
+    const target = (await money.inputValue()).replace(/[^0-9]/g, '') === '750' ? '800' : '750';
+    await money.fill(target);
     await page.getByRole('button', { name: 'Save' }).click();
-    await page.getByText(/The bell rings for gifts of \$750 or more/).first().waitFor();
+    await page.getByText(new RegExp(`The bell rings for gifts of \\$${target} or more`)).first().waitFor();
 
     step('pause');
     // Pause and resume the sync.
@@ -243,7 +250,7 @@ try {
     step('disconnect');
     // Disconnect, then a wrong secret, then reconnect.
     await page.getByRole('button', { name: 'Disconnect' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
     await page.getByText('Paste both parts here').first().waitFor();
     await shot(page, 'connection-form-1440');
     allowed.push(/\/api\/actblue\/connection\/api$/);
@@ -259,7 +266,7 @@ try {
     step('new password');
     // A new webhook password is shown once.
     await page.getByRole('button', { name: 'Make a new password' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Make a new one' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Make a new one' }).click();
     await page.getByText('Copy the password now').first().waitFor();
     const pw = await page.locator('.ab-secret code').innerText();
     check(pw.length >= 20, 'a long password is made');
