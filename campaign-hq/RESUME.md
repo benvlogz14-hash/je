@@ -10,29 +10,17 @@ On Monday after 5 p.m., when the usage limit resets, paste this into Claude Code
 Resume Campaign HQ: follow campaign-hq/RESUME.md
 ```
 
-## Where it stands
+## Where it stands (Monday 21 December, early morning)
 
-Done and saved:
-- The plan: `ARCHITECTURE.md` (every module, table, endpoint and rule), `docs/UI-KIT.md`, `BUILD-PLAN.md`, and the research notes in `docs/research/`.
-- The look: the founders picked Pastel rooms (`design-lab/DECISION.md`).
-- The engine kernel (`crates/core`, `crates/devkit`, `crates/server` and the module stubs), commit 0caf194.
-- The real UI kit built from Pastel rooms, every component and chart (`web/`), commit fd48ccc.
-- A clickable demo for Juvin: `design-lab/rooms-demo`, a copy of `design-lab/rooms` that works from any folder (relative paths, Inter from Google Fonts; sample data only, nothing connected), published as the private claude.ai page "Campaign HQ demo".
+All 13 parts are built, tested and joined into one program (see docs/INTEGRATION.md): ActBlue mirror, Fundraising, Finance, Instagram and Facebook channels with the phone simulator, Inbox, Automations with the visual flow builder, Broadcasts and growth tools, Schedule with Google Calendar, AI, Team, Home and the sample data. `HQ_PORT=4300 HQ_DEMO=1 cargo run -p hq-server` starts it with the sample campaign and prints one-time sign-in links.
 
-Half-built when paused (saved as they were, may not compile yet):
-- The ActBlue mirror (`crates/actblue`) and Team (`crates/team` and its pages).
+The link demo: `demo-site/` (the real screens answering from recorded sample data), uploaded to the founders' private claude.ai page "Campaign HQ demo" (republished from a copy with the data in one file and .js vendor names, made in `.build/demo-publish`).
 
-Not started:
-- Fundraising, Finance, the Instagram and Facebook channels, Inbox, Automations (flows and the flow builder), Broadcasts and growth tools, Schedule with Google Calendar, AI, Home, the sample data, joining it all up, the security and product checks, the Meta app review kit, setup and the installer, and the final check.
+Still to do, in order: the security audit and the product audit of the whole app and their fixes, the Meta app review kit (docs/meta-app-review/, legal pages, screencast script), deployment (deploy/, Start Campaign HQ.bat, the Windows build in GitHub Actions, README for the founders), the final check with docs/STATUS.md. Then real-account testing with the founders: ActBlue API keys, the Meta app, Google Calendar, the Anthropic key.
 
 ## What Claude does with the command
 
-1. Read this file, `BUILD-PLAN.md`, `ARCHITECTURE.md`, `docs/UI-KIT.md` and `design-lab/DECISION.md`.
-2. Keep usage low: one Workflow with at most two helpers at a time, on Opus, and no research fan-outs. If the founders say usage is getting low, stop the run and save.
-3. Put the build scripts back where the saved run expects them, unchanged (byte for byte, so the finished steps come back from the cache), making the folders first:
-   - `docs/build-scripts/conductor.js` to the session's scratchpad as `hq-conductor.js` (any path works).
-   - `docs/build-scripts/foundation-briefs.js` to `/root/.claude/projects/-home-user-je/c63facb3-0eb4-5dd3-bbee-2fa2b8d09544/workflows/scripts/hq-foundation-wf_ce7d4fd3-bea.js`.
-   - `docs/build-scripts/read-page.js` to `/tmp/claude-0/s/259802279181/scratchpad/probe/read-page.js`.
-4. Recreate the markers the conductor waits on (`.build/` is not in git): `campaign-hq/.build/foundation-ready` and `campaign-hq/.build/kit-ready`.
-5. Start it: `Workflow({ scriptPath: "<the restored conductor>", resumeFromRunId: "wf_1ffc67e8-756" })`, with no args. The kernel and UI kit come back from the cache; ActBlue and Team start again and carry on from the files already in `crates/actblue` and `crates/team`. If the resume is refused (a new session), first take the finished kernel and kit steps out of the overnight order in the conductor, then start it fresh: every step checks what is already in the repository and carries on from there.
-6. Tell the founders it is running, what comes next, and that each finished part is saved to GitHub.
+1. Read this file, docs/INTEGRATION.md, ARCHITECTURE.md and design-lab/DECISION.md.
+2. Keep usage sensible: one Workflow, at most two helpers at a time, on Opus.
+3. Run the remaining steps above. The prompts for them are in `finishSteps()` in `docs/build-scripts/conductor.js` (audit:security, the product audit, fix:audits, meta-review-kit, deploy-docs, final); write a small workflow that runs those prompts (skip home, demo and integrate, which are done).
+4. Tell the founders what is running and save to GitHub after each part.
