@@ -903,3 +903,31 @@ async fn simulator_comment_to_dm() {
     let n: i64 = app.conn().query_row("SELECT COUNT(*) FROM flow_runs WHERE flow_id = ?1", [&fid], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
 }
+
+#[tokio::test]
+async fn builder_lookups() {
+    let (app, _s) = setup().await;
+    let (st, _) = app.anonymous().get("/api/flows/lookups").await;
+    assert_eq!(st, 401);
+    let (st, _) = app.as_role(Role::Viewer).get("/api/flows/lookups").await;
+    assert_eq!(st, 403);
+    {
+        let c = app.conn();
+        c.execute("INSERT INTO msg_fields (key, label, type, created_at) VALUES ('shirt', 'Shirt size', 'text', ?1)", [time::now()]).unwrap();
+        c.execute("INSERT INTO msg_tags (id, name, created_at) VALUES ('tag_1', 'Volunteer', ?1)", [time::now()]).unwrap();
+    }
+    let p = person(&app, "u9", "Sam Rivera");
+    let (st, r) = app.as_role(Role::Staff).get("/api/flows/lookups").await;
+    assert_eq!(st, 200, "{r}");
+    assert_eq!(r["fields"][0]["key"], "shirt");
+    assert_eq!(r["tags"][0]["name"], "Volunteer");
+    assert!(r["teammates"].as_array().unwrap().len() >= 5);
+    assert!(r["teammates"][0].get("email").is_none(), "no emails in lookups");
+    assert!(r["channels"].as_array().unwrap().len() >= 2);
+    assert!(r["donate_ready"].is_boolean());
+    // No supporters in the reply.
+    assert!(!r.to_string().contains("Sam Rivera"));
+    assert!(!r.to_string().contains(&p));
+    let (st, _) = app.as_role(Role::Candidate).get("/api/flows/lookups").await;
+    assert_eq!(st, 200);
+}

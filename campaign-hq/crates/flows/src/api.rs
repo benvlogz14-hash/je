@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
         .route("/validate", post(validate_draft))
         .route("/import", post(import))
         .route("/merge-tags", get(merge_tags))
+        .route("/lookups", get(lookups))
         .route("/runs/{run_id}", get(run_detail))
         .route("/runs/{run_id}/stop", post(run_stop))
         .route("/triggers/{tid}", patch(trigger_update).delete(trigger_delete))
@@ -1154,6 +1155,31 @@ async fn merge_tags(State(state): State<AppState>, AuthUser(_user): AuthUser) ->
         items.push(json!({ "tag": format!("{{{{field.{}}}}}", f["key"].as_str().unwrap_or("")), "label": f["label"] }));
     }
     Ok(Json(json!({ "items": items, "node_types": NODE_TYPES, "trigger_kinds": TRIGGER_KINDS })))
+}
+
+/// `GET /api/flows/lookups`: the lists the builder's pickers need in one reply: custom fields, tags, teammates (id,
+/// name, role), sequences, other flows, channels, whether a donate page is set, and the campaign and candidate names
+/// for the phone preview. No supporters' details. Needs `view_inbox` (the same as the Flows screens).
+async fn lookups(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+    user.need(Perm::ViewInbox)?;
+    let campaign = Campaign::load(&state).await?;
+    let donate_ready = !campaign.donate_url.trim().is_empty();
+    let mut out = state
+        .db
+        .call(|c| {
+            Ok(json!({
+                "fields": db::rows(c, "SELECT key, label, type FROM msg_fields ORDER BY label COLLATE NOCASE", [])?,
+                "tags": db::rows(c, "SELECT name, tone FROM msg_tags ORDER BY name COLLATE NOCASE LIMIT 500", [])?,
+                "teammates": db::rows(c, "SELECT id, name, role FROM users ORDER BY name COLLATE NOCASE", [])?,
+                "sequences": db::rows(c, "SELECT id, name, status FROM seq_sequences WHERE status != 'archived' ORDER BY name COLLATE NOCASE", [])?,
+                "flows": db::rows(c, "SELECT id, name, status FROM flow_flows WHERE status != 'archived' ORDER BY name COLLATE NOCASE", [])?,
+                "channels": db::rows(c, "SELECT id, kind, name, username, status FROM msg_channels ORDER BY created_at", [])?,
+            }))
+        })
+        .await?;
+    out["donate_ready"] = json!(donate_ready);
+    out["campaign"] = json!({ "name": campaign.name, "candidate": campaign.candidate_name, "candidate_first_name": campaign.candidate_first_name });
+    Ok(Json(out))
 }
 
 // ----- versions ----------------------------------------------------------------------------------------------------

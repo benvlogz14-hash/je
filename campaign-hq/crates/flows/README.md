@@ -143,6 +143,12 @@ Custom fields the template saves to are added to the field list if missing.
 
 **`GET /api/flows/merge-tags`** → `{ "items": [ { "tag": "{{first_name}}", "label": "first name" }, ... custom fields ], "node_types", "trigger_kinds" }`.
 
+**`GET /api/flows/lookups`** (added for the visual builder; needs `view_inbox`, so viewers get 403) → the names the
+builder's pickers need, in one call: `fields` (`key, label, type` of custom fields), `tags` (`name, tone`, up to 500),
+`teammates` (`id, name, role`: no emails or phone numbers), `sequences` and `flows` (`id, name, status`, not archived),
+`channels` (`id, kind, name, username, status`), `donate_ready` (whether the campaign's donate page is set) and
+`campaign` (`name, candidate, candidate_first_name`). No supporter's details are in it. Tested by `builder_lookups`.
+
 **`GET /api/flows/:id/versions`** → `{ "items": [ { "version": 2, "note", "published_at", "published_by_name", "runs": 40 } ] }`;
 **`GET /api/flows/:id/versions/:v`** → `{ "graph", "triggers", "note", "published_at" }`;
 **`POST /api/flows/:id/versions/:v/restore`** copies it into the draft → the flow.
@@ -191,9 +197,13 @@ entering, comment to DM end to end (private reply, rotated public replies, once 
 every write, hostile input, events with ids only, and the real simulator path. `node tests/e2e/flows.mjs` runs the same
 journey through the dev server.
 
+## The builder screens
+
+The Flows list (`/automations`) and the visual builder (`/automations/flows/:id`) are built on this API; see
+`docs/FLOW-BUILDER.md` and `node tests/e2e/flow-builder.mjs`.
+
 ## Not done yet
 
-* The visual builder screens (next builder, on this API).
 * Image parts are sent as their own message; cards go as one card (no carousels yet).
 * `subscribe` / `unsubscribe` only write `seq_subscriptions`; the Sequences owner sends the steps.
 * Real Meta testing (the follow check, private replies and public replies were only tested with stand-ins and the
