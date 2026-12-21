@@ -23,7 +23,7 @@ const DESIGN_JOURNALS = [
 const READER = 'node /tmp/claude-0/s/259802279181/scratchpad/probe/read-page.js'
 const role = args && args.role
 const lane = args && args.lane
-const TARGET = ROOT + '/target/' + (role === 'lane' ? 'lane-' + lane : role === 'swarm' ? 'overnight' : role)
+const TARGET = ROOT + '/target/' + (role === 'lane' ? 'lane-' + lane : (role === 'swarm' || role === 'polish' || role.startsWith('rest-')) ? 'overnight' : role)
 
 const CONTEXT = `You are part of the team building "Campaign HQ", a NEW standalone app in this repository under campaign-hq/: a private command center for one political campaign (the candidate, two agency founders, a staffer and teammates they invite) with a mirror of the campaign's ActBlue fundraising, a ManyChat-style Instagram and Facebook DM automation suite, a full financial dashboard, a schedule synced with the candidate's Google Calendar, and team chat, tasks and approvals. Rust (axum + SQLite) does the work; the screens are plain ES modules (Preact + htm) styled like an iOS 26 app (pastel, rounded, Liquid Glass on the navigation layer only, no decorative gradients). It is separate from the Euclidean desktop app that the repository's CLAUDE.md describes: never touch files outside campaign-hq/ unless your task says so. The CLAUDE.md working rules still apply to everything a person reads: plain English for beginners, sentence case, no em dashes, nothing sent or posted without a person.
 
@@ -455,6 +455,96 @@ Return the summary.`, { label: 'deploy-docs', phase: 'Finish', schema: BUILT, mo
 Return a short summary for the founders: what they can do today, what needs their accounts, and the next steps.`, { label: 'final', phase: 'Finish', model: 'opus', effort: 'high', schema: { type: 'object', properties: { summary: { type: 'string' }, tests: { type: 'string' }, next_steps: { type: 'array', items: { type: 'string' } } }, required: ['summary', 'tests', 'next_steps'] } })
 
   return { role, modules: w1, integrate: integ, audits: audits.map((a) => ({ verdict: a.verdict, count: a.findings.length })), fixes: fixAll, metaKit: metaKit && metaKit.summary, deploy: deploy && deploy.summary, final }
+}
+
+
+const POLISH = {
+  money: 'actblue, fundraising, finance, home, demo',
+  people: 'team, schedule, ai, settings pages',
+  messaging: 'channels, inbox, flows (and the flow builder), broadcasts, growth, the phone simulator',
+}
+
+async function restAudit() {
+  const audits = (await parallel([
+    () => agent(`${CONTEXT}
+
+# Your job: a security audit of the whole app before it holds real donor data on the internet
+
+Do not edit source files; use your scratchpad, run the server with sample data on port 4401. Inventory every route (read the code; script it) and call each one signed out, as a viewer, as staff and as the candidate; check webhooks (Meta signature, ActBlue basic auth), OAuth flows (state, PKCE, redirect handling), secrets at rest and in every reply, log line and event, the Content-Security-Policy and other headers, XSS through message text, names, CSV cells, flow text and calendar entries, SSRF through webhook action addresses, iCal addresses and anything else a person types, uploads, the data deletion callback, rate limits on sign-in and webhooks, session handling, the backup and export downloads, and anything one signed-out request could do to slow the server down. Report real problems with proof and fixes.`, { label: 'audit:security', phase: 'Review', schema: FINDINGS, model: 'opus', effort: 'xhigh' }),
+    () => agent(`${CONTEXT}
+
+# Your job: a product and design audit of the whole app, as the founders and the candidate will see it
+
+Do not edit source files; run the server with sample data on port 4402. Open every page (registry.js) at 1440, 834 and 390 px in light and dark and in the candidate's simple view; take screenshots and look at them. Report: dead controls; anything unfinished, inconsistent with the UI kit, cramped, clipped or slow; words a non-technical candidate would not understand; contrast under WCAG AA; what the founders asked for that is missing or weak (the founders' brief is in docs/UI-KIT.md: an iPhone-like app, pastel, rounded, Liquid Glass, Apple-style scroll motion, everything clickable; a full ActBlue mirror with charts and ref-code tracking; a ManyChat alternative with what its users love (docs/research/manychat-reviews.md and manychat-community.md); a full financial dashboard; a schedule linked with the candidate's Google Calendar; fully interactive between everyone on the team); performance (time to show Home with sample data, the inbox with 400 contacts, the flow builder with 150 nodes); and anything Meta's reviewers would object to (docs/research/meta-app-review.md). Rank by what matters most to the people using it, with concrete fixes.`, { label: 'audit:product', phase: 'Review', schema: FINDINGS, model: 'opus', effort: 'high' }),
+  ])).filter(Boolean)
+
+  const fixAll = await agent(`${CONTEXT}
+
+# Your job: fix everything the two whole-app audits found
+
+You may edit any file under campaign-hq/ (keep each module's tests and tests/e2e/all.mjs green; note cross-module changes in docs/INTEGRATION.md).
+The audits: ${JSON.stringify(audits.map((a) => ({ verdict: a.verdict, findings: a.findings, dead_controls: a.dead_controls || [] })))}
+Fix every critical, high and medium finding and the cheap low ones; say why for any you reject. Then run cargo test --workspace and tests/e2e/all.mjs against a fresh server with sample data and look at the screenshots of the pages you changed.
+${saveSteps('campaign-hq', 'fixes from the security and product audits')}
+Return what you fixed, what you rejected and the test results.`, { label: 'fix:audits', phase: 'Fix', schema: FIXED, model: 'opus', effort: 'high' })
+
+  const final = await agent(`${CONTEXT}
+
+# Your job: the final check and the hand-off to the founders
+
+1. "export CARGO_TARGET_DIR=${TARGET}; cargo build --workspace --release && cargo test --workspace". Run tests/e2e/all.mjs against the release server with sample data.
+2. Screenshots of Home, Fundraising, Finance, Inbox, the flow builder, Schedule and the welcome tour at 1440 and 390 px as JPEG under 250 KB each in campaign-hq/docs/design/final/.
+3. Make ARCHITECTURE.md and docs/UI-KIT.md true to the code. Write campaign-hq/docs/STATUS.md: what works, how each part was tested, what could not be tested here and why (real Meta, ActBlue, Google and Claude calls need the founders' accounts), known gaps, and the next steps in order.
+4. ${saveSteps('campaign-hq', 'final check and status')}
+Return a short summary for the founders: what they can do today, what needs their accounts, and the next steps.`, { label: 'final', phase: 'Finish', model: 'opus', effort: 'high', schema: { type: 'object', properties: { summary: { type: 'string' }, tests: { type: 'string' }, next_steps: { type: 'array', items: { type: 'string' } } }, required: ['summary', 'tests', 'next_steps'] } })
+
+  return { role, audits: audits.map((a) => ({ verdict: a.verdict, count: a.findings.length })), fixes: fixAll, final }
+}
+async function restDocs() {
+  const [metaKit, deploy] = await parallel([
+    () => agent(`${CONTEXT}
+
+# Your job: get the founder's Meta app review ready so submitting is copy and paste
+
+The founder has a verified Meta business account and will sign in and do the clicks himself; nothing is submitted for him. Read docs/research/meta-app-review.md and docs/research/meta-messaging-api.md and check anything uncertain on developers.facebook.com with the page reader. You may edit crates/channels, crates/server and the Meta card page, plus docs/meta-app-review/.
+Produce:
+1. docs/meta-app-review/README.md: the complete step-by-step path with today's screen names (create the app and pick the use cases, add Instagram and Messenger, webhooks, roles and test accounts, the app settings to fill, Standard versus Advanced Access and what works with each while waiting (what the founders can test with their own accounts before approval), business verification, the review submission, timelines, what to do after a rejection).
+2. docs/meta-app-review/submission.md: for each permission requested, the use-case description, the reviewer's step-by-step instructions and the screencast notes, truthful to exactly what the app does (keyword and comment flows, the team inbox, broadcasts only inside the messaging window, opt-out, human handoff, data deletion).
+3. docs/meta-app-review/screencast.md: the shot list and narration, and tests/e2e/meta-screencast.mjs, which records the in-app part as a video with Playwright's recordVideo (connecting, building a comment-to-DM flow, the inbox, opt-out, data deletion) so the founder only adds the part filmed on a phone.
+4. Legal pages served by the app at /legal/privacy, /legal/terms and /legal/data-deletion, filled from the campaign settings (committee name, contact email, mailing address), in plain English, truthful about exactly what the app stores and why, how long, who sees it and how to delete it; admins see a "Have your lawyer review this" note in Settings.
+5. In the app, on the Meta card: a "Getting approved" checklist with copy buttons for every text and the exact addresses to paste (privacy policy, terms, data deletion callback, deauthorize callback, webhook, OAuth redirect), each marked done when the app can tell.
+6. A 1024 x 1024 app icon PNG for Meta in docs/meta-app-review/assets/.
+Run the screencast script once and check the video. ${saveSteps('campaign-hq/docs/meta-app-review campaign-hq/crates/channels campaign-hq/crates/server campaign-hq/web campaign-hq/tests/e2e/meta-screencast.mjs', 'Meta app review kit, legal pages and the Getting approved checklist')}
+Return the summary.`, { label: 'meta-review-kit', phase: 'Finish', schema: BUILT, model: 'opus', effort: 'high' }),
+    () => agent(`${CONTEXT}
+
+# Your job: make it easy for the founders to run Campaign HQ for real
+
+Read docs/research/stack-and-hosting.md. You own campaign-hq/deploy/, campaign-hq/README.md, campaign-hq/Start Campaign HQ.bat, campaign-hq/.gitattributes and, as the one file outside campaign-hq/, .github/workflows/campaign-hq.yml.
+1. deploy/Dockerfile (multi-stage, small, runs as a non-root user, the data folder as a volume), deploy/fly.toml.example with deploy/FLY.md, deploy/VPS.md (a systemd unit, Caddy for HTTPS, Litestream backups to object storage), deploy/HOME-PC.md (Cloudflare Tunnel), each a short numbered list in plain English following the research's recommendation and prices.
+2. .github/workflows/campaign-hq.yml: on pushes that touch campaign-hq/, build and test on Linux and build release binaries for Windows, macOS and Linux as downloadable artifacts.
+3. "Start Campaign HQ.bat" in campaign-hq/ (Windows line endings: add a .gitattributes rule "*.bat -text" and write the file with CRLF) that starts the server from the downloaded binary and opens the browser.
+4. campaign-hq/README.md for the founders, in plain English: what it is and the four pillars; how to get it running (hosted recommended, with the monthly cost); how to set it up on the candidate's computer over TeamViewer (open the address in Edge or Chrome, Install as an app, sign in with the one-time link, turn on the simple view); how to connect ActBlue, Meta (pointing to docs/meta-app-review/), Google Calendar and Claude, each a short numbered list pointing to the in-app cards; what it costs each month; where the research lives.
+5. Build the Docker image if docker is available, else check the Dockerfile carefully and say so; try a Windows build here if mingw-w64 installs with apt (target x86_64-pc-windows-gnu), else leave it to the workflow and say so.
+${saveSteps('campaign-hq/deploy campaign-hq/README.md "campaign-hq/Start Campaign HQ.bat" campaign-hq/.gitattributes .github/workflows/campaign-hq.yml', 'deployment recipes, Windows launcher and the founders\' guide')}
+Return the summary.`, { label: 'deploy-docs', phase: 'Finish', schema: BUILT, model: 'opus', effort: 'high' }),
+  ])
+
+  return { role, metaKit: metaKit && metaKit.summary, deploy: deploy && deploy.summary }
+}
+if (role === 'rest-audit') return await restAudit()
+if (role === 'rest-docs') return await restDocs()
+if (role === 'polish') {
+  const area = POLISH[lane]
+  return await agent(`${CONTEXT}
+
+# Your job: finish and polish one area of the app (${area})
+Every module is built and joined into one program (read docs/INTEGRATION.md, RESUME.md and the README of each crate in your area, especially their "not done" and "needs" notes). Other builders are working at the same time: a security audit and its fixes, the Meta review kit and deployment, and two other polish builders on the other areas. Touch only the crates and pages of your area (plus shared kit files only for a one-line fix you note in your summary).
+1. Start the real server with sample data (HQ_PORT=${lane === 'money' ? 4411 : lane === 'people' ? 4412 : 4413} HQ_DEMO=1 cargo run -p hq-server; use the one-time owner link it prints) and use every screen in your area like a campaign staffer would, at 1440 and 390 px, in a real browser.
+2. Fix everything that is broken, confusing, unfinished or ugly: dead buttons, empty states with no next step, missing "not done" features that a campaign would expect, slow pages, layout glitches, unclear words. The app is light mode only now (dark mode was removed on purpose; do not add it back). Keep the Pastel rooms look; no decorative gradients, glow or sparkle icons; selections should move smoothly.
+3. Keep every module's cargo tests and tests/e2e scripts green; add tests for what you add.
+4. ${saveSteps('campaign-hq/crates campaign-hq/web campaign-hq/tests', 'polish: ' + lane)} Only add files of your own area (list them explicitly, never whole folders that other builders also change).
+Return what you fixed and added, and what is still missing.`, { label: 'polish:' + lane, phase: 'Build', model: 'opus', effort: 'high', schema: BUILT })
 }
 
 if (role === 'finisher') {
