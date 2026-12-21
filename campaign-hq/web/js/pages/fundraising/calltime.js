@@ -137,17 +137,17 @@ function Pledges() {
   const q = useApi('/api/fundraising/calltime/pledges', { params: { status }, live: LIVE });
   const items = (q.data && q.data.items) || [];
   const change = async (p, st, msg) => { await api.patch(`/api/fundraising/calltime/pledges/${p.id}`, { status: st }); toast(msg); q.reload(); };
-  return html`<${Section} title="Promises" subtitle="Each promise is marked kept when a gift from that person arrives"
+  return html`<${Section} class="fr-wrap-head" title="Promises" subtitle="Each promise is marked kept when a gift from that person arrives"
     action=${html`<${Segmented} size="sm" value=${status} onChange=${setStatus} label="Show" options=${[
       { value: 'open', label: 'Waiting' }, { value: 'fulfilled', label: 'Kept' }, { value: 'lapsed', label: 'Written off' }, { value: 'all', label: 'All' },
     ]} />`}>
     <${Card} flush>
       ${q.loading && !q.data ? html`<div class="fr-pad"><${Skeleton} lines=${4} /></div>` : items.length === 0
         ? html`<${EmptyState} icon="handshake" title=${status === 'open' ? 'No promises waiting' : 'Nothing here'}>${status === 'open' ? 'When someone promises on a call, it shows here until the gift arrives.' : ''}<//>`
-        : html`<${List} inset=${false}>${items.map((p) => html`<${ListRow} key=${p.id} title=${`${p.name}: ${money(p.amount_cents)}`}
+        : html`<${List} inset=${false}>${items.map((p) => html`<${ListRow} key=${p.id} title=${p.name}
             href=${p.donor_id ? `/fundraising/donors/${p.donor_id}` : undefined}
-            subtitle=${p.status === 'fulfilled' ? `Promised ${date(p.pledged_at)}. ${money(p.received_cents)} arrived ${date(p.received_at)}.`
-              : `Promised ${date(p.pledged_at)}${p.due_date ? `, due ${date(p.due_date)}` : ''}${p.notes ? `. ${p.notes}` : ''}`}
+            subtitle=${p.status === 'fulfilled' ? `${money(p.amount_cents)} promised ${date(p.pledged_at)}. ${money(p.received_cents)} arrived ${date(p.received_at)}.`
+              : `${money(p.amount_cents)} promised ${date(p.pledged_at)}${p.due_date ? `, due ${date(p.due_date)}` : ''}${p.notes ? `. ${p.notes}` : ''}`}
             trailing=${p.status === 'open' ? html`<${Menu} label=${`Options for ${p.name}'s promise`} align="end" trigger=${html`<${Button} size="sm" iconRight="chevron-down">Change<//>`}
                 items=${[{ label: 'Write it off', icon: 'circle-x', onClick: () => change(p, 'lapsed', 'Promise written off.') }, { label: 'Cancel it', icon: 'x', onClick: () => change(p, 'cancelled', 'Promise cancelled.') }]} />`
               : p.status === 'fulfilled' ? html`<${Badge} tone="good">Kept<//>`

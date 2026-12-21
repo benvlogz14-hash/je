@@ -39,7 +39,8 @@ export default function CallSheetPage() {
   const route = useRoute();
   const id = route.params.id;
   const phone = usePhone();
-  const q = useApi(`/api/fundraising/calltime/sheets/${encodeURIComponent(id)}`, { live: LIVE });
+  const [gone, setGone] = useState(false); // being deleted: stop reloading it
+  const q = useApi(`/api/fundraising/calltime/sheets/${encodeURIComponent(id)}`, { live: LIVE, skip: gone });
   const [mode, setMode] = useState('one');
   const [cur, setCur] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -70,7 +71,7 @@ export default function CallSheetPage() {
     { label: 'Rename the list', icon: 'pencil', onClick: async () => { const n = await prompt({ title: 'Rename the list', label: 'Name', value: d.sheet.name, confirmLabel: 'Rename' }); if (n && n.trim()) { await api.patch(`/api/fundraising/calltime/sheets/${id}`, { name: n.trim() }); q.reload(); } } },
     { label: 'Add someone', icon: 'user-plus', onClick: () => setAdding(true) },
     { label: d.sheet.archived ? 'Bring the list back' : 'Put the list away', icon: 'archive', onClick: async () => { await api.patch(`/api/fundraising/calltime/sheets/${id}`, { archived: !d.sheet.archived }); toast(d.sheet.archived ? 'List brought back.' : 'List put away.'); q.reload(); } },
-    { label: 'Delete the list', icon: 'trash-2', danger: true, onClick: async () => { if (await confirm({ title: `Delete "${d.sheet.name}"?`, body: 'Promises stay on the promises list.', confirmLabel: 'Delete list', danger: true })) { await api.del(`/api/fundraising/calltime/sheets/${id}`); navigate('/fundraising/calltime'); } } },
+    { label: 'Delete the list', icon: 'trash-2', danger: true, onClick: async () => { if (await confirm({ title: `Delete "${d.sheet.name}"?`, body: 'Promises stay on the promises list.', confirmLabel: 'Delete list', danger: true })) { setGone(true); try { await api.del(`/api/fundraising/calltime/sheets/${id}`); } catch (e) { setGone(false); throw e; } navigate('/fundraising/calltime'); } } },
   ];
   return html`<${Page} title=${d.sheet.name} back=${back} subtitle=${`${done} of ${plural(items.length, 'person', 'people')} called`}
     ...${headBits(phone, html`
@@ -94,7 +95,7 @@ export default function CallSheetPage() {
                 <${Stat} label="Promised" value=${money(d.stats.pledged_cents)} />
                 <${Stat} label="Arrived" value=${money(d.stats.raised_cents)} />
               <//>
-              <p class="fr-small">${d.stats.raised_per_hour_cents !== null ? `${money(d.stats.raised_per_hour_cents)} raised per hour on the phone. ` : ''}${d.stats.hours ? `${d.stats.hours.toFixed(1)} hours so far.` : 'Start the clock to count your time.'}</p>
+              <p class="fr-small">${d.stats.raised_per_hour_cents !== null ? `${money(d.stats.raised_per_hour_cents)} raised per hour on the phone. ` : ''}${d.stats.hours ? `${d.stats.hours.toFixed(1)} hours so far.` : clock.running ? 'The clock is running.' : 'Start the clock to count your time.'}</p>
             <//>
             <${Card} title="Up next" flush>
               <div class="fr-queue"><${List} inset=${false}>${items.map((i, j) => html`<${ListRow} key=${i.id} title=${i.name} selected=${j === idx}
@@ -178,7 +179,7 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
         <${Button} variant="primary" icon="check" loading=${busy === 'pledged'} disabled=${!amount || amount < 100} onClick=${() => record('pledged')}>Save the promise<//>
         <${Button} variant="ghost" onClick=${() => setPledging(false)}>Cancel<//>
       </div>`}
-      <div class="fr-form__row">
+      <div class="fr-form__row fr-notes-row">
         <${Field} label="Notes"><${Textarea} value=${notes} rows=${3} onInput=${setNotes} placeholder="What did they say?" /><//>
         <${Field} label="Call back on" optional><${DateInput} value=${follow} onChange=${(v) => setFollow(v || '')} /><//>
       </div>

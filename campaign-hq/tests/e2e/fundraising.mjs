@@ -281,6 +281,7 @@ async function main() {
     await settle(page, 600);
     await sheet.getByRole('button', { name: /Make the list/ }).click();
     await page.waitForURL(/\/fundraising\/calltime\/[a-z]+_/, { timeout: 8000 }).catch(() => fail('did not open the new list'));
+    const listUrl = new URL(page.url()).pathname;
     await settle(page);
     await expectVisible(page.getByRole('heading', { name: listName }), 'the new list opens', 'the new list did not open');
     await expectVisible(watcher.getByText(listName), 'the new list shows live for someone else', 'the list did not show live', 8000);
@@ -301,7 +302,7 @@ async function main() {
     await page.goto(`${BASE}/fundraising/calltime`);
     await settle(page);
     await expectVisible(page.getByText('$250').first(), 'the promise is on the promises list', 'the promise was not listed');
-    const sheetUrl = await page.getByText(listName).first().evaluate((el) => (el.closest('a') ? el.closest('a').getAttribute('href') : null));
+    const sheetUrl = listUrl.startsWith('/fundraising/calltime/') ? listUrl : null;
     const phone = await open('candidate', 390, sheetUrl || '/fundraising/calltime');
     await noOverflow(phone, 'a call list at 390px');
     await phone.screenshot({ path: join(SHOTS, 'call-list-390.png'), fullPage: true });
@@ -309,6 +310,8 @@ async function main() {
     if (sheetUrl) {
       await page.goto(BASE + sheetUrl);
       await settle(page);
+      // A live reload already on its way when the list is deleted may come back "not found"; the page has moved on by then.
+      page.allowed.push({ path: `/api/fundraising/calltime/sheets/${sheetUrl.split('/').pop()}`, status: 404 });
       await page.getByRole('button', { name: 'List options' }).first().click();
       await page.getByRole('menuitem', { name: 'Delete the list' }).click();
       await confirmBox(page).getByRole('button', { name: 'Delete list' }).click();

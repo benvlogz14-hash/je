@@ -116,3 +116,15 @@
 /* Phones: the page's own controls sit in a row under the title */
 .fr-headbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fr-headbar > * { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 639px) {
+  .fr-wrap-head .hq-section__head { flex-wrap: wrap; }
+  .fr-wrap-head .hq-section__titles { flex: 1 1 100%; }
+}
+
+/* Outcome buttons keep their whole words: they wrap instead of being cut off */
+.fr-outcomes .hq-btn { height: auto; white-space: normal; padding-block: 10px; }
+.fr-outcomes .hq-btn__label { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.2; }
+@media (max-width: 639px) {
+  .fr-notes-row { grid-template-columns: minmax(0, 1fr); }
+  .fr-outcomes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
