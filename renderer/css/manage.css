@@ -388,14 +388,19 @@ html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; 
 .stk-papers button.on { box-shadow: 0 0 0 2px var(--ink); }
 .stk-papers .p-yellow { --paper: #fff59a; } .stk-papers .p-pink { --paper: #ffd3e2; } .stk-papers .p-blue { --paper: #cfe8ff; } .stk-papers .p-green { --paper: #d4f5c9; } .stk-papers .p-purple { --paper: #e6dcff; } .stk-papers .p-orange { --paper: #ffe0c2; } .stk-papers .p-white { --paper: #fffdf7; }
 .stk-bar { display: flex; gap: 16px; align-items: center; font-size: var(--fs-sm); margin-bottom: 14px; }
-.stk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 26px 22px; padding: 6px 4px 40px; }
-.sticky.on-board { position: relative; left: auto; top: auto; z-index: auto; width: auto; height: 270px; resize: none; animation: none; transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease, box-shadow .15s ease; }
-.sticky.on-board:hover, .sticky.on-board:focus-within { transform: rotate(0deg) translateY(-3px); box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 16px 32px -8px rgba(0,0,0,.3); }
-.sticky.on-board.up .sticky-name { font-size: 12px; opacity: .6; }
-.sticky-bar .stk-on { opacity: 1; }
-.stk-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed rgba(0,0,0,.15); cursor: pointer; font: 700 18px "Kalam", cursive; color: var(--ink-p); opacity: .7; --tilt: 0deg; }
-.stk-add span { font-size: 44px; line-height: 1; }
-.stk-add:hover { opacity: 1; }
+.stk-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.stk-search { flex: 1 1 220px; max-width: 420px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line, rgba(0,0,0,.1)); background: var(--surface); color: var(--ink); font: inherit; }
+.stk-empty { padding: 50px 0; text-align: center; color: var(--ink-2); }
+.stk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 4px 0 40px; }
+.sticky.stk-item { position: relative; left: auto; top: auto; z-index: auto; width: auto; height: 150px; resize: none; animation: none; display: flex; flex-direction: column; padding: 0 14px 12px; cursor: pointer; border-top: 6px solid var(--edge); overflow: hidden; transition: transform .12s ease, box-shadow .12s ease; }
+.sticky.stk-item:hover, .sticky.stk-item:focus-visible { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(0,0,0,.1), 0 12px 26px -8px rgba(0,0,0,.28); outline: none; }
+.stk-item-top { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-p); opacity: .7; min-height: 30px; }
+.stk-item-top button { border: 0; background: transparent; cursor: pointer; width: 26px; height: 26px; border-radius: 6px; color: var(--ink-p); opacity: 0; font-size: 13px; }
+.stk-item:hover .stk-item-top button, .stk-item:focus-within .stk-item-top button { opacity: .8; }
+.stk-item-top button:hover { background: rgba(0,0,0,.08); opacity: 1; }
+.sticky.stk-item.is-open .stk-item-top span { font-weight: 700; opacity: 1; }
+.stk-item b { color: var(--ink-p); font-size: 15px; margin-bottom: 2px; }
+.stk-item p { margin: 0; color: var(--ink-p); font-size: 14px; line-height: 1.45; white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
 
 /* Sticky textures: lined (default), wool (a fuzzy, speckled felt drawn in code: fine dark grain plus soft light fibres),
    photo (Ryan's picture in grey, tinted by the paper colour), plain. Any colour: .p-custom gets its colours inline. */

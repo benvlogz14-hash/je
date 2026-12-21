@@ -59,23 +59,35 @@ export function NotepadDock() {
   const place = (id, patch) => setWhere((w) => { const n = { ...w, [id]: { ...(w[id] || {}), ...patch } }; keep(n); return n; });
   const make = async (o = {}) => {
     const count = (data || []).length;
-    const n = await api.post('/api/notes', { title: o.title || '', body: o.body || '', sticky: true, paper: o.paper || PAPERS[count % 5][0] });
-    place(n.id, { x: Math.max(16, innerWidth - 330 - (count % 6) * 28), y: 90 + (count % 6) * 28, w: 280, h: 300 });
-    setTop(n.id); reload();
+    let paper = o.paper, texture = o.texture;
+    try { paper = paper || localStorage.getItem('eu.stickyPaper') || 'yellow'; texture = texture || localStorage.getItem('eu.stickyTex') || 'lined'; } catch { paper = paper || 'yellow'; }
+    const n = await api.post('/api/notes', { title: o.title || '', body: o.body || '', sticky: true, paper, texture });
+    place(n.id, { x: Math.max(16, innerWidth - 330 - (count % 6) * 28), y: 190 + (count % 6) * 28, w: 280, h: 300, fold: false });
+    fresh.current = n.id; setTop(n.id); reload();
   };
+  const fresh = useRef(null);
+  // The Sticky notes page opens one: put it on the screen (if it isn't), bring it to the front and back into view.
+  useEffect(() => {
+    const open = (e) => { const id = e.detail; const w = where[id];
+      if (!w || w.x > innerWidth - 80 || w.y > innerHeight - 40) place(id, { x: Math.max(16, innerWidth / 2 - 140), y: 120, w: w?.w || 280, h: w?.h || 300, fold: false });
+      else if (w.fold) place(id, { fold: false });
+      setTop(id); };
+    addEventListener('eu:sticky-open', open); return () => removeEventListener('eu:sticky-open', open);
+  }, [where]);
   useEffect(() => {
     opener = make;
     const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); make(); } };
     addEventListener('keydown', k);
     return () => { opener = null; removeEventListener('keydown', k); };
   }, [data?.length]);
-  return html`${(data || []).map((n, i) => html`<${Sticky} key=${n.id} note=${n} at=${where[n.id] || { x: Math.max(16, innerWidth - 330 - i * 28), y: 90 + i * 28, w: 280, h: 300 }} place=${(p) => place(n.id, p)} front=${top === n.id} raise=${() => setTop(n.id)} onNew=${() => make({ paper: n.paper })} reload=${reload} />`)}`;
+  return html`${(data || []).map((n, i) => html`<${Sticky} key=${n.id} note=${n} at=${where[n.id] || { x: Math.max(16, innerWidth - 330 - i * 28), y: 90 + i * 28, w: 280, h: 300 }} place=${(p) => place(n.id, p)} front=${top === n.id} focus=${fresh.current === n.id} raise=${() => setTop(n.id)} onNew=${() => make({ paper: n.paper })} reload=${reload} />`)}`;
 }
 
-function Sticky({ note, at, place, front, raise, onNew, reload }) {
+function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
   const [n, setN] = useState(note); const [colors, setColors] = useState(false); const [saved, setSaved] = useState('');
   const timer = useRef(null); const box = useRef(null); const pending = useRef({});
   useEffect(() => { if (!Object.keys(pending.current).length) setN(note); }, [note.updatedAt]);
+  useEffect(() => { if (focus) box.current?.querySelector('.sticky-body')?.focus(); }, []);
   const save = (patch, now = false) => {
     setN((c) => ({ ...c, ...patch })); Object.assign(pending.current, patch); setSaved('…');
     clearTimeout(timer.current);
@@ -89,7 +101,10 @@ function Sticky({ note, at, place, front, raise, onNew, reload }) {
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };
   const resized = () => { const r = box.current?.getBoundingClientRect(); if (r && !at.fold && (Math.abs((at.w || 280) - r.width) > 2 || Math.abs((at.h || 300) - r.height) > 2)) place({ w: Math.round(r.width), h: Math.round(r.height) }); };
-  const off = () => { clearTimeout(timer.current); const p = { ...pending.current, sticky: false }; pending.current = {}; api.patch(`/api/notes/${note.id}`, p).then(reload); };
+  const off = () => { clearTimeout(timer.current); const p = { ...pending.current, sticky: false }; pending.current = {};
+    const cur = { ...n, ...p };
+    if (!(cur.title || '').trim() && !(cur.body || '').trim()) return api.del(`/api/notes/${note.id}?forever=1`).then(reload);
+    api.patch(`/api/notes/${note.id}`, p).then(reload); };
   const look = paperLook(n);
   return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
     <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
@@ -99,10 +114,10 @@ function Sticky({ note, at, place, front, raise, onNew, reload }) {
       <button title="Colour and texture" onClick=${() => setColors(!colors)}>●</button>
       <button title="Open in Notes" onClick=${() => navigate(`/notes?note=${note.id}`)}>↗</button>
       <button title=${at.fold ? 'Unfold' : 'Fold'} onClick=${() => place({ fold: !at.fold })}>${at.fold ? '▾' : '–'}</button>
-      <button title="Take it off the screen (it stays in Notes)" onClick=${off}>×</button>
+      <button title="Close (it stays in your Sticky notes list)" onClick=${off}>×</button>
     </div>
     ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
-    ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title" onInput=${(e) => save({ title: e.target.value })} />
-      <textarea class="sticky-body" value=${n.body || ''} placeholder="Write here…" onInput=${(e) => save({ body: e.target.value })} />`}
+    ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title (optional)" onInput=${(e) => save({ title: e.target.value })} />
+      <textarea class="sticky-body" value=${n.body || ''} placeholder="Take a note…" onInput=${(e) => save({ body: e.target.value })} />`}
   </div>`;
 }
