@@ -593,6 +593,11 @@ fn flows(rng: &mut Rng, cx: &Ctx, seq_volunteer: &str) -> Vec<FlowDef> {
         vec![
             ("keyword", json!({ "match": "contains", "keywords": ["VOLUNTEER", "HELP OUT"], "exclude": ["STOP"] }), None),
             ("ice_breaker", json!({ "question": "How can I volunteer?" }), ig.clone()),
+            // Comment VOLUNTEER on any post (the phone simulator's canvass post says to) and the sign-up starts by DM.
+            ("comment", json!({
+                "posts": "any", "match": "contains", "keywords": ["VOLUNTEER"], "exclude": ["STOP"],
+                "once_per_person": true, "public_replies": ["Sent you a message!", "Check your DMs!", "Thank you! Look in your messages."]
+            }), None),
         ],
     );
     def(
@@ -624,7 +629,7 @@ fn flows(rng: &mut Rng, cx: &Ctx, seq_volunteer: &str) -> Vec<FlowDef> {
         ]),
         vec![
             ("comment", json!({
-                "posts": ["sim_post_103", "sim_fbpost_203"], "match": "contains", "keywords": ["PLAN"], "exclude": [],
+                "posts": ["sim_post_103", "sim_fbpost_203", "sim_post_schools"], "match": "contains", "keywords": ["PLAN"], "exclude": [],
                 "once_per_person": true, "public_replies": ["Check your messages!", "Just sent it to you.", "On its way to your inbox."]
             }), None),
         ],

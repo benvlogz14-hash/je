@@ -3,7 +3,7 @@
 //
 //   cd campaign-hq
 //   export CARGO_TARGET_DIR=$PWD/target/overnight
-//   HQ_PORT=4314 HQ_DEMO=1 cargo run -p hq-channels --example dev     # in another terminal
+//   HQ_PORT=4314 HQ_DEMO=1 cargo run -p hq-channels --example channels-dev     # in another terminal
 //   node tests/e2e/channels.mjs                                        # HQ_E2E_URL overrides the address
 //
 // The dev server adds a small sample bot that stands in for the Flows module (comment TOWNHALL, say hi, mention the

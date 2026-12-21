@@ -931,3 +931,20 @@ async fn builder_lookups() {
     let (st, _) = app.as_role(Role::Candidate).get("/api/flows/lookups").await;
     assert_eq!(st, 200);
 }
+
+/// A flow published without a saved version row (the sample campaign, growth tools) still runs: its published graph
+/// stands in for that version.
+#[tokio::test]
+async fn published_graph_stands_in_for_a_missing_version_row() {
+    let app = hq_devkit::test::app(vec![hq_flows::module()]).await;
+    let c = app.state.db.conn().unwrap();
+    let graph = serde_json::json!({ "start": "n1", "nodes": [{ "id": "n1", "type": "end", "x": 0, "y": 0, "title": "Done", "data": {} }], "edges": [] });
+    c.execute(
+        "INSERT INTO flow_flows (id, name, status, graph_json, published_json, version, created_at, updated_at)
+         VALUES ('flw_x', 'X', 'live', ?1, ?1, 3, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        [graph.to_string()],
+    )
+    .unwrap();
+    assert!(hq_flows::engine::load_graph(&c, "flw_x", 3).unwrap().is_some());
+    assert!(hq_flows::engine::load_graph(&c, "flw_x", 2).unwrap().is_none());
+}

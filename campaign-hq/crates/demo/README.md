@@ -12,7 +12,7 @@ person is in it.
 
 ```
 export CARGO_TARGET_DIR=$PWD/target/overnight
-HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example dev        (in campaign-hq/)
+HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example demo-dev        (in campaign-hq/)
 ```
 
 The log prints `/dev/login?as=owner|admin|staff|candidate|viewer` and a one-time sign-in link for each sample person.

@@ -23,6 +23,7 @@ pub fn module() -> ModuleDef {
 /// Mounted at `/api/growth`, for signed-in people only.
 pub fn routes() -> Router<AppState> {
     Router::new()
+        .route("/", get(list))
         .route("/tools", get(list).post(create))
         .route("/tools/{id}", get(detail).patch(update).delete(remove))
         .route("/tools/{id}/qr.svg", get(qr_svg))

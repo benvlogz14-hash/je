@@ -149,11 +149,20 @@ function GoalCard({ goal, canEdit, big }) {
 }
 
 function BankStat({ bank }) {
-  if (!bank || !bank.has_data) {
+  // The bank number is Finance's own figure (GET /api/finance/summary, cash_on_hand_cents), so Home and Finance always
+  // agree. Home's own sum is only the fallback while Finance has not answered or this person may not see money.
+  const session = useSession();
+  const canMoney = session.can('view_money');
+  const fin = useApi(canMoney ? '/api/finance/summary' : null, { skip: !canMoney, quiet: true, live: ['finance.*', 'actblue.*'] });
+  const cash = fin.data && typeof fin.data.cash_on_hand_cents === 'number' ? fin.data.cash_on_hand_cents : null;
+  if (cash === null && (!bank || !bank.has_data)) {
     return html`<${Stat} icon="landmark" tone="sage" label="Money in the bank" value="Not set up" sub="Add the bank account on Finance" href="/finance" />`;
   }
-  return html`<${Stat} icon="landmark" tone="sage" label="Money in the bank" value=${money(bank.cash_on_hand_cents)}
-    sub=${bank.updated_at ? `Updated ${relTime(bank.updated_at)}` : 'From the ledger'} href="/finance" />`;
+  const sub = cash !== null
+    ? (fin.data.runway_days != null ? `About ${plural(Math.round(fin.data.runway_days / 7), 'week')} of spending left` : 'From Finance')
+    : (bank.updated_at ? `Updated ${relTime(bank.updated_at)}` : 'From the ledger');
+  return html`<${Stat} icon="landmark" tone="sage" label="Money in the bank" value=${money(cash !== null ? cash : bank.cash_on_hand_cents)}
+    sub=${sub} href="/finance" />`;
 }
 
 function PerDay({ days, goal }) {

@@ -155,6 +155,19 @@ pub fn load_graph(c: &Connection, flow_id: &str, version: i64) -> Result<Option<
             |r| r.get(0),
         )
         .optional()?;
+    // Flows published outside the builder (the sample campaign, growth tools) may have no saved version row yet: the
+    // flow's own published graph is that version.
+    let raw = match raw {
+        Some(r) => Some(r),
+        None => c
+            .query_row(
+                "SELECT published_json FROM flow_flows WHERE id = ?1 AND version = ?2",
+                params![flow_id, version],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten(),
+    };
     Ok(raw.and_then(|s| serde_json::from_str(&s).ok()))
 }
 

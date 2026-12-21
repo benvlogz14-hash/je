@@ -997,6 +997,7 @@ dependencies = [
  "hq-broadcasts",
  "hq-channels",
  "hq-core",
+ "hq-demo",
  "hq-devkit",
  "hq-finance",
  "hq-flows",

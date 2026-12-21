@@ -19,8 +19,22 @@ pub fn register(r: &mut JobRegistry) {
     r.on("broadcasts.batch", |state: AppState, job: Job| async move { batch(&state, job.payload["id"].as_str().unwrap_or("")).await });
     r.on("broadcasts.approved", |state: AppState, job: Job| async move { approved(&state, &job.payload).await });
     r.on("broadcasts.declined", |state: AppState, job: Job| async move { declined(&state, &job.payload).await });
+    // Older names for the same decisions (approvals made before the names settled carry `broadcast_id`).
+    r.on("broadcasts.send", |state: AppState, job: Job| async move { approved(&state, &legacy(&job.payload)).await });
+    r.on("broadcasts.cancel", |state: AppState, job: Job| async move { declined(&state, &legacy(&job.payload)).await });
     r.on("broadcasts.stats", |state: AppState, _job: Job| async move { refresh_recent(&state).await });
     r.every("broadcasts.stats", Duration::from_secs(10 * 60));
+}
+
+/// `{ broadcast_id, approval_id, .. }` as `{ id, approval_id, .. }`.
+fn legacy(p: &Value) -> Value {
+    let mut v = p.clone();
+    if v.get("id").and_then(|x| x.as_str()).is_none() {
+        if let Some(b) = p.get("broadcast_id").cloned() {
+            v["id"] = b;
+        }
+    }
+    v
 }
 
 /// Marks a draft (or an approved one) scheduled, or starts it now when it has no time or the time has passed.

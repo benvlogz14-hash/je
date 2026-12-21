@@ -12,6 +12,7 @@ fn opts(dir: &std::path::Path) -> Options {
         bind: "127.0.0.1".into(),
         public_url: None,
         dev: false,
+        demo: false,
         web_dir: None,
     }
 }
@@ -134,14 +135,36 @@ async fn every_module_is_mounted_behind_sign_in() {
             "home"
         ]
     );
-    for name in names {
-        let path = format!("/api/{name}/ping");
-        let (s, _, _) = get(&router, &path, None).await;
+    // One read-only address per module: refused without sign-in, answered for the owner.
+    let probes = [
+        ("team", "/api/team/approvals/count"),
+        ("actblue", "/api/actblue/status"),
+        ("fundraising", "/api/fundraising/summary"),
+        ("finance", "/api/finance/periods"),
+        ("channels", "/api/channels"),
+        ("inbox", "/api/inbox/summary"),
+        ("flows", "/api/flows"),
+        ("broadcasts", "/api/broadcasts"),
+        ("growth", "/api/growth/tools"),
+        ("schedule", "/api/schedule/events"),
+        ("ai", "/api/ai/status"),
+        ("home", "/api/home/overview"),
+    ];
+    let owner = people
+        .iter()
+        .find(|u| u.role == hq_core::Role::Owner)
+        .unwrap();
+    let owner_token = {
+        let c = state.db.conn().unwrap();
+        hq_core::auth::create_session(&c, &owner.id, None, None).unwrap()
+    };
+    assert_eq!(probes.len(), names.len());
+    for (name, path) in probes {
+        assert!(names.contains(&name), "{name}");
+        let (s, _, _) = get(&router, path, None).await;
         assert_eq!(s, 401, "{path}");
-        let (s, _, body) = get(&router, &path, Some(&token)).await;
-        assert_eq!(s, 200, "{path}");
-        let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(v, serde_json::json!({ "module": name, "ok": true }));
+        let (s, _, body) = get(&router, path, Some(&owner_token)).await;
+        assert_eq!(s, 200, "{path}: {}", String::from_utf8_lossy(&body));
     }
     // An address under /api that nothing answers is a JSON 404, never the app shell.
     let (s, _, body) = get(&router, "/api/finance/nothing-here", Some(&token)).await;
@@ -252,4 +275,23 @@ async fn https_public_address_and_dev_mode() {
         cookie.contains("HttpOnly") && cookie.contains("SameSite=Lax") && cookie.contains("Secure"),
         "{cookie}"
     );
+}
+
+#[test]
+fn demo_flag_and_env() {
+    let none = |_: &str| None;
+    assert!(!parse_args(&[], none).unwrap().demo);
+    assert!(parse_args(&["--demo".to_string()], none).unwrap().demo);
+    let env = |k: &str| (k == "HQ_DEMO").then(|| "1".to_string());
+    assert!(parse_args(&[], env).unwrap().demo);
+}
+
+#[tokio::test]
+async fn demo_seed_gives_sign_in_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _router) = build(&opts(dir.path())).await.unwrap();
+    let links = hq_server::seed_demo(&state).await.unwrap();
+    assert!(links.iter().any(|(role, _, url)| role == "owner" && url.contains("/")));
+    let name = hq_core::Campaign::load(&state).await.unwrap().name;
+    assert_eq!(name, "Jane Doe for State Senate");
 }

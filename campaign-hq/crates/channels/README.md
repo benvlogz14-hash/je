@@ -100,7 +100,7 @@ so the simulator answers TOWNHALL / VOLUNTEER comments, "hi", quick replies and
 story mentions. Run it with:
 
 ```
-HQ_PORT=4314 HQ_DEMO=1 cargo run -p hq-channels --example dev
+HQ_PORT=4314 HQ_DEMO=1 cargo run -p hq-channels --example channels-dev
 ```
 
 then open `http://localhost:4314/dev/login?as=owner` and go to `/simulator`.

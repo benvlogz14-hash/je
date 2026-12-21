@@ -1,0 +1,99 @@
+# Campaign HQ as one program
+
+Every module was built on its own, in parallel. This note records what was joined up so they run together as one
+server, how to start the demo, and what is still rough.
+
+## Start the demo
+
+```
+cd campaign-hq
+export CARGO_TARGET_DIR=$PWD/target/overnight
+HQ_PORT=4300 HQ_DEMO=1 cargo run -p hq-server
+```
+
+(`--demo` does the same as `HQ_DEMO=1`: `cargo run -p hq-server -- --demo --port 4300`.) The server fills the data
+folder (`./data` unless `HQ_DATA` or `--data` says otherwise) with the made-up "Jane Doe for State Senate" campaign and
+prints a one-time sign-in link for each sample person (owner, admin, staff, candidate, viewer). Each link works once,
+for 24 hours; the page asks for one press of Sign in. Starting again with the demo on replaces the sample rows with
+fresh ones dated from today; rows people added stay. Nothing sends real messages: the sample channels are the built-in
+phone simulator (`/simulator`).
+
+## What changed
+
+Server (`crates/server`)
+- `--demo` and `HQ_DEMO=1` (`Options::demo`): after boot and before the job worker starts, `hq_demo::seed` runs, then
+  `seed_demo` makes the sign-in links and the log prints them. `hq-demo` is now a dependency of `hq-server`.
+- `tests/server.rs`: the mount test used each module's old `/ping` stub, which most modules dropped. It now asks one
+  real read-only address per module (refused without sign-in, answered for the owner). Two new tests: the `--demo` flag
+  and `HQ_DEMO`, and `seed_demo` giving an owner link with the sample campaign in place.
+
+Gaps the builders reported
+- `web/js/pages/settings/connections.js` (new): Settings, Connections lists the cards in the `CONNECTIONS` registry,
+  each with a plain description and where it stands now, read from the module that owns it (ActBlue
+  `/api/actblue/connection`, Instagram and Facebook `/api/channels`, Google `/api/schedule/google`, Claude
+  `/api/ai/status`).
+- `web/js/pages/settings/connection.js` (new): `/settings/connections/:id` loads the card file named in the registry and
+  shows its page; an unknown id gets a plain "We could not find that connection" with a way back.
+- Finance styles: every Finance page already loads `/css/pages/finance.css` itself (`useCss`); no file was missing by the
+  time of joining. Nothing to change.
+- Home's "Money in the bank" now reads Finance's own figure (`GET /api/finance/summary`, `cash_on_hand_cents`) so Home
+  and Finance always agree; Home's own sum is only the fallback for people who may not see money or while Finance has
+  not answered.
+- The bell and search now work from whichever page someone opens first: `main.js` installs Home's shell hooks once,
+  after sign-in (the Home README asked for this).
+- Sideways scroll: Automations (Flows, Growth tools, Sequences) scrolled sideways at 1440 and 390 px. The cause was in
+  the kit, not the pages: resting hover hints (`.hq-tip::after`, `.hq-iconbtn[data-tip]::after`,
+  `.hq-nav__item[data-tip]::after`) were invisible but still positioned past the right edge. They now take no room
+  until hovered (`display: none`, shown on hover and still faded in with `@starting-style`). Schedule at 390 px was
+  checked in every view (today, day, week, month, agenda, day sheet, requests) and does not scroll sideways.
+- Flows answering the phone simulator: the Flows engine's `InboundHandler` was already registered, but sample flows
+  never ran. Two causes, both fixed:
+  1. `engine::load_graph` only read `flows_versions`, and flows published outside the builder (the sample campaign and
+     the growth tools) have no row there, so every run ended with "This version of the flow could not be found." It
+     now falls back to the flow's own `published_json` when its version matches. Test:
+     `published_graph_stands_in_for_a_missing_version_row`.
+  2. No sample flow listened for comments on the simulator's posts. The sample "Volunteer sign-up" flow now also starts
+     from a comment containing VOLUNTEER on any post (with a public reply), and "Comment PLAN for the plan" also covers
+     the simulator's schools post.
+- Broadcast approvals: the sample approval queued `broadcasts.send` / `broadcasts.cancel` with `broadcast_id`, names
+  the Broadcasts module never registered. The sample now uses the module's own `broadcasts.approved` /
+  `broadcasts.declined` with `id`, and the module also answers the old names (payload mapped), so an approval made
+  either way works.
+- List endpoints: Flows (`GET /api/flows`), Broadcasts (`GET /api/broadcasts`) and Channels (`GET /api/channels`)
+  already had them; the sample data test asked for them with a trailing slash. Growth tools now also answer at
+  `GET /api/growth` (same as `/api/growth/tools`). The sample data test now reports no missing endpoints.
+- Example names: Cargo examples share one output folder, so the two examples called `dev` collided. They are now
+  `cargo run -p hq-demo --example demo-dev` and `cargo run -p hq-channels --example channels-dev` (READMEs and e2e
+  comments updated). Every module's example is `<module>-dev`.
+
+Checks
+- `tests/e2e/demo.mjs` can sign in with a one-time link (`HQ_E2E_LINK`) against the real server, keeps the session for
+  its phone pass, checks every page at 390 px too with `HQ_E2E_ALL_PHONE=1`, and now counts any 4xx or 5xx from `/api`
+  as a failure.
+- `tests/e2e/story.mjs` (new): the connected story on the real server.
+
+## What was checked
+
+- `cargo build --workspace` and `cargo test --workspace`: green.
+- The real server (`HQ_PORT=4300 HQ_DEMO=1`), signed in as the owner, every route in `web/js/pages/registry.js`
+  (44 pages, detail pages opened with real sample ids) at 1440 and at 390 px: no console errors, no failed requests, no
+  blank pages, no empty states with sample data, no sideways scroll. The candidate passes too. The viewer's only
+  failures are the check's own id lookups (the viewer may not list donors or conversations), as expected.
+- The story: as Marcus Lee in the phone simulator, comment VOLUNTEER on the canvass post; the flow replies publicly
+  ("Thank you! Look in your messages.") and sends the private reply DM through the real Sender. Its next question waits,
+  marked "They have not messaged us yet" (Meta allows one message after a private reply until the person writes back).
+  Marcus writes back, the waiting question goes out, he sends his email, and the flow asks for his ZIP code. The
+  conversation opens in the Inbox with every message, "From the flow Volunteer sign-up", the email saved on his
+  details, and he is in the Inbox list under All (Open is for conversations waiting for the team).
+
+## Still rough
+
+- A flow question that waited for Meta's window is sent when the person writes back, and that first reply is not used
+  as the answer to it (the person answers the question after it arrives). That is how the engine parks a step today.
+- `/dev/login` links are only there with `--dev`; the demo prints one-time links instead. Each restart prints new ones.
+- The Settings, Connections status for Google reads `status` or `connected` from `/api/schedule/google`; the sample
+  campaign has no Google connection, so it says "Not connected".
+- The `channels-dev` example still has its own small stand-in bot (for running Channels alone); the full program uses
+  the Flows engine.
+- Not checked here: real ActBlue, Meta, Google and Claude accounts (no keys in this session), and the browser at tablet
+  widths.

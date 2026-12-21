@@ -1,8 +1,12 @@
 // End-to-end check of the sample campaign: every page in web/js/pages/registry.js, signed in, with sample data.
 //
 //   export CARGO_TARGET_DIR=$PWD/target/overnight
-//   HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example dev        (in campaign-hq/)
+//   HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example demo-dev        (in campaign-hq/)
 //   node campaign-hq/tests/e2e/demo.mjs                                (HQ_E2E_URL changes the address)
+//
+// Against the real server (`HQ_PORT=4300 HQ_DEMO=1 cargo run -p hq-server`, no dev mode), pass one of the one-time
+// sign-in links it prints: HQ_E2E_URL=http://localhost:4300 HQ_E2E_LINK=<owner link> node tests/e2e/demo.mjs
+// HQ_E2E_ALL_PHONE=1 checks every page at 390 px too, not only the main ones.
 //
 // Signs in as the owner through /dev/login, reads the route list from the app's own registry, fills in the detail
 // pages (:id) with real sample ids from the API, and opens each at 1440 px wide (and the main pages at 390 px). Fails
@@ -59,8 +63,8 @@ async function idsFor(page) {
   const sheets = await api(page, '/api/fundraising/calltime/sheets');
   const convs = await api(page, '/api/inbox/conversations?limit=5');
   const contacts = await api(page, '/api/inbox/contacts?limit=5');
-  const flows = (await api(page, '/api/flows/flows')) || (await api(page, '/api/flows'));
-  const bcs = (await api(page, '/api/broadcasts/broadcasts')) || (await api(page, '/api/broadcasts'));
+  const flows = await api(page, '/api/flows');
+  const bcs = await api(page, '/api/broadcasts');
   const channels = (await api(page, '/api/channels')) || (await api(page, '/api/inbox/channels'));
   const contact = first(convs, 'contact_id', 'id') || first(contacts, 'id');
   return {
@@ -70,14 +74,15 @@ async function idsFor(page) {
     '/automations/people/:id': first(contacts, 'id') || contact,
     '/automations/flows/:id': first(flows, 'id'),
     '/automations/broadcasts/:id': first(bcs, 'id'),
-    '/settings/connections/:id': first(channels, 'kind', 'id'),
+    '/settings/connections/:id': 'actblue',
   };
 }
 
 let browser;
+let storage = null; // the signed-in cookies, so a one-time link is only used once
 
 async function signedIn(width) {
-  const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1, ...(storage ? { storageState: storage } : {}) });
   const page = await ctx.newPage();
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -88,11 +93,19 @@ async function signedIn(width) {
   page.on('pageerror', (e) => fail(`page error on ${page.url()} (${width}px): ${e.message}`));
   page.on('response', (r) => {
     const u = new URL(r.url());
-    if (!u.pathname.startsWith('/api/') || r.status() < 500) return;
+    if (!u.pathname.startsWith('/api/') || r.status() < 400) return;
     fail(`${r.status()} from ${u.pathname} on ${page.url()} (${width}px)`);
   });
-  const r = await page.goto(`${BASE}/dev/login?as=owner`, { waitUntil: 'networkidle' });
-  if (!r || r.status() >= 400) throw new Error(`could not sign in at ${BASE}/dev/login (is the dev server running?)`);
+  if (storage) return { ctx, page };
+  const link = process.env.HQ_E2E_LINK;
+  const r = await page.goto(link || `${BASE}/dev/login?as=owner`, { waitUntil: 'networkidle' });
+  if (!r || r.status() >= 400) throw new Error(link ? 'the sign-in link did not work (each link works once)' : `could not sign in at ${BASE}/dev/login (is the dev server running?)`);
+  if (link) {
+    // The link page asks for one press, so a link preview cannot use it up.
+    await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/'), { timeout: 15000 }), page.click('button[type=submit]')]);
+    await page.waitForLoadState('networkidle');
+  }
+  storage = await ctx.storageState();
   return { ctx, page };
 }
 
@@ -146,9 +159,10 @@ async function main() {
     for (const p of paths) await visit(page, p, 1440);
     await ctx.close();
 
-    console.log('390 px: main pages');
+    const all = process.env.HQ_E2E_ALL_PHONE === '1';
+    console.log(all ? '390 px: every page' : '390 px: main pages');
     const phone = await signedIn(390);
-    for (const p of PHONE) await visit(phone.page, p, 390);
+    for (const p of (all ? paths : PHONE)) await visit(phone.page, p, 390);
     await phone.ctx.close();
   } finally {
     await browser.close();

@@ -288,7 +288,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             cx.now - hours(20),
             Some("candidate"),
             None,
-            Some(("broadcasts.send", "broadcasts.cancel", json!({ "broadcast_id": bid }))),
+            Some(("broadcasts.approved", "broadcasts.declined", json!({ "id": bid }))),
         )?;
         tx.execute("UPDATE bc_broadcasts SET approval_id = ?1 WHERE id = ?2", params![id, bid])?;
     }

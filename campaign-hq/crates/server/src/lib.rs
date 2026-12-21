@@ -43,18 +43,22 @@ pub struct Options {
     pub bind: String,
     pub public_url: Option<String>,
     pub dev: bool,
+    /// Fill the app with the made-up sample campaign at start and print one-time sign-in links (`--demo`, `HQ_DEMO=1`).
+    pub demo: bool,
     pub web_dir: Option<PathBuf>,
 }
 
 pub const HELP: &str = "Campaign HQ
 
-Usage: campaign-hq [--data <folder>] [--port <number>] [--public-url <https://...>] [--dev]
+Usage: campaign-hq [--data <folder>] [--port <number>] [--public-url <https://...>] [--dev] [--demo]
 
   --data <folder>       Where the database, uploaded files and secret key live (HQ_DATA, default ./data)
   --port <number>       The port to listen on (HQ_PORT, default 4300)
   --public-url <url>    The address people and Meta use to reach this server, e.g. https://hq.example.org
                         (HQ_PUBLIC_URL; needed for webhooks and tracked links)
   --dev                 Dev mode: adds /dev/login sign-in links. Never use it on a real campaign (HQ_DEV=1)
+  --demo                Fill the app with the made-up sample campaign (Jane Doe for State Senate) and print
+                        one-time sign-in links for the sample team (HQ_DEMO=1). For trying it out only
 
 Other settings: HQ_SECRET_KEY (base64, 32 bytes; otherwise <data>/secret.key), HQ_WEB_DIR (serve the web files
 from a folder instead of the copy built in), HQ_BIND (default 0.0.0.0).";
@@ -84,6 +88,9 @@ pub fn parse_args(
         dev: get("HQ_DEV")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),
+        demo: get("HQ_DEMO")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false),
         web_dir: get("HQ_WEB_DIR").map(PathBuf::from),
     };
     let mut it = args.iter();
@@ -110,6 +117,7 @@ pub fn parse_args(
                 o.public_url = hq_core::state::clean_public_url(&value("--public-url")?)
             }
             "--dev" => o.dev = true,
+            "--demo" => o.demo = true,
             "--help" | "-h" => return Err(HELP.to_string()),
             other => {
                 return Err(format!(
@@ -192,6 +200,7 @@ pub async fn build(o: &Options) -> Result<(AppState, axum::Router)> {
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
 pub async fn run(o: Options) -> Result<()> {
     let (state, router) = build(&o).await?;
+    let demo_people = if o.demo { Some(seed_demo(&state).await?) } else { None };
     app::start(&state);
     let addr: SocketAddr = format!("{}:{}", o.bind, o.port).parse().map_err(|_| {
         invalid(format!(
@@ -206,6 +215,9 @@ pub async fn run(o: Options) -> Result<()> {
         ))
     })?;
     let people = state.db.call(|c| hq_core::auth::count_users(c)).await?;
+    if let Some(links) = &demo_people {
+        print_demo_links(&state, links);
+    }
     if o.dev {
         tracing::warn!("Dev mode is on: anyone who can reach this server can sign in through /dev/login. Never use it for a real campaign.");
     }
@@ -234,6 +246,45 @@ pub async fn run(o: Options) -> Result<()> {
     tracing::info!("Stopping: letting running jobs finish");
     app::shutdown(&state).await;
     Ok(())
+}
+
+/// Fills the app with the sample campaign and makes a one-time sign-in link for each sample person.
+/// Returns `(role, name, link)`.
+pub async fn seed_demo(state: &AppState) -> Result<Vec<(String, String, String)>> {
+    let report = hq_demo::seed(state).await?;
+    tracing::info!(millis = report.millis as u64, "sample campaign added");
+    let people = app::ensure_sample_people(state).await?;
+    let mut out = Vec::new();
+    for u in people {
+        let uid = u.id.clone();
+        let cfg = state.cfg.clone();
+        let link = state
+            .db
+            .call(move |c| {
+                hq_core::auth::create_login_link(
+                    c,
+                    &cfg,
+                    &uid,
+                    None,
+                    Some(hq_core::chrono::Duration::hours(24)),
+                )
+            })
+            .await?;
+        out.push((u.role.as_str().to_string(), u.name.clone(), link.url));
+    }
+    Ok(out)
+}
+
+fn print_demo_links(state: &AppState, links: &[(String, String, String)]) {
+    println!();
+    println!("Campaign HQ is running with the made-up sample campaign (Jane Doe for State Senate).");
+    println!("Nothing here sends real messages: the sample channels are the built-in phone simulator.");
+    println!("Open {}", state.cfg.url("/"));
+    println!("One-time sign-in links (each works once, for 24 hours):");
+    for (role, name, url) in links {
+        println!("  {role:<10} {name:<14} {url}");
+    }
+    println!();
 }
 
 async fn shutdown_signal() {

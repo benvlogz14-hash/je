@@ -26,6 +26,7 @@ hq-growth.workspace = true
 hq-schedule.workspace = true
 hq-ai.workspace = true
 hq-home.workspace = true
+hq-demo.workspace = true
 axum.workspace = true
 tokio.workspace = true
 tracing.workspace = true

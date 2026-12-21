@@ -1,7 +1,7 @@
 //! Every module with the sample campaign, for trying the app and for the end-to-end checks:
 //!
 //! ```text
-//! HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example dev
+//! HQ_PORT=4322 HQ_DEMO=1 cargo run -p hq-demo --example demo-dev
 //! ```
 //!
 //! With `HQ_DEMO=1` the dev kit fills the app with sample data and prints sign-in links in the log

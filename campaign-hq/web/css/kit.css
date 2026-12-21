@@ -819,6 +819,12 @@ html[data-simple] .hq-tabbar__label { font-size: 11.5px; }
   opacity: 0; transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out);
 }
 .hq-tip:hover::after, .hq-tip:focus-within::after { opacity: 1; transform: translateX(-50%); }
+/* A resting hint takes no room, so hints near the edge never make the page scroll sideways. It still fades in. */
+.hq-tip::after { display: none; }
+.hq-tip:hover::after, .hq-tip:focus-within::after { display: block; }
+@starting-style {
+  .hq-tip:hover::after, .hq-tip:focus-within::after { opacity: 0; transform: translateX(-50%) translateY(4px); }
+}
 
 .hq-toasts {
   position: fixed; z-index: 150; left: 50%; bottom: 24px; transform: translateX(-50%);
@@ -1023,6 +1029,14 @@ span.hq-chip__btn { cursor: default; }
   .hq-nav__item[data-tip]:hover::after, .hq-nav__item[data-tip]:focus-visible::after { opacity: 1; transform: translate(0, -50%); transition-delay: 250ms; }
   .hq-topbar__tools > :last-child .hq-iconbtn[data-tip]::after, .hq-topbar__tools > .hq-iconbtn:last-child::after { left: auto; right: 0; transform: translate(0, 4px); }
   .hq-topbar__tools > :last-child .hq-iconbtn[data-tip]:hover::after, .hq-topbar__tools > :last-child .hq-iconbtn[data-tip]:focus-visible::after { transform: none; }
+  /* Resting hints take no room (they used to widen the page at the right edge); they still fade in. */
+  .hq-iconbtn[data-tip]::after, .hq-nav__item[data-tip]::after { display: none; }
+  .hq-iconbtn[data-tip]:hover::after, .hq-iconbtn[data-tip]:focus-visible::after,
+  .hq-nav__item[data-tip]:hover::after, .hq-nav__item[data-tip]:focus-visible::after { display: block; }
+  @starting-style {
+    .hq-iconbtn[data-tip]:hover::after, .hq-iconbtn[data-tip]:focus-visible::after,
+    .hq-nav__item[data-tip]:hover::after, .hq-nav__item[data-tip]:focus-visible::after { opacity: 0; }
+  }
 }
 .hq-iconbtn--secondary:hover { background: var(--fill-hover); color: var(--accent-ink); }
 .hq-iconbtn--primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--accent-ink)); color: var(--ink-on-accent); }

@@ -9,6 +9,7 @@ import { navigate, useRoute, setParamsResolver, restoreScroll, Link } from '/js/
 import { loadSession, useSession } from '/js/lib/store.js';
 import { useConnection } from '/js/lib/live.js';
 import { resolve, allowed, visibleAreas } from '/js/pages/registry.js';
+import { installShellHooks } from '/js/pages/home/shell-hooks.js';
 
 const AppShell = UI.AppShell;
 const Toaster = UI.Toaster;
@@ -115,6 +116,9 @@ function Shell({ areas, resolved, route, session, connection, children }) {
   return html`<div class="hq-shell-fallback"><main>${children}</main></div>`;
 }
 
+// The bell and search work from whichever page someone opens first (installed once, after sign-in).
+let shellHooksOn = false;
+
 function App() {
   const route = useRoute();
   const session = useSession();
@@ -141,6 +145,7 @@ function App() {
     return html`<${Guarded} key=${resolved.file} resolved=${resolved} route=${routeProps} />${Toaster ? html`<${Toaster} />` : null}`;
   }
   if (session.status !== 'ready') return html`<div class="hq-boot" aria-busy="true"></div>`;
+  if (!shellHooksOn) { shellHooksOn = true; installShellHooks(); }
 
   const areas = visibleAreas(session.can, session.simple);
   let body;
