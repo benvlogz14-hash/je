@@ -1,0 +1,89 @@
+/* Automations, Growth tools: the tool cards, the kind picker, the editors' previews, QR codes and the printable sheet.
+   Prefix: gr-. Tokens only (the print sheet also stands alone in its own window). */
+
+.gr-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--s-2); }
+.gr-kind {
+  display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3); min-height: 64px; text-align: left;
+  border: 1px solid var(--hairline); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.gr-kind:hover { background: var(--fill); border-color: var(--accent-line); }
+.gr-kind:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.gr-kind span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gr-kind small { color: var(--ink-2); font-size: var(--fs-footnote); line-height: var(--lh-footnote, 1.35); }
+
+.gr-tool.is-off { opacity: 0.86; }
+.gr-tool__nums { display: flex; flex-wrap: wrap; gap: var(--s-5); margin-bottom: var(--s-3); }
+.gr-tool__nums span { display: flex; flex-direction: column; font-size: var(--fs-caption); color: var(--ink-2); }
+.gr-tool__nums strong { font-size: var(--fs-title3); color: var(--ink); font-variant-numeric: tabular-nums; font-family: var(--font-rounded, var(--font)); }
+.gr-url {
+  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
+  border-radius: var(--r-md); background: var(--surface-2); font-size: var(--fs-footnote); min-width: 0;
+}
+.gr-url > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+
+/* ------------------------------------------------------------------ editors */
+
+.gr-list { display: flex; flex-direction: column; gap: var(--s-2); }
+.gr-listrow { display: flex; gap: var(--s-2); align-items: center; }
+.gr-listrow > :first-child { flex: 1; }
+.gr-posts { display: flex; flex-direction: column; gap: var(--s-3); }
+.gr-postgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s-2); }
+.gr-postpick {
+  display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-1); border: 2px solid transparent; border-radius: var(--r-lg);
+  background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; text-align: left; min-width: 0;
+}
+.gr-postpick img, .gr-postpick__ph { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md); background: var(--fill); display: flex; align-items: center; justify-content: center; }
+.gr-postpick__cap { font-size: var(--fs-caption); color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gr-postpick.is-on { border-color: var(--accent-line); background: var(--accent-softer); }
+.gr-postpick:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.gr-qa { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-lg); background: var(--surface-2); }
+.gr-qa__head { display: flex; align-items: center; justify-content: space-between; }
+.gr-bbtns { display: flex; flex-direction: column; gap: var(--s-2); }
+.gr-bbtn { display: grid; grid-template-columns: minmax(120px, 0.8fr) minmax(110px, 1fr) minmax(140px, 1.4fr) auto; gap: var(--s-2); align-items: center; }
+
+/* ------------------------------------------------------------------ previews */
+
+.gr-previews { display: flex; flex-direction: column; gap: var(--s-4); align-items: center; }
+.gr-post { width: min(100%, 300px); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-1); padding: var(--s-3); }
+.gr-post__img { aspect-ratio: 4 / 3; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 600; margin-bottom: var(--s-2); }
+.gr-cmt { margin: var(--s-1) 0; font-size: var(--fs-footnote); }
+.gr-cmt--reply { padding-left: var(--s-5); color: var(--ink-2); }
+.gr-starters { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); }
+.gr-starter, .gr-menu span { display: block; padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--surface-2); font-size: var(--fs-footnote); text-align: center; }
+.gr-menu { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); }
+
+.gr-bio {
+  width: min(100%, 320px); align-self: center; border-radius: var(--r-xl); padding: var(--s-6) var(--s-4) var(--s-4);
+  background: var(--accent-softer); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--s-2);
+}
+.gr-bio__photo, .gr-bio__mono { width: 80px; height: 80px; border-radius: var(--r-pill); object-fit: cover; border: 3px solid var(--surface); }
+.gr-bio__mono { display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-title1); font-weight: 700; }
+.gr-bio h3 { margin: var(--s-2) 0 0; font-size: var(--fs-title3); }
+.gr-bio p { margin: 0 0 var(--s-2); color: var(--ink-2); font-size: var(--fs-footnote); }
+.gr-bio__btn { width: 100%; padding: var(--s-3); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); font-weight: 600; font-size: var(--fs-subhead); }
+.gr-bio__btn.is-donate { background: var(--good-soft); color: var(--good-ink); }
+.gr-bio__paid { margin-top: var(--s-2); color: var(--ink-2); font-size: var(--fs-caption); border: 1px solid var(--hairline); padding: 2px var(--s-2); border-radius: var(--r-sm); }
+
+/* ------------------------------------------------------------------ QR codes */
+
+.gr-qr { display: flex; gap: var(--s-5); align-items: flex-start; flex-wrap: wrap; }
+.gr-qr__img { width: 240px; height: 240px; border-radius: var(--r-lg); background: #fff; border: 1px solid var(--hairline); padding: var(--s-2); }
+.gr-qr__side { flex: 1; min-width: 240px; display: flex; flex-direction: column; gap: var(--s-3); }
+
+/* The printable sheet, written into its own window: six codes on a letter page. */
+.gr-printsheet {
+  margin: 0; padding: 0.4in; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.3in; color: #111; background: #fff;
+}
+.gr-printcell { border: 1px dashed #bbb; border-radius: 12px; padding: 0.2in; text-align: center; break-inside: avoid; }
+.gr-printcell img { width: 2.4in; height: 2.4in; }
+.gr-printcell p { margin: 0.1in 0 0; font-size: 14pt; font-weight: 600; }
+@page { size: letter; margin: 0.3in; }
+
+@media (max-width: 640px) {
+  .gr-bbtn { grid-template-columns: 1fr auto; }
+  .gr-bbtn > :nth-child(2), .gr-bbtn > :nth-child(3) { grid-column: 1 / -1; }
+  .gr-bbtn > :nth-child(4) { grid-row: 1; grid-column: 2; }
+  .gr-qr__img { width: 200px; height: 200px; }
+}

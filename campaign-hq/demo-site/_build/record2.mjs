@@ -1,0 +1,38 @@
+// Second pass: detail endpoints that sheets open. Adds to rec.json.
+import { createRequire } from 'node:module';
+import { readFile, writeFile } from 'node:fs/promises';
+const require = createRequire('/opt/node22/lib/node_modules/');
+const { chromium } = require('playwright');
+const [BASE, LINK, OUT] = process.argv.slice(2);
+const rec = JSON.parse(await readFile(OUT, 'utf8'));
+const b = await chromium.launch(); const ctx = await b.newContext(); const page = await ctx.newPage();
+await page.goto(LINK); await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/')), page.click('button[type=submit]')]);
+async function get(path) {
+  const v = await page.evaluate(async (p) => {
+    const r = await fetch(p, { credentials: 'same-origin', headers: { 'X-HQ-Request': '1', Accept: 'application/json' } });
+    const t = r.headers.get('content-type') || '';
+    return { status: r.status, body: t.includes('json') ? await r.json().catch(() => undefined) : undefined };
+  }, path);
+  if (v.body !== undefined && v.status < 400) rec[path] = v; else console.log('skip', v.status, path);
+  return v.status < 400 ? v.body : null;
+}
+const items = (x) => (x && (x.items || (Array.isArray(x) ? x : null))) || [];
+const evs = await get('/api/schedule/events?from=2026-09-01&to=2027-06-30');
+for (const e of items(evs)) { await get(`/api/schedule/events/${e.id}`); await get(`/api/schedule/events/${e.id}/history`); }
+await get('/api/schedule/call-sheets');
+const flows = await get('/api/flows');
+for (const f of items(flows)) for (const d of [7, 30, 90]) { await get(`/api/flows/${f.id}/stats/nodes?days=${d}`); await get(`/api/flows/${f.id}/stats?days=${d}`); }
+for (const f of items(flows)) await get(`/api/flows/${f.id}/versions`);
+const ch = await get('/api/channels');
+for (const c of items(ch)) await get(`/api/channels/${encodeURIComponent(c.id)}/posts`);
+const tx = await get('/api/finance/transactions?dir=desc&limit=50&sort=date');
+for (const t of items(tx).slice(0, 50)) await get(`/api/finance/transactions/${t.id}`);
+await get('/api/finance/recurring');
+for (const q of ['a', 's', 'c', 'p', 'm']) await get(`/api/finance/vendors?q=${q}`);
+const imps = await get('/api/actblue/imports?limit=15');
+for (const i of items(imps)) await get(`/api/actblue/imports/${encodeURIComponent(i.id)}`);
+await get('/api/team/chat/unread');
+await get('/api/fundraising/calltime/suggest');
+await writeFile(OUT, JSON.stringify(rec));
+console.log('now', Object.keys(rec).length);
+await b.close();

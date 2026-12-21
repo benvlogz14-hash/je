@@ -1,0 +1,246 @@
+/*
+  Campaign HQ design tokens: "Pastel rooms" (picked by the founders on 2026-12-20, see design-lab/DECISION.md).
+  Names are fixed by docs/UI-KIT.md; values belong to the kit.
+
+  Every area of the app is a softly coloured room. A room is one tone used three ways:
+    soft fill    --accent-soft   the key card, the selected row, a chosen chip
+    mark         --accent        buttons, bars, rings, switches, dots
+    ink          --accent-ink    the title, text on the fill, links
+  The page behind the cards (--bg-grouped) is the lightest tint of the same tone.
+
+  Put data-room="<tone>" on <html> to pick the room. Put data-tone="<tone>" on any element
+  to give that element (and what is inside it) another tone. Tones: mint, sky, peach,
+  lavender, butter, rose, sage, sand, slate.
+
+  All tone values were worked out in OKLCH (same lightness and chroma for every hue, so
+  no tone shouts) and checked: ink on its solid is at least 5.0:1, ink on soft 9.2:1.
+*/
+
+:root {
+  color-scheme: light;
+
+  /* ---- Tones: softer (room wall), soft (fill), solid (mark), ink (text on the fill) ---- */
+  --mint-softer: #e6faf1;     --mint-soft: #c2f2dc;     --mint-solid: #52c399;     --mint-ink: #01432f;
+  --sky-softer: #ebf6ff;      --sky-soft: #cfe9fe;      --sky-solid: #5eb4ef;      --sky-ink: #003c5d;
+  --peach-softer: #fff2e9;    --peach-soft: #ffdec9;    --peach-solid: #e5955d;    --peach-ink: #582a00;
+  --lavender-softer: #f5f2fe; --lavender-soft: #e7e0ff; --lavender-solid: #b29bee; --lavender-ink: #3d2c60;
+  --butter-softer: #fcf4dc;   --butter-soft: #f3e5b6;   --butter-solid: #c7a83b;   --butter-ink: #443701;
+  --rose-softer: #fff0f3;     --rose-soft: #fedbe2;     --rose-solid: #ea89a2;     --rose-ink: #5b2133;
+  --sage-softer: #f0f7ef;     --sage-soft: #dbebd9;     --sage-solid: #96b592;     --sage-ink: #2b3e28;
+  --sand-softer: #f9f3ed;     --sand-soft: #f0e3d3;     --sand-solid: #c0a687;     --sand-ink: #453521;
+  --slate-softer: #f1f5f9;    --slate-soft: #dee6f1;    --slate-solid: #9cacc2;    --slate-ink: #2f3946;
+
+  /* ---- Text (neutral; AA on white, on every room wall and on every soft fill) ---- */
+  --ink: #1d1d1f;
+  --ink-2: #55555c;
+  --ink-3: #63636b;
+
+  /* ---- Meaning ---- */
+  --good: #3aba6a; --good-soft: #cdf6d6; --good-ink: #004e24;
+  --warn: #efa831; --warn-soft: #feebc0; --warn-ink: #693b03;
+  --bad: #d93539;  --bad-soft: #fee2e1;  --bad-ink: #8d1a1e;
+  --info: #5eb4ef; --info-soft: #cfe9fe; --info-ink: #003c5d;
+
+  /* ---- Charts: a fixed order, checked for colour-blind separation between neighbours ---- */
+  --series-1: #5eb4ef; /* sky */
+  --series-2: #e5955d; /* peach */
+  --series-3: #b29bee; /* lavender */
+  --series-4: #c7a83b; /* butter */
+  --series-5: #0a96af; /* teal */
+  --series-6: #52c399; /* mint */
+  --series-7: #a4538f; /* plum */
+  --series-8: #ea89a2; /* rose */
+  --series-other: #b9bcc6; /* "everything else", "no ref code" */
+
+  /* ---- Radius (concentric: an inner corner is the outer radius minus the gap) ---- */
+  --r-xs: 8px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 20px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+
+  /* ---- Space ---- */
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 40px; --s-9: 48px; --s-10: 64px;
+
+  /* ---- Type: the iOS text styles. San Francisco on Apple devices, Inter everywhere else. ---- */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter Variable", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", var(--font); /* big numbers: SF Rounded where it exists */
+  --fs-large-title: clamp(2.125rem, 1.72rem + 1.3vw, 2.625rem); --lh-large-title: 1.14;
+  --fs-title1: 1.75rem;    --lh-title1: 1.2;
+  --fs-title2: 1.375rem;   --lh-title2: 1.25;
+  --fs-title3: 1.25rem;    --lh-title3: 1.25;
+  --fs-headline: 1.0625rem; --lh-headline: 1.3;
+  --fs-body: 1.0625rem;    --lh-body: 1.4;
+  --fs-callout: 1rem;      --lh-callout: 1.35;
+  --fs-subhead: 0.9375rem; --lh-subhead: 1.35;
+  --fs-footnote: 0.8125rem; --lh-footnote: 1.38;
+  --fs-caption: 0.75rem;   --lh-caption: 1.33;
+
+  /* ---- Motion ---- */
+  --spring: linear(0, 0.067, 0.222, 0.413, 0.602, 0.766, 0.895, 0.987, 1.045, 1.075, 1.083, 1.079, 1.066, 1.05, 1.034, 1.02, 1.009, 1.002, 0.997, 0.994, 0.993, 0.993, 0.994, 0.996, 0.997, 0.998, 0.999, 1, 1);
+  --spring-soft: linear(0, 0.035, 0.118, 0.226, 0.342, 0.455, 0.559, 0.651, 0.73, 0.795, 0.848, 0.891, 0.923, 0.948, 0.967, 0.98, 0.99, 0.996, 1.001, 1.003, 1.004, 1.005, 1.005, 1.005, 1.004, 1.004, 1.003, 1.002, 1);
+  --ease-out: cubic-bezier(0.22, 0.8, 0.26, 1);
+  --dur-1: 140ms; /* hover, press */
+  --dur-2: 260ms; /* fades, small moves */
+  --dur-3: 520ms; /* springs, sheets, the change of room */
+
+  /* ---- Text size: Settings, Appearance sets --text-scale; the candidate's simple view adds --simple-scale ---- */
+  --text-scale: 1;
+  --simple-scale: 1;
+
+  /* ---- Layout ---- */
+  --nav-w: 264px;
+  --rail-w: 88px;
+  --edge: 12px;          /* how far the floating glass sits from the window edge */
+  --topbar-h: 56px;
+  --tabbar-h: 66px;
+  --content-max: 1180px;
+  --page-pad: clamp(16px, 2.6vw, 32px);
+}
+
+html { font-size: calc(100% * var(--text-scale) * var(--simple-scale)); }
+html[data-simple] { --simple-scale: 1.12; }
+
+/* ---- The change of room. The four room colours are registered so the browser can blend
+        them: switching data-room on <html> cross-fades every wall, fill, mark and ink that
+        hangs off them, in one move. ---- */
+@property --room-softer { syntax: "<color>"; inherits: true; initial-value: #ebf6ff; }
+@property --room-soft   { syntax: "<color>"; inherits: true; initial-value: #cfe9fe; }
+@property --room-solid  { syntax: "<color>"; inherits: true; initial-value: #5eb4ef; }
+@property --room-ink    { syntax: "<color>"; inherits: true; initial-value: #003c5d; }
+html {
+  transition: --room-softer var(--dur-3) var(--ease-out), --room-soft var(--dur-3) var(--ease-out),
+              --room-solid var(--dur-3) var(--ease-out), --room-ink var(--dur-3) var(--ease-out);
+}
+
+/* ---- Which tone is the room ---- */
+:root                                        { --room-softer: var(--sky-softer);      --room-soft: var(--sky-soft);      --room-solid: var(--sky-solid);      --room-ink: var(--sky-ink); }
+[data-room="mint"], [data-tone="mint"], [data-tone="good"]         { --room-softer: var(--mint-softer);     --room-soft: var(--mint-soft);     --room-solid: var(--mint-solid);     --room-ink: var(--mint-ink); }
+[data-room="sky"], [data-tone="sky"], [data-tone="info"]           { --room-softer: var(--sky-softer);      --room-soft: var(--sky-soft);      --room-solid: var(--sky-solid);      --room-ink: var(--sky-ink); }
+[data-room="peach"], [data-tone="peach"]       { --room-softer: var(--peach-softer);    --room-soft: var(--peach-soft);    --room-solid: var(--peach-solid);    --room-ink: var(--peach-ink); }
+[data-room="lavender"], [data-tone="lavender"] { --room-softer: var(--lavender-softer); --room-soft: var(--lavender-soft); --room-solid: var(--lavender-solid); --room-ink: var(--lavender-ink); }
+[data-room="butter"], [data-tone="butter"], [data-tone="warn"]     { --room-softer: var(--butter-softer);   --room-soft: var(--butter-soft);   --room-solid: var(--butter-solid);   --room-ink: var(--butter-ink); }
+[data-room="rose"], [data-tone="rose"], [data-tone="bad"]         { --room-softer: var(--rose-softer);     --room-soft: var(--rose-soft);     --room-solid: var(--rose-solid);     --room-ink: var(--rose-ink); }
+[data-room="sage"], [data-tone="sage"]         { --room-softer: var(--sage-softer);     --room-soft: var(--sage-soft);     --room-solid: var(--sage-solid);     --room-ink: var(--sage-ink); }
+[data-room="sand"], [data-tone="sand"]         { --room-softer: var(--sand-softer);     --room-soft: var(--sand-soft);     --room-solid: var(--sand-solid);     --room-ink: var(--sand-ink); }
+[data-room="slate"], [data-tone="slate"]       { --room-softer: var(--slate-softer);    --room-soft: var(--slate-soft);    --room-solid: var(--slate-solid);    --room-ink: var(--slate-ink); }
+
+/* ---- Everything that follows the room. Declared again wherever a tone is set, so a toned
+        card is a small room of its own. ---- */
+:root, [data-room], [data-tone]:not([data-tone="accent"]) {
+  /* Page */
+  --bg: var(--room-softer);
+  --bg-grouped: var(--room-softer);
+  --surface: #ffffff;
+  --surface-2: var(--room-softer);                                          /* a well: the wall showing through the card */
+  --surface-3: color-mix(in srgb, var(--room-soft) 60%, var(--room-softer)); /* pressed, deeper wells */
+  --hairline: color-mix(in srgb, var(--room-ink) 9%, transparent);
+  --separator: color-mix(in srgb, var(--room-ink) 14%, transparent);
+  --fill: color-mix(in srgb, var(--room-ink) 7%, transparent);               /* quiet controls: secondary buttons, tracks */
+  --fill-hover: color-mix(in srgb, var(--room-ink) 11%, transparent);
+  --fill-press: color-mix(in srgb, var(--room-ink) 16%, transparent);
+
+  /* Accent = the room */
+  --accent: var(--room-solid);
+  --accent-ink: var(--room-ink);
+  --accent-soft: var(--room-soft);
+  --accent-softer: var(--room-softer);
+  --ink-on-accent: var(--room-ink);
+  --link: var(--room-ink);
+  --accent-line: color-mix(in srgb, var(--room-solid) 72%, var(--room-ink)); /* thin strokes: one step deeper, 3:1 on white */
+  --ink-on-soft-2: color-mix(in srgb, var(--room-ink) 84%, var(--room-soft)); /* second line of text on the fill, AA */
+  --focus: var(--room-ink);
+  --ink-on-line: #ffffff;                                                    /* checks and numbers on --accent-line */
+
+  /* Charts */
+  --grid: color-mix(in srgb, var(--room-ink) 9%, transparent);
+  --axis: color-mix(in srgb, var(--room-ink) 26%, transparent);
+  --chart-ink: var(--ink-2);
+
+  /* Depth: shadows carry the room's ink, never plain grey */
+  --shadow-1: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 7%, transparent), 0 1px 2px color-mix(in srgb, var(--room-ink) 5%, transparent);
+  --shadow-2: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 8%, transparent), 0 2px 4px color-mix(in srgb, var(--room-ink) 6%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--room-ink) 18%, transparent);
+  --shadow-pop: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 10%, transparent), 0 6px 14px -6px color-mix(in srgb, var(--room-ink) 14%, transparent), 0 26px 60px -18px color-mix(in srgb, var(--room-ink) 34%, transparent);
+
+  /* Glass: navigation, sheets and menus only */
+  --glass-bg: color-mix(in srgb, #ffffff 62%, transparent);
+  --glass-bg-strong: color-mix(in srgb, #ffffff 80%, transparent); /* sheets and menus, where text has to stay crisp */
+  --glass-blur: 22px;
+  --glass-sat: 1.7;
+  --glass-border: color-mix(in srgb, #ffffff 70%, transparent);
+  --glass-highlight: inset 0 1px 0 0 color-mix(in srgb, #ffffff 90%, transparent), inset 0 0 14px 0 color-mix(in srgb, #ffffff 38%, transparent);
+  --glass-shadow: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 9%, transparent), 0 10px 30px -12px color-mix(in srgb, var(--room-ink) 26%, transparent);
+  --scrim: color-mix(in srgb, var(--room-ink) 30%, transparent);
+}
+
+/* ---- Dark theme (a first pass): the rooms at night ---- */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --mint-softer: #09130f;     --mint-soft: #103628;     --mint-solid: #52c399;     --mint-ink: #bdead6;
+  --sky-softer: #091218;      --sky-soft: #143145;      --sky-solid: #5eb4ef;      --sky-ink: #c0e3ff;
+  --peach-softer: #170e09;    --peach-soft: #412714;    --peach-solid: #e5955d;    --peach-ink: #fcd5bc;
+  --lavender-softer: #110f18; --lavender-soft: #302844; --lavender-solid: #b29bee; --lavender-ink: #e1d8fe;
+  --butter-softer: #141005;   --butter-soft: #372d08;   --butter-solid: #c7a83b;   --butter-ink: #ebdeb2;
+  --rose-softer: #170d10;     --rose-soft: #43232b;     --rose-solid: #ea89a2;     --rose-ink: #fed0da;
+  --sage-softer: #0e120e;     --sage-soft: #273125;     --sage-solid: #96b592;     --sage-ink: #d4e3d2;
+  --sand-softer: #13100d;     --sand-soft: #352c22;     --sand-solid: #c0a687;     --sand-ink: #e8dccd;
+  --slate-softer: #0f1113;    --slate-soft: #292e35;    --slate-solid: #9cacc2;    --slate-ink: #d7dfe9;
+
+  --ink: #f5f5f7;
+  --ink-2: #b4b4bd;
+  --ink-3: #9a9aa4;
+
+  --good: #52cd7d; --good-soft: #12361e; --good-ink: #a5ebb7;
+  --warn: #f7b83d; --warn-soft: #3f2d0a; --warn-ink: #fadb90;
+  --bad: #f3625d;  --bad-soft: #4b1d1d;  --bad-ink: #febebd;
+  --info: #5eb4ef; --info-soft: #143145; --info-ink: #c0e3ff;
+
+  --series-1: #4aa1db; --series-2: #d1834b; --series-3: #9f88da; --series-4: #b3962a;
+  --series-5: #2ba9c2; --series-6: #007555; --series-7: #cb77b4; --series-8: #99415b;
+  --series-other: #5d606b;
+}
+html[data-theme="dark"], html[data-theme="dark"] [data-room], html[data-theme="dark"] [data-tone]:not([data-tone="accent"]) {
+  --surface: color-mix(in srgb, var(--room-soft) 34%, #17171a);
+  --surface-2: color-mix(in srgb, var(--room-soft) 18%, #0e0e10);
+  --surface-3: color-mix(in srgb, var(--room-soft) 70%, #17171a);
+  --hairline: color-mix(in srgb, var(--room-ink) 12%, transparent);
+  --separator: color-mix(in srgb, var(--room-ink) 18%, transparent);
+  --fill: color-mix(in srgb, var(--room-ink) 10%, transparent);
+  --fill-hover: color-mix(in srgb, var(--room-ink) 15%, transparent);
+  --fill-press: color-mix(in srgb, var(--room-ink) 21%, transparent);
+  --ink-on-accent: #0c0d10;
+  --ink-on-line: #0c0d10;
+  --accent-line: color-mix(in srgb, var(--room-solid) 82%, var(--room-ink));
+  --ink-on-soft-2: color-mix(in srgb, var(--room-ink) 82%, var(--room-soft));
+  --shadow-1: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 12%, transparent), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 14%, transparent), 0 10px 24px -10px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 18%, transparent), 0 26px 60px -18px rgb(0 0 0 / 0.75);
+  --glass-bg: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface) 82%, transparent);
+  --glass-border: color-mix(in srgb, #ffffff 12%, transparent);
+  --glass-highlight: inset 0 1px 0 0 color-mix(in srgb, #ffffff 16%, transparent), inset 0 0 14px 0 color-mix(in srgb, #ffffff 4%, transparent);
+  --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.7);
+  --scrim: rgb(0 0 0 / 0.55);
+}
+
+/* ---- People who ask for less see-through or less motion ---- */
+@media (prefers-reduced-transparency: reduce) {
+  :root, [data-room], [data-tone] {
+    --glass-bg: var(--surface);
+    --glass-bg-strong: var(--surface);
+    --glass-blur: 0px;
+    --glass-sat: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --spring: linear(0, 1);
+    --spring-soft: linear(0, 1);
+    --dur-1: 1ms;
+    --dur-2: 1ms;
+    --dur-3: 1ms;
+  }
+}

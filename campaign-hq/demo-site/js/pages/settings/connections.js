@@ -1,0 +1,86 @@
+// Settings, Connections (/settings/connections): one card per outside service in the CONNECTIONS registry, each
+// with where it stands right now and a link to its own page (/settings/connections/<id>), which connection.js loads.
+// Owners and admins only (manage_connections).
+
+import { html } from '../../lib/html.js';
+import { Page, Grid, Card, Badge, EmptyState, Skeleton } from '../../ui/index.js';
+import { useApi } from '../../lib/api.js';
+import { useSession } from '../../lib/store.js';
+import { useCss } from '../../lib/css.js';
+import { CONNECTIONS } from '../registry.js';
+
+const ABOUT = {
+  actblue: 'Every gift, donor and monthly pledge, brought in from the campaign\'s ActBlue account.',
+  meta: 'Instagram and Facebook messages and comments, answered from the Inbox and the automations.',
+  google: 'The candidate\'s Google Calendar, kept in step with the Schedule both ways.',
+  ai: 'Claude drafts replies from your approved answers and writes summaries, within a monthly budget.',
+};
+
+// Where each connection stands, read from the module that owns it. Returns { tone, label } or null while loading.
+const STATUS = {
+  actblue: {
+    path: '/api/actblue/connection',
+    read: (d) => {
+      const api = !!(d && d.api && d.api.connected);
+      const hook = !!(d && d.webhook && d.webhook.configured);
+      if (api && hook) return { tone: 'good', label: 'Connected both ways' };
+      if (api || hook) return { tone: 'warn', label: 'Half connected' };
+      return { tone: 'neutral', label: 'Not connected' };
+    },
+  },
+  meta: {
+    path: '/api/channels',
+    read: (d) => {
+      const list = Array.isArray(d) ? d : (d && (d.items || d.channels)) || [];
+      const real = list.filter((c) => c.kind !== 'simulator' && (c.status || 'connected') === 'connected');
+      if (real.length) return { tone: 'good', label: `${real.length} connected` };
+      if (list.some((c) => c.kind === 'simulator')) return { tone: 'info', label: 'Phone simulator only' };
+      return { tone: 'neutral', label: 'Not connected' };
+    },
+  },
+  google: {
+    path: '/api/schedule/google',
+    read: (d) => {
+      const s = d && (d.status || (d.connection && d.connection.status));
+      if (s === 'needs_reconnect') return { tone: 'warn', label: 'Needs reconnecting' };
+      if (s === 'connected' || (d && d.connected)) return { tone: 'good', label: 'Connected' };
+      return { tone: 'neutral', label: 'Not connected' };
+    },
+  },
+  ai: {
+    path: '/api/ai/status',
+    read: (d) => {
+      if (d && d.over_budget) return { tone: 'warn', label: 'Over this month\'s budget' };
+      if (d && (d.connected || d.ready)) return { tone: 'good', label: 'Connected' };
+      return { tone: 'neutral', label: 'Not connected' };
+    },
+  },
+};
+
+function StatusBadge({ id }) {
+  const s = STATUS[id];
+  const r = useApi(s ? s.path : null, { skip: !s, quiet: true });
+  if (!s) return null;
+  if (r.error) return html`<${Badge} tone="neutral">Open to check<//>`;
+  if (!r.data) return html`<${Skeleton} w=${90} h=${22} />`;
+  const st = s.read(r.data);
+  return html`<${Badge} tone=${st.tone} dot>${st.label}<//>`;
+}
+
+export default function ConnectionsPage() {
+  useCss('/css/pages/settings.css');
+  const session = useSession();
+  if (!session.can('manage_connections')) {
+    return html`<${Page} title="Connections">
+      <${EmptyState} icon="lock" title="Only an owner or admin can change connections">Ask one of them if something needs connecting.<//>
+    <//>`;
+  }
+  return html`<${Page} title="Connections" subtitle="The outside services Campaign HQ works with. Open one to connect it or change it.">
+    <${Grid} min=${300} gap=${4}>
+      ${CONNECTIONS.map((c) => html`<${Card} key=${c.id} tone=${c.tone} icon=${c.icon} title=${c.label}
+        href=${`/settings/connections/${c.id}`} footer=${html`<${StatusBadge} id=${c.id} />`}>
+        <p>${ABOUT[c.id] || ''}</p>
+      <//>`)}
+    <//>
+  <//>`;
+}

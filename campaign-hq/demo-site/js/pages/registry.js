@@ -1,0 +1,202 @@
+// The single list of areas, tabs and routes, as data. The shell draws navigation from AREAS, main.js uses
+// resolve(path) to pick the page, Settings, Connections draws CONNECTIONS, and the phone tab bar uses PHONE_TABS.
+//
+// Each route: { path, file, perm, simple, full }. `perm` is a snake_case permission from ARCHITECTURE.md (null = anyone
+// signed in); `simple` = shown in the candidate's simple view; `full` = full screen (no tabs under the title).
+// A tab's `routes` are its own page first, then its detail pages (which keep the tab highlighted).
+
+import { matchPath } from '../lib/router.js';
+
+const ROOT = new URL('../../', import.meta.url).href; // demo: the site may live in any folder
+const P = (area, name) => `${ROOT}js/pages/${area}/${name}.js`;
+const tab = (id, label, path, file, perm, extra = {}) => ({
+  id, label, path, perm, simple: !!extra.simple,
+  routes: [{ path, file, perm, simple: !!extra.simple, full: false }, ...(extra.details || []).map((d) => ({ perm, simple: !!extra.simple, full: false, ...d }))],
+});
+
+export const AREAS = [
+  {
+    id: 'home', label: 'Home', short: 'Home', href: '/', tone: 'sky', icon: 'house',
+    tabs: [tab('home', 'Home', '/', P('home', 'home'), null, { simple: true })],
+  },
+  {
+    id: 'fundraising', label: 'Fundraising', short: 'Money', href: '/fundraising', tone: 'mint', icon: 'hand-coins',
+    tabs: [
+      tab('overview', 'Overview', '/fundraising', P('fundraising', 'overview'), 'view_money'),
+      tab('refcodes', 'Ref codes', '/fundraising/refcodes', P('fundraising', 'refcodes'), 'view_money'),
+      tab('donors', 'Donors', '/fundraising/donors', P('fundraising', 'donors'), 'view_donors', {
+        details: [{ path: '/fundraising/donors/:id', file: P('fundraising', 'donor') }],
+      }),
+      tab('recurring', 'Recurring', '/fundraising/recurring', P('fundraising', 'recurring'), 'view_donors'),
+      tab('forms', 'Forms and tests', '/fundraising/forms', P('fundraising', 'forms'), 'view_money'),
+      tab('map', 'Map', '/fundraising/map', P('fundraising', 'map'), 'view_money'),
+      tab('calltime', 'Call time', '/fundraising/calltime', P('fundraising', 'calltime'), 'use_call_time', {
+        simple: true, details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
+      }),
+      tab('data', 'ActBlue data', '/fundraising/data', P('fundraising', 'data'), 'edit_fundraising'),
+    ],
+  },
+  {
+    id: 'finance', label: 'Finance', short: 'Finance', href: '/finance', tone: 'sage', icon: 'landmark',
+    tabs: [
+      tab('overview', 'Overview', '/finance', P('finance', 'overview'), 'view_money'),
+      tab('ledger', 'Money in and out', '/finance/ledger', P('finance', 'ledger'), 'view_money'),
+      tab('budget', 'Budget', '/finance/budget', P('finance', 'budget'), 'view_money'),
+      tab('reports', 'Reports', '/finance/reports', P('finance', 'reports'), 'view_money'),
+      tab('limits', 'Limits and rules', '/finance/limits', P('finance', 'limits'), 'view_money'),
+      tab('forecast', 'Forecast', '/finance/forecast', P('finance', 'forecast'), 'view_money'),
+    ],
+  },
+  {
+    id: 'inbox', label: 'Inbox', short: 'Inbox', href: '/inbox', tone: 'peach', icon: 'messages-square',
+    tabs: [
+      tab('inbox', 'Inbox', '/inbox', P('inbox', 'inbox'), 'view_inbox', {
+        details: [{ path: '/inbox/:contactId', file: P('inbox', 'conversation') }],
+      }),
+    ],
+  },
+  {
+    id: 'automations', label: 'Automations', short: 'Automations', href: '/automations', tone: 'lavender', icon: 'workflow',
+    tabs: [
+      tab('flows', 'Flows', '/automations', P('automations', 'flows'), 'view_inbox', {
+        details: [{ path: '/automations/flows/:id', file: P('automations', 'flow-builder'), full: true }],
+      }),
+      tab('growth', 'Growth tools', '/automations/growth', P('automations', 'growth'), 'view_inbox'),
+      tab('broadcasts', 'Broadcasts', '/automations/broadcasts', P('automations', 'broadcasts'), 'view_inbox', {
+        details: [{ path: '/automations/broadcasts/:id', file: P('automations', 'broadcast') }],
+      }),
+      tab('sequences', 'Sequences', '/automations/sequences', P('automations', 'sequences'), 'view_inbox'),
+      tab('people', 'People', '/automations/people', P('automations', 'people'), 'view_inbox', {
+        details: [{ path: '/automations/people/:id', file: P('automations', 'person') }],
+      }),
+      tab('insights', 'Insights', '/automations/insights', P('automations', 'insights'), 'view_inbox'),
+      tab('answers', 'AI and answers', '/automations/answers', P('automations', 'answers'), 'view_inbox'),
+    ],
+  },
+  {
+    id: 'schedule', label: 'Schedule', short: 'Schedule', href: '/schedule', tone: 'rose', icon: 'calendar-days',
+    tabs: [
+      tab('calendar', 'Calendar', '/schedule', P('schedule', 'calendar'), null, { simple: true }),
+      tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
+      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null, { simple: true }),
+    ],
+  },
+  {
+    id: 'team', label: 'Team', short: 'Team', href: '/team', tone: 'butter', icon: 'users',
+    tabs: [
+      tab('chat', 'Chat', '/team', P('team', 'chat'), 'use_team', { simple: true }),
+      tab('tasks', 'Tasks', '/team/tasks', P('team', 'tasks'), 'use_team'),
+      tab('approvals', 'Approvals', '/team/approvals', P('team', 'approvals'), 'use_team', { simple: true }),
+      tab('activity', 'Activity', '/team/activity', P('team', 'activity'), 'use_team'),
+    ],
+  },
+  {
+    id: 'settings', label: 'Settings', short: 'Settings', href: '/settings', tone: 'slate', icon: 'settings',
+    tabs: [
+      tab('campaign', 'Campaign', '/settings', P('settings', 'campaign'), 'manage_settings'),
+      tab('people', 'People', '/settings/people', P('settings', 'people'), 'manage_people'),
+      tab('connections', 'Connections', '/settings/connections', P('settings', 'connections'), 'manage_connections', {
+        details: [{ path: '/settings/connections/:id', file: P('settings', 'connection') }],
+      }),
+      tab('appearance', 'Appearance', '/settings/appearance', P('settings', 'appearance'), null),
+      tab('data', 'Data', '/settings/data', P('settings', 'data'), 'manage_settings'),
+    ],
+  },
+];
+
+/** Pages outside the shell (no navigation around them). `public` = reachable without signing in. */
+export const STANDALONE = [
+  { id: 'login', path: '/login', file: P('auth', 'login'), perm: null, public: true },
+  { id: 'setup', path: '/setup', file: P('auth', 'setup'), perm: null, public: true },
+  { id: 'invite', path: '/invite/:token', file: P('auth', 'invite'), perm: null, public: true },
+  { id: 'welcome', path: '/welcome', file: P('welcome', 'welcome'), perm: null, public: false },
+  { id: 'simulator', path: '/simulator', file: P('simulator', 'simulator'), perm: null, public: false },
+];
+
+/** The connection cards on Settings, Connections. */
+export const CONNECTIONS = [
+  { id: 'actblue', label: 'ActBlue', tone: 'mint', icon: 'hand-coins', file: ROOT + 'js/pages/settings/connections/actblue.js' },
+  { id: 'meta', label: 'Instagram and Facebook', tone: 'peach', icon: 'instagram', file: ROOT + 'js/pages/settings/connections/meta.js' },
+  { id: 'google', label: 'Google Calendar', tone: 'rose', icon: 'calendar-days', file: ROOT + 'js/pages/settings/connections/google.js' },
+  { id: 'ai', label: 'Claude', tone: 'lavender', icon: 'sparkles', file: ROOT + 'js/pages/settings/connections/ai.js' },
+];
+
+/** The phone tab bar, in order. "More" opens the rest of the areas. */
+export const PHONE_TABS = [
+  { id: 'home', label: 'Home', href: '/', icon: 'house', tone: 'sky', area: 'home' },
+  { id: 'fundraising', label: 'Money', href: '/fundraising', icon: 'hand-coins', tone: 'mint', area: 'fundraising' },
+  { id: 'inbox', label: 'Inbox', href: '/inbox', icon: 'messages-square', tone: 'peach', area: 'inbox' },
+  { id: 'schedule', label: 'Schedule', href: '/schedule', icon: 'calendar-days', tone: 'rose', area: 'schedule' },
+  { id: 'more', label: 'More', href: null, icon: 'ellipsis', tone: 'slate', area: null },
+];
+
+// Every route, most specific first (fixed segments beat ":param" segments), for resolve().
+const ALL = [];
+for (const area of AREAS) for (const t of area.tabs) for (const r of t.routes) ALL.push({ ...r, area, tab: t });
+for (const s of STANDALONE) ALL.push({ ...s, standalone: true, area: null, tab: null });
+const score = (p) => p.split('/').filter(Boolean).map((s) => (s.startsWith(':') ? 1 : 2));
+ALL.sort((a, b) => {
+  const x = score(a.path); const y = score(b.path);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+  return 0;
+});
+export const ROUTES = ALL.map((r) => ({ path: r.path, file: r.file, perm: r.perm, simple: !!r.simple, full: !!r.full, standalone: !!r.standalone }));
+
+const modules = new Map();
+function loader(file) {
+  return (bust) => {
+    if (bust) modules.delete(file);
+    if (!modules.has(file)) {
+      const p = import(bust ? `${file}?retry=${Date.now()}` : file);
+      p.catch(() => modules.delete(file));
+      modules.set(file, p);
+    }
+    return modules.get(file);
+  };
+}
+
+/**
+ * resolve('/fundraising/donors/don_1') gives { area, tab, route, params, load, perm, standalone, public, full, simple }
+ * where `load()` imports the page module (load(true) imports it again after a failure). Unknown paths give null.
+ */
+export function resolve(path) {
+  const clean = String(path || '/').split(/[?#]/)[0];
+  for (const r of ALL) {
+    const params = matchPath(r.path, clean);
+    if (params) {
+      return {
+        area: r.area, tab: r.tab, route: r.path, file: r.file, params, perm: r.perm || null, simple: !!r.simple, full: !!r.full,
+        standalone: !!r.standalone, public: !!r.public, id: r.id || (r.tab && r.tab.id), load: loader(r.file),
+      };
+    }
+  }
+  return null;
+}
+
+/** Can a person with `can(perm)` open this resolved route? */
+export function allowed(resolved, can) {
+  return !!resolved && (!resolved.perm || can(resolved.perm));
+}
+
+/**
+ * The areas and tabs this person may see, in order. In the simple view only the simple tabs stay.
+ * Each area keeps its fields; `href` points at its first visible tab.
+ */
+export function visibleAreas(can, simple = false) {
+  const out = [];
+  for (const a of AREAS) {
+    const tabs = a.tabs.filter((t) => (!t.perm || can(t.perm)) && (!simple || t.simple));
+    if (!tabs.length) continue;
+    out.push({ ...a, href: tabs[0].path, tabs });
+  }
+  return out;
+}
+
+/** The phone tab bar for this person (tabs whose area they cannot see are left out; "More" stays when anything is left). */
+export function phoneTabs(can, simple = false) {
+  const vis = visibleAreas(can, simple);
+  const byId = new Map(vis.map((a) => [a.id, a]));
+  const main = PHONE_TABS.filter((t) => t.area && byId.has(t.area)).map((t) => ({ ...t, href: byId.get(t.area).href }));
+  const rest = vis.filter((a) => !main.some((t) => t.area === a.id));
+  return rest.length ? [...main, { ...PHONE_TABS[PHONE_TABS.length - 1], areas: rest }] : main;
+}
