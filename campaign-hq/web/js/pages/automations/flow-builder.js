@@ -516,20 +516,20 @@ function Editor({ initial, lookups, reloadLookups, mergeTags }) {
       <${PhoneList} graph=${graph} flow=${flow} probs=${probs} lookups=${lookups} readOnly=${readOnly} stats=${numbers && nodeStats.data && nodeStats.data.nodes}
         onOpen=${(id) => setSel(new Set([id]))} onTriggers=${() => setSel(new Set([TRIG_ID]))}
         onAdd=${(type) => { const last = graph.nodes.reduce((m, n) => Math.max(m, n.y), 0); addNode(type, 80, last + 220, null, null); }} />
-      <${Sheet} open=${!!selected} onClose=${() => setSel(new Set())} title=${selected ? nodeTitle(selected) : ''} size="full">
-        ${selected && html`<${Segmented} full value=${previewTab} label="Edit or preview" options=${[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Phone preview' }]} onChange=${setPreviewTab} />
+      <${Sheet} open=${!!selected} onClose=${() => setSel(new Set())} title=${selected ? typeInfo(selected.type).label : ''} size="full">
+        <div class="fb-sheetbody">${selected && html`<${Segmented} full value=${previewTab} label="Edit or preview" options=${[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Phone preview' }]} onChange=${setPreviewTab} />
           ${previewTab === 'preview' ? html`<${NodePreview} node=${selected} ctx=${ctx} />`
             : html`<${Inspector} node=${selected} graph=${graph} ctx=${ctx} problems=${probs.get(selected.id)} isStart=${graph.start === selected.id}
             onChange=${updateNode} onConnect=${(key, t) => setOutlet(selected.id, key, t)}
             onNew=${(key, type) => { const n = addNode(type, selected.x + 340, selected.y, selected.id, key); setSel(new Set([n.id])); }}
             onDelete=${() => deleteNodes(new Set([selected.id]))} onDuplicate=${duplicateSel}
-            onMakeStart=${() => commit({ ...graphRef.current, start: selected.id })} />`}`}
+            onMakeStart=${() => commit({ ...graphRef.current, start: selected.id })} />`}`}</div>
       <//>
       <${Sheet} open=${trigSelected} onClose=${() => setSel(new Set())} title="When this flow starts" size="full">
-        <${TriggerPanel} flow=${flow} lookups=${lookups} readOnly=${readOnly} onChanged=${(f) => setFlow((o) => ({ ...o, ...f }))} openSheet=${setSheet} flowId=${flowId} />
+        <div class="fb-sheetbody"><${TriggerPanel} flow=${flow} lookups=${lookups} readOnly=${readOnly} onChanged=${(f) => setFlow((o) => ({ ...o, ...f }))} openSheet=${setSheet} flowId=${flowId} /></div>
       <//>
       <${Sheet} open=${panel === 'play'} onClose=${() => setPanel(null)} title="Play it like a supporter" size="full">
-        ${panel === 'play' && html`<${Play} graph=${graph} ctx=${ctx} />`}
+        <div class="fb-sheetbody">${panel === 'play' && html`<${Play} graph=${graph} ctx=${ctx} />`}</div>
       <//>
       ${sheets()}
     </div>`;

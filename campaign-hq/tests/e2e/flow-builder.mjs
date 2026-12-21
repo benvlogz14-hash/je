@@ -119,6 +119,7 @@ await check('use a template from the gallery opens the builder', async () => {
   await page.getByRole('button', { name: 'New flow' }).click();
   await page.getByRole('menuitem', { name: 'Start from a template' }).click();
   await page.waitForSelector('.fl-gallery .fl-tcard');
+  await settle(page, 600);
   await shot(page, 'gallery-1440');
   const card = page.locator('.fl-gallery .fl-tcard', { hasText: 'Volunteer sign-up' }).first();
   await card.getByRole('button', { name: 'Use this' }).click();
@@ -251,6 +252,7 @@ await check('validation problems show on the step and in the list', async () => 
   await page.waitForSelector('.fb-node.has-error');
   await page.locator('.fb-top__tools button', { hasText: /problem/ }).click();
   await page.waitForSelector('.fb-problem-row');
+  await settle(page, 600);
   await shot(page, 'problems-1440');
   await page.locator('.fb-problem-row').first().click();
   await page.keyboard.press('Control+z');
@@ -261,6 +263,7 @@ await check('publish asks what goes live, then goes live', async () => {
   await page.waitForSelector('.fb-save.is-saved', { timeout: 6000 });
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await page.waitForSelector('.fb-golive');
+  await settle(page, 600);
   await shot(page, 'publish-1440');
   const resp = page.waitForResponse((r) => r.url().endsWith('/publish'));
   await page.locator('.hq-sheet').getByRole('button', { name: /Publish/ }).last().click();
@@ -272,6 +275,7 @@ await check('version history lists versions and can restore one as the draft', a
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Version history' }).click();
   await page.waitForSelector('.fb-versions__row');
+  await settle(page, 600);
   await shot(page, 'versions-1440');
   const restoreLabels = await page.locator('.fb-versions__row button').allTextContents();
   console.log('version buttons:', restoreLabels.join(' | '));
@@ -450,6 +454,8 @@ await check('signed out gets 401', async () => {
   await ctx.close();
 });
 
+// tidy up: the flow this test made from a template is archived (it stays in the Archived list)
+if (flowId) await apiCall(page, 'POST', `/api/flows/${flowId}/archive`, {}).catch(() => {});
 await browser.close();
 console.log(results.join('\n'));
 if (Object.keys(perf).length) console.log('150 steps:', JSON.stringify(perf));
