@@ -13,6 +13,8 @@ pub struct InsightsQ {
 
 pub async fn insights(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<InsightsQ>) -> Result<Json<Value>> {
     user.need(Perm::ViewInbox)?;
+    // Money totals only for people who may see money (everyone else gets null).
+    let show_money = user.can(Perm::ViewMoney);
     let tz = time::tz(&state);
     let today = time::today(tz);
     let to = q.to.filter(|s| !s.is_empty()).unwrap_or(today.clone());
@@ -40,6 +42,10 @@ pub async fn insights(State(state): State<AppState>, AuthUser(user): AuthUser, Q
         .db
         .call(move |c| build(c, &from, &to, &start, &end, &shift, flow_pick))
         .await?;
+    let mut v = v;
+    if !show_money {
+        v["money"] = Value::Null;
+    }
     Ok(Json(v))
 }
 
@@ -266,7 +272,7 @@ fn build(c: &Connection, from: &str, to: &str, start: &str, end: &str, shift: &s
         "funnel": funnel,
         "growth": growth,
         "broadcasts": broadcasts,
-        "money": { "raised_cents": money_total.0, "gifts": money_total.1, "by_source": money_by_source, "by_refcode": money_by_refcode },
+"money": { "raised_cents": money_total.0, "gifts": money_total.1, "by_source": money_by_source, "by_refcode": money_by_refcode },
         "optouts": optouts,
         "optouts_total": optouts.iter().sum::<i64>(),
     }))

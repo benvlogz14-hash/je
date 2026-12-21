@@ -10,9 +10,9 @@ import { num, pct, plural, relTime, dateTime, money } from '/js/lib/format.js';
 import { Funnel, BarList } from '/js/lib/charts.js';
 import {
   Page, Grid, Stat, Card, Button, Badge, Segmented, Table, EmptyState, Callout, Banner, Progress, Avatar, Skeleton, KeyValue,
-  LoadMore, Textarea, Field, toast, confirm, usePhone,
+  LoadMore, Textarea, Field, Menu, IconButton, toast, confirm, usePhone,
 } from '/js/ui/index.js';
-import { MessagePreview, statusOf, toEditor } from './bc-parts.js';
+import { MessagePreview, statusOf, toEditor, fillSample } from './bc-parts.js';
 import { Composer } from './broadcasts.js';
 
 const RSTATUS = [
@@ -132,7 +132,14 @@ export default function BroadcastPage({ route: r }) {
     } catch (_) { /* toast */ } finally { setBusy(''); }
   };
 
-  const actions = canSend && html`<span class="bc-actions">
+  const actions = canSend && phone ? html`<${Menu} align="end" label="Broadcast actions" trigger=${html`<${IconButton} icon="ellipsis" label="More actions" variant="secondary" />`}
+    items=${[
+      d.status === 'draft' && { label: d.needs_approval_setting ? 'Ask for a yes' : 'Send now', icon: 'send', onClick: () => act('send') },
+      editable && { label: 'Edit', icon: 'pencil', onClick: () => setEditing(true) },
+      ['scheduled', 'needs_approval', 'sending'].includes(d.status) && { label: 'Stop', icon: 'circle-x', onClick: () => act('cancel') },
+      { label: 'Make a copy', icon: 'copy', onClick: () => act('copy') },
+      !['sent', 'sending'].includes(d.status) && { label: 'Delete', icon: 'trash-2', danger: true, onClick: () => act('delete') },
+    ].filter(Boolean)} />` : canSend && html`<span class="bc-actions">
     ${d.status === 'draft' && html`<${Button} variant="primary" icon="send" loading=${busy === 'send'} onClick=${() => act('send')}>${d.needs_approval_setting ? 'Ask for a yes' : 'Send now'}<//>`}
     ${editable && html`<${Button} icon="pencil" onClick=${() => setEditing(true)}>Edit<//>`}
     ${['scheduled', 'needs_approval', 'sending'].includes(d.status) && html`<${Button} icon="circle-x" loading=${busy === 'cancel'} onClick=${() => act('cancel')}>Stop<//>`}
@@ -143,10 +150,10 @@ export default function BroadcastPage({ route: r }) {
   const showMoney = session.can('view_money');
   const started = ['sending', 'sent', 'cancelled'].includes(d.status) && st.audience > 0;
   const done = (st.sent || 0) + (st.blocked || 0) + (st.failed || 0) + (st.skipped || 0);
-  const reasons = (d.blocked_reasons || []).map((x) => ({ label: x.reason || 'No reason given', value: x.n }));
+  const reasons = (d.blocked_reasons || []).map((x) => ({ label: shortReason(x.reason), value: x.n }));
   const msg = d.content ? toEditor(d.content) : null;
 
-  return html`<${Page} title=${d.name} subtitle=${d.preview} back=${back} actions=${actions}>
+  return html`<${Page} title=${d.name} subtitle=${fillSample(d.preview || '', session.campaign)} back=${back} actions=${actions}>
     <div class="bc-status">
       <${Badge} tone=${s.tone} dot>${s.label}<//>
       <span class="bc-muted">${d.status === 'scheduled' && d.scheduled_at ? `Goes out ${dateTime(d.scheduled_at)}`
@@ -194,4 +201,15 @@ export default function BroadcastPage({ route: r }) {
     <${Composer} open=${editing} onClose=${() => setEditing(false)} broadcast=${d} needsApproval=${settings.data ? !!settings.data.broadcast_approval : true}
       onSaved=${() => b.reload()} />
   <//>`;
+}
+
+/** A short label for a full reason sentence, so the bars stay readable; the full sentence is in each person's row. */
+function shortReason(r) {
+  const t = String(r || '').toLowerCase();
+  if (!t) return 'No reason given';
+  if (t.includes('24 hours') || t.includes('window')) return 'Outside the 24 hour window';
+  if (t.includes('stop') || t.includes('opted out')) return 'Asked us to stop';
+  if (t.includes('blocked')) return 'Blocked the account';
+  if (t.includes('paused')) return 'Automation paused for them';
+  return r.length > 40 ? `${r.slice(0, 38)}…` : r;
 }

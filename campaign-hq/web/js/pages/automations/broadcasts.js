@@ -158,6 +158,7 @@ export default function BroadcastsPage() {
   useCss('/css/pages/broadcasts.css');
   const session = useSession();
   const canSend = session.can('send_broadcasts');
+  const phone = usePhone();
   const [filter, setFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const list = useApi('/api/broadcasts', { live: ['broadcasts.*'] });
@@ -173,7 +174,12 @@ export default function BroadcastsPage() {
   const showMoney = session.can('view_money');
   const loading = list.loading && !list.data;
 
-  const columns = [
+  const columns = phone ? [
+    { key: 'name', label: 'Broadcast', render: (b) => { const s = statusOf(b.status); return html`<div class="bc-cell"><strong>${b.name}</strong>
+      <span class="bc-rowmeta"><${Badge} tone=${s.tone} dot>${s.label}<//><span>${b.status === 'scheduled' && b.scheduled_at ? dateTime(b.scheduled_at) : relTime(b.finished_at || b.started_at || b.updated_at)}</span></span>
+      <span class="bc-clip">${b.audience_text}</span></div>`; } },
+    { key: 'sent', label: 'Sent', num: true, render: (b) => (b.stats && b.stats.sent ? `${num(b.stats.sent)} sent` : '') },
+  ] : [
     { key: 'name', label: 'Broadcast', render: (b) => html`<div class="bc-cell"><strong>${b.name}</strong><span class="bc-clip">${b.preview}</span></div>` },
     { key: 'status', label: 'Status', render: (b) => { const s = statusOf(b.status); return html`<${Badge} tone=${s.tone} dot>${s.label}<//>`; } },
     { key: 'audience_text', label: 'Who', render: (b) => html`<span class="bc-clip">${b.audience_text}</span>` },
@@ -184,8 +190,9 @@ export default function BroadcastsPage() {
   ];
 
   return html`<${Page} title="Broadcasts" subtitle="One message to many supporters at once, only to people Meta lets you reach."
-      actions=${canSend && html`<${Button} variant="primary" icon="plus" onClick=${() => setOpen(true)}>New broadcast<//>`}>
-    <${Grid} min=${200} cols=${4}>
+      actions=${canSend && !phone && html`<${Button} variant="primary" icon="plus" onClick=${() => setOpen(true)}>New broadcast<//>`}>
+    ${canSend && phone && html`<${Button} variant="primary" icon="plus" full onClick=${() => setOpen(true)}>New broadcast<//>`}
+    <${Grid} min=${150} cols=${4}>
       <${Stat} filled size="lg" tone="lavender" icon="megaphone" label="Messages sent by broadcast, last 30 days" loading=${loading}
         value=${num(sent30)} sub=${recent.length ? `${plural(recent.length, 'broadcast')}, ${sent30 ? pct(read30 / sent30) : '0%'} read` : 'None sent yet'} style=${{ gridColumn: '1 / -1' }} />
       <${Stat} icon="shield-check" label="Waiting for a yes" value=${num(counts.needs_approval || 0)} loading=${loading} onClick=${() => setFilter('needs_approval')} />
@@ -194,7 +201,9 @@ export default function BroadcastsPage() {
       ${showMoney ? html`<${Stat} icon="hand-coins" label="Raised by broadcasts, 30 days" value=${money(sum('raised_cents'))} loading=${loading} />`
         : html`<${Stat} icon="mouse-pointer-click" label="Clicks, 30 days" value=${num(sum('clicked'))} loading=${loading} />`}
     <//>
-    <div class="bc-bar"><${Segmented} value=${filter} onChange=${setFilter} label="Show" options=${FILTERS.map((f) => ({ ...f, count: f.value === 'all' ? undefined : counts[f.value] || undefined }))} /></div>
+    <div class="bc-bar">${phone
+      ? html`<${Select} value=${filter} onChange=${setFilter} aria-label="Show" options=${FILTERS.map((f) => ({ value: f.value, label: f.value === 'all' || !counts[f.value] ? f.label : `${f.label} (${counts[f.value]})` }))} />`
+      : html`<${Segmented} value=${filter} onChange=${setFilter} label="Show" options=${FILTERS.map((f) => ({ ...f, count: f.value === 'all' ? undefined : counts[f.value] || undefined }))} />`}</div>
     <${Card} flush>
       <${Table} columns=${columns} rows=${shown} loading=${loading} onRowClick=${(b) => navigate(`/automations/broadcasts/${b.id}`)}
         empty=${html`<${EmptyState} icon="megaphone" title=${filter === 'all' ? 'No broadcasts yet' : 'Nothing here'}

@@ -100,7 +100,7 @@ export default function InsightsPage() {
       <//>
     </div>
 
-    ${showMoney && html`<div class="bc-two">
+    ${showMoney && d && d.money && html`<div class="bc-two">
       <${Card} title="Money by what caused it">
         ${loading ? html`<${Skeleton} h=${200} />` : d.money.by_source.length ? html`<${BarList} data=${d.money.by_source.map((x) => ({ label: x.label || x.source_type, value: x.raised_cents }))} format=${money} />`
           : html`<${EmptyState} icon="hand-coins" title="No gifts through messages yet">Donate buttons in flows and broadcasts are tracked per person.<//>`}

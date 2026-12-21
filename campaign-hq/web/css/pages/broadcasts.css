@@ -115,3 +115,4 @@
 @media (max-width: 639px) {
   .hq-sheet.bc-sheet { height: 92dvh; max-height: 92dvh; }
 }
+.bc-rowmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: var(--fs-footnote); font-weight: 500; color: var(--ink-2); }

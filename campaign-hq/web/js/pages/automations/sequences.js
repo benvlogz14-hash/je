@@ -187,6 +187,7 @@ export default function SequencesPage() {
   useCss('/css/pages/broadcasts.css');
   const session = useSession();
   const canEdit = session.can('edit_automations');
+  const phone = usePhone();
   const list = useApi('/api/broadcasts/sequences', { live: ['broadcasts.sequence.changed'] });
   const [edit, setEdit] = useState(null);
   const [open, setOpen] = useState(false);
@@ -195,8 +196,9 @@ export default function SequencesPage() {
   const loading = list.loading && !list.data;
   const total = (k) => items.reduce((t, s) => t + (s[k] || 0), 0);
   return html`<${Page} title="Sequences" subtitle="A few messages that follow one another, like a welcome series for new volunteers."
-      actions=${canEdit && html`<${Button} variant="primary" icon="plus" onClick=${() => { setEdit(null); setOpen(true); }}>New sequence<//>`}>
-    <${Grid} min=${200} cols=${3}>
+      actions=${canEdit && !phone && html`<${Button} variant="primary" icon="plus" onClick=${() => { setEdit(null); setOpen(true); }}>New sequence<//>`}>
+    ${canEdit && phone && html`<${Button} variant="primary" icon="plus" full onClick=${() => { setEdit(null); setOpen(true); }}>New sequence<//>`}
+    <${Grid} min=${150} cols=${3}>
       <${Stat} filled size="lg" tone="lavender" icon="repeat" label="People in a sequence right now" value=${num(total('active'))} loading=${loading}
         sub=${`${plural(items.filter((s) => s.status === 'live').length, 'sequence')} on`} style=${{ gridColumn: '1 / -1' }} />
       <${Stat} icon="send" label="Steps sent this week" value=${num(total('sent_7d'))} loading=${loading} />

@@ -408,6 +408,7 @@ export default function GrowthPage() {
   useCss('/css/pages/growth.css');
   const session = useSession();
   const canEdit = session.can('edit_automations');
+  const phone = usePhone();
   const list = useApi('/api/growth/tools', { live: ['growth.*', 'flows.*'] });
   const [edit, setEdit] = useState(null);
   const [qr, setQr] = useState(null);
@@ -420,8 +421,8 @@ export default function GrowthPage() {
   const newMenu = canEdit && html`<${Menu} align="end" label="Make a growth tool"
     trigger=${html`<${Button} variant="primary" icon="plus">New growth tool<//>`}
     items=${ORDER.map((k) => ({ label: KINDS[k].title, icon: KINDS[k].icon, onClick: () => start(k) }))} />`;
-  return html`<${Page} title="Growth tools" subtitle="Ways people start a conversation with the campaign, each with its own automatic answer." actions=${newMenu}>
-    <${Grid} min=${200} cols=${4}>
+  return html`<${Page} title="Growth tools" subtitle="Ways people start a conversation with the campaign, each with its own automatic answer." actions=${!phone && newMenu}>
+    <${Grid} min=${150} cols=${4}>
       <${Stat} filled size="lg" tone="lavender" icon="sparkles" label="Conversations started by growth tools" value=${num(total('trigger_hits'))} loading=${loading}
         sub=${`${plural(items.filter((t) => t.enabled).length, 'tool')} on`} style=${{ gridColumn: '1 / -1' }} />
       <${Stat} icon="mouse-pointer-click" label="Link and QR taps" value=${num(total('clicks'))} loading=${loading} />
