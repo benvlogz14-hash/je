@@ -1,5 +1,7 @@
 //! Sample data for "Jane Doe for State Senate" (a made-up campaign in Connecticut's 12th district). Only this crate
 //! creates sample data, and the app labels it as sample while the setting `campaign.sample_data` is on.
+//! With `set_candidate` the sample campaign is about another candidate instead: their name everywhere Jane's was,
+//! a neutral office line, and sample wording in place of anything Jane's made-up record or positions would say.
 //!
 //! `seed` fills every area so each screen looks like a real, busy campaign on first run; `clear` removes exactly what
 //! `seed` made and nothing a person added. Everything is made from a fixed random seed with dates relative to today,
@@ -21,6 +23,31 @@ mod team;
 pub mod util;
 
 use util::*;
+pub use util::Candidate;
+
+/// The setting that names the sample campaign's candidate when it is not the made-up Jane Doe.
+pub const CANDIDATE_SETTING: &str = "demo.candidate_name";
+
+/// Makes the sample data (on the next `seed`) about another candidate: their name in Jane Doe's place, a neutral
+/// office line and no made-up district, record or positions. An empty name goes back to Jane Doe.
+pub async fn set_candidate(state: &AppState, name: &str) -> Result<Candidate> {
+    let cand = Candidate::named(name);
+    if cand.custom {
+        state.settings.set(CANDIDATE_SETTING, &cand.full, None).await?;
+    } else {
+        state.settings.delete(CANDIDATE_SETTING).await?;
+    }
+    Ok(cand)
+}
+
+/// Who the sample campaign is for (Jane Doe unless `set_candidate` named someone else).
+pub async fn candidate(state: &AppState) -> Result<Candidate> {
+    let name: Option<String> = state.settings.get(CANDIDATE_SETTING).await?;
+    Ok(Candidate::named(name.as_deref().unwrap_or("")))
+}
+
+/// The office line used for a candidate the sample data knows nothing about.
+pub const NEUTRAL_OFFICE: &str = "Campaign HQ demo";
 
 /// The sample campaign's name; `seed` only changes the campaign settings when they are empty or already this.
 pub const CAMPAIGN_NAME: &str = "Jane Doe for State Senate";
@@ -177,15 +204,17 @@ impl Ctx {
 pub async fn seed(state: &AppState) -> Result<SeedReport> {
     let started = std::time::Instant::now();
     clear_rows(state).await?;
-    let people = ensure_people(state).await?;
-    campaign_settings(state).await?;
+    let cand = candidate(state).await?;
+    let people = ensure_people(state, &cand).await?;
+    campaign_settings(state, &cand).await?;
+    state.settings.set("demo.form_slug", &cand.slug(), None).await?;
     let campaign = Campaign::load(state).await?;
     let tz = time::parse_tz(&campaign.timezone).unwrap_or(hq_core::chrono_tz::America::New_York);
     let now = time::now_utc();
     let today = local_day(now, tz);
     let election = election_day(today);
     let form_url = if campaign.donate_url.trim().is_empty() {
-        format!("https://secure.actblue.com/donate/{DEFAULT_FORM}")
+        format!("https://secure.actblue.com/donate/{}", cand.rewrite(DEFAULT_FORM))
     } else {
         campaign.donate_url.clone()
     };
@@ -212,6 +241,13 @@ pub async fn seed(state: &AppState) -> Result<SeedReport> {
     let mut report = state
         .db
         .tx(move |tx| {
+            // Every row the seeders write goes through `ins`, which puts this candidate in Jane Doe's place.
+            let _speaking = Speaking::as_(&cand);
+            // The phone simulator's own account (made by the channels module) is named after the candidate too.
+            tx.execute(
+                "UPDATE msg_channels SET username = ?1 WHERE kind = 'simulator' AND external_id = 'sim_account'",
+                [format!("{}.sample", cand.slug().replace('-', ""))],
+            )?;
             let mut cx = cx;
             fundraising::seed(tx, &mut cx)?;
             finance::seed(tx, &mut cx)?;
@@ -278,9 +314,15 @@ pub const EVENT_TYPES: &[(&str, &str, &str, i64)] = &[
 ];
 
 async fn clear_rows(state: &AppState) -> Result<()> {
+    // Forms are removed by name; a sample campaign for another candidate named them after that candidate.
+    let slug: Option<String> = state.settings.get("demo.form_slug").await?;
+    let mut forms: Vec<String> = DEMO_FORMS.iter().map(|f| f.to_string()).collect();
+    if let Some(slug) = slug.filter(|s| !s.is_empty() && s != "jane-doe") {
+        forms.extend(DEMO_FORMS.iter().map(|f| f.replace("jane-doe", &slug)));
+    }
     state
         .db
-        .tx(|tx| {
+        .tx(move |tx| {
             // Rows tied to sample rows through something other than their own id.
             tx.execute(
                 "DELETE FROM attributions WHERE lineitem_id IN (SELECT lineitem_id FROM ab_contributions WHERE source = 'demo')
@@ -292,7 +334,7 @@ async fn clear_rows(state: &AppState) -> Result<()> {
             if has_table(tx, "ab_import_skips")? {
                 tx.execute("DELETE FROM ab_import_skips WHERE import_id GLOB ?1", [ID_GLOB])?;
             }
-            for f in DEMO_FORMS {
+            for f in &forms {
                 tx.execute("DELETE FROM ab_forms WHERE name = ?1", [f])?;
             }
             tx.execute("DELETE FROM fr_refcodes WHERE created_by = 'demo'", [])?;
@@ -355,7 +397,22 @@ async fn clear_rows(state: &AppState) -> Result<()> {
 }
 
 /// The five sample people (made by the kernel when missing) and two teammates the sample campaign invited.
-async fn ensure_people(state: &AppState) -> Result<People> {
+async fn ensure_people(state: &AppState, cand: &Candidate) -> Result<People> {
+    let base = hq_core::app::ensure_sample_people(state).await?;
+    // The sample candidate (a sample-only email) carries the chosen candidate's name.
+    if let Some(u) = base.iter().find(|u| u.role == Role::Candidate && u.name != cand.full) {
+        let (id, name) = (u.id.clone(), cand.full.clone());
+        state
+            .db
+            .call(move |c| {
+                c.execute(
+                    "UPDATE users SET name = ?1 WHERE id = ?2 AND email = 'candidate@example.org'",
+                    params![name, id],
+                )?;
+                Ok(())
+            })
+            .await?;
+    }
     let base = hq_core::app::ensure_sample_people(state).await?;
     let find = |r: Role| -> Result<Person> {
         base.iter()
@@ -424,13 +481,45 @@ async fn ensure_people(state: &AppState) -> Result<People> {
 }
 
 /// Fills the campaign basics when they are empty or already the sample campaign's.
-async fn campaign_settings(state: &AppState) -> Result<()> {
+async fn campaign_settings(state: &AppState, cand: &Candidate) -> Result<()> {
     let c = Campaign::load(state).await?;
-    if !(c.name.trim().is_empty() || c.name == CAMPAIGN_NAME) {
+    let earlier: Option<String> = state.settings.get("demo.campaign_name").await?;
+    let ours = c.name.trim().is_empty()
+        || c.name == CAMPAIGN_NAME
+        || c.name == cand.campaign
+        || earlier.as_deref() == Some(c.name.as_str());
+    if !ours {
         return Ok(());
     }
     let tz = time::parse_tz(&c.timezone).unwrap_or(hq_core::chrono_tz::America::New_York);
     let election = election_day(time::parse_date(&time::today(tz)).unwrap_or_else(|_| Utc::now().date_naive()));
+    if cand.custom {
+        // Nothing is known here about the real person's race: no office, state or district is made up.
+        let mut pairs: Vec<(String, Value)> = vec![
+            ("campaign.name".into(), json!(cand.campaign)),
+            ("campaign.candidate_name".into(), json!(cand.full)),
+            ("campaign.candidate_first_name".into(), json!(cand.first)),
+            ("campaign.office".into(), json!(NEUTRAL_OFFICE)),
+            ("campaign.state".into(), json!("")),
+            ("campaign.district".into(), json!("")),
+            ("campaign.election_date".into(), json!(ds(election))),
+            (
+                "campaign.donate_url".into(),
+                json!(format!("https://secure.actblue.com/donate/{}", cand.rewrite(DEFAULT_FORM))),
+            ),
+            ("campaign.goal_cents".into(), json!(30_000_000i64)),
+            ("demo.campaign_name".into(), json!(cand.campaign)),
+            ("demo.campaign_set".into(), json!(true)),
+        ];
+        let sample_committee = |v: &str| v.trim().is_empty() || v.contains("Jane Doe") || earlier.as_deref().is_some_and(|e| v.contains(e));
+        if sample_committee(&c.committee_name) {
+            pairs.push(("campaign.committee_name".into(), json!(cand.campaign)));
+        }
+        if sample_committee(&c.paid_for_by) {
+            pairs.push(("campaign.paid_for_by".into(), json!(format!("Paid for by {}", cand.campaign))));
+        }
+        return state.settings.set_many(pairs, None).await;
+    }
     let mut pairs: Vec<(String, Value)> = vec![
         ("campaign.name".into(), json!(CAMPAIGN_NAME)),
         ("campaign.candidate_name".into(), json!("Jane Doe")),
@@ -444,11 +533,12 @@ async fn campaign_settings(state: &AppState) -> Result<()> {
             json!(format!("https://secure.actblue.com/donate/{DEFAULT_FORM}")),
         ),
         ("campaign.goal_cents".into(), json!(30_000_000i64)),
+        ("demo.campaign_name".into(), json!(CAMPAIGN_NAME)),
     ];
-    if c.committee_name.trim().is_empty() {
+    if c.committee_name.trim().is_empty() || earlier.as_deref().is_some_and(|e| e != CAMPAIGN_NAME && c.committee_name == e) {
         pairs.push(("campaign.committee_name".into(), json!("Friends of Jane Doe")));
     }
-    if c.paid_for_by.trim().is_empty() {
+    if c.paid_for_by.trim().is_empty() || earlier.as_deref().is_some_and(|e| e != CAMPAIGN_NAME && c.paid_for_by == format!("Paid for by {e}")) {
         pairs.push(("campaign.paid_for_by".into(), json!("Paid for by Friends of Jane Doe")));
     }
     pairs.push(("demo.campaign_set".into(), json!(true)));

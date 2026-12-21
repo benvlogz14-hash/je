@@ -50,6 +50,18 @@ basics. Do this straight after it starts: until someone does, the first person t
 `--demo --data demo-data`. It prints one-time sign-in links for a sample team. Never use the demo folder for the
 real campaign.
 
+**A demo for one candidate, opened with a double-click.** `--demo-candidate "Name"` (or `HQ_DEMO_CANDIDATE`) makes
+the sample campaign about that person instead of Jane Doe: their name everywhere, the office line "Campaign HQ demo",
+no state or district, and plain sample wording wherever Jane's made-up record, positions or endorsements would be
+(nothing is invented about a real person; the numbers are still sample numbers and the Sample data label stays).
+`--open` is double-click mode: the sample campaign in a private folder in your app data (`%LOCALAPPDATA%\Campaign HQ
+Demo` on Windows; filled the first time only), on this computer only (127.0.0.1, port 4300 or the next free one), and
+the browser opens already signed in as the sample owner; opening it again while it runs opens the browser again. The
+log goes to `campaign-hq.log` in that folder. A build made with `HQ_BUILD_CANDIDATE="Name"` starts in double-click
+mode when opened with no arguments and uses that name; on Windows, cross-compile it with
+`HQ_BUILD_CANDIDATE="Name" cargo build --release -p hq-server --target x86_64-pc-windows-gnu` (MinGW's `windres` puts
+the icon and the name "Campaign HQ - Name demo" into the .exe). The plain build is unchanged.
+
 ## Setting it up on the candidate's computer (over TeamViewer)
 
 1. On your own computer, sign in to Campaign HQ and open **Settings, People**. Invite the candidate with the role

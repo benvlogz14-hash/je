@@ -213,3 +213,81 @@ async fn clear_leaves_a_persons_own_rows() {
     let n: i64 = t.conn().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1, "the person's own task should stay");
 }
+
+/// Every text value in every table, as `(table, column, text)`.
+fn all_text(c: &hq_core::rusqlite::Connection) -> Vec<(String, String, String)> {
+    let tables: Vec<String> = {
+        let mut st = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").unwrap();
+        let rows = st.query_map([], |r| r.get::<_, String>(0)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    let mut out = Vec::new();
+    for t in tables {
+        let mut st = c.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
+        let cols: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
+        let mut rows = st.query([]).unwrap();
+        while let Some(r) = rows.next().unwrap() {
+            for (i, col) in cols.iter().enumerate() {
+                if let Ok(hq_core::rusqlite::types::ValueRef::Text(b)) = r.get_ref(i) {
+                    out.push((t.clone(), col.clone(), String::from_utf8_lossy(b).into_owned()));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sample_data_for_another_candidate_names_them_and_invents_nothing() {
+    let t = app(hq_server::modules()).await;
+    hq_demo::set_candidate(&t.state, "Jacque Howard").await.expect("candidate");
+    let report = hq_demo::seed(&t.state).await.expect("seed");
+    assert!(report.contributions > 100);
+
+    let campaign = hq_core::campaign::Campaign::load(&t.state).await.unwrap();
+    assert_eq!(campaign.name, "Jacque Howard Campaign");
+    assert_eq!(campaign.candidate_name, "Jacque Howard");
+    assert_eq!(campaign.candidate_first_name, "Jacque");
+    assert_eq!(campaign.office, hq_demo::NEUTRAL_OFFICE);
+    assert_eq!(campaign.state, "");
+    assert_eq!(campaign.district, "");
+    let cand: String = t
+        .conn()
+        .query_row("SELECT name FROM users WHERE email = 'candidate@example.org'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(cand, "Jacque Howard");
+
+    let banned = [
+        "Jane", "jane", " Doe", "State Senate", "12th district", "does not take money from corporate PACs", "former teacher",
+        "proud to be endorsed", "shoreline families", "fight for", "marshes", "for your endorsement", "post: endorsement",
+        "property taxes\\n", "school funding for small towns",
+    ];
+    let found: Vec<String> = all_text(&t.conn())
+        .into_iter()
+        .filter(|(_, _, v)| {
+            let v = v.replace("Janet", "").replace("janet", "");
+            banned.iter().any(|b| v.contains(b))
+        })
+        .map(|(t, c, v)| format!("{t}.{c}: {}", v.chars().take(140).collect::<String>()))
+        .collect();
+    assert!(found.is_empty(), "sample text still says: {found:#?}");
+    let texts = all_text(&t.conn());
+    assert!(texts.iter().any(|(_, _, v)| v.contains("Jacque Howard Campaign")));
+    assert!(texts.iter().any(|(_, _, v)| v.contains("Jacque's")));
+
+    // Clearing removes the forms named after them too; seeding again gives the same amount.
+    let again = hq_demo::seed(&t.state).await.expect("seed again");
+    assert_eq!(again.contributions, report.contributions);
+    hq_demo::clear(&t.state).await.expect("clear");
+    let forms: i64 = t.conn().query_row("SELECT COUNT(*) FROM ab_forms WHERE name LIKE 'jacque-howard%'", [], |r| r.get(0)).unwrap();
+    assert_eq!(forms, 0);
+
+    // Back to Jane Doe.
+    hq_demo::set_candidate(&t.state, "").await.unwrap();
+    hq_demo::seed(&t.state).await.expect("seed as Jane");
+    let campaign = hq_core::campaign::Campaign::load(&t.state).await.unwrap();
+    assert_eq!(campaign.name, hq_demo::CAMPAIGN_NAME);
+    assert_eq!(campaign.candidate_name, "Jane Doe");
+    assert_eq!(campaign.office, "State Senate");
+    assert_eq!(campaign.committee_name, "Friends of Jane Doe");
+}

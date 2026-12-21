@@ -215,14 +215,15 @@ function Feed({ o, t, me, canAct, reload }) {
     } catch (e) { /* the toast says why */ }
     setBusy('');
   };
-  const account = o.channel.username || 'janedoe.sample';
+  const account = o.channel.username || 'campaign.sample';
+  const owner = (useSession().campaign || {}).candidate_name || account;
   return html`<${PhoneFrame} app="instagram" title=${account} subtitle="Sample account" footer=${html`<div class="chn-feedfoot">Commenting as <strong>${me.name}</strong></div>`}>
     <div class="chn-feed">
       ${o.posts.length === 0 && html`<p class="chn-small">No sample posts.</p>`}
       ${o.posts.map((p) => {
         const mine = comments.filter((c) => c.post_external_id === p.external_id);
         return html`<article key=${p.external_id} class="chn-post">
-          <div class="chn-post__head"><${Avatar} name="Jane Doe" size=${26} tone="peach" /><strong>${account}</strong><span class="chn-small">${p.kind === 'reel' ? 'Reel' : 'Post'}</span></div>
+          <div class="chn-post__head"><${Avatar} name=${owner} size=${26} tone="peach" /><strong>${account}</strong><span class="chn-small">${p.kind === 'reel' ? 'Reel' : 'Post'}</span></div>
           <div class=${`chn-post__art chn-tone-${POST_TONES[p.kind] || 'peach'}`} aria-hidden="true"><${Icon} name=${p.kind === 'reel' ? 'video' : 'image'} size=${30} /></div>
           <p class="chn-post__caption"><strong>${account}</strong> ${p.caption}</p>
           <p class="chn-small">${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}, <time datetime=${p.posted_at} title=${dateTime(p.posted_at)}>${relTime(p.posted_at)}</time></p>
@@ -264,7 +265,7 @@ function Thread({ o, t, me, canAct, reload }) {
     <${IconButton} icon="send" label="Send" variant="primary" onClick=${send} disabled=${!canAct || !text.trim()} />
   </div>`;
 
-  return html`<${PhoneFrame} app="instagram" title=${o.channel.username || 'janedoe.sample'} subtitle=${`You are ${me.name}`} footer=${footer}>
+  return html`<${PhoneFrame} app="instagram" title=${o.channel.username || 'campaign.sample'} subtitle=${`You are ${me.name}`} footer=${footer}>
     ${!t ? html`<${Skeleton} lines=${4} />`
       : msgs.length === 0 ? html`<div class="chn-thread-empty"><${Icon} name="message-circle" size=${28} /><p>Say hi, or comment on a post to start a conversation.</p></div>`
       : msgs.map((m) => {

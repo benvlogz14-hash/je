@@ -166,9 +166,202 @@ pub fn ins(tx: &Transaction, table: &str, cols: &[(&str, &dyn ToSql)]) -> Result
     }
     sql.push(')');
     let mut st = tx.prepare_cached(&sql)?;
-    let params: Vec<&dyn ToSql> = cols.iter().map(|c| c.1).collect();
+    // With another candidate's name, sample text naming Jane Doe is rewritten on its way in (see `Candidate`).
+    let renamed: Vec<Option<String>> = match current_candidate() {
+        Some(cand) => cols
+            .iter()
+            .map(|c| -> Result<Option<String>> {
+                use hq_core::rusqlite::types::{ToSqlOutput, Value as SqlValue, ValueRef};
+                let text = match c.1.to_sql()? {
+                    ToSqlOutput::Borrowed(ValueRef::Text(b)) => String::from_utf8_lossy(b).into_owned(),
+                    ToSqlOutput::Owned(SqlValue::Text(s)) => s,
+                    _ => return Ok(None),
+                };
+                let out = cand.rewrite(&text);
+                Ok((out != text).then_some(out))
+            })
+            .collect::<Result<_>>()?,
+        None => Vec::new(),
+    };
+    let params: Vec<&dyn ToSql> = cols
+        .iter()
+        .enumerate()
+        .map(|(i, c)| match renamed.get(i).and_then(|r| r.as_ref()) {
+            Some(s) => s as &dyn ToSql,
+            None => c.1,
+        })
+        .collect();
     st.execute(params.as_slice())?;
     Ok(())
+}
+
+/// Who the sample campaign is for. The default is the made-up Jane Doe; with another name (`--demo-candidate`) the
+/// sample text uses that name instead, and anything the sample data says about Jane's office, district, record or
+/// positions is replaced with plain sample wording, because nothing is known about the real person.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Candidate {
+    pub full: String,
+    pub first: String,
+    /// The campaign's name: "Jane Doe for State Senate", or "<name> Campaign".
+    pub campaign: String,
+    /// True when this is not the made-up Jane Doe.
+    pub custom: bool,
+}
+
+impl Candidate {
+    pub fn jane() -> Candidate {
+        Candidate {
+            full: "Jane Doe".into(),
+            first: "Jane".into(),
+            campaign: crate::CAMPAIGN_NAME.into(),
+            custom: false,
+        }
+    }
+
+    /// A candidate by name. Empty (or "Jane Doe") gives the made-up Jane Doe.
+    pub fn named(name: &str) -> Candidate {
+        let full: String = name
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(80)
+            .collect();
+        if full.is_empty() || full == "Jane Doe" {
+            return Candidate::jane();
+        }
+        let first = full.split(' ').next().unwrap_or(&full).to_string();
+        Candidate { campaign: format!("{full} Campaign"), full, first, custom: true }
+    }
+
+    /// `jane-doe`: for made-up page names and links.
+    pub fn slug(&self) -> String {
+        let mut out = String::new();
+        for ch in self.full.to_lowercase().chars() {
+            if ch.is_ascii_alphanumeric() {
+                out.push(ch);
+            } else if !out.ends_with('-') && !out.is_empty() {
+                out.push('-');
+            }
+        }
+        let out = out.trim_end_matches('-').to_string();
+        if out.is_empty() {
+            "candidate".into()
+        } else {
+            out
+        }
+    }
+
+    /// The sample text with this candidate in Jane Doe's place (unchanged for Jane Doe herself).
+    pub fn rewrite(&self, text: &str) -> String {
+        if !self.custom {
+            return text.to_string();
+        }
+        let mut s = text.to_string();
+        for (from, to) in NEUTRAL {
+            if s.contains(from) {
+                s = s.replace(from, to);
+            }
+        }
+        if !(s.contains("Jane") || s.contains("jane") || s.contains("State Senate")) {
+            return s;
+        }
+        let slug = self.slug();
+        let compact = slug.replace('-', "");
+        let first_lower: String = self.first.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let first_lower = if first_lower.is_empty() { compact.clone() } else { first_lower };
+        s = s
+            .replace("Friends of Jane Doe", &self.campaign)
+            .replace(crate::CAMPAIGN_NAME, &self.campaign)
+            .replace("Jane Doe", &self.full)
+            .replace("jane-doe", &slug)
+            .replace("janedoe", &compact)
+            .replace("State Senate", "office");
+        s = replace_word(&s, "Jane", &self.first);
+        replace_word(&s, "jane", &first_lower)
+    }
+}
+
+/// Things the sample data says about Jane Doe's record, positions and endorsements. For a real person we know
+/// nothing about, each becomes plain sample wording (`Jane` is then swapped for their first name).
+const NEUTRAL: &[(&str, &str)] = &[
+    ("Jane believes every town on the shoreline deserves fully funded schools. She supports fixing the state funding formula so small towns are not left behind.", SAMPLE_ANSWER),
+    ("Jane does not take money from corporate PACs. Most of our gifts come from people giving $100 or less.", SAMPLE_ANSWER),
+    ("Jane wants the state to pay its fair share for schools and roads so towns can hold the line on property taxes.", SAMPLE_ANSWER),
+    ("Jane wants to protect the marshes and the coast, and to invest in clean water for every shoreline town.", SAMPLE_ANSWER),
+    ("Jane supports capping what people pay for insulin and making it easier to compare hospital prices.", SAMPLE_ANSWER),
+    ("Jane wants to hear from neighbors first and will hold a listening session in January.", SAMPLE_ANSWER),
+    ("Jane is a former teacher and town council member from Branford running for State Senate in the 12th district.", "Sample answer: the team adds Jane's own short introduction here, in words Jane has approved."),
+    ("Jane is proud to be endorsed by the Shoreline Teachers and many local leaders. The full list is at janedoe.example/endorsements.", "Sample answer: the team lists endorsements here once they are confirmed."),
+    ("Here's Jane's plan to lower costs for shoreline families:", "Here's more about Jane and the campaign:"),
+    ("Comment PLAN to get Jane's plan for lowering costs.", "Comment PLAN to hear more about Jane and the campaign."),
+    ("Get Jane's school funding plan in front of shoreline readers.", "Introduce Jane to local readers."),
+    ("; Jane hasn't taken a position yet.", "; stick to the approved answers."),
+    ("Jane spoke about it at the Madison forum; I'll send you the recording.", "Let me check with the team and get back to you."),
+    ("Garden club wants Jane to talk about the marshes.", "Garden club wants Jane to come and speak."),
+    ("running for State Senate", "running for office"),
+    // The candidate's own sample posts and talking points.
+    ("Our schools need fair funding. Here is what I will fight for in Hartford.", "Thank you to everyone who stopped by the office this week."),
+    ("Comment PLAN and I will send you my plan to lower costs for shoreline families.", "Comment PLAN and we will send you more about the campaign."),
+    ("Thank you, Shoreline Teachers, for your endorsement!", "Thank you to every volunteer who knocked doors this month!"),
+    ("Clean water and protected marshes: my plan for our coast.", "Behind the scenes at the campaign office."),
+    ("Fair school funding for small towns", "Thank the hosts"),
+    ("Holding the line on property taxes", "Why this campaign, in Jane's own words"),
+    ("Protecting the marshes and the coast", "The ask"),
+    ("Talk about protecting the marshes.", "A short talk, then questions."),
+    ("Drive to Hartford for the caucus lunch", "Drive to the regional lunch"),
+    ("fb_post_endorsement", "fb_post_thanks"),
+    ("Facebook post: endorsement", "Facebook post: thank you"),
+];
+
+const SAMPLE_ANSWER: &str = "Sample answer: the team writes Jane's approved wording here. Claude only replies with answers the team has approved.";
+
+/// Replaces `word` where it stands as a whole word (so "Jane" changes but "Janet" does not).
+fn replace_word(s: &str, word: &str, with: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    let mut prev: Option<char> = None;
+    while let Some(i) = rest.find(word) {
+        let before = rest[..i].chars().next_back().or(prev);
+        let after = rest[i + word.len()..].chars().next();
+        let boundary = |c: Option<char>| c.map(|c| !c.is_alphanumeric()).unwrap_or(true);
+        out.push_str(&rest[..i]);
+        if boundary(before) && boundary(after) {
+            out.push_str(with);
+        } else {
+            out.push_str(word);
+        }
+        prev = word.chars().next_back();
+        rest = &rest[i + word.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+thread_local! {
+    static CANDIDATE: std::cell::RefCell<Option<Candidate>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The custom candidate `ins` is writing for on this thread, if any.
+fn current_candidate() -> Option<Candidate> {
+    CANDIDATE.with(|c| c.borrow().clone())
+}
+
+/// While alive, `ins` on this thread rewrites sample text for `cand` (nothing to do for Jane Doe).
+pub(crate) struct Speaking;
+
+impl Speaking {
+    pub fn as_(cand: &Candidate) -> Speaking {
+        CANDIDATE.with(|c| *c.borrow_mut() = cand.custom.then(|| cand.clone()));
+        Speaking
+    }
+}
+
+impl Drop for Speaking {
+    fn drop(&mut self) {
+        CANDIDATE.with(|c| *c.borrow_mut() = None);
+    }
 }
 
 /// True when a table exists (module tables are only there when that module is part of the program).
@@ -253,6 +446,25 @@ mod tests {
             )
             .unwrap();
         assert_eq!(m, 0);
+    }
+
+    #[test]
+    fn another_candidate_rewrites_the_sample_text() {
+        let j = Candidate::named("  ");
+        assert_eq!(j, Candidate::jane());
+        assert_eq!(j.rewrite("Hi Jane Doe for State Senate"), "Hi Jane Doe for State Senate");
+        let c = Candidate::named("Jacque  Howard");
+        assert_eq!(c.full, "Jacque Howard");
+        assert_eq!(c.first, "Jacque");
+        assert_eq!(c.campaign, "Jacque Howard Campaign");
+        assert_eq!(c.slug(), "jacque-howard");
+        assert_eq!(c.rewrite("Thanks for reaching out to the Jane Doe for State Senate team."), "Thanks for reaching out to the Jacque Howard Campaign team.");
+        assert_eq!(c.rewrite("Waiting for Jane's yes. Janet said hi."), "Waiting for Jacque's yes. Janet said hi.");
+        assert_eq!(c.rewrite("jane-doe-monthly at https://janedoe.example and jane@x"), "jacque-howard-monthly at https://jacquehoward.example and jacque@x");
+        let r = c.rewrite("Jane is a former teacher and town council member from Branford running for State Senate in the 12th district.");
+        assert!(r.starts_with("Sample answer") && r.contains("Jacque") && !r.contains("12th"), "{r}");
+        assert_eq!(c.rewrite("janedoe.sample"), "jacquehoward.sample");
+        assert!(!c.rewrite("Jane does not take money from corporate PACs. Most of our gifts come from people giving $100 or less.").contains("PAC"));
     }
 
     #[test]

@@ -10,6 +10,8 @@ use hq_core::app;
 use hq_core::prelude::*;
 use hq_core::web::{self, DiskWeb};
 
+pub mod launch;
+
 /// Every module, in the order they start.
 pub fn modules() -> Vec<ModuleDef> {
     vec![
@@ -46,11 +48,16 @@ pub struct Options {
     /// Fill the app with the made-up sample campaign at start and print one-time sign-in links (`--demo`, `HQ_DEMO=1`).
     pub demo: bool,
     pub web_dir: Option<PathBuf>,
+    /// The candidate the sample campaign is about (`--demo-candidate`, `HQ_DEMO_CANDIDATE`); none = Jane Doe.
+    pub demo_candidate: Option<String>,
+    /// Double-click mode (`--open`, or no arguments in a demo build): see [`launch`].
+    pub launch: bool,
 }
 
 pub const HELP: &str = "Campaign HQ
 
 Usage: campaign-hq [--data <folder>] [--port <number>] [--public-url <https://...>] [--dev] [--demo]
+                   [--demo-candidate <name>] [--open]
 
   --data <folder>       Where the database, uploaded files and secret key live (HQ_DATA, default ./data)
   --port <number>       The port to listen on (HQ_PORT, default 4300)
@@ -59,6 +66,11 @@ Usage: campaign-hq [--data <folder>] [--port <number>] [--public-url <https://..
   --dev                 Dev mode: adds /dev/login sign-in links. Never use it on a real campaign (HQ_DEV=1)
   --demo                Fill the app with the made-up sample campaign (Jane Doe for State Senate) and print
                         one-time sign-in links for the sample team (HQ_DEMO=1). For trying it out only
+  --demo-candidate <name>  Make the sample campaign about this candidate instead of Jane Doe: their name, a
+                        neutral office line and no made-up district, record or positions (HQ_DEMO_CANDIDATE)
+  --open                Double-click mode: the sample campaign in a private folder in your app data (filled the
+                        first time only), on this computer only, and the browser opens signed in as the owner.
+                        Opening it again while it runs just opens the browser again
 
 Other settings: HQ_SECRET_KEY (base64, 32 bytes; otherwise <data>/secret.key), HQ_WEB_DIR (serve the web files
 from a folder instead of the copy built in), HQ_BIND (default 0.0.0.0).";
@@ -92,7 +104,13 @@ pub fn parse_args(
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),
         web_dir: get("HQ_WEB_DIR").map(PathBuf::from),
+        demo_candidate: get("HQ_DEMO_CANDIDATE"),
+        launch: false,
     };
+    let data_given = get("HQ_DATA").is_some() || args.iter().any(|a| a == "--data" || a.starts_with("--data="));
+    let port_given = get("HQ_PORT").is_some() || args.iter().any(|a| a == "--port" || a.starts_with("--port="));
+    // A demo build opened with no arguments (a double-click on Windows) starts in double-click mode.
+    o.launch = args.is_empty() && launch::BUILD_CANDIDATE.is_some();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let (flag, inline) = match a.split_once('=') {
@@ -118,6 +136,11 @@ pub fn parse_args(
             }
             "--dev" => o.dev = true,
             "--demo" => o.demo = true,
+            "--demo-candidate" => {
+                let v = value("--demo-candidate")?;
+                o.demo_candidate = Some(v.trim().to_string()).filter(|s| !s.is_empty());
+            }
+            "--open" => o.launch = true,
             "--help" | "-h" => return Err(HELP.to_string()),
             other => {
                 return Err(format!(
@@ -129,6 +152,22 @@ pub fn parse_args(
     if let Some(u) = &o.public_url {
         if !(u.starts_with("https://") || u.starts_with("http://")) {
             return Err("--public-url must start with https:// (or http:// for a test).".into());
+        }
+    }
+    if o.launch {
+        // The sample campaign, on this computer only, in the person's own app-data folder unless told otherwise.
+        o.demo = true;
+        o.dev = false;
+        o.bind = "127.0.0.1".into();
+        o.public_url = None;
+        if !data_given {
+            o.data = launch::default_dir(&|k: &str| env(k));
+        }
+        if !port_given {
+            o.port = 0;
+        }
+        if o.demo_candidate.is_none() {
+            o.demo_candidate = launch::BUILD_CANDIDATE.map(str::to_string).filter(|s| !s.trim().is_empty());
         }
     }
     Ok(o)
@@ -200,7 +239,19 @@ pub async fn build(o: &Options) -> Result<(AppState, axum::Router)> {
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
 pub async fn run(o: Options) -> Result<()> {
     let (state, router) = build(&o).await?;
-    let demo_people = if o.demo { Some(seed_demo(&state).await?) } else { None };
+    let mut demo_people = None;
+    if o.demo {
+        // Double-click mode fills the sample campaign the first time only, so what the person changed stays.
+        let seeded: bool = o.launch && state.settings.get_or("demo.launch_seeded", false).await?;
+        if !seeded {
+            hq_demo::set_candidate(&state, o.demo_candidate.as_deref().unwrap_or("")).await?;
+            demo_people = Some(seed_demo(&state).await?);
+            if o.launch {
+                state.settings.set("demo.launch_seeded", &true, None).await?;
+            }
+        }
+    }
+    let router = if o.launch { launch::routes(router, &state) } else { router };
     app::start(&state);
     let addr: SocketAddr = format!("{}:{}", o.bind, o.port).parse().map_err(|_| {
         invalid(format!(
@@ -215,8 +266,16 @@ pub async fn run(o: Options) -> Result<()> {
         ))
     })?;
     let people = state.db.call(|c| hq_core::auth::count_users(c)).await?;
-    if let Some(links) = &demo_people {
-        print_demo_links(&state, links);
+    if o.launch {
+        let campaign = Campaign::load(&state).await?;
+        let who = if campaign.candidate_name.trim().is_empty() {
+            String::new()
+        } else {
+            format!(" (the {} demo, with sample data)", campaign.candidate_name.trim())
+        };
+        launch::started(&state, &o.data, o.port, &who).await?;
+    } else if let Some(links) = &demo_people {
+        print_demo_links(&state, links).await;
     }
     if o.dev {
         tracing::warn!("Dev mode is on: anyone who can reach this server can sign in through /dev/login. Never use it for a real campaign.");
@@ -276,9 +335,13 @@ pub async fn seed_demo(state: &AppState) -> Result<Vec<(String, String, String)>
     Ok(out)
 }
 
-fn print_demo_links(state: &AppState, links: &[(String, String, String)]) {
+async fn print_demo_links(state: &AppState, links: &[(String, String, String)]) {
+    let name = Campaign::load(state)
+        .await
+        .map(|c| c.name)
+        .unwrap_or_else(|_| hq_demo::CAMPAIGN_NAME.to_string());
     println!();
-    println!("Campaign HQ is running with the made-up sample campaign (Jane Doe for State Senate).");
+    println!("Campaign HQ is running with the made-up sample campaign ({name}).");
     println!("Nothing here sends real messages: the sample channels are the built-in phone simulator.");
     println!("Open {}", state.cfg.url("/"));
     println!("One-time sign-in links (each works once, for 24 hours):");

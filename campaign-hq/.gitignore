@@ -6,3 +6,4 @@ design-lab/*/shots-work/
 .DS_Store
 design-lab/*/shots/
 .build/
+dist/

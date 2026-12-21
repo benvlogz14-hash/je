@@ -14,6 +14,8 @@ fn opts(dir: &std::path::Path) -> Options {
         dev: false,
         demo: false,
         web_dir: None,
+        demo_candidate: None,
+        launch: false,
     }
 }
 
@@ -99,6 +101,37 @@ fn flags_and_environment() {
     assert!(parse_args(&["--help".to_string()], none)
         .unwrap_err()
         .contains("Usage"));
+}
+
+#[test]
+fn demo_candidate_and_double_click_mode() {
+    let none = |_: &str| None;
+    let s = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    // A plain build started with no arguments runs as before (the demo build bakes in a candidate).
+    if hq_server::launch::BUILD_CANDIDATE.is_none() {
+        let o = parse_args(&[], none).unwrap();
+        assert!(!o.launch && !o.demo);
+        assert_eq!(o.demo_candidate, None);
+    }
+    let o = parse_args(&s(&["--demo", "--demo-candidate", "Jacque Howard"]), none).unwrap();
+    assert!(o.demo && !o.launch);
+    assert_eq!(o.demo_candidate.as_deref(), Some("Jacque Howard"));
+    let env = |k: &str| match k {
+        "HQ_DEMO_CANDIDATE" => Some("Pat Example".to_string()),
+        "HOME" => Some("/home/pat".to_string()),
+        "LOCALAPPDATA" => Some("C:\\Users\\pat\\AppData\\Local".to_string()),
+        "HQ_BIND" => Some("0.0.0.0".to_string()),
+        _ => None,
+    };
+    let o = parse_args(&s(&["--open"]), env).unwrap();
+    assert!(o.launch && o.demo && !o.dev);
+    assert_eq!(o.bind, "127.0.0.1");
+    assert_eq!(o.port, 0, "the port is picked when it starts");
+    assert_eq!(o.demo_candidate.as_deref(), Some("Pat Example"));
+    let dir = o.data.to_string_lossy().to_string();
+    assert!(dir.contains("Campaign HQ Demo") || dir.ends_with("campaign-hq-demo"), "{dir}");
+    let o = parse_args(&s(&["--open", "--data", "/tmp/hq-demo", "--port", "4444"]), env).unwrap();
+    assert_eq!((o.data, o.port), (std::path::PathBuf::from("/tmp/hq-demo"), 4444));
 }
 
 #[tokio::test]
