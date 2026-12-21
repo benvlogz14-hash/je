@@ -31,7 +31,7 @@ export default function FinanceOverview() {
     ]} trigger=${html`<${Button} variant="primary" icon="plus">Record<//>`} />`}>
     <div class="fin-page">
       ${ov.error && !d ? html`<${LoadError} error=${ov.error} reload=${ov.reload} what="the money picture" />` : html`
-      ${urgent > 0 && html`<${Banner} tone="warning" title=${`${plural(urgent, 'deadline')} coming up or overdue`}
+      ${urgent > 0 && html`<${Banner} tone="warn" title=${`${plural(urgent, 'deadline')} coming up or overdue`}
         action=${html`<${Button} size="sm" href="/finance/limits">See what to do<//>`}>
         Legal timers for deposits, donor details or notices. Each one says what to do.
       <//>`}
@@ -39,7 +39,7 @@ export default function FinanceOverview() {
         Money from ActBlue shows up here by itself once ActBlue is connected. Add checks, cash and payments under Money in and out.
       <//>`}
       <div class="fin-stats fin-stats--5">
-        <${Stat} filled size="lg" tone="sage" class="fin-stats__key" label="Money in the bank" loading=${!d}
+        <${Stat} filled size="lg" tone="sage" class="fin-stats__key fin-fit" label="Money in the bank" loading=${!d}
           value=${d ? money(d.cash.total_cents) : null}
           sub=${d ? freeWords(d) : ''} />
         <${Stat} label="Raised this month" icon="hand-coins" tone="mint" loading=${!d} value=${sum ? money(sum.raised_cents) : null}
@@ -71,7 +71,7 @@ export default function FinanceOverview() {
       ${d ? html`<${Grid} cols=${3} min=${300}>
         <${Card} title="Spending by category" subtitle=${monthName(d.month)}>
           ${d.by_category.length === 0 ? html`<${EmptyState} icon="chart-pie" title="Nothing spent yet this month" />`
-            : html`<${Donut} data=${d.by_category.map((c) => ({ label: c.name, value: c.cents, tone: c.tone }))} format=${money}
+            : html`<${Donut} data=${d.by_category.map((c) => ({ label: c.name, value: c.cents }))} format=${money}
                 centerLabel="Spent" centerValue=${money(d.by_category.reduce((a, c) => a + c.cents, 0))} label="Spending by category this month" />`}
         <//>
         <${Card} title="Budget this month" subtitle="Spent against what you planned"
@@ -134,7 +134,7 @@ function CashCard({ d, canEdit, reload }) {
       reload();
     } finally { setBusy(false); }
   };
-  return html`<${Card} title="How we work out money in the bank" id="fin-cash"
+  return html`<${Card} class="fin-wrap-card" title="How we work out money in the bank" id="fin-cash"
     action=${canEdit && html`<${Segmented} size="sm" label="Count ActBlue money" value=${d.basis} onChange=${setBasis} disabled=${busy}
       options=${[{ value: 'given', label: 'When given' }, { value: 'paid_out', label: 'When paid out' }]} />`}>
     <${KeyValue} cols=${1} items=${[

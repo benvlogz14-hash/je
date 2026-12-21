@@ -155,7 +155,7 @@ function FlowCard({ f, canEdit, folders, reload }) {
       ${trig.length > 3 && html`<li class="is-off"><span>and ${trig.length - 3} more</span></li>`}
     </ul>
     <dl class="fl-card__nums">
-      <div><dt>Started, 7 days</dt><dd>${num(f.runs_7d || 0)}</dd></div>
+      <div><dt>Started in the last week</dt><dd>${num(f.runs_7d || 0)}</dd></div>
       <div><dt>Finished</dt><dd>${f.completion_rate == null ? 'None yet' : pct(f.completion_rate)}</dd></div>
       <div><dt>Raised</dt><dd>${money(f.raised_cents || 0)}</dd></div>
     </dl>

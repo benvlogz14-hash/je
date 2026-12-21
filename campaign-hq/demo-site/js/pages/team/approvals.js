@@ -18,12 +18,20 @@ const KINDS = {
   flow_publish: { label: 'An automation to switch on', icon: 'workflow' },
   schedule_request: { label: 'A request for your time', icon: 'calendar-days' },
   expense: { label: 'A payment', icon: 'receipt' },
-  answer: { label: 'An answer for the assistant', icon: 'sparkles' },
+  answer: { label: 'An answer for the assistant', icon: 'bot' },
   custom: { label: 'A request from the team', icon: 'message-circle' },
 };
 const kindOf = (k) => KINDS[k] || { label: 'Something to decide', icon: 'shield-check' };
 
 const LABELS = { text: 'The words', when: 'When', audience: 'Who gets it', where: 'Where', amount: 'Amount', link: 'Link', note: 'Note' };
+/** Ids, app addresses and other plumbing the person deciding never needs to read (the card links to the thing). */
+function isTechnical(k, v) {
+  if (/(^|_)(id|ids|route|href|path|url|key|kind|job|token|version)$/.test(k)) return true;
+  const t = String(v);
+  if (/^\/[a-z0-9/_-]*$/i.test(t)) return true; // an app address like /finance/ledger
+  if (/^[a-z]{2,6}_[0-9a-z]{16,}$/.test(t)) return true; // an id like evt_01mbp5...
+  return false;
+}
 const humanKey = (k) => LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ');
 
 const TAG_WORDS = { first_name: 'their first name', name: 'their name', username: 'their username', candidate: 'candidate name', campaign: 'campaign name' };
@@ -46,13 +54,17 @@ function withTags(text) {
  * What to show the person deciding. Known keys: text (words to approve), image_url, amount_cents, fields:
  * [{ label, value }]. Other plain values are listed with readable labels; nested things are left out.
  */
-function Preview({ preview }) {
+function Preview({ preview, said: saidText }) {
   if (!preview || typeof preview !== 'object') return null;
   const p = preview;
+  const said = String(saidText || '').toLowerCase();
   const fields = Array.isArray(p.fields) ? p.fields.filter((f) => f && f.label).map((f) => ({ label: String(f.label), value: String(f.value ?? '') })) : [];
   for (const [k, v] of Object.entries(p)) {
     if (['text', 'image_url', 'amount_cents', 'fields', 'title'].includes(k)) continue;
-    if (v === null || v === undefined || typeof v === 'object') continue;
+    if (v === null || v === undefined || v === '' || typeof v === 'object') continue;
+    if (isTechnical(k, v)) continue;
+    // Already said in the title or the summary ("Send the broadcast: Year-end match" and name "Year-end match").
+    if (typeof v === 'string' && v.length > 3 && said.includes(v.toLowerCase())) continue;
     fields.push({ label: humanKey(k), value: String(v) });
   }
   const img = typeof p.image_url === 'string' && /^(https:\/\/|\/files\/)/.test(p.image_url) ? p.image_url : null;
@@ -81,7 +93,7 @@ function ApprovalCard({ a, me, onDecide, onTakeBack, leaving }) {
     </div>
     <h2 class="team-ap__title">${a.title}</h2>
     ${a.summary && html`<p class="team-ap__summary">${a.summary}</p>`}
-    <${Preview} preview=${a.preview} />
+    <${Preview} preview=${a.preview} said=${`${a.title} ${a.summary || ''}`} />
     <div class="team-ap__actions">
       ${a.can_decide ? html`
         <${Button} variant="primary" size="lg" icon="check" onClick=${() => onDecide(a, 'approve')}>Approve<//>

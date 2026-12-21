@@ -84,3 +84,7 @@
 /* Section headings with a control beside them wrap under the title on narrow screens instead of squeezing it. */
 .ab-page .hq-section__head { flex-wrap: wrap; }
 .ab-page .hq-section__titles { flex: 1 1 280px; }
+
+/* Tables inside flush cards: the first and last columns line up with the card title instead of hugging the edge. */
+.ab-page .hq-card--flush .hq-table th:first-child, .ab-page .hq-card--flush .hq-table td:first-child { padding-left: var(--s-5); }
+.ab-page .hq-card--flush .hq-table th:last-child, .ab-page .hq-card--flush .hq-table td:last-child { padding-right: var(--s-5); }

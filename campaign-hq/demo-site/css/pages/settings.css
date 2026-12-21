@@ -31,6 +31,10 @@
 .set-person__name { font-weight: 600; font-size: var(--fs-callout); display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
 .set-person__sub { font-size: var(--fs-footnote); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-person__role { flex: none; }
+.set-person__end { flex: none; display: flex; align-items: center; gap: var(--s-2); }
+.set-person__nomenu { width: 44px; height: 1px; }
+.set-person__facts { display: flex; column-gap: var(--s-3); flex-wrap: wrap; white-space: normal; }
+.set-person__facts > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .set-person.is-off { opacity: 0.75; }
 .set-roles { display: grid; gap: var(--s-2); }
 .set-role {
@@ -149,8 +153,8 @@
   .set-themes { gap: var(--s-2); }
   .set-sizes { gap: var(--s-1); }
   .set-savebar { border-radius: var(--r-lg); padding-left: var(--s-4); bottom: calc(var(--tabbar-h) + var(--s-5)); }
-  .set-person { flex-wrap: wrap; }
-  .set-person__main { flex-basis: calc(100% - 120px); }
+  .set-person { align-items: flex-start; }
+  .set-person__end { flex-direction: column; align-items: flex-end; gap: 0; }
 }
 
 .set-person .hq-iconbtn[data-tip]::after { left: auto; right: 0; transform: translate(0, 4px); }

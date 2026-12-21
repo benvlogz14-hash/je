@@ -7,7 +7,7 @@
 import { html, useState, useEffect } from '../../../lib/html.js';
 import {
   Page, Section, Stack, Card, Button, Badge, Callout, Skeleton, Field, Input, Toggle, MoneyInput, KeyValue, Progress,
-  Segmented, EmptyState, toast, confirm,
+  Segmented, EmptyState, Select, toast, confirm,
 } from '../../../ui/index.js';
 import { BarChart } from '../../../lib/charts.js';
 import { api, useApi } from '../../../lib/api.js';
@@ -60,7 +60,7 @@ export default function ClaudeConnectionPage({ route, embedded }) {
 function Intro({ s }) {
   const used = s.budget_cents > 0 ? Math.min(1, s.spent_cents / s.budget_cents) : 0;
   const title = !s.has_key ? 'Connect Claude' : s.ready ? 'Claude is connected' : 'Claude is paused for this month';
-  return html`<${Card} tone="lavender" icon="sparkles" title=${title}>
+  return html`<${Card} tone="lavender" icon="bot" title=${title}>
     <p class="ai-lead">${!s.has_key
       ? 'Claude writes drafts your team checks, answers supporters from your approved answers, and writes the candidate a weekly summary. You pay Anthropic directly for what it uses, and Campaign HQ stops it at your monthly budget.'
       : s.ready ? `This month Claude has used ${cost(s.spent_cents)} of your ${money(s.budget_cents)} budget.`
@@ -135,6 +135,31 @@ function KeyCard({ s, reload }) {
   <//>`;
 }
 
+/** "claude-haiku-5-5" as "Claude Haiku 5.5"; anything else as it was typed. */
+export function modelName(m) {
+  const x = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(String(m || '').trim().toLowerCase());
+  return x ? `Claude ${x[1].charAt(0).toUpperCase()}${x[1].slice(1)} ${x[2]}.${x[3]}` : String(m || '');
+}
+
+const MODEL_NOTE = { haiku: 'quickest and cheapest', sonnet: 'careful writing', opus: 'most careful, costs the most' };
+
+/** The models Campaign HQ knows the price of, by name, plus "Another model" to type a new name if Anthropic renames one. */
+function ModelPicker({ value, onChange, known, fallback, label }) {
+  const names = (known || []).map((p) => p.model);
+  const [typing, setTyping] = useState(() => !!value && !names.includes(value));
+  useEffect(() => { if (names.includes(value)) setTyping(false); else if (value) setTyping(true); }, [value, names.join()]);
+  const opts = names.map((m) => {
+    const fam = (/^claude-([a-z]+)/.exec(m) || [])[1];
+    return { value: m, label: MODEL_NOTE[fam] ? `${modelName(m)} (${MODEL_NOTE[fam]})` : modelName(m) };
+  });
+  opts.push({ value: '__other', label: 'Another model (type its name)' });
+  return html`<div class="ai-stack">
+    <${Select} aria-label=${label} value=${typing ? '__other' : value} options=${opts}
+      onChange=${(v) => { if (v === '__other') { setTyping(true); } else { setTyping(false); onChange(v); } }} />
+    ${typing && html`<${Input} aria-label=${`${label} name`} value=${value} onInput=${onChange} placeholder=${fallback} />`}
+  </div>`;
+}
+
 function ModelsCard({ s, reload }) {
   const [fast, setFast] = useState(s.fast_model);
   const [smart, setSmart] = useState(s.smart_model);
@@ -157,10 +182,10 @@ function ModelsCard({ s, reload }) {
     <${Card} icon="zap" title="Which Claude does what">
       <div class="ai-stack">
         <${Field} label="Fast" hint=${html`Replies to supporters, reply suggestions, key tests. ${priceLine(fast)}`}>
-          <${Input} value=${fast} onInput=${setFast} placeholder=${s.default_fast} />
+          <${ModelPicker} value=${fast} onChange=${setFast} known=${s.prices} fallback=${s.default_fast} label="Fast model" />
         <//>
         <${Field} label="Smart" hint=${html`Broadcast drafts, flows from a description, the weekly summary. ${priceLine(smart)}`}>
-          <${Input} value=${smart} onInput=${setSmart} placeholder=${s.default_smart} />
+          <${ModelPicker} value=${smart} onChange=${setSmart} known=${s.prices} fallback=${s.default_smart} label="Smart model" />
         <//>
         ${err && html`<${Callout} tone="bad" icon="circle-alert">${err}<//>`}
         <${Stack} row gap=${2} wrap>
@@ -252,7 +277,7 @@ function UsageBody({ u }) {
       <h3 class="ai-h3">Latest calls</h3>
       <ul class="ai-recent">
         ${(u.recent || []).map((r) => html`<li key=${r.id}>
-          <span class="ai-recent__what">${r.label}<span class="ai-muted"> on ${r.model}</span></span>
+          <span class="ai-recent__what">${r.label}<span class="ai-muted"> on ${modelName(r.model)}</span></span>
           <span class="ai-muted"><${Ago} at=${r.at} /></span>
           <span class="ai-num">${r.ok ? micro(r.cost_micros) : html`<span class="ai-err" title=${r.error || ''}>Did not work</span>`}</span>
         </li>`)}

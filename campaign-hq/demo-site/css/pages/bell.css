@@ -1,0 +1,19 @@
+/* The alert bell panel, used on every page (loaded by /js/pages/home/shell-hooks.js when the shell hooks go in).
+   The same rules used to live only in home.css, so the panel looked broken anywhere but Home. */
+.home-bell { display: flex; flex-direction: column; gap: var(--s-2); min-width: min(360px, 86vw); max-width: 420px; }
+.home-bell__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 36px; }
+.home-bell__count { font-size: var(--fs-footnote); color: var(--ink-2); font-weight: 600; }
+.home-bell__list { list-style: none; margin: 0; padding: 0; max-height: min(60vh, 480px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.home-bell__row {
+  display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; text-align: left; padding: 10px var(--s-2);
+  border: 0; border-radius: var(--r-md); background: transparent; color: var(--ink); font: inherit; cursor: pointer; min-height: 44px;
+}
+.home-bell__row:hover { background: var(--fill-hover); }
+.home-bell__row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.home-bell__tile { flex: none; width: 30px; height: 30px; }
+.home-bell__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.home-bell__title { font-size: var(--fs-subhead); font-weight: 560; }
+.home-bell__row.is-unread .home-bell__title { font-weight: 700; }
+.home-bell__body { font-size: var(--fs-footnote); color: var(--ink-2); overflow-wrap: anywhere; }
+.home-bell__at { font-size: var(--fs-caption); color: var(--ink-3); }
+.home-bell__dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--accent-line); }

@@ -42,6 +42,13 @@ export default function WelcomePage() {
     return () => io.disconnect();
   }, [ready]);
 
+  // Escape leaves the tour, like the Skip button.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) navigate('/'); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   useEffect(() => {
     const prev = document.title;
     document.title = 'Welcome to Campaign HQ';
@@ -63,14 +70,14 @@ export default function WelcomePage() {
 
   return html`<div class="home-tour">
     <header class="home-tour__bar">
-      <span class="home-tour__brand"><${Icon} name="sparkles" size=${20} /> Campaign HQ</span>
+      <span class="home-tour__brand"><${Icon} name="flag" size=${20} /> Campaign HQ</span>
       <${Button} variant="ghost" size="sm" iconRight="arrow-right" onClick=${() => navigate('/')}>Skip to Home<//>
     </header>
 
     <section class="home-tour__hero">
-      <span class="home-tour__eyebrow"><${Icon} name="sparkles" size=${14} /> A quick tour</span>
+      <span class="home-tour__eyebrow"><${Icon} name="flag" size=${14} /> A quick tour</span>
       <h1 class="home-tour__title">${first ? `Welcome, ${first}.` : 'Welcome.'} Here is how ${name} runs in one place.</h1>
-      <p class="home-tour__lede">Money, messages, automations and the schedule, side by side on your laptop and your phone.</p>
+      <p class="home-tour__lede">Money, messages, automations and the schedule, side by side on your laptop and your phone. The screens below are examples with round numbers; your own figures are on Home.</p>
       <p class="home-tour__hint"><${Icon} name="arrow-down" size=${16} /> Scroll to begin</p>
     </section>
 
@@ -88,6 +95,7 @@ export default function WelcomePage() {
       </div>
 
       <div class="home-tour__devices" aria-hidden="true">
+        <span class="home-tour__example">Example screens, not your numbers</span>
         <div class="home-tour__laptop">
           <div class="home-tour__screen">
             <div class="home-tour__glassbar"><${Icon} name=${STEPS[on].icon} size=${13} /> ${['Fundraising', 'Inbox', 'Automations', 'Schedule'][on]}</div>
@@ -131,29 +139,30 @@ export default function WelcomePage() {
 }
 
 // ------------------------------------------------------------------------------------------- Screen contents
-// Made-up figures for the tour only. Nothing here comes from the campaign's own records.
+// Round example figures for the tour only, labelled "Example" on the screens. Nothing here comes from the
+// campaign's own records, so the numbers are plainly not real ones.
 
 const BARS = [38, 52, 44, 61, 57, 72, 66, 84, 78, 92];
 
 const LAPTOP = {
   money: () => html`
     <div class="home-tour__mrow">
-      <div class="home-tour__mcard" data-tone="sky"><span class="home-tour__mlabel">Raised this month</span><span class="home-tour__mbig">$48,210</span></div>
-      <div class="home-tour__mcard"><span class="home-tour__mlabel">Goal</span><span class="home-tour__mmid">64% of $75,000</span></div>
+      <div class="home-tour__mcard" data-tone="sky"><span class="home-tour__mlabel">Raised this month</span><span class="home-tour__mbig">$10,000</span></div>
+      <div class="home-tour__mcard"><span class="home-tour__mlabel">Goal</span><span class="home-tour__mmid">50% of $20,000</span></div>
     </div>
     <div class="home-tour__mcard"><span class="home-tour__mlabel">Raised per day</span>
       <div class="home-tour__bars">${BARS.map((h, i) => html`<span key=${i} style=${{ height: `${h}%` }}></span>`)}</div>
     </div>
     <div class="home-tour__mrow">
-      <div class="home-tour__mcard"><span class="home-tour__mlabel">Donors</span><span class="home-tour__mmid">612</span></div>
-      <div class="home-tour__mcard"><span class="home-tour__mlabel">Average gift</span><span class="home-tour__mmid">$41</span></div>
-      <div class="home-tour__mcard"><span class="home-tour__mlabel">Monthly</span><span class="home-tour__mmid">$3,180</span></div>
+      <div class="home-tour__mcard"><span class="home-tour__mlabel">Donors</span><span class="home-tour__mmid">200</span></div>
+      <div class="home-tour__mcard"><span class="home-tour__mlabel">Average gift</span><span class="home-tour__mmid">$50</span></div>
+      <div class="home-tour__mcard"><span class="home-tour__mlabel">Monthly</span><span class="home-tour__mmid">$1,000</span></div>
     </div>`,
   inbox: () => html`
     ${[['IG', 'peach', 'Can I volunteer this weekend?'], ['FB', 'sky', 'Where is the next town hall?'], ['SMS', 'mint', 'Thanks for the call today'],
       ['Mail', 'lavender', 'Question about the school budget']].map(([c, t, m]) => html`<div key=${m} class="home-tour__line">
         <span class="home-tour__chip" data-tone=${t}>${c}</span><span>${m}</span></div>`)}
-    <div class="home-tour__mcard" data-tone="peach"><span class="home-tour__mlabel">This week</span><span class="home-tour__mmid">7 in 10 answered within an hour</span></div>`,
+    <div class="home-tour__mcard" data-tone="peach"><span class="home-tour__mlabel">This week</span><span class="home-tour__mmid">Example: most answered within an hour</span></div>`,
   flow: () => html`
     <div class="home-tour__node" data-tone="lavender"><${Icon} name="zap" size=${13} /> When someone gives</div>
     <div class="home-tour__wire"></div>
@@ -171,7 +180,7 @@ const LAPTOP = {
 const PHONE = {
   money: () => html`
     <div class="home-tour__mcard" data-tone="mint"><span class="home-tour__mlabel">New gift</span><span class="home-tour__mbig">$50</span><span class="home-tour__mlabel">from the Instagram link</span></div>
-    <div class="home-tour__mcard"><span class="home-tour__mlabel">Today</span><span class="home-tour__mmid">$1,240</span></div>`,
+    <div class="home-tour__mcard"><span class="home-tour__mlabel">Today</span><span class="home-tour__mmid">$1,000</span></div>`,
   inbox: () => html`
     <div class="home-tour__msg">Can I volunteer this weekend?<small>Instagram</small></div>
     <div class="home-tour__msg is-out">Yes! Saturday at 10. We will text you the address.<small>Sent by the team</small></div>`,

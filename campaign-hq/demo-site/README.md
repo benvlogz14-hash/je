@@ -20,3 +20,6 @@ The scripts are in `_build/` (not used by the demo itself):
    detail replies that sheets open (event details, flow numbers, transactions and so on) with another sign-in link.
 3. `python3 _build/build.py web demo-site rec.json _build/demo.js` makes this folder.
 4. Serve the folder's parent with `python3 -m http.server` and run `node _build/test.mjs` and `node _build/interact.mjs`.
+   (`node _build/test.mjs <url of demo-site/> <shots dir> demo-site`, `node _build/interact.mjs <url of demo-site/> <shots dir>`.)
+5. `python3 _build/publish.py demo-site .build/demo-publish` makes the upload copy: one `demo-data/all.json` instead of a file
+   per reply, the vendor `.mjs` files renamed `.js`, no manifest or app icons, under 200 files. Test it the same way.

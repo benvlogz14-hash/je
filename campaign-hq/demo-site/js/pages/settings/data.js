@@ -61,13 +61,13 @@ export default function DataSettings() {
             <p class="set-download__text">A zip file with one CSV file for each kind of record: gifts, donors, money in and out, messages, tasks and more. Opens in Excel, Numbers or Google Sheets.</p>
             <${Button} variant="primary" icon="download" href="/api/team/data/export" download>Download everything<//>
           </div>
-          <div class="set-download">
+          ${session.user && session.user.role === 'owner' && html`<div class="set-download">
             <p class="set-download__title">A backup copy</p>
-            <p class="set-download__text">The whole database in one file, to keep somewhere safe. Saved keys stay locked in it; they need this server's secret key to open.</p>
+            <p class="set-download__text">The whole database in one file, to keep somewhere safe. Saved keys stay locked in it; they need this server's secret key to open. Only the owner can download it, because it also holds everyone's scrambled passwords.</p>
             <${Button} icon="download" href="/api/team/data/backup" download>Download a backup<//>
-          </div>
+          </div>`}
         </div>
-        <p class="set-help" style=${{ marginTop: 12 }}>Passwords and sign-in links are never included. The downloads hold donor names and addresses, so keep them private.</p>`
+        <p class="set-help" style=${{ marginTop: 12 }}>The spreadsheets never include passwords, sign-in links or saved keys. The downloads hold donor names and addresses, so keep them private.</p>`
         : html`<p class="set-help">Only an owner or admin can download the campaign's data.</p>`}
       <//>
       <${Card} title="Background work" icon="refresh-cw" subtitle="Copying from ActBlue, syncing the calendar, sending scheduled things. Failed jobs were tried 5 times."

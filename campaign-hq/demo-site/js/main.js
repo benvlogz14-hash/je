@@ -32,16 +32,17 @@ function Skeleton() {
   return html`<div class="hq-page-loading" aria-busy="true" aria-label="Loading"></div>`;
 }
 
-function Problem({ title, body, onRetry, home = true }) {
+function Problem({ title, body, onRetry, home = true, icon = 'circle-alert' }) {
   const btn = (label, onClick, primary) => (UI.Button
     ? html`<${UI.Button} variant=${primary ? 'primary' : 'secondary'} onClick=${onClick}>${label}<//>`
     : html`<button type="button" onClick=${onClick}>${label}</button>`);
   return html`<div class="hq-problem" role="alert" style="max-width:520px;margin:64px auto;padding:0 var(--s-5, 20px);text-align:center;font-family:var(--font, system-ui, sans-serif);color:var(--ink, #111)">
+    ${UI.Icon && html`<div class="hq-building__icon" style="margin:0 auto 16px" aria-hidden="true"><${UI.Icon} name=${icon} size=${30} /></div>`}
     <h2 style="font-size:var(--fs-title2, 22px);margin:0 0 8px">${title}</h2>
     ${body && html`<p style="color:var(--ink-2, #555);margin:0 0 20px">${body}</p>`}
     <div class="hq-problem-actions" style="display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap">
       ${onRetry && btn('Try again', onRetry, true)}
-      ${home && html`<${Link} href="/">Go to Home<//>`}
+      ${home && (UI.Button ? html`<${UI.Button} variant=${onRetry ? 'secondary' : 'primary'} icon="house" href="/">Go to Home<//>` : html`<${Link} href="/">Go to Home<//>`)}
     </div>
   </div>`;
 }
@@ -152,9 +153,9 @@ function App() {
   const areas = visibleAreas(session.can, session.simple);
   let body;
   if (!resolved) {
-    body = html`<${Problem} title="We could not find that page" body="The address may be old or mistyped." />`;
+    body = html`<${Problem} icon="search" title="We could not find that page" body="The address may be old or mistyped." />`;
   } else if (!allowed(resolved, session.can)) {
-    body = html`<${Problem} title="This page is not open to you" body="Ask an owner or admin if you need it." />`;
+    body = html`<${Problem} icon="lock" title="This page is not open to you" body="Ask an owner or admin if you need it." />`;
   } else {
     body = html`<${Guarded} key=${resolved.file} resolved=${resolved} route=${routeProps} />`;
   }

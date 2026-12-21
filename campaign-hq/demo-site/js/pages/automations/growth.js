@@ -238,7 +238,7 @@ function KindForm({ kind, f, set, channels, tool, step }) {
           <${IconButton} icon="x" label="Remove this button" onClick=${() => set({ buttons: f.buttons.filter((_, j) => j !== i) })} />
         </div>`)}
         ${f.buttons.length < 8 && html`<${Button} size="sm" variant="ghost" icon="plus" onClick=${() => set({ buttons: [...f.buttons, { label: '', kind: 'link', url: '' }] })}>Add a button<//>`}
-        <p class="bc-muted">Every button is a tracked link, so you see how many people tap each one. Donate opens your ActBlue page with the bio ref code.</p>
+        <p class="bc-muted">Every button is a tracked link, so you see how many people tap each one. Donate opens your ActBlue page with the bio link tag.</p>
       </div>`;
     case 'ice_breakers': return html`${name}${chanField}
       ${f.questions.map((q, i) => html`<div class="gr-qa" key=${i}>
@@ -387,8 +387,9 @@ function ToolCard({ t, onEdit, onQr, onChanged }) {
     ...(t.short_url || t.kind === 'bio_page' ? [['Taps', t.clicks || 0]] : []),
     ...(session.can('view_money') ? [['Raised', null, t.raised_cents || 0]] : []),
   ];
+  // People who can edit see the switch, so the badge is only for people who can't.
   return html`<${Card} class=${`gr-tool${t.enabled ? '' : ' is-off'}`} icon=${k.icon} title=${t.name} subtitle=${t.summary || k.title}
-    action=${html`<${Badge} tone=${t.enabled ? 'mint' : 'slate'} dot>${t.enabled ? 'On' : 'Off'}<//>`}>
+    action=${!canEdit && html`<${Badge} tone=${t.enabled ? 'mint' : 'slate'} dot>${t.enabled ? 'On' : 'Off'}<//>`}>
     <div class="gr-tool__nums">${stats.map(([label, n, cents]) => html`<span key=${label}><strong>${cents !== undefined ? money(cents) : num(n)}</strong>${label}</span>`)}</div>
     ${t.page_url && html`<div class="gr-url"><span>${t.page_url}</span><${CopyButton} text=${t.page_url} label="Copy" /></div>`}
     ${!t.page_url && t.target_url && html`<div class="gr-url"><span>${t.short_url || t.target_url}</span><${CopyButton} text=${t.short_url || t.target_url} label="Copy" /></div>`}
@@ -422,25 +423,25 @@ export default function GrowthPage() {
     trigger=${html`<${Button} variant="primary" icon="plus">New growth tool<//>`}
     items=${ORDER.map((k) => ({ label: KINDS[k].title, icon: KINDS[k].icon, onClick: () => start(k) }))} />`;
   return html`<${Page} title="Growth tools" subtitle="Ways people start a conversation with the campaign, each with its own automatic answer." actions=${!phone && newMenu}>
-    <${Grid} min=${150} cols=${4}>
-      <${Stat} filled size="lg" tone="lavender" icon="sparkles" label="Conversations started by growth tools" value=${num(total('trigger_hits'))} loading=${loading}
+    <${Grid} min=${150} cols=${3}>
+      <${Stat} filled size="lg" tone="lavender" icon="messages-square" label="Conversations started by growth tools" value=${num(total('trigger_hits'))} loading=${loading}
         sub=${`${plural(items.filter((t) => t.enabled).length, 'tool')} on`} style=${{ gridColumn: '1 / -1' }} />
       <${Stat} icon="mouse-pointer-click" label="Link and QR taps" value=${num(total('clicks'))} loading=${loading} />
       <${Stat} icon="workflow" label="Flows they started" value=${num(total('runs'))} loading=${loading} />
       ${session.can('view_money') ? html`<${Stat} icon="hand-coins" label="Raised through them" value=${money(total('raised_cents'))} loading=${loading} />`
         : html`<${Stat} icon="zap" label="Tools" value=${num(items.length)} loading=${loading} />`}
     <//>
-    ${canEdit && html`<${Card} title="Add a growth tool" subtitle="Pick what you want people to do.">
-      <div class="gr-kinds">${ORDER.map((k) => html`<button type="button" key=${k} class="gr-kind" onClick=${() => start(k)}>
-        <${Tile} icon=${KINDS[k].icon} /><span><strong>${KINDS[k].title}</strong><small>${KINDS[k].desc}</small></span></button>`)}</div>
-    <//>`}
     <div class="bc-bar"><${Segmented} value=${filter} onChange=${setFilter} label="Show" options=${[{ value: 'all', label: 'All' }, { value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]} /></div>
     ${loading ? html`<${Grid} min=${300}><${Skeleton} h=${180} /><${Skeleton} h=${180} /><${Skeleton} h=${180} /><//>`
-      : shown.length === 0 ? html`<${EmptyState} icon="sparkles" title=${items.length ? 'Nothing here' : 'No growth tools yet'}
+      : shown.length === 0 ? html`<${EmptyState} icon="message-circle" title=${items.length ? 'Nothing here' : 'No growth tools yet'}
           action=${canEdit && !items.length && html`<${Button} variant="primary" icon="plus" onClick=${() => start('comment_to_dm')}>Make a comment to message<//>`}>
           ${items.length ? 'No tools match.' : 'Start with a comment to message: people comment a word on your post and get your message with a donate button.'}<//>`
         : html`<${Grid} min=${320} cols=${3}>${shown.map((t) => html`<${ToolCard} key=${t.id} t=${t} onChanged=${() => list.reload()}
             onEdit=${() => api.get(`/api/growth/tools/${t.id}`).then((full) => setEdit({ kind: t.kind, tool: full }), () => {})} onQr=${() => setQr(t)} />`)}<//>`}
+    ${canEdit && html`<${Card} title=${items.length ? 'Add another growth tool' : 'Add a growth tool'} subtitle="Pick what you want people to do.">
+      <div class="gr-kinds">${ORDER.map((k) => html`<button type="button" key=${k} class="gr-kind" onClick=${() => start(k)}>
+        <${Tile} icon=${KINDS[k].icon} /><span><strong>${KINDS[k].title}</strong><small>${KINDS[k].desc}</small></span></button>`)}</div>
+    <//>`}
     <${ToolEditor} open=${!!edit} kind=${edit && edit.kind} tool=${edit && edit.tool} onClose=${() => setEdit(null)} onSaved=${() => list.reload()} />
     <${QrSheet} tool=${qr} onClose=${() => setQr(null)} />
   <//>`;

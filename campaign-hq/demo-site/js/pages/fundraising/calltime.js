@@ -10,7 +10,7 @@ import {
 import { api, useApi } from '../../lib/api.js';
 import { useSession } from '../../lib/store.js';
 import { useCss } from '../../lib/css.js';
-import { navigate } from '../../lib/router.js';
+import { navigate, useRoute, setQuery } from '../../lib/router.js';
 import { money, num, date, plural, relTime } from '../../lib/format.js';
 import { LIVE, LoadError, Ago, headBits } from './shared.js';
 
@@ -27,7 +27,10 @@ export default function CallTimePage() {
   useCss('/css/pages/fundraising.css');
   const s = useSession();
   const q = useApi('/api/fundraising/calltime', { live: LIVE });
-  const [making, setMaking] = useState(false);
+  const route = useRoute();
+  // /fundraising/calltime?new=lapsed_monthly opens "New call list" with that rule picked (from Monthly donors).
+  const asked = route.query && route.query.new;
+  const [making, setMaking] = useState(!!asked);
   const [showOld, setShowOld] = useState(false);
   const d = q.data;
   const st = d && d.stats;
@@ -36,22 +39,22 @@ export default function CallTimePage() {
     ...${headBits(phone, html`<${Button} variant="primary" icon="plus" onClick=${() => setMaking(true)}>New call list<//>`)}>
     <div class="fr-page">
       ${q.error && !d ? html`<${LoadError} error=${q.error} reload=${q.reload} what="call time" />` : html`
-      <${Grid} cols=${4} min=${180}>
-        <${Stat} filled size="lg" tone="mint" label="Raised per hour on the phone" loading=${!d}
-          value=${st ? (st.raised_per_hour_cents === null ? '\u2013' : money(st.raised_per_hour_cents)) : null}
-          sub=${st ? `${money(st.raised_cents)} arrived from calls in ${hours(st.hours)}` : ''} />
-        <${Stat} label="Promised per hour" value=${st ? (st.pledged_per_hour_cents === null ? '\u2013' : money(st.pledged_per_hour_cents)) : null} loading=${!d} icon="handshake" tone="sky"
+      <div class="fr-stats4">
+        <${Stat} filled size="lg" tone="mint" class="fr-fit" label="Raised per hour on the phone" loading=${!d}
+          value=${st ? (st.raised_per_hour_cents === null ? 'No time yet' : !st.raised_cents ? 'No money yet' : money(st.raised_per_hour_cents)) : null}
+          sub=${st ? (st.hours ? (st.raised_cents ? `${money(st.raised_cents)} arrived from calls in ${hours(st.hours)}` : `A promise counts here once its gift arrives (${hours(st.hours)} on the phone so far)`) : 'Start the clock on a list to see this') : ''} />
+        <${Stat} label="Promised per hour" value=${st ? (st.pledged_per_hour_cents === null ? 'No time yet' : money(st.pledged_per_hour_cents)) : null} loading=${!d} icon="handshake" tone="sky"
           sub=${st ? `${money(st.pledged_cents)} promised in all` : ''} />
         <${Stat} label="Promises waiting" value=${d ? money(d.open_pledges.cents) : null} loading=${!d} icon="hourglass" tone="butter"
           sub=${d ? plural(d.open_pledges.count, 'promise') : ''} />
         <${Stat} label="Calls made" value=${st ? num(st.calls) : null} loading=${!d} icon="phone-call" tone="lavender"
           sub=${st && st.connect_rate !== null ? `Talked with ${Math.round(st.connect_rate * 100)}%` : ''} />
-      <//>
+      </div>
       ${d && d.follow_ups.length > 0 && html`<${Section} title="Follow-ups due" subtitle="People you said you would call back">
         <${Card} flush><${List} inset=${false}>${d.follow_ups.map((f) => html`<${ListRow} key=${f.id} title=${f.name} href=${`/fundraising/calltime/${f.sheet_id}?item=${f.id}`}
-          subtitle=${`${f.sheet_name} · due ${date(f.follow_up_date)}${f.notes ? ` · ${f.notes}` : ''}`} chevron />`)}<//><//>
+          subtitle=${`${f.sheet_name}, due ${date(f.follow_up_date)}${f.notes ? `, ${f.notes}` : ''}`} chevron />`)}<//><//>
       <//>`}
-      <${Section} title="Call lists" action=${html`<${Chip} selected=${showOld} onClick=${() => setShowOld(!showOld)} icon="archive">Put away<//>`}>
+      <${Section} title="Call lists" action=${html`<${Chip} selected=${showOld} onClick=${() => setShowOld(!showOld)} icon="archive">${showOld ? 'Back to current lists' : 'Show put-away lists'}<//>`}>
         ${showOld ? html`<${OldSheets} />` : !d ? html`<div class="fr-sheets"><${Skeleton} h=${150} /><${Skeleton} h=${150} /></div>`
           : d.sheets.length === 0 ? html`<${EmptyState} icon="phone" title="No call lists yet"
               action=${html`<${Button} variant="primary" icon="plus" onClick=${() => setMaking(true)}>Make your first list<//>`}>
@@ -60,7 +63,8 @@ export default function CallTimePage() {
       <//>
       <${Pledges} />`}
     </div>
-    ${making && html`<${NewList} rules=${(d && d.rules) || []} onClose=${() => setMaking(false)} />`}
+    ${making && d && html`<${NewList} rules=${d.rules || []} first=${asked && (d.rules || []).some((r) => r.id === asked) ? asked : 'lapsed'}
+      onClose=${() => { setMaking(false); if (asked) setQuery({ new: null }); }} />`}
   <//>`;
 }
 
@@ -79,7 +83,7 @@ function SheetCard({ x, reload }) {
       await api.del(`/api/fundraising/calltime/sheets/${x.id}`); toast('List deleted.'); reload();
     }
   };
-  return html`<${Card} title=${x.name} subtitle=${`${plural(x.people, 'person', 'people')} · made ${date(x.created_at)}`} href=${`/fundraising/calltime/${x.id}`}
+  return html`<${Card} title=${x.name} subtitle=${`${plural(x.people, 'person', 'people')}, made ${date(x.created_at)}`} href=${`/fundraising/calltime/${x.id}`}
     action=${html`<${Menu} label=${`Options for ${x.name}`} align="end" trigger=${html`<${IconButton} icon="ellipsis" label="List options" size="sm" />`}
       items=${[{ label: 'Put away', icon: 'archive', onClick: () => act('archive') }, { label: 'Delete list', icon: 'trash-2', danger: true, onClick: () => act('delete') }]} />`}>
     <${Progress} value=${done} max=${Math.max(1, x.people)} tone="mint" label=${`${done} of ${x.people} called`} />
@@ -93,12 +97,12 @@ function OldSheets() {
   if (!q.data) return html`<${Skeleton} h=${120} />`;
   if (!q.data.items.length) return html`<${EmptyState} icon="archive" title="Nothing put away" />`;
   return html`<${Card} flush><${List} inset=${false}>${q.data.items.map((x) => html`<${ListRow} key=${x.id} title=${x.name}
-    subtitle=${`${plural(x.people, 'person', 'people')} · ${money(x.pledged_cents)} promised`}
+    subtitle=${`${plural(x.people, 'person', 'people')}, ${money(x.pledged_cents)} promised`}
     trailing=${html`<${Button} size="sm" onClick=${async () => { await api.patch(`/api/fundraising/calltime/sheets/${x.id}`, { archived: false }); toast('List brought back.'); q.reload(); }}>Bring back<//>`} />`)}<//><//>`;
 }
 
-function NewList({ rules, onClose }) {
-  const [rule, setRule] = useState('lapsed');
+function NewList({ rules, first = 'lapsed', onClose }) {
+  const [rule, setRule] = useState(first);
   const [limit, setLimit] = useState(15);
   const [days, setDays] = useState(120);
   const [name, setName] = useState('');

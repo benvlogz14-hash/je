@@ -9,7 +9,7 @@ import { relTime, todayKey } from '../../lib/format.js';
 import {
   Page, Button, Segmented, Sheet, Field, Input, Textarea, DateInput, TimeInput, Callout, EmptyState, Skeleton, Badge, Stack, toast, prompt, cx,
 } from '../../ui/index.js';
-import { LIVE, whenText, Warnings, StatusBadge, RequestFacts, EventSheet, hmOf, minutesOf, toneStyle } from './shared.js';
+import { LIVE, whenText, Warnings, StatusBadge, RequestFacts, EventSheet, hmOf, minutesOf, toneStyle, Meta } from './shared.js';
 
 export default function RequestsPage() {
   useCss('/css/pages/schedule.css');
@@ -49,13 +49,13 @@ function RequestCard({ e, warnings, mayDecide, onOpen }) {
   async function decide(decision) {
     let note = null;
     if (decision === 'decline') {
-      note = await prompt({ title: 'Send regrets', body: 'Add a short note for the person who asked (optional).', placeholder: 'Thank you for thinking of her. She is booked that day.', confirmLabel: 'Say no' });
+      note = await prompt({ title: 'Say no to this request', body: `${e.requested_by_name || 'The teammate who asked'} gets a notice with your note. Campaign HQ does not contact the group; let them know yourself.`, placeholder: 'She is booked that day. Please thank them for thinking of her.', confirmLabel: 'Say no' });
       if (note === null) return;
     }
     setBusy(decision);
     try {
       await api.post(`/api/schedule/requests/${e.id}/decide`, { decision, note: note || undefined });
-      toast(decision === 'confirm' ? 'Added to the schedule' : decision === 'hold' ? 'Held on the schedule' : 'Regrets sent', { tone: 'good' });
+      toast(decision === 'confirm' ? 'Added to the schedule' : decision === 'hold' ? 'Held on the schedule' : 'Said no. The teammate who asked was told.', { tone: 'good' });
     } finally { setBusy(''); }
   }
   const req = e.request || {};
@@ -63,7 +63,7 @@ function RequestCard({ e, warnings, mayDecide, onOpen }) {
     <header class="sch-req__head">
       <div>
         <h3 class="sch-req__title"><button type="button" class="sch-linkbtn" onClick=${onOpen}>${e.title}</button></h3>
-        <p class="sch-req__when">${whenText(e)}${e.location ? ` · ${e.location}` : ''}</p>
+        <p class="sch-req__when"><${Meta} parts=${[whenText(e), e.location]} /></p>
       </div>
       ${e.status === 'requested' ? html`<${Badge} tone="info">Waiting<//>` : e.status === 'confirmed' ? html`<${Badge} tone="good">Yes<//>` : html`<${StatusBadge} e=${e} />`}
     </header>
@@ -75,7 +75,7 @@ function RequestCard({ e, warnings, mayDecide, onOpen }) {
       ${mayDecide ? html`<${Stack} row gap=${2} wrap>
           <${Button} variant="primary" icon="check" loading=${busy === 'confirm'} disabled=${!!busy} onClick=${() => decide('confirm')}>Yes, add it<//>
           <${Button} icon="pause" loading=${busy === 'hold'} disabled=${!!busy} onClick=${() => decide('hold')}>Hold the time<//>
-          <${Button} variant="ghost" icon="x" loading=${busy === 'decline'} disabled=${!!busy} onClick=${() => decide('decline')}>No, send regrets<//>
+          <${Button} variant="ghost" icon="x" loading=${busy === 'decline'} disabled=${!!busy} onClick=${() => decide('decline')}>No, decline<//>
         <//>` : null}
     </footer>
   </article>`;

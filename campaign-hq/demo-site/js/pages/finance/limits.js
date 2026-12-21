@@ -12,7 +12,7 @@ import { api, useApi } from '../../lib/api.js';
 import { useSession } from '../../lib/store.js';
 import { useCss } from '../../lib/css.js';
 import { money, moneyExact, plural } from '../../lib/format.js';
-import { LIVE, LoadError, shortDay, daysWords } from './shared.js';
+import { LIVE, LoadError, shortDay, dayWithYear, daysWords } from './shared.js';
 
 const KIND = {
   deposit: ['Deposit', 'banknote'], details: ['Donor details', 'id-card'], limit: ['Over the limit', 'scale'],
@@ -77,13 +77,13 @@ export default function Limits() {
 
       <${Card} title="Giving limits" subtitle=${lim.data ? lim.data.limits.note : ''} flush
         action=${canEdit && html`<div class="fin-row"><${Button} size="sm" onClick=${() => setPreset(true)}>Use a preset<//><${Button} size="sm" icon="pencil" onClick=${() => setEditLimits(true)}>Edit<//></div>`}>
-        ${lim.data && lim.data.limits.rows.some((r) => r.unsure) && html`<div class="fin-pad"><${Callout} tone="warning" title="Check the marked limits with your treasurer">
+        ${lim.data && lim.data.limits.rows.some((r) => r.unsure) && html`<div class="fin-pad"><${Callout} tone="warn" title="Check the marked limits with your treasurer">
           They come from background research or are placeholders until the new figures are published. Edit them once you have confirmed them.<//></div>`}
         <${Table} caption="Giving limits" rows=${lim.data ? lim.data.limits.rows : []} rowKey=${(r, i) => `${r.who}-${i}`} loading=${!lim.data}
           empty=${html`<${EmptyState} icon="scale" title="No limits set">Pick a preset for your state or the FEC.<//>`}
           columns=${[
             { key: 'label', label: 'Limit', render: (r) => html`<div class="fin-cell2"><strong>${r.label}</strong><span>${r.source}</span></div>` },
-            { key: 'when', label: 'In force', render: (r) => html`<span class="fin-muted">${r.from || r.to ? `${r.from ? shortDay(r.from) : 'Any time'} to ${r.to ? shortDay(r.to) : 'now'}` : 'Always'}</span>` },
+            { key: 'when', label: 'In force', render: (r) => html`<span class="fin-muted">${r.from || r.to ? (r.from && r.to ? `${dayWithYear(r.from)} to ${dayWithYear(r.to)}` : r.from ? `From ${dayWithYear(r.from)}` : `Until ${dayWithYear(r.to)}`) : 'Always'}</span>` },
             { key: 'unsure', label: 'Checked', render: (r) => (r.unsure ? html`<${Badge} tone="butter">Check this<//>` : html`<${Badge} tone="mint">Confirmed<//>`) },
             { key: 'amt', label: 'Amount', num: true, render: (r) => moneyExact(r.amount_cents) },
           ]} />
@@ -154,7 +154,7 @@ function PresetSheet({ cur, offices, onClose }) {
     <div class="fin-form">
       <${Field} label="Rules"><${Select} value=${p} onChange=${setP} options=${PRESETS} /><//>
       ${list.length > 0 && html`<${Field} label="Office"><${Select} value=${office} onChange=${setOffice} options=${list.map((o) => ({ value: o.id, label: `${o.label}, ${money(o.amount_cents)} from a person` }))} /><//>`}
-      <${Callout} tone="warning">This replaces the limits on the list. State figures come from background research; confirm them with your treasurer or the state's election office.<//>
+      <${Callout} tone="warn">This replaces the limits on the list. State figures come from background research; confirm them with your treasurer or the state's election office.<//>
     </div>
   <//>`;
 }

@@ -20,10 +20,10 @@ export const AREAS = [
     tabs: [tab('home', 'Home', '/', P('home', 'home'), null, { simple: true })],
   },
   {
-    id: 'fundraising', label: 'Fundraising', short: 'Money', href: '/fundraising', tone: 'mint', icon: 'hand-coins',
+    id: 'fundraising', label: 'Fundraising', short: 'Fundraising', href: '/fundraising', tone: 'mint', icon: 'hand-coins',
     tabs: [
       tab('overview', 'Overview', '/fundraising', P('fundraising', 'overview'), 'view_money'),
-      tab('refcodes', 'Ref codes', '/fundraising/refcodes', P('fundraising', 'refcodes'), 'view_money'),
+      tab('refcodes', 'Link tags', '/fundraising/refcodes', P('fundraising', 'refcodes'), 'view_money'),
       tab('donors', 'Donors', '/fundraising/donors', P('fundraising', 'donors'), 'view_donors', {
         details: [{ path: '/fundraising/donors/:id', file: P('fundraising', 'donor') }],
       }),
@@ -118,13 +118,13 @@ export const CONNECTIONS = [
   { id: 'actblue', label: 'ActBlue', tone: 'mint', icon: 'hand-coins', file: ROOT + 'js/pages/settings/connections/actblue.js' },
   { id: 'meta', label: 'Instagram and Facebook', tone: 'peach', icon: 'instagram', file: ROOT + 'js/pages/settings/connections/meta.js' },
   { id: 'google', label: 'Google Calendar', tone: 'rose', icon: 'calendar-days', file: ROOT + 'js/pages/settings/connections/google.js' },
-  { id: 'ai', label: 'Claude', tone: 'lavender', icon: 'sparkles', file: ROOT + 'js/pages/settings/connections/ai.js' },
+  { id: 'ai', label: 'Claude', tone: 'lavender', icon: 'bot', file: ROOT + 'js/pages/settings/connections/ai.js' },
 ];
 
 /** The phone tab bar, in order. "More" opens the rest of the areas. */
 export const PHONE_TABS = [
   { id: 'home', label: 'Home', href: '/', icon: 'house', tone: 'sky', area: 'home' },
-  { id: 'fundraising', label: 'Money', href: '/fundraising', icon: 'hand-coins', tone: 'mint', area: 'fundraising' },
+  { id: 'fundraising', label: 'Fundraising', href: '/fundraising', icon: 'hand-coins', tone: 'mint', area: 'fundraising' },
   { id: 'inbox', label: 'Inbox', href: '/inbox', icon: 'messages-square', tone: 'peach', area: 'inbox' },
   { id: 'schedule', label: 'Schedule', href: '/schedule', icon: 'calendar-days', tone: 'rose', area: 'schedule' },
   { id: 'more', label: 'More', href: null, icon: 'ellipsis', tone: 'slate', area: null },

@@ -15,13 +15,14 @@ import {
   EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast,
 } from '../../ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
+import { tagGuess } from '../fundraising/shared.js';
 
 installShellHooks();
 
 const LIVE = ['actblue.*', 'fundraising.*', 'finance.*', 'inbox.*', 'team.*', 'schedule.*', 'flows.*', 'notify.new', 'settings.changed'];
 const RANGES = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }];
 const CHANNEL_TONE = { instagram: 'series-1', facebook: 'series-2', email: 'series-3', sms: 'series-4', door: 'series-5', event: 'series-6', ads: 'series-7', mail: 'series-8', web: 'series-8', other: 'other', none: 'other' };
-const APPROVAL_ICON = { broadcast: 'megaphone', flow_publish: 'workflow', schedule_request: 'calendar-days', expense: 'receipt', answer: 'sparkles', custom: 'message-circle' };
+const APPROVAL_ICON = { broadcast: 'megaphone', flow_publish: 'workflow', schedule_request: 'calendar-days', expense: 'receipt', answer: 'message-square-text', custom: 'message-circle' };
 
 const greetingOf = (d) => `Good ${d.part_of_day || 'day'}${d.person && d.person.first_name ? `, ${d.person.first_name}` : ''}`;
 
@@ -71,7 +72,7 @@ function FullHome({ d, session, reload }) {
   return html`
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
     <div class="home-top">
-      <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
+      <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month, after refunds" class="home-hero"
         value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel="on the same days last month"
         sub=${m.today_cents ? `${money(m.today_cents)} so far today from ${plural(m.today_gifts, 'gift')}` : 'No gifts yet today'}
         trend=${m.trend.raised} href="/fundraising" />
@@ -179,7 +180,7 @@ function PerDay({ days, goal }) {
       action=${html`<${Segmented} size="sm" label="Time range" value=${range} onChange=${setRange} options=${RANGES} />`}>
     ${any ? html`
       <div class="home-facts">
-        <div><span>Raised in these ${range} days</span><strong>${money(total)}</strong></div>
+        <div><span>Raised in these ${range} days, after refunds</span><strong>${money(total)}</strong></div>
         <div><span>Best day</span><strong>${money(best.y)}</strong></div>
         ${above !== null && html`<div><span>Days at or above the pace</span><strong>${above} of ${pts.length}</strong></div>`}
       </div>
@@ -191,7 +192,8 @@ function PerDay({ days, goal }) {
 }
 
 function Sources({ refcodes, channels, month }) {
-  const bars = (refcodes || []).map((r) => ({ label: r.code ? r.code : r.label, value: r.cents, other: !!r.other, code: r.code }));
+  // The name the campaign gave a code on Fundraising, Ref codes, else the code itself.
+  const bars = (refcodes || []).map((r) => ({ label: r.code ? (r.label && r.label !== r.code ? r.label : tagGuess(r.code)) : r.label, value: r.cents, other: !!r.other, code: r.code }));
   const donut = (channels || []).map((c) => ({ label: c.label, value: c.cents, tone: CHANNEL_TONE[c.channel] || 'other' }));
   const pick = (label) => {
     const r = bars.find((b) => b.label === label);
@@ -199,14 +201,14 @@ function Sources({ refcodes, channels, month }) {
     else navigate('/fundraising/refcodes');
   };
   return html`<${Card} title="Where the money came from" icon="link" iconTone="mint"
-      subtitle="This month, by the ref code on each ActBlue link. Pick one to see its gifts.">
+      subtitle="This month, by the link tag on each ActBlue link. Pick one to see its gifts.">
     ${bars.length ? html`<div class="home-split">
-      <${BarList} data=${bars} onSelect=${(l) => l && pick(l)} format=${money} label="Money by ref code" />
+      <${BarList} data=${bars} onSelect=${(l) => l && pick(l)} format=${money} label="Money by link tag" />
       <div class="home-donut">
         <h4 class="home-mini">By channel</h4>
         <${Donut} data=${donut} centerValue=${money(month)} centerLabel="this month" format=${money} label="Money by channel" />
       </div>
-    </div>` : html`<${EmptyState} icon="link" title="No gifts this month yet">Ref codes on your ActBlue links show which posts and emails bring in money.<//>`}
+    </div>` : html`<${EmptyState} icon="link" title="No gifts this month yet">Link tags on your ActBlue links show which posts and emails bring in money.<//>`}
   <//>`;
 }
 
@@ -222,7 +224,7 @@ function Latest({ items, canDonors }) {
           { key: 'name', label: 'Donor', render: (r) => (r.name ? r.name : html`<span class="home-muted">A donor</span>`) },
           { key: 'amount_cents', label: 'Amount', num: true, render: (r) => money(r.amount_cents) },
           { key: 'recurring', label: 'Type', render: (r) => html`<${Badge} tone=${r.recurring ? 'lavender' : 'slate'}>${r.recurring ? 'Monthly' : 'One time'}<//>` },
-          { key: 'refcode', label: 'Ref code', render: (r) => html`<span class="home-code">${r.refcode || 'No ref code'}</span>` },
+          { key: 'refcode', label: 'Link tag', render: (r) => html`<span class="home-code" title=${r.refcode || ''}>${r.refcode ? (r.refcode_label || tagGuess(r.refcode)) : 'No link tag'}</span>` },
           { key: 'paid_at', label: 'When', align: 'right', render: (r) => html`<span class="home-muted">${relTime(r.paid_at)}</span>` },
         ]}
         rows=${rows} />

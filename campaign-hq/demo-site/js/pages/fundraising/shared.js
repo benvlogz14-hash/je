@@ -31,9 +31,19 @@ export function useRange() {
 }
 
 /** "No link tag" for an empty code, else the label with the code under it. */
+// A readable stand-in for a link tag nobody has named yet: "fb_post_costs" reads "Facebook post costs".
+const TAG_WORDS = { fb: 'Facebook', ig: 'Instagram', sms: 'Text', txt: 'Text', em: 'Email', email: 'Email', web: 'Website', website: 'Website',
+  yt: 'YouTube', tt: 'TikTok', x: 'X', dm: 'message', qr: 'QR code', bio: 'bio', ad: 'ad', ads: 'ads' };
+export function tagGuess(code) {
+  if (!code) return '';
+  const words = String(code).split(/[_\-\s.]+/).filter(Boolean).map((w) => TAG_WORDS[w.toLowerCase()] || w.toLowerCase());
+  const out = words.join(' ');
+  return out ? out.charAt(0).toUpperCase() + out.slice(1) : String(code);
+}
+
 export function TagName({ label, code, hasLabel = true }) {
   if (!code) return html`<span class="fr-tagname"><strong>No link tag</strong><span class="fr-muted">Gifts from a plain link</span></span>`;
-  return html`<span class="fr-tagname"><strong>${hasLabel ? label : code}</strong>${hasLabel && label !== code && html`<code class="fr-code">${code}</code>`}
+  return html`<span class="fr-tagname"><strong>${hasLabel ? label : tagGuess(code)}</strong>${(hasLabel ? label !== code : tagGuess(code) !== code) && html`<code class="fr-code">${code}</code>`}
     ${!hasLabel && html`<span class="fr-muted">No label yet</span>`}</span>`;
 }
 
@@ -90,7 +100,25 @@ export const STATUS = {
 };
 
 /** Page header controls: in the top bar on wider screens, in their own row under the title on phones (the top bar has no room there). */
-export function headBits(phone, node) {
-  if (!node) return {};
-  return phone ? { toolbar: html`<div class="fr-headbar">${node}</div>` } : { actions: node };
+export function headBits(phone, node, bar) {
+  // `node`: buttons (the glass top bar on wide screens). `bar`: filters such as the date picker, always in a row under
+  // the title, so the top bar never wraps onto two lines.
+  if (!node && !bar) return {};
+  if (phone) return { toolbar: html`<div class="fr-headbar">${bar}${node}</div>` };
+  return { ...(node ? { actions: node } : {}), ...(bar ? { toolbar: html`<div class="fr-headbar">${bar}</div>` } : {}) };
 }
+
+// Two-letter state codes to names, for labels people read ("Connecticut", not "CT").
+export const STATE_NAMES = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware',
+  DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa',
+  KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota',
+  MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey',
+  NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon',
+  PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah',
+  VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', PR: 'Puerto Rico',
+  GU: 'Guam', VI: 'U.S. Virgin Islands', AS: 'American Samoa', MP: 'Northern Mariana Islands', AA: 'Armed Forces (Americas)',
+  AE: 'Armed Forces (Europe)', AP: 'Armed Forces (Pacific)',
+};
+export const stateName = (code) => (code && STATE_NAMES[String(code).toUpperCase()]) || code || '';
+export const stateCode = (name) => Object.keys(STATE_NAMES).find((k) => STATE_NAMES[k] === name) || name;

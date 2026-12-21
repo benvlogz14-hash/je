@@ -8,6 +8,7 @@ import { onLive, onReconnect } from '../../lib/live.js';
 import { navigate } from '../../lib/router.js';
 import { sessionView } from '../../lib/store.js';
 import { relTime } from '../../lib/format.js';
+import { loadCss } from '../../lib/css.js';
 import { setShellBell, setShellSearch, Button, Icon, EmptyState, Skeleton, cx } from '../../ui/index.js';
 import { visibleAreas } from '../registry.js';
 
@@ -127,6 +128,8 @@ async function search(q) {
 export function installShellHooks() {
   if (installed) { refreshBell(); return; }
   installed = true;
+  // The bell panel's look, on every page (not only Home).
+  loadCss('/css/pages/bell.css').catch(() => {});
   setShellSearch({ placeholder: 'Search people, donors, events and pages', search });
   publishBell();
   onLive(['notify.new'], () => refreshBell());

@@ -10,8 +10,13 @@ WEB, OUT, REC, DEMOJS = sys.argv[1:5]
 SKIP_DIRS = {'fonts', 'dev'}
 SKIP_FILES = {'sw.js'}
 
+# Everything in the folder is made again, except the build scripts themselves (_build/).
 if os.path.exists(OUT):
-    shutil.rmtree(OUT)
+    for name in os.listdir(OUT):
+        if name == '_build':
+            continue
+        fp = os.path.join(OUT, name)
+        shutil.rmtree(fp) if os.path.isdir(fp) and not os.path.islink(fp) else os.remove(fp)
 
 # ---- copy (text files and PNG icons only, no fonts, no source maps) ----
 for root, dirs, files in os.walk(WEB):
@@ -251,6 +256,8 @@ for key in sorted(rec):
     text = text.replace('http://localhost:4300', 'https://hq.example.org')
     text = re.sub(r'"verify_token":"[^"]*"', '"verify_token":"hq-sample-verify-token"', text)
     assert 'localhost' not in text, key
+    # Pictures the server serves from /icons/ are in the demo's own icons/ folder (next to index.html).
+    text = text.replace('":"/icons/', '":"icons/')
     with open(os.path.join(OUT, 'demo-data', name), 'w', encoding='utf-8') as fh:
         fh.write(text)
 with open(os.path.join(OUT, 'demo-data', 'index.json'), 'w', encoding='utf-8') as fh:
@@ -272,6 +279,17 @@ A copy of `campaign-hq/web/` that runs with no server, for opening from a link o
 - Inter comes from Google Fonts. There is no service worker and no live updates.
 - `js/lib/demo.js` is the only new code; the other changes to the copy are marked "demo" in comments.
 
-Rebuilt by the script that made it (record the real server's replies, then copy `web/` and apply the changes).
+## Rebuilding it
+
+The scripts are in `_build/` (not used by the demo itself):
+1. Start the real server with sample data on port 4300 (`HQ_PORT=4300 HQ_DEMO=1 cargo run -p hq-server`).
+2. `node _build/record.mjs http://localhost:4300 <owner sign-in link> rec.json web` walks every page as the owner and
+   records the replies (writes are blocked so the sample data stays as it was); `node _build/record2.mjs` adds the
+   detail replies that sheets open (event details, flow numbers, transactions and so on) with another sign-in link.
+3. `python3 _build/build.py web demo-site rec.json _build/demo.js` makes this folder.
+4. Serve the folder's parent with `python3 -m http.server` and run `node _build/test.mjs` and `node _build/interact.mjs`.
+   (`node _build/test.mjs <url of demo-site/> <shots dir> demo-site`, `node _build/interact.mjs <url of demo-site/> <shots dir>`.)
+5. `python3 _build/publish.py demo-site .build/demo-publish` makes the upload copy: one `demo-data/all.json` instead of a file
+   per reply, the vendor `.mjs` files renamed `.js`, no manifest or app icons, under 200 files. Test it the same way.
 """)
 print('files', len(files))

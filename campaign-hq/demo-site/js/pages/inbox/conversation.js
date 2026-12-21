@@ -19,12 +19,16 @@ const BY = { flow: 'flow', sequence: 'flow', system: 'flow', ai: 'ai', agent: 'a
 const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', simulator: 'Test channel' };
 export const channelName = (k) => CHANNEL[k] || 'Messages';
 
-/** "3 h 20 min" from minutes. */
-function left(ms) {
+/** "6 days", "19 hours", "1 hour 20 minutes", "12 minutes": how long is left, in plain words. */
+export function left(ms) {
   const m = Math.max(0, Math.round(ms / 60000));
-  if (m < 60) return `${m} min`;
+  const p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (m < 60) return p(Math.max(m, 1), 'minute');
   const h = Math.floor(m / 60);
-  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  if (h >= 48) return p(Math.round(h / 24), 'day');
+  if (h >= 24) return `${p(1, 'day')}${h > 24 ? ` ${p(h - 24, 'hour')}` : ''}`;
+  if (h >= 5) return p(h, 'hour');
+  return m % 60 ? `${p(h, 'hour')} ${p(m % 60, 'minute')}` : p(h, 'hour');
 }
 
 /** Ticks every 30 seconds so countdowns move. */
@@ -202,7 +206,7 @@ function Composer({ convo, canReply, windowOpen, windowReason, onSent }) {
 
 function Note({ m }) {
   return html`<div class="inb-note" role="note">
-    <p class="inb-note__head"><${Icon} name="sticky-note" size=${14} /> Team note by ${m.user_name || 'a teammate'} · <time datetime=${m.at}>${time(m.at)}</time></p>
+    <p class="inb-note__head"><${Icon} name="sticky-note" size=${14} /> Team note by ${m.user_name || 'a teammate'}, <time datetime=${m.at}>${time(m.at)}</time></p>
     <p class="inb-note__text">${m.text}</p>
   </div>`;
 }
@@ -330,7 +334,7 @@ export function Thread({ id, onBack, onPerson, personOpen }) {
         <${Avatar} name=${convo.display_name} src=${safeUrl(convo.avatar_url)} size=${40} />
         <span class="inb-thread__names">
           <span class="inb-thread__name">${convo.display_name}</span>
-          <span class="inb-thread__sub">${convo.username ? `@${convo.username} · ` : ''}${channelName(convo.channel_kind)}${convo.assigned_name ? ` · With ${convo.assigned_name}` : ''}</span>
+          <span class="inb-thread__sub">${convo.username ? `@${convo.username} on ` : ''}${channelName(convo.channel_kind)}${convo.assigned_name ? `, with ${convo.assigned_name}` : ''}</span>
         </span>
       </button>
       <div class="inb-thread__actions">
@@ -351,7 +355,7 @@ export function Thread({ id, onBack, onPerson, personOpen }) {
             paused ? { label: 'Resume automation', icon: 'play', onClick: resume } : { label: 'Pause automation for this person', icon: 'pause', onClick: pause },
             { label: 'Open their profile', icon: 'user', href: `/automations/people/${id}` },
           ]} />
-        ${onPerson && !personOpen && html`<${IconButton} icon="panel-left" label="About this person" onClick=${onPerson} />`}
+        ${onPerson && !personOpen && !onBack && html`<${IconButton} icon="panel-left" label="About this person" onClick=${onPerson} />`}
       </div>
     </header>
 
@@ -371,7 +375,7 @@ export function Thread({ id, onBack, onPerson, personOpen }) {
     <div class=${cx('inb-window', windowOpen ? 'is-open' : 'is-closed')}>
       <${Icon} name=${windowOpen ? 'clock' : 'lock'} size=${15} />
       ${windowOpen
-        ? html`<span>You can reply for ${left(closesAt - now)} more.${stdAt && stdAt > now ? ` Automated messages can go out for ${left(stdAt - now)} more (the 24 hour rule).` : ' The 24 hour window for automated messages has closed; a person can still reply.'}</span>`
+        ? html`<span>You can reply for ${left(closesAt - now)}.${stdAt && stdAt > now ? ` Automations can message them for ${left(stdAt - now)}.` : ' Automations have to wait until they write again; a person can still reply.'}</span>`
         : html`<span>${hw.reason || 'Replies are closed for this person right now.'} The window opens again when they write to us.</span>`}
     </div>
 

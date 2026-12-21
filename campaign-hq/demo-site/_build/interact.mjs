@@ -15,7 +15,7 @@ console.log('inbox at', await p.evaluate(() => location.hash));
 await p.screenshot({ path: SH + '/i-inbox-open.png' });
 // Reply (a write).
 const box = p.locator('main textarea').first();
-if (await box.count()) { await box.fill('Thanks, see you Saturday!'); await box.press('Enter'); await p.waitForTimeout(700); console.log('after reply toast:', await toast()); await p.screenshot({ path: SH + '/i-inbox-reply.png' }); }
+if (await box.count()) { await box.fill('Thanks, see you Saturday!'); await p.locator('main button:has-text("Send")').last().click().catch((e) => probs.push('send click ' + e.message)); await p.waitForTimeout(700); console.log('after reply toast:', await toast()); await p.screenshot({ path: SH + '/i-inbox-reply.png' }); }
 // Donor detail from the list.
 await go('/fundraising/donors');
 await p.locator('main a[href^="#/fundraising/donors/"], main tbody tr').first().click().catch((e) => probs.push('donor click ' + e.message));

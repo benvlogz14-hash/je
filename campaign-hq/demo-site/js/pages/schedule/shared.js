@@ -1,7 +1,7 @@
 // Schedule pages, shared parts: date helpers (campaign time zone, as YYYY-MM-DD keys), the event sheet with its
 // briefing, the add and edit form, and quick add by typing.
 
-import { html, useState, useEffect, useMemo, useRef } from '../../lib/html.js';
+import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from '../../lib/html.js';
 import { api, useApi } from '../../lib/api.js';
 import { useSession } from '../../lib/store.js';
 import { Link, navigate } from '../../lib/router.js';
@@ -195,8 +195,8 @@ export function EventSheet({ id, onClose, onEdit }) {
         </div>
         ${x.raised || e.goal_cents ? html`<div class="sch-money">
             <${GoalBar} value=${x.raised?.cents || 0} goal=${e.goal_cents || 0} tone="mint"
-              label=${e.goal_cents ? 'Raised for this event' : 'Raised through its ref code'} />
-            <p class="sch-muted">${x.raised ? `${plural(x.raised.gifts, 'gift')} tagged ${[e.refcode, e.form_name].filter(Boolean).join(' or ')}, from the start to a day after.` : 'Add a ref code or form to count gifts made through it.'}</p>
+              label=${e.goal_cents ? 'Raised for this event' : 'Raised through its link tag'} />
+            <p class="sch-muted">${x.raised ? `${plural(x.raised.gifts, 'gift')} tagged ${[e.refcode, e.form_name].filter(Boolean).join(' or ')}, from the start to a day after.` : 'Add a link tag or form to count gifts made through it.'}</p>
           </div>` : null}
         ${x.call_sheet ? html`<div class="sch-callsheet">
             <div><b>${x.call_sheet.name}</b><span class="sch-muted">${x.call_sheet.called} of ${plural(x.call_sheet.people, 'person', 'people')} called, ${x.call_sheet.said_yes} said yes${x.call_sheet.pledged_cents ? `, ${money(x.call_sheet.pledged_cents)} pledged` : ''}</span></div>
@@ -267,7 +267,8 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('basics');
-  useEffect(() => { if (open) { setF(event ? fromEvent(event) : blankForm(initial)); setErr(null); setTab('basics'); } }, [open, event?.id, initial?.date, initial?.start_time]);
+  // Filled in before the sheet can be typed in (a later reset would wipe what was just typed).
+  useLayoutEffect(() => { if (open) { setF(event ? fromEvent(event) : blankForm(initial)); setErr(null); setTab('basics'); } }, [open, event?.id, initial?.date, initial?.start_time]);
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const setB = (k) => (v) => setF((s) => ({ ...s, briefing: { ...s.briefing, [k]: v } }));
   const canPrivate = ['owner', 'admin', 'candidate'].includes(session.user?.role);
@@ -343,7 +344,7 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
       ` : html`
         <${Field} label="Fundraising goal" optional><${MoneyInput} cents=${f.goal_cents} onChange=${set('goal_cents')} /><//>
         <div class="sch-grid2">
-          <${Field} label="Ref code" optional hint="Gifts with this ActBlue ref code count toward the goal."><${Input} value=${f.refcode} onInput=${set('refcode')} placeholder="houseparty-jan5" maxLength=${100} /><//>
+          <${Field} label="Link tag (ref code)" optional hint="Gifts with this ActBlue link tag count toward the goal."><${Input} value=${f.refcode} onInput=${set('refcode')} placeholder="houseparty-jan5" maxLength=${100} /><//>
           <${Field} label="Or the ActBlue form" optional><${Input} value=${f.form_name} onInput=${set('form_name')} maxLength=${200} /><//>
         </div>
         <${Field} label="Call sheet for this call time" optional hint="Shows progress and a Start calls button on the event.">
@@ -383,13 +384,20 @@ export function QuickAdd({ onAdded, compact }) {
   const p = prev?.preview;
   return html`<form class=${cx('sch-quick', compact && 'sch-quick--compact')} onSubmit=${add}>
     <div class="sch-quick__row">
-      <${Icon} name="sparkles" size=${18} />
+      <${Icon} name="square-pen" size=${18} />
       <input class="sch-quick__input" value=${text} onInput=${(e) => setText(e.currentTarget.value)} maxLength="300"
         aria-label="Add by typing" placeholder=${phone ? 'Type to add: Lunch Friday 1pm' : "Type to add: Lunch with the teachers union Friday 1pm for 30 min at Luigi's"} />
       <${Button} type="submit" size="sm" variant="primary" disabled=${busy || !text.trim()}>Add<//>
     </div>
-    ${p ? html`<p class="sch-quick__preview" aria-live="polite"><b>${p.title}</b> · ${whenText(p)}${p.location ? ` · ${p.location}` : ''} · ${p.type_label}</p>` : null}
+    ${p ? html`<p class="sch-quick__preview" aria-live="polite"><${Meta} parts=${[html`<b>${p.title}</b>`, whenText(p), p.location, p.type_label]} /></p>` : null}
   </form>`;
+}
+
+/** Short facts side by side with a gap between them (no dots), wrapping on small screens. */
+export function Meta({ parts, class: c }) {
+  const p = (parts || []).filter(Boolean);
+  if (!p.length) return null;
+  return html`<span class=${cx('sch-meta', c)}>${p.map((x, i) => html`<span key=${i}>${x}</span>`)}</span>`;
 }
 
 export function EventChip({ e, onOpen, showTime = true }) {

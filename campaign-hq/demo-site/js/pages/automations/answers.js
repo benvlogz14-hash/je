@@ -223,7 +223,7 @@ function EditorForm({ value, canEdit, canAsk, onClose, onSaved }) {
         <${Textarea} value=${body} onInput=${setBody} rows=${6} autosize maxLength=${2000} disabled=${readOnly}
           placeholder="The office at 12 Main Street is open weekdays from 10 a.m. to 6 p.m." />
       <//>
-      ${!readOnly && canAsk && html`<div><${Button} size="sm" icon="sparkles" loading=${busy === 'draft'} disabled=${!title.trim()} onClick=${draft}>
+      ${!readOnly && canAsk && html`<div><${Button} size="sm" icon="square-pen" loading=${busy === 'draft'} disabled=${!title.trim()} onClick=${draft}>
         ${body.trim() ? 'Have Claude tidy these notes' : 'Have Claude draft it'}<//></div>`}
       <${Field} label="Tags" optional hint="Separate with commas, for example office, volunteer.">
         <${Input} value=${tags} onInput=${setTags} disabled=${readOnly} placeholder="office, volunteer" />
@@ -295,7 +295,7 @@ function TryIt({ ready, onOpen }) {
       <${Textarea} value=${q} onInput=${setQ} rows=${2} autosize maxLength=${1000} placeholder="When is the office open?" aria-label="A question a supporter might ask" />
       <div class="ai-row">
         <${Button} variant="primary" icon="send" loading=${busy} disabled=${!q.trim() || !ready} onClick=${ask}>Ask<//>
-        ${!ready && html`<span class="ai-small">Connect Claude to try it.</span>`}
+        ${!ready && html`<span class="ai-small"><${Link} class="ai-link" href="/settings/connections/ai">Connect Claude<//> to try it.</span>`}
       </div>
       ${res && html`<div class="ai-chat" aria-live="polite">
         <${ChatBubble} side="in" text=${res.question} />
