@@ -1,0 +1,18 @@
+# Litestream copies every change to the database to object storage within seconds.
+# Copy to /etc/litestream.yml (chmod 640, owner root, group campaignhq) and fill in the CHANGE lines (deploy/VPS.md, step 9).
+# Written for Litestream 0.5. Example for Cloudflare R2; Backblaze B2 and Amazon S3 work the same way.
+
+access-key-id: CHANGE-access-key-id
+secret-access-key: CHANGE-secret-access-key
+
+dbs:
+  - path: /var/lib/campaign-hq/campaign-hq.db
+    replica:
+      # CHANGE: your bucket name and your account's R2 address (Cloudflare shows it on the bucket's page).
+      # Backblaze B2: s3://BUCKET/campaign-hq.db?endpoint=s3.us-west-004.backblazeb2.com (your bucket's endpoint)
+      url: s3://CHANGE-bucket/campaign-hq.db?endpoint=CHANGE-account-id.r2.cloudflarestorage.com&region=auto
+
+# A full copy every day, kept for 14 days, plus the changes made since the last one.
+snapshot:
+  interval: 24h
+  retention: 336h

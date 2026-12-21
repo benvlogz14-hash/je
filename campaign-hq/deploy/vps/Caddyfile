@@ -1,0 +1,6 @@
+# Caddy gets and renews the https certificate by itself and passes visitors to Campaign HQ.
+# Copy to /etc/caddy/Caddyfile and change the address on the first line (see deploy/VPS.md).
+hq.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:4300
+}

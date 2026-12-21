@@ -1,0 +1,49 @@
+# Campaign HQ on Fly.io. Copy this file to the campaign-hq folder as fly.toml, then follow deploy/FLY.md.
+# Change the two lines marked CHANGE.
+
+app = "jane-doe-hq"            # CHANGE: your app's name (letters, numbers and dashes). Your address: https://<name>.fly.dev
+primary_region = "iad"         # CHANGE if you like: the region nearest the campaign (iad = Virginia, ord = Chicago,
+                               # dfw = Dallas, lax = Los Angeles, sjc = San Jose). "fly platform regions" lists them all.
+
+[build]
+  dockerfile = "deploy/Dockerfile"
+
+[env]
+  HQ_DATA = "/data"
+  HQ_PORT = "4300"
+  HQ_BIND = "0.0.0.0"
+  # The address people, ActBlue, Meta and Google use to reach Campaign HQ. Change it when you add your own domain.
+  HQ_PUBLIC_URL = "https://jane-doe-hq.fly.dev"   # CHANGE to match the app name above
+
+# The disk that keeps the database, files and secret key. Make it once with:
+#   fly volumes create hq_data --size 1 --region iad
+[[mounts]]
+  source = "hq_data"
+  destination = "/data"
+  snapshot_retention = 14       # days of daily snapshots Fly keeps (the most it allows is 60)
+
+[http_service]
+  internal_port = 4300
+  force_https = true
+  # Always on: ActBlue, Meta and Google send their updates at any hour, and the automations run on a timer.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/healthz"
+
+# 512 MB of memory is plenty for a team of 5 to 10 (change to "1gb" if it ever feels slow).
+# One machine only: the database is one file on one disk.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -1,0 +1,11 @@
+# Only what the build needs goes to Docker (this file is read when building with -f deploy/Dockerfile).
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!web/
+!deploy/docker-entrypoint.sh
+crates/**/target/
+web/dev/
+**/*.map
+**/.DS_Store

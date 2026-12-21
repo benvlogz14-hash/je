@@ -1,0 +1,33 @@
+# Campaign HQ as a service that starts with the server and restarts if it stops.
+# Copy to /etc/systemd/system/campaign-hq.service (see deploy/VPS.md).
+[Unit]
+Description=Campaign HQ
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=campaignhq
+Group=campaignhq
+EnvironmentFile=/etc/campaign-hq.env
+ExecStart=/usr/local/bin/campaign-hq
+Restart=always
+RestartSec=3
+# Running jobs get 10 seconds to finish when it stops.
+TimeoutStopSec=20
+
+# Keep it in its own corner of the server.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/campaign-hq
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

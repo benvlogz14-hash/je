@@ -1,0 +1,171 @@
+# Campaign HQ: test it, then build the program for Windows, macOS and Linux.
+# The finished programs are on the run's page under "Artifacts" (sign in to GitHub to download them).
+name: Campaign HQ
+
+on:
+  push:
+    paths:
+      - "campaign-hq/**"
+      - ".github/workflows/campaign-hq.yml"
+  pull_request:
+    paths:
+      - "campaign-hq/**"
+      - ".github/workflows/campaign-hq.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: campaign-hq-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    working-directory: campaign-hq
+    shell: bash
+
+jobs:
+  test:
+    name: Test (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: campaign-hq -> target
+          key: test
+      - name: Build everything
+        run: cargo build --workspace --all-targets --locked
+      - name: Run the tests
+        run: cargo test --workspace --locked
+      - name: Check the web files are in place
+        run: test -f web/index.html && test -f web/manifest.webmanifest
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - name: linux-x86_64
+            os: ubuntu-latest
+            targets: x86_64-unknown-linux-musl
+          - name: macos-universal
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: campaign-hq -> target
+          key: release-${{ matrix.name }}
+
+      - name: Install the musl tools (static Linux build)
+        if: matrix.name == 'linux-x86_64'
+        working-directory: .
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          IFS=',' read -ra TARGETS <<< "${{ matrix.targets }}"
+          for t in "${TARGETS[@]}"; do
+            cargo build --release --locked -p hq-server --target "$t"
+          done
+          case "${{ matrix.name }}" in
+            windows-x86_64)
+              cp target/x86_64-pc-windows-msvc/release/campaign-hq.exe dist/
+              cp "Start Campaign HQ.bat" dist/
+              ;;
+            linux-x86_64)
+              cp target/x86_64-unknown-linux-musl/release/campaign-hq dist/
+              ;;
+            macos-universal)
+              lipo -create -output dist/campaign-hq \
+                target/aarch64-apple-darwin/release/campaign-hq \
+                target/x86_64-apple-darwin/release/campaign-hq
+              ;;
+          esac
+          cp README.md dist/README.md
+          ls -l dist
+
+      - name: Check it starts
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.name }}" = "windows-x86_64" ]; then BIN=dist/campaign-hq.exe; else BIN=dist/campaign-hq; fi
+          "$BIN" --help
+          mkdir -p smoke
+          "$BIN" --data smoke/data --port 4399 > smoke/hq.log 2>&1 &
+          PID=$!
+          ok=""
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4399/healthz > /dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4399/ -o smoke/index.html || ok=""
+          grep -qi "<html" smoke/index.html || ok=""
+          kill "$PID" 2>/dev/null || true
+          if [ "${{ matrix.name }}" = "windows-x86_64" ]; then taskkill //F //IM campaign-hq.exe > /dev/null 2>&1 || true; fi
+          sleep 1
+          cat smoke/hq.log || true
+          test -n "$ok"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campaign-hq-${{ matrix.name }}
+          path: campaign-hq/dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  docker:
+    name: Docker image builds
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image (not published)
+        uses: docker/build-push-action@v6
+        with:
+          context: campaign-hq
+          file: campaign-hq/deploy/Dockerfile
+          push: false
+          load: true
+          tags: campaign-hq:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Check it starts
+        working-directory: .
+        run: |
+          set -euo pipefail
+          docker run -d --name hq -p 4398:4300 campaign-hq:ci
+          ok=""
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4398/healthz > /dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs hq
+          # The server must not run as root: the entrypoint hands it to the user "hq" (uid 10001).
+          uid="$(docker exec hq awk '/^Uid:/ { print $2 }' /proc/1/status)"
+          echo "The server runs as uid $uid"
+          docker rm -f hq
+          test -n "$ok"
+          test "$uid" = "10001"
