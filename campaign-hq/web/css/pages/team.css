@@ -500,7 +500,7 @@ html[data-simple] .team-ap__title { font-size: var(--fs-title1); }
   .team-board { grid-template-columns: repeat(3, 84vw); }
   .team-sheet-grid { grid-template-columns: 1fr; }
   .team-ap { padding: var(--s-5); }
-  .team-ap__actions .hq-btn--lg { flex: 1; min-width: 0; }
+  .team-ap__actions .hq-btn--lg { flex: 1 1 auto; min-width: 140px; }
   .team-activity__tools .hq-input, .team-activity__tools .hq-select { width: 100%; }
   .team-auth { align-items: flex-start; padding-top: var(--s-7); }
   .team-auth__card { padding: var(--s-5); }

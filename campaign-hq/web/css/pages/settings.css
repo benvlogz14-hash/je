@@ -141,6 +141,9 @@
 .set-sample-row__text { flex: 1; min-width: 240px; display: grid; gap: var(--s-1); }
 
 @media (max-width: 639px) {
+  .set-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .set-count { padding: var(--s-2) var(--s-3); }
+  .set-count .hq-icon-tile, .set-count > :first-child:not(.set-count__text) { display: none; }
   .set-form, .set-profile__fields, .set-downloads { grid-template-columns: 1fr; }
   .set-profile { grid-template-columns: 1fr; }
   .set-themes { gap: var(--s-2); }
