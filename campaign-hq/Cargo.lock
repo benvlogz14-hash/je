@@ -956,6 +956,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "hq-imports"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "csv",
+ "flate2",
+ "hex",
+ "hq-core",
+ "hq-demo",
+ "hq-devkit",
+ "hq-fundraising",
+ "hq-home",
+ "rand 0.9.5",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "hq-inbox"
 version = "0.1.0"
 dependencies = [
@@ -1012,6 +1041,7 @@ dependencies = [
  "hq-fundraising",
  "hq-growth",
  "hq-home",
+ "hq-imports",
  "hq-inbox",
  "hq-schedule",
  "hq-team",

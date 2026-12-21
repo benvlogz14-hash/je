@@ -13,6 +13,7 @@ import { useCss } from '/js/lib/css.js';
 import { useRoute, navigate } from '/js/lib/router.js';
 import { money, moneyExact, num, date, dateLong, plural, phone as fmtPhone } from '/js/lib/format.js';
 import { LIVE, Ago, LoadError, STATUS, headBits } from './shared.js';
+import { PersonTimeline } from '/js/pages/imports/timeline.js';
 
 export default function DonorPage() {
   const phone = usePhone();
@@ -76,6 +77,9 @@ export default function DonorPage() {
           ${refcodes.length === 0 ? html`<p class="fr-muted">No link tags.</p>` : html`<${List} inset=${false}>${refcodes.map((r) => html`<${ListRow} key=${r.code || 'none'}
             title=${r.code ? r.label || r.code : 'No link tag'} subtitle=${plural(r.gifts, 'gift')} value=${money(r.raised_cents)} />`)}<//>`}
         <//>
+      <//>
+      <${Section} title="Timeline" subtitle="Every gift, call, door knock, text and note, newest first, with where each came from">
+        <${PersonTimeline} donorId=${d.id} />
       <//>
       <p class="fr-small">${c.limits.label}. Gifts over ${money(c.limits.itemize_cents)} in a cycle are reported with the donor's name.</p>
     </div>

@@ -16,6 +16,7 @@ hq-demo = { path = "crates/demo" }
 hq-team = { path = "crates/team" }
 hq-actblue = { path = "crates/actblue" }
 hq-fundraising = { path = "crates/fundraising" }
+hq-imports = { path = "crates/imports" }
 hq-finance = { path = "crates/finance" }
 hq-channels = { path = "crates/channels" }
 hq-inbox = { path = "crates/inbox" }

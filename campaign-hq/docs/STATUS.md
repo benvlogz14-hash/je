@@ -46,6 +46,34 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
 - **The phone simulator** (`/simulator`): comment, message and tap as a made-up supporter and watch the flows answer,
   with nothing leaving the computer.
 
+## Imports from NGP, VAN and texting tools (2026-12-21)
+
+Campaign HQ shows and matches what the other tools hold; NGP stays where compliance reports are filed and mass email
+is sent, and nothing here writes to VAN, NGP or any other tool. Code: `crates/imports`, `web/js/pages/imports/`.
+
+- **Import files** (Settings, Connections, and a drop zone on Fundraising, Field and imports): CSV, TSV and Excel
+  exports of contact history (door knocks, calls), NGP contributions and pledges, email and text sends and replies
+  (Switchboard, Scale to Win), or any list. Columns are guessed from their names, shown with examples on a mapping
+  screen (fix one and it is remembered for files with the same columns), previewed, then imported. People are matched
+  by VAN ID, then email, phone, name and ZIP; those who match no one are listed; importing the same file again adds
+  nothing; any import can be taken back. Viewers see counts, never names.
+- **Each donor's timeline** (newest first, with the source, like "From VAN export, Dec 21") and a **Field card**
+  (doors this week, contacts by result, people knocked who then gave on ActBlue) on Fundraising.
+- **Picking up exports by themselves** (off by default; desktop or home-PC version): new files in Downloads whose
+  columns match a layout already imported once are imported once each, after their size holds and they are 30 s old;
+  files are never moved or deleted; others wait under "Found, not imported". A notice says "12 door knocks came in from
+  VAN". The VAN export recipe on the page and a weekday reminder (under the bell, and optionally as a Schedule routine).
+- **VAN (official connection):** optional app name and key, My Voters or My Campaign, Test connection in plain words,
+  look up a VAN ID, export a saved list. Not tested with a real VAN account.
+- **Sign-in and sync:** for a tool with no export: a browser window with its own profile, "Use this page", pick the
+  table, then read it again every day (headless). Signed out or a changed table stops it with a notice. VAN, NGP and
+  EveryAction addresses are refused (party data rules), as are private-network addresses. Needs Chrome or Edge on the
+  computer Campaign HQ runs on.
+- Sample campaign: made-up VAN contact history and NGP gifts for the sample donors, a dozen unmatched people, sample
+  texts, and a sign-in source waiting for sign-in.
+- Tests: 16 in `crates/imports` (a real headless Chromium for sign-in, a stand-in VAN), one in `crates/server`
+  (the sample campaign), and `tests/e2e/imports.mjs` (run by `all.mjs`).
+
 ## How it was tested
 
 | Part | How |
@@ -79,6 +107,9 @@ These need the founders' own accounts; nothing in the build session could reach 
   `deploy/` but were not deployed from here. The GitHub Actions build for Windows, macOS and Linux failed on the last
   pushes for two reasons fixed in this check (an out-of-date `Cargo.lock` and the chat paging test that failed now and
   then); the next push will show whether it is green.
+- **VAN, NGP and the texting tools:** no account was available. The column names in their exports are guesses from
+  public help pages (`crates/imports/src/detect.rs`), and the VAN API was tried only against a stand-in. Check one
+  real export from each tool on the mapping screen before relying on it.
 - **Browsers:** Chromium only, at 1440, 834 and 390 px. Safari on an iPhone, Edge on the candidate's PC and installing
   as an app were not tried.
 

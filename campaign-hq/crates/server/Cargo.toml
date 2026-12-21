@@ -17,6 +17,7 @@ hq-core.workspace = true
 hq-team.workspace = true
 hq-actblue.workspace = true
 hq-fundraising.workspace = true
+hq-imports.workspace = true
 hq-finance.workspace = true
 hq-channels.workspace = true
 hq-inbox.workspace = true

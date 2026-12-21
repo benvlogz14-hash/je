@@ -33,6 +33,7 @@ export const AREAS = [
         simple: true, details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
       }),
       tab('data', 'ActBlue data', '/fundraising/data', P('fundraising', 'data'), 'edit_fundraising'),
+      tab('field', 'Field and imports', '/fundraising/field', P('imports', 'field'), 'view_money'),
     ],
   },
   {
@@ -118,6 +119,9 @@ export const CONNECTIONS = [
   { id: 'meta', label: 'Instagram and Facebook', tone: 'peach', icon: 'instagram', file: '/js/pages/settings/connections/meta.js' },
   { id: 'google', label: 'Google Calendar', tone: 'rose', icon: 'calendar-days', file: '/js/pages/settings/connections/google.js' },
   { id: 'ai', label: 'Claude', tone: 'lavender', icon: 'bot', file: '/js/pages/settings/connections/ai.js' },
+  { id: 'imports', label: 'Import files', tone: 'sky', icon: 'file-up', file: '/js/pages/imports/conn-imports.js' },
+  { id: 'van', label: 'VAN (official connection)', tone: 'butter', icon: 'key-round', file: '/js/pages/imports/conn-van.js' },
+  { id: 'signin', label: 'Sign-in and sync', tone: 'slate', icon: 'log-in', file: '/js/pages/imports/conn-signin.js' },
 ];
 
 /** The phone tab bar, in order. "More" opens the rest of the areas. */

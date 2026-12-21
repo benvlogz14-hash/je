@@ -18,6 +18,7 @@ pub fn modules() -> Vec<ModuleDef> {
         hq_team::module(),
         hq_actblue::module(),
         hq_fundraising::module(),
+        hq_imports::module(),
         hq_finance::module(),
         hq_channels::module(),
         hq_inbox::module(),
@@ -312,6 +313,7 @@ pub async fn run(o: Options) -> Result<()> {
 /// Returns `(role, name, link)`.
 pub async fn seed_demo(state: &AppState) -> Result<Vec<(String, String, String)>> {
     let report = hq_demo::seed(state).await?;
+    hq_imports::sample::seed(state).await?;
     tracing::info!(millis = report.millis as u64, "sample campaign added");
     let people = app::ensure_sample_people(state).await?;
     let mut out = Vec::new();

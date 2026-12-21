@@ -155,3 +155,23 @@ Kernel changes other modules can see:
 - `team-dev` added its made-up chat, tasks and approvals only when there was no chat yet, and the shared sample data
   (added at about the same moment) sometimes came first, so `team.mjs` found no "Book the hall" task now and then. It
   now checks for its own task instead.
+
+## Imports from NGP, VAN and texting tools (2026-12-21)
+
+Module `hq-imports` (`crates/imports`), wired in `crates/server/src/lib.rs` after Fundraising; its sample data is added
+right after the shared sample (`hq_imports::sample::seed`). Pages: Settings, Connections, Import files / VAN (official
+connection) / Sign-in and sync, and Fundraising, Field and imports (`web/js/pages/imports/`); the donor page shows the
+timeline and the Fundraising overview the Field card.
+
+- **Guesses to check:** the column names of VAN, NGP, Switchboard and Scale to Win exports are guesses from public help
+  pages (`detect.rs`, fixtures in `crates/imports/tests/fixtures/`). A wrong guess only means one column to pick by hand.
+- **The weekday reminder** is a job of its own (`imports.reminder`, a notice under the bell). Schedule's routines
+  arrived in the same session; the page also offers "Also put it on the schedule", which makes a routine through
+  `POST /api/schedule/routines`, and says so plainly if that is missing.
+- **Environment:** `HQ_IMPORTS_FOLDER` (the folder to watch by default), `HQ_BROWSER_PATH` (Chrome or Edge for
+  sign-in and sync), `HQ_SIGNIN_HEADLESS=1` (never show the window, for tests), `HQ_SIGNIN_ALLOW_LOCAL=1` (tests only:
+  lets a source point at this computer), `HQ_SIGNIN_ARGS` (extra browser flags), `HQ_URL_VAN_API` (a VAN stand-in).
+- NGP gifts are on the timeline only; they are not added to the ActBlue totals, so nothing is counted twice.
+- A sign-in window closes itself after 30 minutes; one left open by a stopped server is closed at the next start
+  (Linux checks the process's own profile folder first).
+

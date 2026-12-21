@@ -14,6 +14,9 @@ const ABOUT = {
   meta: 'Instagram and Facebook messages and comments, answered from the Inbox and the automations.',
   google: 'The candidate\'s Google Calendar, kept in step with the Schedule both ways.',
   ai: 'Claude drafts replies from your approved answers and writes summaries, within a monthly budget.',
+  imports: 'Exports from NGP, VAN, Switchboard and Scale to Win: door knocks, calls, texts and gifts on each person\'s timeline.',
+  van: 'Optional: VAN\'s own connection, with a key from your VAN administrator. Read only.',
+  signin: 'For a tool with no export: sign in once and Campaign HQ reads its table every day. Not for VAN or NGP.',
 };
 
 // Where each connection stands, read from the module that owns it. Returns { tone, label } or null while loading.
@@ -45,6 +48,27 @@ const STATUS = {
       if (s === 'needs_reconnect') return { tone: 'warn', label: 'Needs reconnecting' };
       if (s === 'connected' || (d && d.connected)) return { tone: 'good', label: 'Connected' };
       return { tone: 'neutral', label: 'Not connected' };
+    },
+  },
+  imports: {
+    path: '/api/imports/folder',
+    read: (d) => (d && d.on ? { tone: 'good', label: 'Picking up exports' } : { tone: 'neutral', label: 'Drop files any time' }),
+  },
+  van: {
+    path: '/api/imports/van',
+    read: (d) => {
+      if (!d || !d.has_key) return { tone: 'neutral', label: 'Not connected' };
+      if (d.last_test && d.last_test.ok) return { tone: 'good', label: 'Connected' };
+      return { tone: 'warn', label: d.last_test ? 'Needs a look' : 'Not tested' };
+    },
+  },
+  signin: {
+    path: '/api/imports/signin',
+    read: (d) => {
+      const items = (d && d.items) || [];
+      if (!items.length) return { tone: 'neutral', label: 'No sources' };
+      const bad = items.filter((x) => x.status !== 'ready').length;
+      return bad ? { tone: 'warn', label: `${bad} need${bad === 1 ? 's' : ''} a look` } : { tone: 'good', label: `${items.length} ready` };
     },
   },
   ai: {

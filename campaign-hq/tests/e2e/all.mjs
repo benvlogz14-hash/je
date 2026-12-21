@@ -72,6 +72,10 @@ const MODULE_SCRIPTS = [
   { script: 'schedule', example: 'schedule-dev' },
   { script: 'ai', example: 'ai-dev' },
   { script: 'home', example: 'home-dev' },
+  // The Connections hub's imports run on the full server (they need the sample campaign's donors); the sign-in
+  // connector may read a page this script serves on 127.0.0.1, with Playwright's Chromium, headless.
+  { script: 'imports', bin: 'campaign-hq', args: ['--dev', '--demo'],
+    env: { HQ_SIGNIN_ALLOW_LOCAL: '1', HQ_SIGNIN_HEADLESS: '1', HQ_BROWSER_PATH: process.env.HQ_BROWSER_PATH || chromium.executablePath() } },
 ];
 
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];
@@ -321,11 +325,11 @@ async function main() {
 
   for (const m of MODULE_SCRIPTS) {
     if (!wanted(m.script)) continue;
-    console.log(`\n== ${m.script}.mjs (${m.example})`);
+    console.log(`\n== ${m.script}.mjs (${m.example || m.bin})`);
     let s = null;
     try {
       const p = await nextFreePort(port + 1);
-      s = await startServer(join(BIN, 'examples', m.example), p, [], { ...(m.demo === false ? { HQ_DEMO: '0' } : {}), ...(m.env || {}) });
+      s = await startServer(m.bin ? join(BIN, m.bin) : join(BIN, 'examples', m.example), p, m.args || [], { ...(m.demo === false ? { HQ_DEMO: '0' } : {}), ...(m.env || {}) });
       const r = await runScript(m.script, { HQ_E2E_URL: s.base });
       r.fails.forEach((l) => console.log(`  ${l.trim()}`));
       if (r.code !== 0 && !r.fails.length) console.log(r.tail.replace(/^/gm, '  '));

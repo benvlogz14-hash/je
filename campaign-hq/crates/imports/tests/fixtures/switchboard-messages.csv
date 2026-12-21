@@ -1,0 +1,3 @@
+phone_number,first_name,last_name,message_body,direction,sent_at,sender
++12035550101,Avery,Sample,Hi Avery! Early voting starts Saturday.,outbound,2026-12-17 10:05:00,Rosa
++12035550101,Avery,Sample,See you there,inbound,2026-12-17 10:20:00,

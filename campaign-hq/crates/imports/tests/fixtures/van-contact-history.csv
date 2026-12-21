@@ -1,0 +1,5 @@
+VANID,Last Name,First Name,Address,City,State,Zip5,Preferred Phone,Preferred Email,Contact Type,Result,Date Canvassed,Canvassed By
+101201,Sample,Avery,12 Elm St,New Haven,CT,06511,(203) 555-0101,avery@example.org,Walk,Talked to,12/18/2026,Rosa M.
+101202,Example,Blake,4 Oak Ave,New Haven,CT,06513,203-555-0102,,Walk,Not Home,12/18/2026,Rosa M.
+101203,Placeholder,Casey,9 Pine Rd,New Haven,CT,06515,,,Phone,Left Message,12/19/2026,Devin P.
+101204,Unknown,Riley,77 Birch Ln,New Haven,CT,06519,,,Walk,Refused,12/20/2026,Tomas K.
