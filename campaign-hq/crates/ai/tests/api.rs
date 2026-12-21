@@ -117,6 +117,13 @@ async fn the_key_is_checked_kept_secret_and_removable() {
     assert_eq!(st["ready"], true);
     let (st, t) = owner.post("/api/ai/test", json!({})).await;
     assert_eq!(st, 200, "{t}");
+    // Trying a bad replacement keeps the working key and its good check.
+    let (st, _) = owner.put("/api/ai/key", json!({ "key": "sk-ant-bad-222222222222222222" })).await;
+    assert_eq!(st, 502);
+    let (_, s2) = owner.get("/api/ai/settings").await;
+    assert_eq!(s2["has_key"], true);
+    assert_eq!(s2["key_hint"], "ends in wxyz");
+    assert_eq!(s2["last_test"]["ok"], true);
     // Never in the audit log, the settings table or the event log.
     let leaks: i64 = app
         .conn()

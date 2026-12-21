@@ -138,7 +138,8 @@ fn yes() -> bool {
     true
 }
 
-async fn try_key(state: &AppState, user: &User, key: Option<String>) -> Result<Value> {
+/// One tiny call. `record` keeps the result as the last check (not when trying a key that is not saved yet).
+async fn try_key(state: &AppState, user: &User, key: Option<String>, record: bool) -> Result<Value> {
     let s = client::settings(state).await?;
     let a = client::call(
         state,
@@ -159,7 +160,9 @@ async fn try_key(state: &AppState, user: &User, key: Option<String>) -> Result<V
         Ok(a) => json!({ "ok": true, "at": time::now(), "model": a.model, "message": format!("Claude answered using {}.", s.fast_model) }),
         Err(e) => json!({ "ok": false, "at": time::now(), "model": s.fast_model, "message": e.reason() }),
     };
-    state.settings.set(LAST_TEST, &out, Some(&user.id)).await?;
+    if record {
+        state.settings.set(LAST_TEST, &out, Some(&user.id)).await?;
+    }
     a.map(|_| out)
 }
 
@@ -169,10 +172,12 @@ async fn put_key(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b
     if !key.starts_with("sk-ant-") || key.len() < 20 || key.len() > 400 || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(invalid("That does not look like an Anthropic API key. Keys start with sk-ant- and come from console.anthropic.com."));
     }
-    if b.test {
-        try_key(&state, &user, Some(key.clone())).await?;
-    }
+    let tested = if b.test { Some(try_key(&state, &user, Some(key.clone()), false).await?) } else { None };
     state.secrets.set(client::SECRET_KEY, &key).await?;
+    match tested {
+        Some(t) => state.settings.set(LAST_TEST, &t, Some(&user.id)).await?,
+        None => state.settings.delete(LAST_TEST).await?,
+    }
     let tail: String = key.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
     state.settings.set(KEY_HINT, &format!("ends in {tail}"), Some(&user.id)).await?;
     audit::log(&state, Some(&user), "ai.key.saved", "Connected Claude with a new API key", None, json!({})).await?;
@@ -195,7 +200,7 @@ async fn test_key(State(state): State<AppState>, AuthUser(user): AuthUser) -> Re
     if !state.secrets.has(client::SECRET_KEY).await? {
         return Err(invalid("Add your Anthropic API key first."));
     }
-    let r = try_key(&state, &user, None).await;
+    let r = try_key(&state, &user, None, true).await;
     state.bus.publish("ai.settings.changed", json!({}));
     Ok(Json(r?))
 }

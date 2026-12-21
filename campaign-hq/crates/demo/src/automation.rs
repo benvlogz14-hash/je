@@ -667,7 +667,7 @@ fn flows(rng: &mut Rng, cx: &Ctx, seq_volunteer: &str) -> Vec<FlowDef> {
             })),
             node("n6", "delay", 1000, 100, "Wait a day", json!({ "seconds": 86400, "next": "n8" })),
             node("n8", "message", 1300, 100, "Reminder", json!({
-                "parts": [{ "kind": "text", "text": "See you tomorrow at 6 pm at The Harbor Room in Madison!" }],
+                "parts": [{ "kind": "text", "text": "See you tomorrow at 6 pm at Bayview Hall in Madison!" }],
                 "buttons": [], "quick_replies": [], "next": "n7"
             })),
             node("n7", "end", 1600, 200, "Done", json!({})),
@@ -1421,8 +1421,33 @@ fn hello(rng: &mut Rng) -> &'static str {
     *rng.pick(&["Hi!", "Hello", "hey there", "Hi Jane!", "Hi, I live in town and wanted to say hello", "hello!"])
 }
 
-/// One person's whole conversation.
+/// One person's whole conversation. People who want a person end on their own message, waiting in the inbox.
 fn converse(w: &mut W, c: usize) {
+    converse_inner(w, c);
+    let contact = w.c(c).clone();
+    if !contact.needs_human || contact.opt_out || contact.blocked {
+        return;
+    }
+    let last = w.msgs.iter().filter(|m| m.c == c).map(|m| m.at).max().unwrap_or(contact.first_seen);
+    let now = w.cx.now;
+    let mut t2 = (last + mins(w.rng.range(5, 90))).min(now - mins(w.rng.range(1, 20)));
+    if t2 <= last {
+        t2 = (last + mins(1)).min(now);
+    }
+    let line = if contact.story == Story::Question {
+        *w.rng.pick(&["Thank you! Whenever someone has a minute.", "Ok thanks. It's for our meeting next month.", "Great, I'll keep an eye out here."])
+    } else {
+        *w.rng.pick(&[
+            "Can someone call me about hosting a meet and greet?",
+            "Is Jane going to be at the Guilford fair?",
+            "My neighbor wants a sign too, can I grab two?",
+            "Who can I talk to about a press interview?",
+        ])
+    };
+    w.inbound(c, &mut t2, "text", line, None, None);
+}
+
+fn converse_inner(w: &mut W, c: usize) {
     let contact = w.c(c).clone();
     let mut t = contact.first_seen;
     if contact.opt_out {
@@ -1701,17 +1726,6 @@ fn converse(w: &mut W, c: usize) {
             w.note(c, &who, "Added them to Saturday's canvass list.", t2 + mins(5));
         }
     }
-    // Recent people who want a person: their last message waits in the inbox.
-    if contact.needs_human && contact.story != Story::Question {
-        let mut t2 = (t + mins(w.rng.range(5, 90))).min(w.cx.now - mins(w.rng.range(3, 60)));
-        let line = *w.rng.pick(&[
-            "Can someone call me about hosting a meet and greet?",
-            "Is Jane going to be at the Guilford fair?",
-            "My neighbor wants a sign too, can I grab two?",
-            "Who can I talk to about a press interview?",
-        ]);
-        w.inbound(c, &mut t2, "text", line, None, None);
-    }
 }
 
 fn welcome_content(w: &mut W, r: usize, c: usize) -> Value {
@@ -1912,7 +1926,7 @@ fn rsvp(w: &mut W, c: usize, t: &mut Dt, kind: &'static str) {
                 w.wait(r, "delay", remind);
             } else {
                 let mut t2 = remind;
-                w.send(r, "n8", &mut t2, txt("See you tomorrow at 6 pm at The Harbor Room in Madison!"));
+                w.send(r, "n8", &mut t2, txt("See you tomorrow at 6 pm at Bayview Hall in Madison!"));
                 w.enter(r, "n7", t2);
                 w.end(r, t2, "finished");
             }
@@ -1927,7 +1941,7 @@ fn rsvp(w: &mut W, c: usize, t: &mut Dt, kind: &'static str) {
                 w.wait(r, "delay", remind);
             } else {
                 let mut t2 = remind;
-                w.send(r, "n8", &mut t2, txt("See you tomorrow at 6 pm at The Harbor Room in Madison!"));
+                w.send(r, "n8", &mut t2, txt("See you tomorrow at 6 pm at Bayview Hall in Madison!"));
                 w.enter(r, "n7", t2);
                 w.end(r, t2, "finished");
             }

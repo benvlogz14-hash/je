@@ -123,7 +123,9 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 ("config_json", &js(&json!({ "platform": platform, "simulator": true, "sample": true }))),
                 ("connected_at", &ts(t0)),
                 ("connected_by", &cx.people.digital.id),
-                ("created_at", &ts(t0)),
+                // Made "now" so the Channels module's own phone simulator account, when it exists, stays the oldest
+                // simulator and keeps being the one the simulator page uses.
+                ("created_at", &ts(cx.now)),
             ],
         )?;
     }

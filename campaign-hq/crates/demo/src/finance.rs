@@ -108,14 +108,14 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         ("Search ads", "Digital ads", "Mountain View", "94043"),
         ("Shoreline Print Co.", "Printing and mail", "Branford", "06405"),
         ("Shoreline Sign Shop", "Yard signs and literature", "Guilford", "06437"),
-        ("The Harbor Room", "Events", "Madison", "06443"),
+        ("Bayview Hall", "Events", "Madison", "06443"),
         ("Coastline Catering", "Events", "Branford", "06405"),
         ("Green Street Office Rentals", "Office and rent", "Branford", "06405"),
-        ("CampaignBase", "Software and tools", "Boston", "02116"),
-        ("Textline Pro", "Software and tools", "Providence", "02906"),
+        ("Canvasly", "Software and tools", "Boston", "02116"),
+        ("Bellbird Texting", "Software and tools", "Providence", "02906"),
         ("Ledgerline Compliance", "Compliance and legal", "Hartford", "06103"),
         ("Northpoint Research", "Polling and research", "New Haven", "06511"),
-        ("Branford Bagel Co.", "Food and supplies", "Branford", "06405"),
+        ("Bluefin Bagels", "Food and supplies", "Branford", "06405"),
         ("Shoreline Community Bank", "Bank and card fees", "Branford", "06405"),
         ("Post office", "Printing and mail", "Branford", "06405"),
     ];
@@ -223,9 +223,9 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         if age <= 330 {
             put(&mut rng, base(first, "out", 110_000, "Office and rent", &v("Green Street Office Rentals"), "Green Street Office Rentals", "Field office rent", "check", &operating, &fin))?;
         }
-        put(&mut rng, base(first + days(2), "out", 18_900, "Software and tools", &v("CampaignBase"), "CampaignBase", "Voter file and volunteer tool, monthly", "card", &card, &digital))?;
+        put(&mut rng, base(first + days(2), "out", 18_900, "Software and tools", &v("Canvasly"), "Canvasly", "Voter file and volunteer tool, monthly", "card", &card, &digital))?;
         let rr = rng.range(0, 6000);
-        put(&mut rng, base(first + days(4), "out", 9_900 + rr, "Software and tools", &v("Textline Pro"), "Textline Pro", "Texting plan and credits", "card", &card, &digital))?;
+        put(&mut rng, base(first + days(4), "out", 9_900 + rr, "Software and tools", &v("Bellbird Texting"), "Bellbird Texting", "Texting plan and credits", "card", &card, &digital))?;
         put(&mut rng, base(first + days(9), "out", 45_000, "Compliance and legal", &v("Ledgerline Compliance"), "Ledgerline Compliance", "Treasurer and compliance services", "ach", &operating, &fin))?;
         if age <= 240 {
             put(&mut rng, base(first + days(1), "out", 250_000, "Consultants", &v("Harbor Digital Strategies"), "Harbor Digital Strategies", "Digital strategy retainer", "ach", &operating, &fin))?;
@@ -240,7 +240,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             let day = first + days(rng.range(0, 27));
             let acc = if rng.chance(0.4) { &cash } else { &card };
             let rr = rng.range(0, 6500);
-            put(&mut rng, base(day, "out", 1_800 + rr, "Food and supplies", &v("Branford Bagel Co."), "Branford Bagel Co.", "Coffee and bagels for volunteers", if acc == &cash { "cash" } else { "card" }, acc, &staff))?;
+            put(&mut rng, base(day, "out", 1_800 + rr, "Food and supplies", &v("Bluefin Bagels"), "Bluefin Bagels", "Coffee and bagels for volunteers", if acc == &cash { "cash" } else { "card" }, acc, &staff))?;
         }
     }
     // Ads, weekly from about 200 days ago, tagged with the ref code they promoted.
@@ -281,7 +281,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     // Events: venue and catering for each fundraiser in the last year, checks collected at them.
     let year_events: Vec<_> = cx.fundraisers.iter().filter(|e| e.date <= cx.today && (cx.today - e.date).num_days() <= 365).cloned().collect();
     for e in &year_events {
-        let mut venue = base(e.date - days(10), "out", 40_000 + rng.range(0, 90_000), "Events", &v("The Harbor Room"), "The Harbor Room", &format!("Venue deposit: {}", e.title), "check", &operating, &staff);
+        let mut venue = base(e.date - days(10), "out", 40_000 + rng.range(0, 90_000), "Events", &v("Bayview Hall"), "Bayview Hall", &format!("Venue deposit: {}", e.title), "check", &operating, &staff);
         venue.event = Some(e.id.clone());
         put(&mut rng, venue)?;
         let mut food = base(e.date, "out", 30_000 + rng.range(0, 70_000), "Events", &v("Coastline Catering"), "Coastline Catering", &format!("Food: {}", e.title), "card", &card, &staff);
@@ -388,7 +388,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let next_first = add_months_date(this_month, 1);
     for (name, cents, cat, vendor, cadence, next) in [
         ("Field office rent", 110_000i64, "Office and rent", "Green Street Office Rentals", "monthly", next_first),
-        ("CampaignBase subscription", 18_900, "Software and tools", "CampaignBase", "monthly", next_first + days(2)),
+        ("Canvasly subscription", 18_900, "Software and tools", "Canvasly", "monthly", next_first + days(2)),
         ("Treasurer and compliance", 45_000, "Compliance and legal", "Ledgerline Compliance", "monthly", next_first + days(9)),
         ("Digital strategy retainer", 250_000, "Consultants", "Harbor Digital Strategies", "monthly", next_first + days(1)),
         ("Weekly ad budget", 45_000, "Digital ads", "Meta ads", "weekly", cx.today + days(3)),

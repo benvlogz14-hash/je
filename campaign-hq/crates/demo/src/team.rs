@@ -70,7 +70,7 @@ const TASKS: &[(&str, usize, i64, &str, i64)] = &[
 
 const ACTIVITY: &[(&str, &str, usize)] = &[
     ("fundraising.call_sheet.created", "made a call sheet for the week", 1),
-    ("finance.expense.added", "added an expense: Shoreline Print Shop, door hangers", 1),
+    ("finance.expense.added", "added an expense: Shoreline Print Co., door hangers", 1),
     ("automation.flow.published", "published the flow \"Comment PLAN for the plan\"", 5),
     ("automation.broadcast.sent", "sent the broadcast \"Town hall invite for PLAN commenters\"", 5),
     ("inbox.contact.assigned", "assigned a conversation to Casey", 5),
@@ -318,8 +318,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         &mut rng,
         "expense",
         "Approve an expense: lawn signs, $1,840".into(),
-        "Avery wants to order 400 more lawn signs from Shoreline Print Shop.".into(),
-        json!({ "amount_cents": 184_000, "vendor": "Shoreline Print Shop", "route": "/finance/ledger" }),
+        "Avery wants to order 400 more lawn signs from Shoreline Print Co..".into(),
+        json!({ "amount_cents": 184_000, "vendor": "Shoreline Print Co.", "route": "/finance/ledger" }),
         None,
         &p.field.id,
         cx.now - hours(30),
@@ -396,7 +396,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         ("automation", "Comment PLAN for the plan: 40 new people", "From the cost-of-living reel.", "/automations/growth", "sky"),
         ("money", "Monthly gifts charged: 92 donors", "Recurring pledges for this month.", "/fundraising/recurring", "mint"),
         ("team", "Riley mentioned you in Team chat", "\"We're $4,200 from the month's goal\"", "/team", "sky"),
-        ("problem", "A bill is due in two weeks", "Shoreline Print Shop, $2,350.", "/finance/ledger", "rose"),
+        ("problem", "A bill is due in two weeks", "Shoreline Print Co., $2,350.", "/finance/ledger", "rose"),
         ("schedule", "Briefing ready: Sunday forum", "Casey finished the notes.", "/schedule", "lavender"),
         ("system", "ActBlue gifts imported", "41 new gifts today.", "/fundraising/data", "sky"),
     ];

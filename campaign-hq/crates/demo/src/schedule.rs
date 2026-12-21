@@ -237,7 +237,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 x.lead = Some(field.clone());
                 list.push(x);
                 if n % 3 == 0 {
-                    let mut pr = e(*rng.pick(&["Interview with the Shoreline Times", "Radio call-in on WSHR", "Podcast: Coffee and Council"]), "press", d, (11, 30), 45);
+                    let mut pr = e(*rng.pick(&["Interview with the Harbor Town Courier", "Call-in show on shoreline community radio", "Podcast: Coffee and Council"]), "press", d, (11, 30), 45);
                     pr.lead = Some(digital.clone());
                     pr.briefing = brief(
                         "Get Jane's school funding plan in front of shoreline readers.",
@@ -362,9 +362,9 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let reqs = [
         ("Shoreline Rotary lunch", 9, (12, 0), "Shoreline Rotary", "Pat Morgan", staff.clone(), "Speak for 10 minutes about the session ahead.", "requested"),
         ("Guilford garden club talk", 16, (14, 0), "Guilford Garden Club", "Lee Fontaine", field.clone(), "Talk about protecting the marshes.", "requested"),
-        ("Student newspaper interview", 4, (15, 30), "Shoreline High School Ledger", "Sam Ortiz", digital.clone(), "Twenty minutes over video.", "requested"),
-        ("Chamber of commerce breakfast", -12, (7, 30), "Madison Chamber", "Dana Wells", staff.clone(), "Short remarks and questions.", "confirmed"),
-        ("Bowling league fundraiser", -20, (19, 0), "Durham Lanes league", "Chris Hale", field.clone(), "Drop by and roll a frame.", "declined"),
+        ("Student newspaper interview", 4, (15, 30), "Riverside High student paper", "Sam Ortiz", digital.clone(), "Twenty minutes over video.", "requested"),
+        ("Chamber of commerce breakfast", -12, (7, 30), "Shoreline Business Circle", "Dana Wells", staff.clone(), "Short remarks and questions.", "confirmed"),
+        ("Bowling league fundraiser", -20, (19, 0), "Riverbend Lanes league", "Chris Hale", field.clone(), "Drop by and roll a frame.", "declined"),
     ];
     for (title, off, start, org, contact, by, what, status) in reqs {
         let mut x = e(title, if title.contains("interview") { "press" } else { "community" }, cx.today + days(off), start, 60);

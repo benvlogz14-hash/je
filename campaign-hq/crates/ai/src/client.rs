@@ -76,7 +76,8 @@ pub async fn month_spent_micros(state: &AppState) -> Result<i64> {
         .await
 }
 
-/// `GET /api/ai/status`: `{ ready, model, budget_cents, spent_cents, month }`.
+/// `GET /api/ai/status`: `{ ready, model, budget_cents, spent_cents, month }`, plus `connected` (a key is saved) and
+/// `over_budget`, so a page can say why it is not ready.
 pub async fn status(state: &AppState) -> Result<Value> {
     let s = settings(state).await?;
     let has_key = state.secrets.has(SECRET_KEY).await?;
@@ -89,6 +90,8 @@ pub async fn status(state: &AppState) -> Result<Value> {
         "budget_cents": s.budget_cents,
         "spent_cents": (spent + 9_999) / 10_000,
         "month": month,
+        "connected": has_key,
+        "over_budget": spent >= budget_micros,
     }))
 }
 
