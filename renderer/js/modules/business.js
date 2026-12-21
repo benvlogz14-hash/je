@@ -15,11 +15,13 @@ export function LocalBusinesses() {
   return html`<section class="card" style="padding:18px">
     <div class="row" style="align-items:baseline;gap:10px"><h3 class="grow" style="margin:0">Local businesses</h3><span class="muted">${data.found.length} found${data.google ? ' · OpenStreetMap + Google Maps' : ' · OpenStreetMap (free)'}</span></div>
     <p class="muted" style="margin:6px 0 12px">Finds small, local businesses (chains left out) with their phone and website. They wait in New prospects; nothing is sent.</p>
-    <div class="row wrap" style="gap:6px;margin-bottom:8px">${T.map((t) => html`<button type="button" class="chip on" title="Remove" onClick=${() => setTowns(T.filter((x) => x !== t))}>${t} ×</button>`)}
-      <input class="input" style="width:170px" placeholder="Add a town" value=${q} onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') addTown(); }} /></div>
-    <div class="row wrap" style="gap:6px;margin-bottom:12px">${data.kinds.map((k) => html`<button type="button" class=${'chip' + (K.includes(k.id) ? ' on' : '')} onClick=${() => toggleK(k.id)}>${k.label}</button>`)}</div>
-    <${Button} kind="primary" disabled=${!T.length || !K.length} onClick=${run}>Scout ${T.length} town${T.length === 1 ? '' : 's'}<//>
-    ${data.found.length ? html`<div class="row wrap" style="gap:6px;margin:16px 0 8px"><button type="button" class=${'chip' + (town === 'all' ? ' on' : '')} onClick=${() => setTown('all')}>All</button>${[...new Set(data.found.map((b) => b.town))].map((t) => html`<button type="button" class=${'chip' + (town === t ? ' on' : '')} onClick=${() => setTown(t)}>${t} (${data.found.filter((b) => b.town === t).length})</button>`)}</div>
+    <div class="biz-label">Towns</div>
+    <div class="biz-row">${T.map((t) => html`<span class="biz-town">${t}<button type="button" title=${`Remove ${t}`} aria-label=${`Remove ${t}`} onClick=${() => setTowns(T.filter((x) => x !== t))}>×</button></span>`)}
+      <input class="biz-add" placeholder="+ Add a town" value=${q} onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') addTown(); }} onBlur=${addTown} /></div>
+    <div class="biz-label">What kind <span class="muted">· ${K.length} of ${data.kinds.length}</span></div>
+    <div class="biz-row" style="margin-bottom:14px">${data.kinds.map((k) => html`<button type="button" class=${'biz-kind' + (K.includes(k.id) ? ' on' : '')} aria-pressed=${K.includes(k.id)} onClick=${() => toggleK(k.id)}><span class="biz-tick">${K.includes(k.id) ? '✓' : ''}</span>${k.label}</button>`)}</div>
+    <div><${Button} kind="primary" disabled=${!T.length || !K.length} onClick=${run}>Scout ${T.length} town${T.length === 1 ? '' : 's'}<//></div>
+    ${data.found.length ? html`<div><div class="biz-tabs"><button type="button" class=${town === 'all' ? 'on' : ''} onClick=${() => setTown('all')}>All <b>${data.found.length}</b></button>${[...new Set(data.found.map((b) => b.town))].map((t) => html`<button type="button" class=${town === t ? 'on' : ''} onClick=${() => setTown(t)}>${t} <b>${data.found.filter((b) => b.town === t).length}</b></button>`)}</div></div>
       <div class="col" style="gap:4px;max-height:420px;overflow:auto">${list.slice(0, 200).map((b) => html`<div key=${b.id} class="row" style="gap:10px;padding:6px 0;border-bottom:1px solid var(--line,#eee);flex-wrap:wrap">
         <b style="min-width:180px">${b.name}</b><span class="muted grow">${b.category || ''}${b.address ? ` · ${b.address}` : ''}${b.rating ? ` · ★${b.rating}${b.reviews ? ` (${b.reviews})` : ''}` : ''}</span>
         ${b.phone ? html`<a href=${`tel:${b.phone}`}>${b.phone}</a>` : null}${b.website ? html`<a href=${b.website} target="_blank" rel="noopener">Website</a>` : null}

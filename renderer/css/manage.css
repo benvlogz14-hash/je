@@ -322,3 +322,21 @@ td.num .editv { justify-content: flex-end; }
 .fin-paid .row-p.done { background: color-mix(in srgb, var(--moss-bg, #e8f6ee) 60%, transparent); }
 .fin-paid .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 @media (max-width: 720px) { .fin-paid .row-p { grid-template-columns: 1fr auto; } .fin-paid .row-p .hide-s { display: none; } .fin-paid .acts { grid-column: 1 / -1; justify-content: flex-start; } }
+
+/* Local businesses (Outreach): quiet town tags, checkable kinds, a pill tab row for the results. */
+.biz-label { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin: 10px 0 6px; }
+.biz-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.biz-town { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 12px; border-radius: 999px; background: var(--surface-3, #f0f0ee); color: var(--ink); font-size: var(--fs-sm); font-weight: 500; }
+.biz-town button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; line-height: 1; }
+.biz-town button:hover { background: var(--line, #e4e4e1); color: var(--ink); }
+.biz-add { height: 30px; width: 140px; padding: 0 12px; border-radius: 999px; border: 1px dashed var(--line-strong, #d6d6d2); background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sm); outline: none; }
+.biz-add:focus { border-style: solid; border-color: var(--ink-3); background: var(--surface); }
+.biz-kind { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 8px; border-radius: 10px; border: 1px solid var(--line-strong, #d6d6d2); background: var(--surface); color: var(--ink-3); font: inherit; font-size: var(--fs-sm); cursor: pointer; transition: border-color .12s, color .12s, background .12s; }
+.biz-kind:hover { color: var(--ink); border-color: var(--ink-3); }
+.biz-kind.on { color: var(--ink); border-color: var(--ink-2); }
+.biz-tick { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--line-strong, #ccc); font-size: 11px; font-weight: 700; color: #fff; }
+.biz-kind.on .biz-tick { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.biz-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin: 18px 0 8px; border-radius: 999px; background: var(--surface-3, #f0f0ee); }
+.biz-tabs button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.biz-tabs button b { font-weight: 600; color: var(--ink-3); margin-left: 3px; }
+.biz-tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
