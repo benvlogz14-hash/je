@@ -1,20 +1,37 @@
-//! The `schedule` module: events, requests, briefings, Google Calendar and iCal.
+//! The `schedule` module: the campaign calendar, requests, briefings, Google Calendar both ways and iCal.
 //!
-//! This is the stub the kernel builder left: it only answers `GET /api/schedule/ping`. The module's builder replaces
-//! it (see `crates/core/README.md` for how a module is written).
+//! - [`routes`]: `/api/schedule/...` (events, today, types, quick add, day sheet, key dates, feed, calendars) and the
+//!   public `/ical/<token>.ics` feed;
+//! - [`requests`]: scheduling requests that go through the shared approvals list;
+//! - [`google`]: sign-in, two-way sync, push channels and the `/hooks/schedule/google` webhook;
+//! - [`jobs`]: reminders under the bell and reading other calendars by their iCal address;
+//! - [`model`], [`quick`], [`ical`]: the rows, quick add's reader, the iCal writer and reader.
+//!
+//! See `README.md` in this crate.
 
 use hq_core::prelude::*;
 
+pub mod google;
+pub mod ical;
+pub mod jobs;
+pub mod model;
+pub mod quick;
+pub mod requests;
+pub mod routes;
+pub mod standin;
+
+pub const MIGRATIONS: &[(&str, &str)] = &[("schedule_001_schedule", include_str!("../migrations/001_schedule.sql"))];
+
 /// The module, as the server and the dev kit mount it.
 pub fn module() -> ModuleDef {
-    ModuleDef::new("schedule", routes)
-}
-
-/// Mounted at `/api/schedule`, for signed-in people only.
-pub fn routes() -> Router<AppState> {
-    Router::new().route("/ping", get(ping))
-}
-
-async fn ping() -> Json<Value> {
-    Json(json!({ "module": "schedule", "ok": true }))
+    ModuleDef::new("schedule", routes::routes)
+        .migrations(MIGRATIONS)
+        .public_routes(routes::public_routes)
+        .jobs(jobs::register)
+        .start(|state| {
+            Box::pin(async move {
+                model::seed_types(&state).await?;
+                Ok(())
+            })
+        })
 }
