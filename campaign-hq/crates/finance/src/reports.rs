@@ -814,7 +814,7 @@ fn disbursement_data(c: &Connection, s: &FinSettings, f: NaiveDate, t: NaiveDate
         l["cycle_cents"] = json!(agg.get(&key).copied().unwrap_or(0));
         let refund = l["system_key"] == "refunds";
         if refund && !see_donors {
-            for k in ["payee", "addr1", "city", "zip"] {
+            for k in ["payee", "addr1", "city", "state", "zip", "memo", "vendor_id"] {
                 l[k] = Value::Null;
             }
             l["hidden"] = json!(true);

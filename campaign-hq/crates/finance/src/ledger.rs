@@ -893,8 +893,16 @@ async fn export_transactions(State(state): State<AppState>, AuthUser(user): Auth
         })
         .await?;
     let mut out = String::from("Date,Money in or out,Amount,Category,Report line,FEC code,Paid to or given by,Description,How paid,Check or invoice number,Account,Gift of goods or services,Receipt attached,Who gave,Address,City,State,ZIP,Employer,Occupation,Where it came from\n");
+    // Only owners and admins can export today, and both may see donors; this keeps it so if that ever changes.
+    let see_donors = user.can(Perm::ViewDonors);
     for r in &rows {
-        let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
+        let person = r["direction"] == "in" && matches!(r["contributor_type"].as_str(), Some("individual") | Some("candidate") | None);
+        let s = |k: &str| {
+            if !see_donors && person && (k == "payee" || k == "reference" || (k.starts_with("contributor_") && k != "contributor_type")) {
+                return if k == "payee" { "A donor".to_string() } else { String::new() };
+            }
+            r[k].as_str().unwrap_or("").to_string()
+        };
         let line = [
             s("date"),
             if r["direction"] == "in" { "Money in".into() } else { "Money out".into() },
@@ -1304,6 +1312,9 @@ fn parse_rows(c: &Connection, rows: &[Vec<String>], m: &Mapping) -> Result<Vec<P
             Some("We could not read the date.".to_string())
         } else if cents.map(|c| c == 0).unwrap_or(true) {
             Some("We could not read the amount.".to_string())
+        } else if cents.unwrap_or(0) > 0 && description.to_lowercase().replace(' ', "").contains("actblue") {
+            // Money in the bank already counts ActBlue gifts straight from ActBlue, so a payout line would count twice.
+            Some("This looks like an ActBlue payout. Those gifts are already counted from ActBlue, so it is left out.".to_string())
         } else {
             None
         };

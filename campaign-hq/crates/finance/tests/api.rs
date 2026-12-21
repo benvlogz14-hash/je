@@ -331,11 +331,13 @@ async fn bank_import_maps_columns_and_skips_duplicates() {
     let (s, c) = staff.post(&format!("/api/finance/import/{id}/check"), mapping.clone()).await;
     assert_eq!(s, 200, "{c}");
     assert_eq!(c["duplicates"], 1);
-    assert_eq!(c["problems"], 1);
-    assert_eq!(c["new"], 2);
+    // The unreadable line, and the ActBlue payout (ActBlue money is already counted from ActBlue).
+    assert_eq!(c["problems"], 2);
+    assert_eq!(c["new"], 1);
+    assert!(c["preview"].as_array().unwrap().iter().any(|r| r["problem"].as_str().unwrap_or("").contains("ActBlue payout")), "{c}");
     let (s, done) = staff.post(&format!("/api/finance/import/{id}/commit"), mapping.clone()).await;
     assert_eq!(s, 200, "{done}");
-    assert_eq!(done["added"], 2);
+    assert_eq!(done["added"], 1);
     let (s, _) = staff.post(&format!("/api/finance/import/{id}/commit"), mapping).await;
     assert_eq!(s, 409);
     let (_, l) = staff.get("/api/finance/transactions?q=office%20rent").await;
