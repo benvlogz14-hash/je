@@ -97,3 +97,27 @@ Checks
   the Flows engine.
 - Not checked here: real ActBlue, Meta, Google and Claude accounts (no keys in this session), and the browser at tablet
   widths.
+
+## Changes from the security and product audits
+
+Kernel changes other modules can see:
+
+- `auth::verify_password_async` now returns `Result<bool>`: password hashing runs at most two at a time across the
+  program, and a caller that waits over 2 seconds gets `AppError::TooMany` ("Campaign HQ is busy..."). Use `?`.
+- The sign-in limiter (`auth::ratelimit`) is now `reserve(ip, email)` before hashing, `release` when hashing never ran,
+  and `succeed(ip, email)` after a good sign-in. It counts per email and address pair (5 tries), per address (20) and per
+  email from anywhere (a growing wait, so nobody can lock a person out from many addresses).
+- `auth::client_ip` trusts `Fly-Client-IP` and the last `X-Forwarded-For` entry only when the connection comes from this
+  computer or a private network (the documented Caddy, Fly and Cloudflare setups); otherwise it uses the real peer.
+- First owner: outside `--dev`, `POST /api/auth/setup` needs `setup_code`, printed in the log at start
+  ("Setup code: ..."), or `HQ_SETUP_CODE` when set. `GET /api/bootstrap` says `setup_code_required`. The setup page
+  reads `?code=` from the printed link.
+- `notify::To::Perm(perm)` sends a notice to every active user whose role has that permission. Inbox notices from
+  Channels and Flows use `Perm::ViewInbox`, so viewers no longer see message text in the bell.
+- `http::read_capped(res, max)` reads a reply body with a size cap; `http::public_client` ignores proxy variables.
+- Request logs show `<token>` in place of sign-in and invite tokens in paths.
+- Link clicks (`/l/:code`) count once per address per link per 5 minutes, at most 30 a minute from one address, and
+  answer 429 past 300 a minute.
+- The data folder is made private to the account running the program (0700, database files 0600) on Linux and Mac.
+- Team: `@` mentions only reach people who can open the room; the backup download is owner only; spreadsheet exports
+  leave out `channels_oauth` and any setting whose key mentions a token, secret or password.

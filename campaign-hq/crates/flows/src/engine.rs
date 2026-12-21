@@ -1382,7 +1382,7 @@ async fn hand_to_team(ctx: &mut Ctx, node: Option<&str>, note: Option<String>, a
             Ok(contact.display_name())
         })
         .await?;
-    let mut n = hq_core::notify::Notice::new(hq_core::notify::To::Everyone, "inbox", &format!("{who} needs a person"));
+    let mut n = hq_core::notify::Notice::new(hq_core::notify::To::Perm(hq_core::auth::Perm::ViewInbox), "inbox", &format!("{who} needs a person"));
     n.body = Some(format!("The flow \"{}\" handed the conversation to the team.", ctx.flow_name));
     n.route = Some(format!("/inbox/{}", ctx.run.contact_id));
     n.tone = Some("peach".into());
@@ -1434,7 +1434,7 @@ async fn do_action(ctx: &mut Ctx, node: &Node, a: &ActionDef) -> Result<bool> {
         "notify_team" => {
             contact_changed = false;
             let text = ctx.render(a.text.as_deref().unwrap_or(""));
-            let mut n = hq_core::notify::Notice::new(hq_core::notify::To::Everyone, "automation", &text.chars().take(140).collect::<String>());
+            let mut n = hq_core::notify::Notice::new(hq_core::notify::To::Perm(hq_core::auth::Perm::ViewInbox), "automation", &text.chars().take(140).collect::<String>());
             n.body = Some(format!("From the flow \"{}\".", ctx.flow_name));
             n.route = Some(format!("/inbox/{}", ctx.run.contact_id));
             hq_core::notify::send(&state, n).await?;

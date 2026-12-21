@@ -13,6 +13,7 @@ async fn setup_owner(app: &hq_devkit::test::TestApp) -> String {
             "/api/auth/setup",
             Some(json!({
                 "name": "Morgan Lee", "email": "Morgan@Example.org", "password": "a long password",
+                "setup_code": auth::setup_code(&app.state),
                 "campaign": { "name": "Jane Doe for State Senate", "candidate_name": "Jane Doe", "timezone": "America/Chicago" }
             })),
         )
@@ -651,4 +652,34 @@ async fn campaign_and_appearance_settings() {
         .get("/api/settings/appearance")
         .await;
     assert_eq!(b["theme"], "auto");
+}
+
+#[tokio::test]
+async fn first_owner_needs_the_setup_code() {
+    let app = app_empty(vec![]).await;
+    let (_, b) = app.anonymous().get("/api/bootstrap").await;
+    assert_eq!(b["setup_code_required"], true);
+    for code in ["", "WRONGCODE1"] {
+        let (s, b) = app
+            .anonymous()
+            .post(
+                "/api/auth/setup",
+                json!({ "name": "Stranger", "email": "stranger@example.net", "password": "a long password", "setup_code": code }),
+            )
+            .await;
+        assert_eq!(s, 422, "{b}");
+    }
+    let n: i64 = db::one(&app.conn(), "SELECT COUNT(*) FROM users", []).unwrap();
+    assert_eq!(n, 0);
+    // The code works typed in lower case with a dash.
+    let code = auth::setup_code(&app.state).to_lowercase();
+    let typed = format!("{}-{}", &code[..5], &code[5..]);
+    let (s, b) = app
+        .anonymous()
+        .post(
+            "/api/auth/setup",
+            json!({ "name": "Morgan Lee", "email": "m@example.org", "password": "a long password", "setup_code": typed }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
 }

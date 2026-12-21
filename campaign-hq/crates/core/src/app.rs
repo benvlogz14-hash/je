@@ -37,6 +37,31 @@ use crate::{files, links, migrate, time, web};
 /// The header every non-GET request under `/api` must carry (`X-HQ-Request: 1`).
 pub const REQUEST_HEADER: &str = "x-hq-request";
 
+/// Makes the data folder readable by this computer account only (other accounts on the same machine could otherwise
+/// read every donor), whatever the install guide did.
+fn keep_private(cfg: &Config) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let set = |p: &std::path::Path, mode: u32| {
+            if p.exists() {
+                if let Err(e) = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)) {
+                    tracing::warn!("could not make {} private: {e}", p.display());
+                }
+            }
+        };
+        set(&cfg.data_dir, 0o700);
+        set(&cfg.files_dir(), 0o700);
+        let db = cfg.db_path();
+        set(&db, 0o600);
+        for suffix in ["-wal", "-shm"] {
+            set(&std::path::PathBuf::from(format!("{}{suffix}", db.display())), 0o600);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = cfg;
+}
+
 /// Opens the data folder: creates it, opens the database, runs the kernel's migrations, loads the secret key.
 /// Modules are not started (see [`boot`]).
 pub async fn open(cfg: Config) -> Result<AppState> {
@@ -47,6 +72,7 @@ pub async fn open(cfg: Config) -> Result<AppState> {
         let mut c = db.conn()?;
         migrate::run(&mut c, migrate::CORE)?;
     }
+    keep_private(&cfg);
     let key = settings::load_secret_key(&cfg.data_dir)?;
     let bus = EventBus::new();
     let http = reqwest::Client::builder()
@@ -63,6 +89,7 @@ pub async fn open(cfg: Config) -> Result<AppState> {
         cfg,
         presence: Presence::default(),
         limiter: RateLimiter::default(),
+        setup_code: crate::auth::new_setup_code(),
         stopping: tokio::sync::watch::channel(false).0,
         bus,
         db,
@@ -210,14 +237,7 @@ where
             // the log because sign-in and invite addresses carry secret tokens in the path or query.
             tower_http::trace::TraceLayer::new_for_http()
                 .make_span_with(|req: &Request| {
-                    let path = req.uri().path();
-                    let shown = if path.starts_with("/auth/link/")
-                        || path.starts_with("/api/auth/invite/")
-                    {
-                        "<token link>"
-                    } else {
-                        path
-                    };
+                    let shown = mask_tokens(req.uri().path());
                     tracing::info_span!("request", method = %req.method(), path = %shown)
                 })
                 .on_request(())
@@ -228,6 +248,54 @@ where
                 ),
         )
         .with_state(state.clone())
+}
+
+/// The request path for the access log, with anything that looks like a secret token (a path segment of 20 or more
+/// letters, digits, `-` or `_`, like the ones in invite, sign-in and calendar feed links) replaced by `<token>`.
+/// Record ids (`don_01jy...`) are kept, since they are not secrets and help reading the log.
+pub fn mask_tokens(path: &str) -> String {
+    fn is_id(seg: &str) -> bool {
+        match seg.split_once('_') {
+            Some((p, rest)) => {
+                !p.is_empty()
+                    && p.len() <= 8
+                    && p.bytes().all(|b| b.is_ascii_lowercase())
+                    && rest.len() == 26
+                    && rest.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase())
+            }
+            None => false,
+        }
+    }
+    path.split('/')
+        .map(|seg| {
+            let (stem, ext) = match seg.rsplit_once('.') {
+                Some((a, b)) if !a.is_empty() && b.len() <= 5 => (a, Some(b)),
+                _ => (seg, None),
+            };
+            let tokenish = stem.len() >= 20
+                && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                && !is_id(stem);
+            match (tokenish, ext) {
+                (true, Some(e)) => format!("<token>.{e}"),
+                (true, None) => "<token>".to_string(),
+                (false, _) => seg.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[cfg(test)]
+mod mask_tests {
+    #[test]
+    fn masks_tokens_in_paths() {
+        use super::mask_tokens as m;
+        assert_eq!(m("/invite/q5WEkFobAbCdEfGhIjKlMnOpQ"), "/invite/<token>");
+        assert_eq!(m("/ical/NAfYku9PxxxxxxxxxxxxxxxxxxXX.ics"), "/ical/<token>.ics");
+        assert_eq!(m("/auth/link/abcdefghijklmnopqrstuvwxyz012345"), "/auth/link/<token>");
+        assert_eq!(m("/fundraising/donors/don_01jybzw7jr5amp1e7c77hk31eq"), "/fundraising/donors/don_01jybzw7jr5amp1e7c77hk31eq");
+        assert_eq!(m("/api/home/summary"), "/api/home/summary");
+    }
 }
 
 /// Refuses non-GET requests under `/api` without `X-HQ-Request: 1` (a page on another site cannot add it).

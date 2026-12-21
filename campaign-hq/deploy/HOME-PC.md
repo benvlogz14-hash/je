@@ -16,7 +16,8 @@ repository: Actions, the newest "Campaign HQ" run, the artifact named `campaign-
 1. **Put Campaign HQ in a folder that stays put,** for example `C:\Campaign HQ`: unzip the download there. The folder
    has `campaign-hq.exe` and `Start Campaign HQ.bat`.
 2. **Start it once:** double-click `Start Campaign HQ.bat`. A black window opens (leave it open: closing it stops
-   Campaign HQ) and the browser opens Campaign HQ. Create the owner account. The data is kept in the `data` folder
+   Campaign HQ) and the browser opens Campaign HQ. Create the owner account: the setup code it asks for is in the
+   black window, on the line that says "Setup code". The data is kept in the `data` folder
    beside it.
 3. **Add the domain to Cloudflare** (skip if it is already there): Cloudflare dashboard, Add a domain, the Free plan,
    then change the domain's nameservers where you bought it to the two Cloudflare shows. It can take a few hours.

@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::auth::{Role, User};
+use crate::auth::{Perm, Role, User};
 use crate::db;
 use crate::error::Result;
 use crate::ids;
@@ -16,6 +16,9 @@ pub enum To {
     Everyone,
     User(String),
     Role(Role),
+    /// Everyone whose role has this permission (one line per person). Use it for anything that quotes the inbox,
+    /// donors or team chat, so a viewer's bell never shows what their role cannot open.
+    Perm(Perm),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,6 +54,7 @@ pub async fn send(state: &AppState, n: Notice) -> Result<Vec<String>> {
         To::Everyone => "everyone".to_string(),
         To::User(id) => id.clone(),
         To::Role(r) => r.as_str().to_string(),
+        To::Perm(p) => p.as_str().to_string(),
     };
     let ids = state.db.call(move |c| write(c, &n)).await?;
     if !ids.is_empty() {
@@ -74,6 +78,21 @@ pub fn write(c: &Connection, n: &Notice) -> Result<Vec<String>> {
                 .query_map([r.as_str()], |row| row.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             v.into_iter().map(Some).collect()
+        }
+        To::Perm(p) => {
+            let roles: Vec<&str> = Role::ALL
+                .iter()
+                .filter(|r| r.can(*p))
+                .map(|r| r.as_str())
+                .collect();
+            let mut st = c.prepare("SELECT id, role FROM users WHERE disabled_at IS NULL ORDER BY id")?;
+            let v = st
+                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            v.into_iter()
+                .filter(|(_, role)| roles.contains(&role.as_str()))
+                .map(|(id, _)| Some(id))
+                .collect()
         }
     };
     let now = time::now();

@@ -55,8 +55,8 @@ function Row({ c, selected, onPick }) {
         </span>
         <span class="inb-row__preview">${preview}</span>
         ${(tags.length > 0 || c.automation_paused || c.assigned_name || c.opted_out || c.status === 'snoozed' || closing || shut) && html`<span class="inb-row__meta">
-          ${closing && html`<span class="inb-pill is-paused" title="Time left to reply"><${Icon} name="clock" size=${11} />${left(closesIn)} left</span>`}
-          ${shut && html`<span class="inb-pill" title="Meta only allows a reply within a set time after their last message">Can't reply now</span>`}
+          ${closing && html`<span class="inb-pill is-paused is-more" title=${`${left(closesIn)} left to reply`} aria-label=${`${left(closesIn)} left to reply`}><${Icon} name="clock" size=${11} />${closesIn >= 3600000 ? `${Math.floor(closesIn / 3600000)}h` : `${Math.max(1, Math.round(closesIn / 60000))}m`}</span>`}
+          ${shut && html`<span class="inb-pill is-more" title="Meta only allows a reply within a set time after their last message">Can't reply now</span>`}
           ${c.automation_paused && html`<span class="inb-pill is-paused"><${Icon} name="pause" size=${11} />Paused</span>`}
           ${c.opted_out && html`<span class="inb-pill is-bad">Opted out</span>`}
           ${c.status === 'snoozed' && html`<span class="inb-pill"><${Icon} name="alarm-clock" size=${11} />Snoozed</span>`}

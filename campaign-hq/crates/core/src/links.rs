@@ -3,6 +3,10 @@
 //! A donate link stores the ActBlue form address with `refcode=<refcode>` and `refcode2=hq_<code>`, so when the gift
 //! comes back from ActBlue, `attribute` can tie it to the person, the node and the flow or broadcast.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -330,6 +334,78 @@ pub fn attribute(
     Ok(Some(row))
 }
 
+/// Keeps a flood of hits on a public link (printed on posters, sent in messages) from filling the database or the
+/// event stream. In memory only: a restart starts it empty, which is fine for counting.
+#[derive(Default)]
+struct ClickGuard {
+    /// Hits per address in the current minute.
+    per_ip: HashMap<String, (Instant, u32)>,
+    /// When a link was last counted for an address.
+    counted: HashMap<(String, String), Instant>,
+    /// When a click event was last sent for a link.
+    published: HashMap<String, Instant>,
+}
+
+/// Hits per address per minute that are still counted.
+const CLICKS_PER_MINUTE: u32 = 30;
+/// Hits per address per minute before the address is asked to slow down.
+const HITS_PER_MINUTE: u32 = 300;
+/// The same address clicking the same link again within this time is not counted again.
+const SAME_CLICK: Duration = Duration::from_secs(5 * 60);
+/// At most one click event per link this often.
+const EVENT_GAP: Duration = Duration::from_secs(5);
+
+enum ClickVerdict {
+    /// Count it (and maybe send the event).
+    Count { publish: bool },
+    /// Send the browser on without counting.
+    Skip,
+    /// Too many hits from this address.
+    Refuse,
+}
+
+fn click_guard() -> &'static Mutex<ClickGuard> {
+    static G: OnceLock<Mutex<ClickGuard>> = OnceLock::new();
+    G.get_or_init(|| Mutex::new(ClickGuard::default()))
+}
+
+fn judge_click(ip: &str, code: &str) -> ClickVerdict {
+    let now = Instant::now();
+    let mut g = click_guard().lock().unwrap();
+    if g.per_ip.len() > 50_000 || g.counted.len() > 50_000 || g.published.len() > 50_000 {
+        g.per_ip.retain(|_, (t, _)| now.duration_since(*t) < Duration::from_secs(60));
+        g.counted.retain(|_, t| now.duration_since(*t) < SAME_CLICK);
+        g.published.retain(|_, t| now.duration_since(*t) < EVENT_GAP);
+    }
+    let hits = {
+        let e = g.per_ip.entry(ip.to_string()).or_insert((now, 0));
+        if now.duration_since(e.0) >= Duration::from_secs(60) {
+            *e = (now, 0);
+        }
+        e.1 = e.1.saturating_add(1);
+        e.1
+    };
+    if hits > HITS_PER_MINUTE {
+        return ClickVerdict::Refuse;
+    }
+    if hits > CLICKS_PER_MINUTE {
+        return ClickVerdict::Skip;
+    }
+    let key = (code.to_string(), ip.to_string());
+    if g.counted.get(&key).is_some_and(|t| now.duration_since(*t) < SAME_CLICK) {
+        return ClickVerdict::Skip;
+    }
+    g.counted.insert(key, now);
+    let publish = !g
+        .published
+        .get(code)
+        .is_some_and(|t| now.duration_since(*t) < EVENT_GAP);
+    if publish {
+        g.published.insert(code.to_string(), now);
+    }
+    ClickVerdict::Count { publish }
+}
+
 /// `GET /l/:code`: records the click and sends the browser on to the stored address.
 pub async fn follow(
     State(state): State<AppState>,
@@ -348,7 +424,17 @@ pub async fn follow(
     });
     let ua = meta
         .user_agent
-        .map(|s| s.chars().take(300).collect::<String>());
+        .map(|s| s.chars().take(160).collect::<String>());
+    let verdict = judge_click(meta.ip.as_deref().unwrap_or("unknown"), &code);
+    if matches!(verdict, ClickVerdict::Refuse) {
+        return Ok(plain_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Please slow down",
+            "This link was opened too many times from your connection. Please try again in a minute.",
+        ));
+    }
+    let count = matches!(verdict, ClickVerdict::Count { .. });
+    let publish = matches!(verdict, ClickVerdict::Count { publish: true });
     let cfg = state.cfg.clone();
     let found = state
         .db
@@ -356,21 +442,25 @@ pub async fn follow(
             let Some(link) = get_by_code(c, &cfg, &code)? else {
                 return Ok(None);
             };
-            c.execute("UPDATE links SET clicks = clicks + 1 WHERE id = ?1", [&link.id])?;
-            c.execute(
-                "INSERT INTO link_clicks (id, link_id, at, contact_id, ua, ip_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                rusqlite::params![ids::new_id("clk"), link.id, time::now(), link.contact_id, ua, ip_hash],
-            )?;
+            if count {
+                c.execute("UPDATE links SET clicks = clicks + 1 WHERE id = ?1", [&link.id])?;
+                c.execute(
+                    "INSERT INTO link_clicks (id, link_id, at, contact_id, ua, ip_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![ids::new_id("clk"), link.id, time::now(), link.contact_id, ua, ip_hash],
+                )?;
+            }
             Ok(Some(link))
         })
         .await?;
     let Some(link) = found else {
         return Ok(gone());
     };
-    state.bus.publish(
-        "links.link.clicked",
-        serde_json::json!({ "id": link.id, "source_type": link.source_type, "source_id": link.source_id }),
-    );
+    if publish {
+        state.bus.publish(
+            "links.link.clicked",
+            serde_json::json!({ "id": link.id, "source_type": link.source_type, "source_id": link.source_id }),
+        );
+    }
     let mut res = StatusCode::FOUND.into_response();
     if let Ok(v) = HeaderValue::from_str(&link.url) {
         res.headers_mut().insert(header::LOCATION, v);

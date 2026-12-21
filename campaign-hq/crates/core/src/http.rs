@@ -180,11 +180,38 @@ pub fn public_client() -> reqwest::Client {
                 .timeout(std::time::Duration::from_secs(30))
                 .redirect(policy)
                 .dns_resolver(std::sync::Arc::new(PublicOnly))
+                // A proxy set in the environment would look names up itself, past the private-address guard.
+                .no_proxy()
                 .user_agent(concat!("CampaignHQ/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .unwrap_or_default()
         })
         .clone()
+}
+
+/// Reads a reply's body, stopping once it passes `max` bytes (after any gzip is undone), so a huge or "zip bomb"
+/// reply from an address a person typed cannot fill the memory. `Ok(None)` when it was too big.
+pub async fn read_capped(mut res: reqwest::Response, max: usize) -> Result<Option<Vec<u8>>> {
+    if res.content_length().is_some_and(|n| n as usize > max) {
+        return Ok(None);
+    }
+    let mut out = Vec::new();
+    loop {
+        match res.chunk().await {
+            Ok(Some(chunk)) => {
+                if out.len() + chunk.len() > max {
+                    return Ok(None);
+                }
+                out.extend_from_slice(&chunk);
+            }
+            Ok(None) => return Ok(Some(out)),
+            Err(_) => {
+                return Err(crate::error::AppError::Upstream(
+                    "The address sent something that could not be read.".into(),
+                ))
+            }
+        }
+    }
 }
 
 /// Fetches an address a person typed: checks it with [`check_public_url`], then GETs it with [`public_client`].

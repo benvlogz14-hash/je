@@ -248,7 +248,7 @@ export function sessionView(s = sessionStore.get()) {
   if (!v) {
     v = {
       status: s.status, user: s.user, campaign: s.campaign, perms: s.perms, can: canFor(s.perms), simple: s.simple,
-      sampleData: s.sampleData, version: s.version, peopleOnline: s.peopleOnline, appearance: s.appearance, error: s.error,
+      sampleData: s.sampleData, setupCodeRequired: !!s.setupCodeRequired, version: s.version, peopleOnline: s.peopleOnline, appearance: s.appearance, error: s.error,
       setSimple, setAppearance,
     };
     viewCache.set(s, v);

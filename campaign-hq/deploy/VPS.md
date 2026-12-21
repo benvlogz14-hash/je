@@ -52,8 +52,8 @@ download of Campaign HQ (from the GitHub repository: Actions, the newest "Campai
    systemctl reload caddy
    ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
    ```
-   Open your address in a browser and **create the owner account straight away**: until someone does, the first
-   person to open the address could.
+   Run `journalctl -u campaign-hq | grep "Setup code"` to see the setup code, open your address in a browser and
+   **create the owner account straight away** with it. Nobody can create the owner without that code.
 9. **Turn on backups with Litestream:**
    - Make a bucket (Cloudflare R2: R2, Create bucket, for example `campaign-hq-backup`; then Manage API tokens,
      Create token with Object Read and Write on that bucket. Note the access key id, the secret and your account id).

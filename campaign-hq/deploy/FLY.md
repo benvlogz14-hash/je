@@ -32,8 +32,9 @@ built in before has a large `target` folder that would be uploaded for nothing.
      again on Settings, Connections).
 8. **Start it:** `fly deploy`. The first time takes 10 to 20 minutes while Fly builds the program. When it finishes
    it prints your address.
-9. **Make the owner account straight away:** open `https://jane-doe-hq.fly.dev` and create the first account. Until
-   someone does, the first person to open the address could, so do it right after step 8.
+9. **Make the owner account straight away:** run `fly logs` and find the line that says "Open ... to create the
+   first account. Setup code: ...". Open that address (it already carries the code) and create the first account.
+   Nobody can do it without that code, but do it right after step 8 anyway.
 10. **Check it is a single machine:** `fly scale count 1` (it says nothing needs changing if it already is).
 
 ## Your own address (optional, recommended)

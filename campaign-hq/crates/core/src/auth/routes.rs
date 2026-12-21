@@ -74,7 +74,11 @@ pub async fn login(
     if email.is_empty() || b.password.is_empty() {
         return Err(invalid("Please enter your email and password."));
     }
-    state.limiter.check(meta.ip.as_deref(), &email)?;
+    if email.chars().count() > super::ratelimit::MAX_EMAIL_LEN || b.password.chars().count() > 200 {
+        return Err(invalid(WRONG));
+    }
+    // Reserve the attempt before the slow check, so simultaneous guesses all count.
+    state.limiter.reserve(meta.ip.as_deref(), &email)?;
     let e = email.clone();
     let found: Option<(User, Option<String>)> = state
         .db
@@ -98,13 +102,19 @@ pub async fn login(
         Some((u, Some(h))) => (Some(u), h),
         Some((_, None)) | None => (None, DUMMY.to_string()),
     };
-    let ok = verify_password_async(b.password.clone(), hash).await && user.is_some();
+    let ok = match verify_password_async(b.password.clone(), hash).await {
+        Ok(ok) => ok && user.is_some(),
+        Err(e) => {
+            // The server was too busy to check: this attempt does not count.
+            state.limiter.release(meta.ip.as_deref(), &email);
+            return Err(e);
+        }
+    };
     let Some(user) = user.filter(|_| ok) else {
-        state.limiter.fail(meta.ip.as_deref(), &email);
         // 422, not 401: a 401 would send the sign-in page back to itself instead of showing the message.
         return Err(invalid(WRONG));
     };
-    state.limiter.succeed(&email);
+    state.limiter.succeed(meta.ip.as_deref(), &email);
     let uid = user.id.clone();
     let (ip, ua) = (meta.ip.clone(), meta.user_agent.clone());
     let token = state
@@ -142,6 +152,9 @@ pub struct SetupBody {
     #[serde(default)]
     pub password: String,
     pub title: Option<String>,
+    /// The one-time code from the server's start-up log (not needed in dev mode).
+    #[serde(default)]
+    pub setup_code: String,
     /// Any of the campaign fields (`name`, `candidate_name`, `office`, `state`, `district`, `election_date`,
     /// `timezone`, `committee_name`, `donate_url`, `paid_for_by`, `goal_cents`, ...).
     #[serde(default)]
@@ -165,6 +178,19 @@ pub async fn setup(
     // Cheap check first, so a signed-out browser cannot make the server hash passwords once it is set up.
     if state.db.call(|c| count_users(c)).await? > 0 {
         return Err(already_set_up());
+    }
+    // A brand-new server is reachable by anyone who finds its address, so creating the owner needs the code the
+    // server printed when it started. Wrong codes count like wrong passwords.
+    if !state.cfg.dev {
+        state.limiter.reserve(meta.ip.as_deref(), "setup-code")?;
+        if !setup_code_matches(&state, &b.setup_code) {
+            return Err(invalid(if b.setup_code.trim().is_empty() {
+                "Please enter the setup code. It is in the server's log, on the line that says to open /setup."
+            } else {
+                "That setup code is not right. Copy it again from the server's log."
+            }));
+        }
+        state.limiter.succeed(meta.ip.as_deref(), "setup-code");
     }
     let hash = hash_password_async(b.password.clone()).await?;
     let (ip, ua) = (meta.ip.clone(), meta.user_agent.clone());
@@ -349,7 +375,7 @@ pub async fn change_password(
         .await?;
     if let Some(h) = current_hash {
         let given = b.current_password.clone().unwrap_or_default();
-        if !verify_password_async(given, h).await {
+        if !verify_password_async(given, h).await? {
             return Err(invalid("Your current password is not right."));
         }
     }
@@ -436,12 +462,39 @@ pub async fn login_link(
     Ok(res)
 }
 
+/// True when a request came from a page on another site (`Sec-Fetch-Site: cross-site`, or an `Origin` that is not
+/// this server).
+pub fn cross_site(headers: &axum::http::HeaderMap) -> bool {
+    let get = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
+    if get("sec-fetch-site").as_deref() == Some("cross-site") {
+        return true;
+    }
+    match (get("origin"), get("host")) {
+        (Some(o), _) if o == "null" => true,
+        (Some(o), Some(h)) => {
+            let host = o.split_once("://").map(|(_, rest)| rest).unwrap_or(&o);
+            !host.eq_ignore_ascii_case(&h)
+        }
+        _ => false,
+    }
+}
+
 /// `POST /auth/link/:token`: uses the one-time link, signs the browser in and goes to the app.
 pub async fn login_link_use(
     State(state): State<AppState>,
     meta: ClientMeta,
+    headers: axum::http::HeaderMap,
     Path(token): Path<String>,
 ) -> Result<Response> {
+    // Only the page's own button may use the link: a form on another site could otherwise sign this browser into
+    // somebody else's account.
+    if cross_site(&headers) {
+        return Ok(plain_response(
+            StatusCode::FORBIDDEN,
+            "Open the link directly",
+            "This sign-in link has to be opened from the message it came in. Copy it into the address bar and try again.",
+        ));
+    }
     let (ip, ua) = (meta.ip.clone(), meta.user_agent.clone());
     let found = state
         .db
@@ -542,7 +595,8 @@ pub async fn bootstrap(
         let n = state.db.call(|c| count_users(c)).await?;
         if n == 0 {
             return Ok(
-                Json(json!({ "setup_needed": true, "version": state.cfg.version })).into_response(),
+                Json(json!({ "setup_needed": true, "setup_code_required": !state.cfg.dev, "version": state.cfg.version }))
+                    .into_response(),
             );
         }
         return Err(AppError::Unauthorized);

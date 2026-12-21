@@ -148,11 +148,14 @@ pub async fn ical_sync(state: &AppState, cal_id: &str) -> Result<()> {
         set_cal_error(state, cal_id, Some("The calendar link answered with an error. It may have been reset; paste the new address.")).await?;
         return Ok(());
     }
-    let text = res.text().await.map_err(|_| upstream("The calendar link sent something that could not be read."))?;
-    if text.len() > 8_000_000 {
+    let Some(bytes) = http::read_capped(res, 8_000_000)
+        .await
+        .map_err(|_| upstream("The calendar link sent something that could not be read."))?
+    else {
         set_cal_error(state, cal_id, Some("That calendar is too big to read (over 8 MB).")).await?;
         return Ok(());
-    }
+    };
+    let text = String::from_utf8_lossy(&bytes).into_owned();
     apply_ical(state, cal_id, &text).await?;
     Ok(())
 }

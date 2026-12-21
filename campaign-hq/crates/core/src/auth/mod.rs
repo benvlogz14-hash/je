@@ -412,14 +412,77 @@ pub fn verify_password(pw: &str, hash: &str) -> bool {
     }
 }
 
+/// How many password hashes may run at once. Each Argon2 check holds about 19 MB, so without a cap a burst of
+/// signed-out sign-ins could use more memory than a small server has.
+const HASH_PERMITS: usize = 2;
+/// How long a password check waits for a free slot before the caller is told the server is busy.
+const HASH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+fn hash_slots() -> &'static tokio::sync::Semaphore {
+    static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    SLOTS.get_or_init(|| tokio::sync::Semaphore::new(HASH_PERMITS))
+}
+
+/// The message when every hashing slot is busy.
+pub const BUSY: &str = "The server is busy, please try again in a moment.";
+
+async fn hash_slot() -> Result<tokio::sync::SemaphorePermit<'static>> {
+    match tokio::time::timeout(HASH_WAIT, hash_slots().acquire()).await {
+        Ok(Ok(permit)) => Ok(permit),
+        _ => Err(AppError::TooMany(BUSY.into())),
+    }
+}
+
 pub async fn hash_password_async(pw: String) -> Result<String> {
+    let _slot = hash_slot().await?;
     tokio::task::spawn_blocking(move || hash_password(&pw)).await?
 }
 
-pub async fn verify_password_async(pw: String, hash: String) -> bool {
-    tokio::task::spawn_blocking(move || verify_password(&pw, &hash))
+/// Checks a password on a blocking thread, at most [`HASH_PERMITS`] at a time. `Err` only when the server is busy.
+pub async fn verify_password_async(pw: String, hash: String) -> Result<bool> {
+    let _slot = hash_slot().await?;
+    Ok(tokio::task::spawn_blocking(move || verify_password(&pw, &hash))
         .await
-        .unwrap_or(false)
+        .unwrap_or(false))
+}
+
+// ----- first-run setup code ------------------------------------------------------------------------------------
+
+/// The one-time setup code: `HQ_SETUP_CODE` when set, else 10 random letters and digits (no look-alikes).
+pub fn new_setup_code() -> String {
+    if let Ok(c) = std::env::var("HQ_SETUP_CODE") {
+        let c = normalize_setup_code(&c);
+        if c.len() >= 6 {
+            return c;
+        }
+    }
+    use rand::Rng;
+    const ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    let mut rng = rand::rng();
+    (0..10)
+        .map(|_| ALPHABET[rng.random_range(0..ALPHABET.len())] as char)
+        .collect()
+}
+
+/// Upper case, spaces and dashes taken out, so "abcd-efgh" and "ABCD EFGH" both work.
+pub fn normalize_setup_code(c: &str) -> String {
+    c.chars()
+        .filter(|ch| !ch.is_whitespace() && *ch != '-')
+        .flat_map(|ch| ch.to_uppercase())
+        .take(64)
+        .collect()
+}
+
+/// The code this server's first-run setup needs (tests and the start-up log read it).
+pub fn setup_code(state: &AppState) -> &str {
+    &state.setup_code
+}
+
+/// Compares the typed code with the real one in constant time.
+pub fn setup_code_matches(state: &AppState, given: &str) -> bool {
+    let a = crate::ids::sha256_hex(&normalize_setup_code(given));
+    let b = crate::ids::sha256_hex(&state.setup_code);
+    a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 // ----- sessions --------------------------------------------------------------------------------------------------
@@ -768,13 +831,29 @@ pub fn revoke_invite(c: &Connection, id: &str) -> Result<bool> {
     )? == 1)
 }
 
-/// The client address: the connection's, or the address the reverse proxy saw when the connection comes from this
-/// computer (a proxy on the same machine). That is the **last** `X-Forwarded-For` entry: a proxy appends the address
-/// it saw, while anything before it was sent by the browser and could be made up.
+/// True for addresses a reverse proxy in front of the app connects from: this computer, a private network (Docker,
+/// Fly.io's private network, a home or office LAN).
+pub fn is_proxy_peer(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64),
+        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+/// The client address. When the connection comes from this computer or a private network (a reverse proxy such as
+/// Caddy, Fly.io's proxy or Docker's), the visitor's address is read from the proxy's headers: `Fly-Client-IP` when
+/// present, else the **last** `X-Forwarded-For` entry (a proxy appends the address it saw, while anything before it
+/// was sent by the browser and could be made up). A connection from the public internet is taken as it is.
 pub fn client_ip(parts_ext: &axum::http::Extensions, headers: &HeaderMap) -> Option<String> {
     let peer = parts_ext
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .map(|ci| ci.0.ip());
+        .map(|ci| ci.0.ip().to_canonical());
+    let parse = |s: &str| s.trim().parse::<std::net::IpAddr>().ok().map(|ip| ip.to_canonical().to_string());
+    let fly = headers
+        .get("fly-client-ip")
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse);
     let forwarded = headers
         .get_all("x-forwarded-for")
         .iter()
@@ -782,11 +861,11 @@ pub fn client_ip(parts_ext: &axum::http::Extensions, headers: &HeaderMap) -> Opt
         .flat_map(|s| s.split(','))
         .map(|s| s.trim().to_string())
         .rfind(|s| !s.is_empty())
-        .filter(|s| s.parse::<std::net::IpAddr>().is_ok());
+        .and_then(|s| parse(&s));
     match peer {
-        Some(ip) if ip.is_loopback() => forwarded.or(Some(ip.to_string())),
+        Some(ip) if is_proxy_peer(ip) => fly.or(forwarded).or(Some(ip.to_string())),
         Some(ip) => Some(ip.to_string()),
-        None => forwarded,
+        None => fly.or(forwarded),
     }
 }
 

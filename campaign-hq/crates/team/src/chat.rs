@@ -538,6 +538,11 @@ async fn post_message(
             if let Room::Dm(a, bb) = &room2 {
                 mentions.retain(|m| m == a || m == bb);
             }
+            // Only people who may open this conversation hear about it (a viewer is never sent a donor thread's note).
+            mentions.retain(|m| match auth::get_user(tx, m) {
+                Ok(Some(u)) => check_access(tx, &u, &room2).is_ok(),
+                _ => false,
+            });
             let now = time::now();
             tx.execute(
                 "INSERT INTO chat_messages (id, room, user_id, body, mentions_json, attachments_json, reply_to, at)

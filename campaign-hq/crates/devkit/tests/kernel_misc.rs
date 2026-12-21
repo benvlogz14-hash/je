@@ -533,6 +533,7 @@ async fn tracked_links_clicks_and_attribution() {
     let mut rx = state.bus.subscribe();
     let r = app
         .anonymous()
+        .with_header("x-forwarded-for", "203.0.113.1")
         .send(Method::GET, &format!("/l/{}", link.code), None)
         .await;
     assert_eq!(r.status, StatusCode::FOUND);
@@ -540,6 +541,7 @@ async fn tracked_links_clicks_and_attribution() {
     assert_eq!(r.header("referrer-policy").as_deref(), Some("no-referrer"));
     let r = app
         .anonymous()
+        .with_header("x-forwarded-for", "203.0.113.2")
         .send(
             Method::GET,
             &format!("/l/{}", link.code.to_uppercase()),
@@ -547,6 +549,13 @@ async fn tracked_links_clicks_and_attribution() {
         )
         .await;
     assert_eq!(r.status, StatusCode::FOUND, "codes ignore case");
+    // The same address clicking again a moment later still goes through, but is not counted twice.
+    let r = app
+        .anonymous()
+        .with_header("x-forwarded-for", "203.0.113.1")
+        .send(Method::GET, &format!("/l/{}", link.code), None)
+        .await;
+    assert_eq!(r.status, StatusCode::FOUND);
     let ev = rx.recv().await.unwrap();
     assert_eq!(ev.topic, "links.link.clicked");
     let c = app.conn();

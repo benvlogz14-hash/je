@@ -33,6 +33,8 @@ pub struct Inner {
     pub cfg: Config,
     pub(crate) presence: Presence,
     pub(crate) limiter: RateLimiter,
+    /// The one-time code that creating the first owner needs (printed in the server log, or `HQ_SETUP_CODE`).
+    pub(crate) setup_code: String,
     /// Flips to true when the server begins to stop (open event streams close so the server can exit).
     pub(crate) stopping: tokio::sync::watch::Sender<bool>,
 }

@@ -31,6 +31,7 @@ const SKIP_TABLES: &[&str] = &[
     "team_task_reminders",
     "ab_webhook_events",
     "msg_webhook_events",
+    "channels_oauth",
 ];
 
 /// Columns never exported.
@@ -146,7 +147,13 @@ pub fn export_tables(c: &Connection) -> Result<Vec<(String, Vec<u8>, usize, Opti
             continue;
         }
         let select = cols.iter().map(|c| quote_ident(c)).collect::<Vec<_>>().join(", ");
-        let mut st = c.prepare(&format!("SELECT {select} FROM {}", quote_ident(&t)))?;
+        // Secret-like settings (the Meta verify token and the like) stay out of the download.
+        let filter = if t == "settings" {
+            " WHERE key NOT LIKE '%token%' AND key NOT LIKE '%secret%' AND key NOT LIKE '%password%'"
+        } else {
+            ""
+        };
+        let mut st = c.prepare(&format!("SELECT {select} FROM {}{filter}", quote_ident(&t)))?;
         let mut w = csv::Writer::from_writer(Vec::new());
         w.write_record(&cols)
             .map_err(|e| hq_core::internal(format!("csv: {e}")))?;
@@ -250,6 +257,12 @@ async fn export(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resu
 /// while the app is running). Saved keys stay encrypted; they need this server's secret key to read.
 async fn backup(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Response> {
     user.need(Perm::ExportData)?;
+    // The file holds every account's password check, so only the owner takes it away.
+    if user.role != hq_core::auth::Role::Owner {
+        return Err(hq_core::forbidden(
+            "Only the campaign's owner can download a full backup. You can still download everything as spreadsheets.",
+        ));
+    }
     let dir = state.cfg.data_dir.join("tmp");
     tokio::fs::create_dir_all(&dir).await?;
     let path = dir.join(format!("backup-{}.sqlite", ids::short_code(16)));
