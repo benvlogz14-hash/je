@@ -400,11 +400,9 @@ async fn comment_to_dm_end_to_end() {
         }
     }
     let public = s.public.lock().unwrap().clone();
+    // The flow answers in public itself, so the trigger's wordings are not added: one public reply per comment.
     let trigger_replies: Vec<&String> = public.iter().map(|(_, t)| t).filter(|t| *t != "See you there!").collect();
-    assert_eq!(trigger_replies.len(), 4);
-    for w in trigger_replies.windows(2) {
-        assert_ne!(w[0], w[1], "the same public reply twice in a row");
-    }
+    assert!(trigger_replies.is_empty(), "two public replies under one comment: {public:?}");
     assert_eq!(public.iter().filter(|(_, t)| t == "See you there!").count(), 4);
     // Once per person, and only on matching comments.
     assert!(!comment(&app, &people[0], "cm9", "TOWNHALL again").await);
@@ -415,6 +413,31 @@ async fn comment_to_dm_end_to_end() {
     let n: i64 = app.conn().query_row("SELECT COUNT(DISTINCT contact_id) FROM links WHERE source_type = 'flow' AND source_id = ?1", [&fid], |r| r.get(0)).unwrap();
     assert_eq!(n, 4);
     assert_eq!(run_of(&app, &fid, &people[0])["trigger_kind"], "comment");
+}
+
+#[tokio::test]
+async fn trigger_public_replies_rotate_when_the_flow_has_no_reply_step() {
+    let (app, s) = setup().await;
+    let g = graph("m1", vec![node("m1", "message", msg("Here are the town hall details.", Some("end"))), node("end", "end", json!({}))]);
+    live_flow(
+        &app,
+        "Town hall",
+        g,
+        vec![("comment", json!({ "posts": "any", "keywords": ["townhall"], "public_replies": ["Sent!", "Check your DMs.", "On its way."] }))],
+    )
+    .await;
+    for (i, n) in ["Sam Rivera", "Priya Patel", "Marcus Lee", "Ava Thompson"].iter().enumerate() {
+        let p = person(&app, &format!("u{i}"), n);
+        assert!(comment(&app, &p, &format!("cm{i}"), "TOWNHALL").await);
+    }
+    let public = s.public.lock().unwrap().clone();
+    assert_eq!(public.len(), 4, "{public:?}");
+    let mut ids: Vec<&String> = public.iter().map(|(c, _)| c).collect();
+    ids.dedup();
+    assert_eq!(ids.len(), 4, "one public reply per comment");
+    for w in public.windows(2) {
+        assert_ne!(w[0].1, w[1].1, "the same public reply twice in a row");
+    }
 }
 
 #[tokio::test]
@@ -902,6 +925,35 @@ async fn simulator_comment_to_dm() {
     assert!(t.contains("Sent you a DM!"), "{t}");
     let n: i64 = app.conn().query_row("SELECT COUNT(*) FROM flow_runs WHERE flow_id = ?1", [&fid], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
+}
+
+/// The phone simulator lists the words that start a live automation right now, so a staffer knows what to try:
+/// comment words with a post they listen to, message keywords, nothing from a draft.
+#[tokio::test]
+async fn simulator_suggests_words_that_start_live_flows() {
+    let app = hq_devkit::test::app(vec![hq_channels::module(), hq_flows::module()]).await;
+    let owner = app.as_role(Role::Owner);
+    let (st, _) = owner.get("/api/channels/simulator").await;
+    assert_eq!(st, 200);
+    let g = || graph("m", vec![node("m", "message", msg("Here you go.", Some("e"))), node("e", "end", json!({}))]);
+    live_flow(&app, "Town hall", g(), vec![("comment", json!({ "posts": ["sim_post_townhall"], "keywords": ["townhall"] }))]).await;
+    live_flow(&app, "Sign-up", g(), vec![("keyword", json!({ "keywords": ["rsvp", "save me a seat"], "match": "contains" }))]).await;
+    let (st, d) = owner.post("/api/flows", json!({ "name": "Not yet", "graph": g() })).await;
+    assert_eq!(st, 200, "{d}");
+    let draft = d["id"].as_str().unwrap();
+    let (st, t) = owner.post(&format!("/api/flows/{draft}/triggers"), json!({ "kind": "keyword", "config": { "keywords": ["later"] } })).await;
+    assert_eq!(st, 200, "{t}");
+    let (st, r) = owner.get("/api/channels/simulator").await;
+    assert_eq!(st, 200, "{r}");
+    let words = r["try"].as_array().expect("a try list");
+    let comment = words.iter().find(|w| w["kind"] == "comment").expect("a comment word");
+    assert_eq!(comment["word"], "townhall");
+    assert_eq!(comment["post"], "sim_post_townhall");
+    let message = words.iter().find(|w| w["kind"] == "message").expect("a message word");
+    assert_eq!(message["word"], "rsvp");
+    assert_eq!(message["flow"], "Sign-up");
+    assert_eq!(words.len(), 2, "{words:?}");
+    assert_eq!(r["automations_ready"], true);
 }
 
 #[tokio::test]

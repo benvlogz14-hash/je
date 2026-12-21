@@ -21,6 +21,8 @@ const VIEWS = [
   { id: 'closed', label: 'Closed' },
   { id: 'all', label: 'All' },
 ];
+/** Shown as buttons; the rest sit under More. */
+const MAIN_VIEWS = ['open', 'mine', 'unassigned'];
 const EMPTY = {
   open: ['inbox', 'All caught up', 'New messages land here as people write to the campaign.'],
   mine: ['user-check', 'Nothing is yours right now', 'Conversations you reply to or are given show up here.'],
@@ -32,6 +34,9 @@ const EMPTY = {
 
 function Row({ c, selected, onPick }) {
   const tags = c.tags || [];
+  // About two pills fit on one line: what matters about the conversation first, then tags.
+  const statusPills = [c.automation_paused, c.opted_out, c.status === 'snoozed', !!c.assigned_name].filter(Boolean).length;
+  const tagRoom = Math.max(1, 2 - statusPills);
   const preview = c.last_message_text ? `${c.last_message_dir === 'out' ? 'You: ' : c.last_message_dir === 'note' ? 'Note: ' : ''}${c.last_message_text}` : 'No messages yet';
   return html`<li>
     <button type="button" class=${cx('inb-row', selected && 'is-selected', c.unread > 0 && 'is-unread')}
@@ -50,8 +55,8 @@ function Row({ c, selected, onPick }) {
           ${c.opted_out && html`<span class="inb-pill is-bad">Opted out</span>`}
           ${c.status === 'snoozed' && html`<span class="inb-pill"><${Icon} name="alarm-clock" size=${11} />Snoozed</span>`}
           ${c.assigned_name && html`<span class="inb-pill"><${Icon} name="user" size=${11} />${c.assigned_name.split(' ')[0]}</span>`}
-          ${tags.slice(0, 2).map((t) => html`<span key=${t.id} class="inb-pill" data-tone=${t.tone}>${t.name}</span>`)}
-          ${tags.length > 2 && html`<span class="inb-pill">+${tags.length - 2}</span>`}
+          ${tags.slice(0, tagRoom).map((t) => html`<span key=${t.id} class="inb-pill" data-tone=${t.tone}>${t.name}</span>`)}
+          ${tags.length > tagRoom && html`<span class="inb-pill is-more" aria-label=${`${tags.length - tagRoom} more tags`}>+${tags.length - tagRoom}</span>`}
         </span>`}
       </span>
       ${c.unread > 0 && html`<span class="inb-row__count" aria-label=${`${c.unread} unread`}>${c.unread > 99 ? '99+' : c.unread}</span>`}
@@ -112,17 +117,26 @@ export function InboxView({ selected }) {
   const listCol = html`<aside class="inb-list" aria-label="Conversations">
     <div class="inb-list__tools">
       <${SearchInput} value=${q} onInput=${(v) => setQ(v)} placeholder="Search names, handles and messages" />
-      <div class="inb-views" role="tablist" aria-label="Which conversations">
-        ${VIEWS.map((v) => html`<button key=${v.id} type="button" role="tab" aria-selected=${view === v.id ? 'true' : 'false'}
+      <div class="inb-views" role="group" aria-label="Which conversations">
+        ${VIEWS.filter((v) => MAIN_VIEWS.includes(v.id)).map((v) => html`<button key=${v.id} type="button" aria-pressed=${view === v.id ? 'true' : 'false'}
           class=${cx('inb-view', view === v.id && 'is-on')} onClick=${() => setFilter({ view: v.id === 'open' ? null : v.id })}>
-          ${v.label}${counts[v.id] > 0 && v.id !== 'all' && v.id !== 'closed' ? html` <span class="inb-view__n">${num(counts[v.id])}</span>` : ''}
+          ${v.label}${counts[v.id] > 0 ? html` <span class="inb-view__n">${num(counts[v.id])}</span>` : ''}
         </button>`)}
+        <${Menu} label="More conversations" align="end" width=${220}
+          trigger=${html`<button type="button" class=${cx('inb-view', !MAIN_VIEWS.includes(view) && 'is-on')}>
+            ${MAIN_VIEWS.includes(view) ? 'More' : VIEWS.find((v) => v.id === view).label}
+            ${!MAIN_VIEWS.includes(view) && counts[view] > 0 && view === 'snoozed' ? html` <span class="inb-view__n">${num(counts[view])}</span>` : ''}
+            <${Icon} name="chevron-down" size=${14} /></button>`}
+          items=${VIEWS.filter((v) => !MAIN_VIEWS.includes(v.id)).map((v) => ({
+            label: v.label, hint: v.id === 'snoozed' && counts.snoozed ? num(counts.snoozed) : '', checked: view === v.id,
+            onClick: () => setFilter({ view: v.id }),
+          }))} />
       </div>
       <div class="inb-filters">
         <${Chip} selected=${unread} icon="mail" count=${counts.unread || undefined} onClick=${() => setFilter({ unread: unread ? null : '1' })}>Unread<//>
         <${Menu} label="Channel" width=${220} trigger=${html`<${Chip} selected=${!!channel} icon="radio">${channel ? channelName((chList.find((c) => c.id === channel) || {}).kind) : 'Channel'}<//>`}
           items=${[{ label: 'Every channel', checked: !channel, onClick: () => setFilter({ channel: null }) },
-            ...chList.map((c) => ({ label: `${channelName(c.kind)}${c.name ? ` · ${c.name}` : ''}`, checked: channel === c.id, onClick: () => setFilter({ channel: c.id }) }))]} />
+            ...chList.map((c) => ({ label: channelName(c.kind), hint: c.name || '', checked: channel === c.id, onClick: () => setFilter({ channel: c.id }) }))]} />
         <${Menu} label="Tag" width=${240} trigger=${html`<${Chip} selected=${!!tag} icon="tag">${tagName || 'Tag'}<//>`}
           items=${[{ label: 'Any tag', checked: !tag, onClick: () => setFilter({ tag: null }) },
             ...tagList.map((t) => ({ label: t.name, hint: `${num(t.count)}`, checked: tag === t.id, onClick: () => setFilter({ tag: t.id }) }))]} />

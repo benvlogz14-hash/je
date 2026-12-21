@@ -34,7 +34,7 @@ export default function SimulatorPage() {
   useEffect(() => { sessionStorage.setItem('chn.sim.who', who); }, [who]);
   const th = useApi(canSee ? '/api/channels/simulator/thread' : null, { params: { supporter: who }, live: LIVE, skip: !canSee });
 
-  useEffect(() => { document.title = 'Phone simulator · Campaign HQ'; }, []);
+  useEffect(() => { document.title = 'Phone simulator, Campaign HQ'; }, []);
 
   if (!canSee) {
     return html`<div class="chn-sim chn-sim--locked">
@@ -48,7 +48,8 @@ export default function SimulatorPage() {
   const me = o ? o.supporters.find((s) => s.id === who) || o.supporters[0] : null;
   const reload = () => { ov.reload(); th.reload(); };
 
-  const left = html`<${Controls} o=${o} me=${me} who=${who} setWho=${setWho} canAct=${canAct} reload=${reload} />`;
+  const show = (v) => { setView(v); if (phone) setPane('phone'); };
+  const left = html`<${Controls} o=${o} me=${me} who=${who} setWho=${setWho} canAct=${canAct} reload=${reload} show=${show} />`;
   const center = html`<${Phone} o=${o} t=${t} me=${me} view=${view} setView=${setView} canAct=${canAct} reload=${reload} />`;
   const right = html`<${Activity} t=${t} me=${me} loading=${!t && th.loading} />`;
 
@@ -90,7 +91,7 @@ function Top({ canReset, reload }) {
 // ---------------------------------------------------------------------------------------------------------------
 // Left: who you are and what you do
 
-function Controls({ o, me, who, setWho, canAct, reload }) {
+function Controls({ o, me, who, setWho, canAct, reload, show }) {
   const [story, setStory] = useState('');
   const [busy, setBusy] = useState('');
   if (!o) return html`<div class="chn-stack"><${Skeleton} h=${220} /><${Skeleton} h=${160} /></div>`;
@@ -128,8 +129,37 @@ function Controls({ o, me, who, setWho, canAct, reload }) {
         <p class="chn-small">Write STOP in the conversation to see what happens when someone opts out, or HUMAN to ask for a person.</p>
       </div>
     <//>`}
+    ${me && html`<${TryWords} o=${o} me=${me} canAct=${canAct} busy=${busy} act=${act} show=${show} />`}
     ${me && me.contact_id && html`<${TeamReply} who=${who} canAct=${canAct} reload=${reload} />`}
   </div>`;
+}
+
+/** One tap sends a word that a live automation listens for, as the chosen supporter. */
+function TryWords({ o, me, canAct, busy, act, show }) {
+  const words = o.try || [];
+  const first = me.name.split(' ')[0];
+  const send = (w) => {
+    const key = `try:${w.kind}:${w.word}`;
+    if (w.kind === 'comment') act(key, '/api/channels/simulator/comment', { post: w.post, text: w.word }, () => show('posts'));
+    else act(key, '/api/channels/simulator/message', { text: w.word }, () => show('messages'));
+  };
+  return html`<${Card} title="Words to try" subtitle=${words.length ? `Each one starts a live automation. Tap one to send it as ${first}.` : 'Words that start an automation show here.'}>
+    ${words.length === 0
+      ? html`<div class="chn-stack">
+          <p class="chn-small">No live flow listens for a word yet, so messages here wait for the team in the Inbox.</p>
+          <${Button} size="sm" icon="workflow" href="/automations">Make a flow<//>
+        </div>`
+      : html`<ul class="chn-try" aria-label="Words to try">
+          ${words.map((w) => html`<li key=${`${w.kind}${w.word}`}>
+            <button type="button" class="chn-try__b" disabled=${!canAct || !!busy} onClick=${() => send(w)}
+              aria-label=${`${w.kind === 'comment' ? 'Comment' : 'Send'} ${w.word}, starts ${w.flow}`}>
+              <${Icon} name=${w.kind === 'comment' ? 'message-square' : 'send'} size=${14} />
+              <span class="chn-try__text"><strong>${w.word}</strong><span>${w.kind === 'comment' ? 'As a comment' : 'As a message'}, starts ${w.flow}</span></span>
+              ${busy === `try:${w.kind}:${w.word}` && html`<span class="chn-small">Sending</span>`}
+            </button>
+          </li>`)}
+        </ul>`}
+  <//>`;
 }
 
 function TeamReply({ who, canAct, reload }) {
@@ -195,7 +225,7 @@ function Feed({ o, t, me, canAct, reload }) {
           <div class="chn-post__head"><${Avatar} name="Jane Doe" size=${26} tone="peach" /><strong>${account}</strong><span class="chn-small">${p.kind === 'reel' ? 'Reel' : 'Post'}</span></div>
           <div class=${`chn-post__art chn-tone-${POST_TONES[p.kind] || 'peach'}`} aria-hidden="true"><${Icon} name=${p.kind === 'reel' ? 'video' : 'image'} size=${30} /></div>
           <p class="chn-post__caption"><strong>${account}</strong> ${p.caption}</p>
-          <p class="chn-small">${p.comments} ${p.comments === 1 ? 'comment' : 'comments'} · <time datetime=${p.posted_at} title=${dateTime(p.posted_at)}>${relTime(p.posted_at)}</time></p>
+          <p class="chn-small">${p.comments} ${p.comments === 1 ? 'comment' : 'comments'}, <time datetime=${p.posted_at} title=${dateTime(p.posted_at)}>${relTime(p.posted_at)}</time></p>
           ${mine.map((c) => html`<div key=${c.comment_id} class="chn-comment">
             <p><strong>${me.username}</strong> ${c.text}</p>
             ${c.public_reply && html`<p class="chn-comment__reply"><strong>${account}</strong> ${c.public_reply}</p>`}
@@ -306,7 +336,7 @@ function Activity({ t, me, loading }) {
     <div class="chn-activity" aria-live="polite">
       ${me.told_automated && html`<p class="chn-small"><${Icon} name="info" size=${14} /> ${me.name.split(' ')[0]} has been told the replies are automated.</p>`}
       ${log.length === 0
-        ? html`<${EmptyState} icon="sparkles" title="Nothing yet">Comment on a post or send a message, and each step shows here: what arrived, which automation picked it up, what was sent, and anything the rules stopped.<//>`
+        ? html`<${EmptyState} icon="list-checks" title="Nothing yet">Comment on a post or send a message, and each step shows here: what arrived, which automation picked it up, what was sent, and anything the rules stopped.<//>`
         : html`<ol class="chn-steps">
           ${log.map((l) => {
             const key = l.status === 'blocked' ? 'blocked' : l.status === 'failed' ? 'failed' : l.kind;
@@ -315,7 +345,7 @@ function Activity({ t, me, loading }) {
               <span class=${`chn-step__dot chn-tone-${st.tone}`} aria-hidden="true"><${Icon} name=${st.icon} size=${14} /></span>
               <div class="chn-step__text">
                 <p>${l.summary}</p>
-                <span class="chn-small"><time datetime=${l.at} title=${dateTime(l.at)}>${fmtTime(l.at)}</time>${l.status && l.status !== 'ok' ? ` · ${statusWord(l.status)}` : ''}</span>
+                <span class="chn-small"><time datetime=${l.at} title=${dateTime(l.at)}>${fmtTime(l.at)}</time>${l.status && l.status !== 'ok' ? `, ${statusWord(l.status).toLowerCase()}` : ''}</span>
               </div>
             </li>`;
           })}

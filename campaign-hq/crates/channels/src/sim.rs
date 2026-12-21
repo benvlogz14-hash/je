@@ -18,7 +18,7 @@ pub const SUPPORTERS: &[(&str, &str, &str)] = &[
 
 /// Sample posts on the simulator account, made once.
 const POSTS: &[(&str, &str, &str)] = &[
-    ("sim_post_townhall", "post", "Town hall this Thursday at 7pm at the Riverside library. Comment TOWNHALL and we will send you the details."),
+    ("sim_post_townhall", "post", "Town hall this Thursday at 7pm at the Riverside library. Send us a message that says RSVP to save a seat."),
     ("sim_post_volunteer", "reel", "Saturday canvass kickoff! Comment VOLUNTEER to get a shift."),
     ("sim_post_schools", "post", "Our plan for smaller class sizes. Comment PLAN to get the one-page summary."),
 ];
@@ -41,6 +41,11 @@ pub async fn ensure(state: &AppState) -> Result<String> {
                     id
                 }
             };
+            // The first version of this post asked for a TOWNHALL comment that no sample automation answers.
+            tx.execute(
+                "UPDATE msg_posts SET caption = ?2 WHERE channel_id = ?1 AND external_id = 'sim_post_townhall' AND caption LIKE '%Comment TOWNHALL%'",
+                params![id, POSTS[0].2],
+            )?;
             let have: i64 = db::one(tx, "SELECT COUNT(*) FROM msg_posts WHERE channel_id = ?1", [id.as_str()])?;
             if have == 0 {
                 let now = time::now_utc();
@@ -105,16 +110,66 @@ pub async fn overview(State(state): State<AppState>, AuthUser(user): AuthUser) -
                 }));
             }
             let handled: i64 = db::one(c, "SELECT COUNT(*) FROM channels_log WHERE channel_id = ?1 AND kind = 'handled'", [chid.as_str()])?;
-            Ok((posts, people, handled > 0))
+            Ok((posts, people, handled > 0 || !try_words(c, &chid)?.is_empty()))
         })
         .await?;
     let has_handlers = handled_before || state.services.flows().is_some();
+    let chid = ch.id.clone();
+    let words = state.db.call(move |c| try_words(c, &chid)).await?;
     Ok(Json(json!({
         "channel": ch.public(),
         "posts": posts,
         "supporters": people,
         "automations_ready": has_handlers,
+        "try": words,
     })))
+}
+
+/// The words that start a live automation on this account right now (keyword and comment triggers of live flows),
+/// so the simulator can suggest things to try. Reads the Flows tables only when they exist.
+fn try_words(c: &rusqlite::Connection, chid: &str) -> Result<Vec<Value>> {
+    let have: i64 = db::one(c, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('flow_triggers', 'flow_flows')", [])?;
+    if have < 2 {
+        return Ok(Vec::new());
+    }
+    let posts: Vec<String> = {
+        let mut st = c.prepare("SELECT external_id FROM msg_posts WHERE channel_id = ?1 AND COALESCE(kind, 'post') != 'story' ORDER BY posted_at DESC")?;
+        let v = st.query_map([chid], |r| r.get::<_, String>(0))?.collect::<std::result::Result<Vec<_>, _>>()?;
+        v
+    };
+    let mut st = c.prepare(
+        "SELECT t.kind, t.config_json, f.name FROM flow_triggers t JOIN flow_flows f ON f.id = t.flow_id
+         WHERE f.status = 'live' AND t.enabled = 1 AND t.kind IN ('keyword', 'comment')
+           AND (t.channel_id IS NULL OR t.channel_id = ?1)
+         ORDER BY f.name, t.created_at",
+    )?;
+    let rows = st
+        .query_map([chid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (kind, cfg, flow) in rows {
+        let cfg: Value = serde_json::from_str(&cfg).unwrap_or(Value::Null);
+        let Some(word) = cfg["keywords"].as_array().and_then(|k| k.iter().find_map(|w| w.as_str())).map(|w| clip(w, 40)) else {
+            continue;
+        };
+        let post = if kind == "comment" {
+            // A comment word is only worth suggesting on a post of this account that it listens to.
+            match &cfg["posts"] {
+                Value::Array(list) => posts.iter().find(|p| list.iter().any(|x| x.as_str() == Some(p.as_str()))).cloned(),
+                _ => posts.first().cloned(),
+            }
+        } else {
+            None
+        };
+        if kind == "comment" && post.is_none() {
+            continue;
+        }
+        out.push(json!({ "kind": if kind == "comment" { "comment" } else { "message" }, "word": word, "flow": flow, "post": post }));
+        if out.len() >= 8 {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize)]

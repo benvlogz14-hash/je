@@ -449,9 +449,20 @@ pub fn summary(kind: &str, cfg: &Value) -> String {
         "welcome" => "Greets people the first time they message.".into(),
         "ref_link" => format!("A link that opens a chat and says hello (link word: {}).", cfg["ref"].as_str().unwrap_or("")),
         "qr_code" => format!("A QR code that opens a chat and says hello (link word: {}).", cfg["ref"].as_str().unwrap_or("")),
-        "bio_page" => format!("A page for your bio link with {} buttons.", cfg["buttons"].as_array().map(|a| a.len()).unwrap_or(0)),
-        "ice_breakers" => format!("{} questions people can tap to start a chat.", cfg["questions"].as_array().map(|a| a.len()).unwrap_or(0)),
-        "menu" => format!("A menu with {} items in every chat.", cfg["items"].as_array().map(|a| a.len()).unwrap_or(0)),
+        // Older sample pages keep their buttons under "links".
+        "bio_page" => match cfg["buttons"].as_array().or(cfg["links"].as_array()).map(|a| a.len()).unwrap_or(0) {
+            0 => "A page for your bio link. It has no buttons yet.".into(),
+            1 => "A page for your bio link with 1 button.".into(),
+            n => format!("A page for your bio link with {n} buttons."),
+        },
+        "ice_breakers" => match cfg["questions"].as_array().map(|a| a.len()).unwrap_or(0) {
+            1 => "1 question people can tap to start a chat.".into(),
+            n => format!("{n} questions people can tap to start a chat."),
+        },
+        "menu" => match cfg["items"].as_array().map(|a| a.len()).unwrap_or(0) {
+            1 => "A menu with 1 item in every chat.".into(),
+            n => format!("A menu with {n} items in every chat."),
+        },
         _ => String::new(),
     }
 }
@@ -501,5 +512,9 @@ mod tests {
     #[test]
     fn summaries() {
         assert_eq!(summary("keyword", &json!({ "keywords": ["donate", "give"] })), "Answers anyone who sends DONATE or GIVE.");
+        // Older sample pages keep their buttons under "links"; counts read as plain words.
+        assert_eq!(summary("bio_page", &json!({ "links": [{ "label": "Donate" }, { "label": "Volunteer" }] })), "A page for your bio link with 2 buttons.");
+        assert_eq!(summary("bio_page", &json!({})), "A page for your bio link. It has no buttons yet.");
+        assert_eq!(summary("menu", &json!({ "items": [{ "title": "Donate" }] })), "A menu with 1 item in every chat.");
     }
 }

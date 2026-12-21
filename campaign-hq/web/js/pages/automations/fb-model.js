@@ -270,25 +270,40 @@ export function ruleKind(field) {
   return f ? f.kind : 'text';
 }
 
+// How a rule reads after "If": each one carries its own subject so the sentence stays grammatical
+// ("If they have the tag", "If their ZIP code is"), not "If they has".
+const THEIR = {
+  channel: 'their channel', status: 'the conversation status', donated_cents: 'their total given', zip: 'their ZIP code',
+  source: 'where they came from', assigned_to: 'the person they are assigned to', last_inbound_days: 'the days since they last wrote',
+  first_seen_days: 'the days since we first heard from them',
+};
+const BOOL_WORDS = {
+  is_follower: ['they follow us', 'they do not follow us'],
+  is_donor: ['they have given money', 'they have not given money'],
+  opted_out: ['they opted out', 'they have not opted out'],
+  has_email: ['they have an email', 'they do not have an email'],
+  has_phone: ['they have a phone number', 'they do not have a phone number'],
+  can_message_now: ['we can message them now', 'we cannot message them now'],
+};
+
 export function ruleWords(r, lookups) {
   if (!r || !r.field) return 'a rule with nothing picked';
   const v = r.value;
-  if (r.field === 'tag') return `${r.op === 'has_not' ? 'does not have' : 'has'} the tag ${v ? `"${v}"` : '(none picked)'}`;
+  if (r.field === 'tag') return `they ${r.op === 'has_not' ? 'do not have' : 'have'} the tag ${v ? `"${v}"` : '(none picked)'}`;
   const k = ruleKind(r.field);
   if (k === 'bool') {
     const yes = v === true || v === 'true' || v === 1;
+    const words = BOOL_WORDS[r.field];
+    if (words) return words[yes ? 0 : 1];
     const base = FIELD_NAMES[r.field] || r.field;
-    if (r.field === 'is_follower') return yes ? 'follows us' : 'does not follow us';
-    if (r.field === 'is_donor') return yes ? 'has given money' : 'has not given money';
-    if (r.field === 'opted_out') return yes ? 'opted out' : 'has not opted out';
-    return yes ? base : `not: ${base}`;
+    return yes ? `they ${base}` : `not: ${base}`;
   }
-  let name = FIELD_NAMES[r.field] || r.field;
+  let name = THEIR[r.field] || FIELD_NAMES[r.field] || r.field;
   if (r.field.startsWith('field.')) {
     const key = r.field.slice(6);
     const f = lookups && (lookups.fields || []).find((x) => x.key === key);
-    name = f ? f.label : key.replace(/_/g, ' ');
-  } else if (r.field.startsWith('var.')) name = r.field.slice(4).replace(/_/g, ' ');
+    name = `their ${f ? f.label : key.replace(/_/g, ' ')}`;
+  } else if (r.field.startsWith('var.')) name = `the saved answer "${r.field.slice(4).replace(/_/g, ' ')}"`;
   if (r.op === 'is_set' || r.op === 'is_not_set') return `${name} ${OP_WORDS[r.op]}`;
   let val = v;
   if (k === 'money') val = `$${Math.round((Number(v) || 0) / 100).toLocaleString('en-US')}`;
@@ -303,8 +318,7 @@ export function rulesWords(rs, lookups) {
   const list = (rs && rs.rules) || [];
   if (!list.length) return 'Everyone (no rules yet)';
   const join = rs.mode === 'any' ? ' or ' : ' and ';
-  const s = list.map((r) => ruleWords(r, lookups)).join(join);
-  return `If they ${s}`;
+  return `If ${list.map((r) => ruleWords(r, lookups)).join(join)}`;
 }
 
 export function actionWords(a, lookups) {

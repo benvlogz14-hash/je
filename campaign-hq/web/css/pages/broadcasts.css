@@ -116,3 +116,16 @@
   .hq-sheet.bc-sheet { height: 92dvh; max-height: 92dvh; }
 }
 .bc-rowmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 2px; font-size: var(--fs-footnote); font-weight: 500; color: var(--ink-2); }
+
+/* Tables that fill a flush card (Broadcasts, Insights) line up with the card's title instead of touching its edge. */
+.hq-card--flush .hq-table th:first-child, .hq-card--flush .hq-table td:first-child { padding-left: var(--s-5); }
+.hq-card--flush .hq-table th:last-child, .hq-card--flush .hq-table td:last-child { padding-right: var(--s-5); }
+@container (max-width: 560px) {
+  .hq-card--flush .hq-table tr { padding-left: var(--s-5); padding-right: var(--s-5); }
+}
+/* A number with its word ("71 started"), for small tables that lose their header row when narrow. */
+.bc-numword { white-space: nowrap; }
+.bc-numword small { display: none; margin-left: 4px; font-size: var(--fs-footnote); font-weight: 500; color: var(--ink-2); }
+@container (max-width: 560px) { .bc-numword small { display: inline; } }
+/* A broadcast's buttons in the top bar stay on one row. */
+.bc-headacts { display: flex; flex-wrap: nowrap; gap: var(--s-2); align-items: center; flex: none; }

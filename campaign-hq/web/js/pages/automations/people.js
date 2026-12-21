@@ -92,7 +92,7 @@ function ImportSheet({ open, onClose, fields, channels, onDone }) {
         ${!mapped && html`<${Callout} tone="warn" icon="alert-triangle">Match at least one column to Email, Instagram handle or Phone so we can tell people apart.<//>`}
         <${Field} label="Tag everyone in this list" optional hint="Handy for finding them later, like Signup sheet December."><${Input} value=${tag} onInput=${setTag} maxLength=${40} /><//>
         ${channels.length > 1 && html`<${Field} label="Channel for new people"><${Select} value=${channel || channels[0].id} onChange=${setChannel}
-          options=${channels.map((c) => ({ value: c.id, label: `${({ instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook' })[c.kind] || 'Test channel'}${c.name ? ` · ${c.name}` : ''}` }))} /><//>`}
+          options=${channels.map((c) => ({ value: c.id, label: `${({ instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook' })[c.kind] || 'Test channel'}${c.name ? `, ${c.name}` : ''}` }))} /><//>`}
         <p class="inb-muted">New people from a list cannot be messaged until they write to us first.</p>
       </div>`}
   <//>`;
@@ -150,7 +150,7 @@ function PeopleTab() {
     { key: 'name', label: 'Person', sortable: true, render: (r) => html`<span class="inb-cell-person"><${Avatar} name=${r.display_name} size=${32} />
       <span><span class="inb-cell-name">${r.display_name}</span><span class="inb-cell-sub">${r.username ? `@${r.username}` : r.email || ''}</span></span></span>` },
     { key: 'tags', label: 'Tags', render: (r) => html`<span class="inb-cell-tags">${(r.tags || []).slice(0, 3).map((t) => html`<${Tag} key=${t.id} tone=${t.tone}>${t.name}<//>`)}${(r.tags || []).length > 3 ? html`<span class="inb-muted">+${r.tags.length - 3}</span>` : ''}</span>` },
-    { key: 'follower', label: 'Follower', render: (r) => follower(r.is_follower) },
+    { key: 'follower', label: 'Follower', render: (r) => html`<span class="inb-nowrap">${follower(r.is_follower)}</span>` },
     { key: 'source', label: 'Came from', render: (r) => sourceName(r.source) },
     { key: 'last', label: 'Last message', sortable: true, render: (r) => (r.last_message_at ? relTime(r.last_message_at) : html`<span class="inb-muted">Never</span>`) },
     ...(donors ? [{ key: 'gave', label: 'Gave', num: true, sortable: true, render: (r) => (r.donated_cents ? money(r.donated_cents) : html`<span class="inb-muted">\u2013</span>`) }] : []),
@@ -165,7 +165,7 @@ function PeopleTab() {
         <${Select} value=${qy.tag || ''} onChange=${(v) => set({ tag: v || null })} aria-label="Tag"
           options=${[{ value: '', label: 'Any tag' }, ...tagList.map((t) => ({ value: t.id, label: `${t.name} (${num(t.count)})` }))]} />
         <${Select} value=${qy.follower || ''} onChange=${(v) => set({ follower: v || null })} aria-label="Follower"
-          options=${[{ value: '', label: 'Follower or not' }, { value: 'yes', label: 'Follows us' }, { value: 'no', label: 'Does not follow' }, { value: 'unknown', label: 'Not known' }]} />
+          options=${[{ value: '', label: 'Follows us?' }, { value: 'yes', label: 'Follows us' }, { value: 'no', label: 'Does not follow' }, { value: 'unknown', label: 'Not known' }]} />
         <${Select} value=${qy.source || ''} onChange=${(v) => set({ source: v || null })} aria-label="Came from"
           options=${[{ value: '', label: 'Any source' }, ...['dm', 'comment', 'keyword', 'ref', 'story', 'import'].map((s) => ({ value: s, label: sourceName(s) }))]} />
         <${Select} value=${qy.segment || ''} onChange=${(v) => set({ segment: v || null })} aria-label="Segment"

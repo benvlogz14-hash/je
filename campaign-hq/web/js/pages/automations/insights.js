@@ -15,6 +15,9 @@ import { KINDS } from './growth.js';
 const series = (days, values) => days.map((x, i) => ({ x, y: values[i] || 0 }));
 const minutes = (m) => (m == null ? '\u2013' : m < 1 ? 'Under a minute' : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${(m / 60).toFixed(1)} hours` : `${(m / 1440).toFixed(1)} days`);
 
+/** A number with its word, so the small tables still read when they drop their header row on narrow screens. */
+const nw = (n, word) => html`<span class="bc-numword">${n}<small>${word}</small></span>`;
+
 export default function InsightsPage() {
   useCss('/css/pages/broadcasts.css');
   const session = useSession();
@@ -82,19 +85,19 @@ export default function InsightsPage() {
         <${Table} rows=${(d && d.growth) || []} loading=${loading} dense onRowClick=${() => navigate('/automations/growth')}
           columns=${[
             { key: 'name', label: 'Tool', render: (g) => html`<span class="bc-cell"><strong>${g.name}</strong><span class="bc-muted">${(KINDS[g.kind] || {}).title || g.kind}</span></span>` },
-            { key: 'trigger_hits', label: 'Started', num: true, render: (g) => num(g.trigger_hits) },
-            { key: 'clicks', label: 'Taps', num: true, render: (g) => num(g.clicks) },
-            ...(showMoney ? [{ key: 'raised_cents', label: 'Raised', num: true, render: (g) => (g.raised_cents ? money(g.raised_cents) : '\u2013') }] : []),
+            { key: 'trigger_hits', label: 'Started', num: true, render: (g) => nw(num(g.trigger_hits), 'started') },
+            { key: 'clicks', label: 'Taps', num: true, render: (g) => nw(num(g.clicks), 'taps') },
+            ...(showMoney ? [{ key: 'raised_cents', label: 'Raised', num: true, render: (g) => nw(money(g.raised_cents || 0), 'raised') }] : []),
           ]}
-          empty=${html`<${EmptyState} icon="sparkles" title="No growth tools yet">Make one on Growth tools.<//>`} />
+          empty=${html`<${EmptyState} icon="message-circle" title="No growth tools yet">Make one on Growth tools.<//>`} />
       <//>
       <${Card} title="Broadcasts" flush>
         <${Table} rows=${(d && d.broadcasts) || []} loading=${loading} dense onRowClick=${(b) => navigate(`/automations/broadcasts/${b.id}`)}
           columns=${[
             { key: 'name', label: 'Broadcast', render: (b) => html`<span class="bc-cell"><strong>${b.name}</strong><span class="bc-muted">${b.started_at ? relTime(b.started_at) : ''}</span></span>` },
-            { key: 'sent', label: 'Sent', num: true, render: (b) => num((b.stats && b.stats.sent) || 0) },
-            { key: 'read', label: 'Read', num: true, render: (b) => (b.stats && b.stats.sent ? pct((b.stats.read || 0) / b.stats.sent) : '\u2013') },
-            ...(showMoney ? [{ key: 'raised', label: 'Raised', num: true, render: (b) => (b.stats && b.stats.raised_cents ? money(b.stats.raised_cents) : '\u2013') }] : []),
+            { key: 'sent', label: 'Sent', num: true, render: (b) => nw(num((b.stats && b.stats.sent) || 0), 'sent') },
+            { key: 'read', label: 'Read', num: true, render: (b) => (b.stats && b.stats.sent ? nw(pct((b.stats.read || 0) / b.stats.sent), 'read') : '') },
+            ...(showMoney ? [{ key: 'raised', label: 'Raised', num: true, render: (b) => nw(money((b.stats && b.stats.raised_cents) || 0), 'raised') }] : []),
           ]}
           empty=${html`<${EmptyState} icon="megaphone" title="No broadcasts sent in these dates" />`} />
       <//>

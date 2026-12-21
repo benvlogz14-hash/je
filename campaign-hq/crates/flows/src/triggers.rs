@@ -412,7 +412,20 @@ async fn on_comment(state: &AppState, ev: &InboundEvent, trigs: &[Trig]) -> Resu
         let Some(run_id) = start_from_trigger(state, &t, ev, Some(cm.comment_id.clone())).await? else { continue };
         // The public reply under the comment, rotated so the same words never appear twice in a row.
         let mut public = None;
-        if !t.cfg.public_replies.is_empty() {
+        // A flow that has its own "reply under the comment" step already answered in public; a second public reply
+        // under the same comment looks like spam, so the trigger's wording is only used when the flow did not reply.
+        let rid = run_id.clone();
+        let flow_replied: i64 = state
+            .db
+            .call(move |c| {
+                db::one(
+                    c,
+                    "SELECT COUNT(*) FROM flow_events WHERE run_id = ?1 AND kind = 'sent' AND json_extract(detail_json, '$.public_reply') = 1",
+                    [rid.as_str()],
+                )
+            })
+            .await?;
+        if !t.cfg.public_replies.is_empty() && flow_replied == 0 {
             let (key, n) = (t.id.clone(), t.cfg.public_replies.len());
             let i = state.db.call(move |c| engine::pick_variant(c, &key, n)).await?;
             let reply = t.cfg.public_replies[i].clone();

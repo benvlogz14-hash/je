@@ -619,3 +619,29 @@ async fn live_events_carry_ids_only() {
     assert!(topics.iter().any(|t| t == "inbox.message.new"));
     assert!(topics.iter().any(|t| t == "inbox.conversation.changed"));
 }
+
+/// When nothing else answers, the inbox opens the conversation for the team but does not claim it was answered, so
+/// the channel log and the phone simulator say "open for the team" instead of "an automation picked this up".
+#[tokio::test]
+async fn opening_for_the_team_is_not_an_answer() {
+    use hq_core::messaging::{InboundEvent, InboundKind};
+    let (app, _) = app_with_sender().await;
+    let (ana, _, _) = seed(&app);
+    app.conn().execute("UPDATE msg_contacts SET status = 'closed' WHERE id = ?1", [&ana]).unwrap();
+    let ev = InboundEvent {
+        channel_id: CH.into(),
+        contact_id: ana.clone(),
+        is_new_contact: false,
+        kind: InboundKind::Message,
+        text: Some("Is there a rally this weekend?".into()),
+        payload: None,
+        message_id: None,
+        comment: None,
+        referral: None,
+        at: time::now(),
+    };
+    let handled = app.state.services.dispatch_inbound(&app.state, &ev).await;
+    assert!(!handled, "opening a conversation is not an answer");
+    let status: String = app.conn().query_row("SELECT status FROM msg_contacts WHERE id = ?1", [&ana], |r| r.get(0)).unwrap();
+    assert_eq!(status, "open", "the conversation opened for the team");
+}

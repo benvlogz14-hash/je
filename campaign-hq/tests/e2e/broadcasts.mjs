@@ -176,7 +176,8 @@ async function main() {
     r = await owner.call('GET', `/api/broadcasts/${id}/recipients?limit=5`);
     check(r.status === 200 && r.json.items.length > 0 && r.json.items.every((x) => x.status), 'each recipient has a status and reason');
     // Copy.
-    await p.getByRole('button', { name: 'Make a copy' }).click();
+    await p.getByRole('button', { name: 'More actions' }).click();
+    await p.getByRole('menuitem', { name: 'Make a copy' }).click();
     await p.waitForURL((u) => !u.pathname.endsWith(id), { timeout: 8000 }).catch(() => {});
     check(/brd_/.test(p.url()) && !p.url().includes(id), 'Make a copy opens a new draft');
     await settle(p);

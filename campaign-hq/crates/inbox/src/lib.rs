@@ -101,6 +101,8 @@ impl InboundHandler for OpenForTeam {
                 .bus
                 .publish("inbox.conversation.changed", json!({ "id": ev.contact_id }));
         }
-        Ok(true)
+        // Opening it for the team is not an answer: say "not handled" so the channel logs "open for the team" (and,
+        // for a comment, "nothing was sent") instead of claiming an automation picked it up.
+        Ok(false)
     }
 }

@@ -17,8 +17,13 @@ const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Fac
 const SOURCE = { dm: 'Messaged us', comment: 'Commented on a post', keyword: 'Used a keyword', ref: 'Followed a link', story: 'Replied to a story', import: 'Imported from a list', ad: 'Came from an ad' };
 export const sourceName = (s) => {
   if (!s) return 'Not known';
-  const [kind, rest] = String(s).split(':');
-  return SOURCE[kind] ? `${SOURCE[kind]}${rest ? ` (${rest})` : ''}` : s;
+  const [kind, ...more] = String(s).split(':');
+  const rest = more.join(':');
+  if (!SOURCE[kind]) return s;
+  // Keywords and link words mean something to a staffer; post and ad ids do not, so they are left out.
+  if (rest && kind === 'keyword') return `${SOURCE[kind]} (${rest.toUpperCase()})`;
+  if (rest && kind === 'ref') return `${SOURCE[kind]} (link word: ${rest})`;
+  return SOURCE[kind];
 };
 const FLOW_STATUS = { active: 'In progress', waiting: 'Waiting', done: 'Finished', completed: 'Finished', stopped: 'Stopped', failed: 'Did not finish' };
 const BC_STATUS = { sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not sent', skipped: 'Skipped', blocked: 'Not sent', queued: 'Waiting to send' };
@@ -93,7 +98,7 @@ function MergeSheet({ open, onClose, p }) {
     <div class="inb-form">
       <${Field} label="Find the other person"><${Input} icon="search" value=${q} onInput=${setQ} placeholder="Name, handle, email or phone" autofocus /><//>
       ${q.trim().length >= 2 && (list.length === 0 && !found.loading ? html`<p class="inb-muted">Nobody else matches.</p>`
-        : html`<${List}>${list.map((x) => html`<${ListRow} key=${x.id} title=${x.display_name} subtitle=${[x.username && `@${x.username}`, x.email, CHANNEL[x.channel_kind]].filter(Boolean).join(' · ')}
+        : html`<${List}>${list.map((x) => html`<${ListRow} key=${x.id} title=${x.display_name} subtitle=${[x.username && `@${x.username}`, x.email, CHANNEL[x.channel_kind]].filter(Boolean).join(', ')}
             leading=${html`<${Avatar} name=${x.display_name} size=${32} />`} selected=${other && other.id === x.id} onClick=${() => setOther(x)}
             trailing=${other && other.id === x.id ? html`<${Icon} name="check" />` : null} />`)}<//>`)}
       <${Callout} tone="info" icon="info">Where both have a value, ${p.display_name}'s is kept.<//>
@@ -133,7 +138,7 @@ export function PersonDetails({ id, compact }) {
   const g = d.giving;
   const followerText = p.is_follower === true || p.is_follower === 1 ? 'Follows us' : p.is_follower === false || p.is_follower === 0 ? 'Does not follow us' : 'Not known';
   const facts = [
-    { label: 'Channel', value: `${CHANNEL[p.channel_kind] || 'Messages'}${p.channel_name ? ` · ${p.channel_name}` : ''}` },
+    { label: 'Channel', value: `${CHANNEL[p.channel_kind] || 'Messages'}${p.channel_name ? `, ${p.channel_name}` : ''}` },
     { label: 'Follower', value: followerText },
     { label: 'Email', value: p.email || null },
     { label: 'Phone', value: p.phone || null },
@@ -191,9 +196,9 @@ export function PersonDetails({ id, compact }) {
           { label: 'Monthly', value: g.donor.recurring_active ? money(g.donor.recurring_cents) : 'No' },
         ]} />
         ${(g.gifts || []).length > 0 && html`<ul class="inb-gifts">${g.gifts.slice(0, compact ? 5 : 25).map((x) => html`<li key=${x.lineitem_id}>
-          <span>${date(x.paid_at)}${x.recurring ? ' · monthly' : ''}${x.form_name ? ` · ${x.form_name}` : ''}</span><strong>${money(x.amount_cents)}</strong></li>`)}</ul>`}
+          <span>${date(x.paid_at)}${x.recurring ? ', monthly' : ''}${x.form_name ? `, ${x.form_name}` : ''}</span><strong>${money(x.amount_cents)}</strong></li>`)}</ul>`}
         ${(g.attributions || []).length > 0 && html`<p class="inb-pd__label">Gifts after our messages</p>
-          <ul class="inb-gifts">${g.attributions.map((a, i) => html`<li key=${i}><span>${a.source_name || a.source_type} · ${date(a.at)}</span><strong>${money(a.amount_cents)}</strong></li>`)}</ul>`}`
+          <ul class="inb-gifts">${g.attributions.map((a, i) => html`<li key=${i}><span>${a.source_name || a.source_type}, ${date(a.at)}</span><strong>${money(a.amount_cents)}</strong></li>`)}</ul>`}`
         : html`<p class="inb-muted">No gifts matched to this person yet.</p>`}
     <//>` : null}
 

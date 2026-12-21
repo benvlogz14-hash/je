@@ -132,19 +132,21 @@ export default function BroadcastPage({ route: r }) {
     } catch (_) { /* toast */ } finally { setBusy(''); }
   };
 
-  const actions = canSend && phone ? html`<${Menu} align="end" label="Broadcast actions" trigger=${html`<${IconButton} icon="ellipsis" label="More actions" variant="secondary" />`}
-    items=${[
-      d.status === 'draft' && { label: d.needs_approval_setting ? 'Ask for a yes' : 'Send now', icon: 'send', onClick: () => act('send') },
-      editable && { label: 'Edit', icon: 'pencil', onClick: () => setEditing(true) },
-      ['scheduled', 'needs_approval', 'sending'].includes(d.status) && { label: 'Stop', icon: 'circle-x', onClick: () => act('cancel') },
-      { label: 'Make a copy', icon: 'copy', onClick: () => act('copy') },
-      !['sent', 'sending'].includes(d.status) && { label: 'Delete', icon: 'trash-2', danger: true, onClick: () => act('delete') },
-    ].filter(Boolean)} />` : canSend && html`<span class="bc-actions">
-    ${d.status === 'draft' && html`<${Button} variant="primary" icon="send" loading=${busy === 'send'} onClick=${() => act('send')}>${d.needs_approval_setting ? 'Ask for a yes' : 'Send now'}<//>`}
-    ${editable && html`<${Button} icon="pencil" onClick=${() => setEditing(true)}>Edit<//>`}
-    ${['scheduled', 'needs_approval', 'sending'].includes(d.status) && html`<${Button} icon="circle-x" loading=${busy === 'cancel'} onClick=${() => act('cancel')}>Stop<//>`}
-    <${Button} icon="copy" loading=${busy === 'copy'} onClick=${() => act('copy')}>Make a copy<//>
-    ${!['sent', 'sending'].includes(d.status) && html`<${Button} variant="ghost" icon="trash-2" loading=${busy === 'delete'} onClick=${() => act('delete')}>Delete<//>`}
+  // The top bar has room for one button and a menu: the main next step, and everything else under More.
+  const stoppable = ['scheduled', 'needs_approval', 'sending'].includes(d.status);
+  const all = [
+    d.status === 'draft' && { key: 'send', label: d.needs_approval_setting ? 'Ask for a yes' : 'Send now', icon: 'send', onClick: () => act('send') },
+    editable && { key: 'edit', label: 'Edit', icon: 'pencil', onClick: () => setEditing(true) },
+    stoppable && { key: 'cancel', label: 'Stop', icon: 'circle-x', onClick: () => act('cancel') },
+    { key: 'copy', label: 'Make a copy', icon: 'copy', onClick: () => act('copy') },
+    !['sent', 'sending'].includes(d.status) && { key: 'delete', label: 'Delete', icon: 'trash-2', danger: true, onClick: () => act('delete') },
+  ].filter(Boolean);
+  const main = !phone && all[0].key !== 'copy' ? all[0] : null;
+  const rest = main ? all.slice(1) : all;
+  const actions = canSend && html`<span class="bc-headacts">
+    ${main && html`<${Button} variant=${main.key === 'send' ? 'primary' : 'secondary'} icon=${main.icon} loading=${busy === main.key} onClick=${main.onClick}>${main.label}<//>`}
+    <${Menu} align="end" label="More for this broadcast" trigger=${html`<${IconButton} icon="ellipsis" label="More actions" variant="secondary" />`}
+      items=${rest.map(({ key, ...it }) => it)} />
   </span>`;
 
   const showMoney = session.can('view_money');

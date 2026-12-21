@@ -209,7 +209,7 @@ try {
     await page.locator('.inb-thread__sub', { hasText: `With ${staff.name}` }).waitFor();
 
     step('pause from the menu');
-    await page.getByRole('button', { name: 'More' }).click();
+    await page.locator('.inb-thread__head').getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Pause automation for this person' }).click();
     await page.locator('.inb-strip.is-paused').waitFor();
     await watcher.page.locator('.inb-strip.is-paused').waitFor({ timeout: 8000 });
