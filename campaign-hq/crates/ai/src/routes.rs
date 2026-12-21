@@ -249,7 +249,7 @@ pub fn feature_label(f: &str) -> &'static str {
         "summary" => "Weekly summary",
         "test" => "Tests",
         "ask_test" => "Ask as a supporter",
-        "ask" => "Other modules",
+        "ask" => "Other parts of the app",
         _ => "Other",
     }
 }

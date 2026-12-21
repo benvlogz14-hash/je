@@ -294,7 +294,9 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     }
     let has_apr = has_col(tx, "sch_events", "approval_id")?;
     for (k, (eid, title, when)) in cx.requests.clone().iter().enumerate() {
-        let by = [&p.staff.id, &p.field.id, &p.digital.id][k % 3].clone();
+        // The teammate who asked on the Requests page is the one the approval names.
+        let asked: Option<String> = tx.query_row("SELECT requested_by FROM sch_events WHERE id = ?1", [eid], |r| r.get(0)).optional()?.flatten();
+        let by = asked.unwrap_or_else(|| [&p.staff.id, &p.field.id, &p.digital.id][k % 3].clone());
         let id = approval(
             tx,
             &mut rng,
@@ -318,7 +320,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         &mut rng,
         "expense",
         "Approve an expense: lawn signs, $1,840".into(),
-        "Avery wants to order 400 more lawn signs from Shoreline Print Co..".into(),
+        "Avery wants to order 400 more lawn signs from Shoreline Print Co.".into(),
         json!({ "amount_cents": 184_000, "vendor": "Shoreline Print Co.", "route": "/finance/ledger" }),
         None,
         &p.field.id,

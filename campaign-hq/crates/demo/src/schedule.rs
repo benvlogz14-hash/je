@@ -474,7 +474,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             call_blocks.push((id.clone(), x.day));
         }
         if status == "requested" {
-            cx.requests.push((id.clone(), x.title.clone(), format!("{} at {}:{:02}", x.day.format("%A, %B %-d"), ((x.start.0 + 11) % 12) + 1, x.start.1)));
+            cx.requests.push((id.clone(), x.title.clone(), format!("{} at {}:{:02} {}", x.day.format("%A, %B %-d"), ((x.start.0 + 11) % 12) + 1, x.start.1, if x.start.0 >= 12 { "PM" } else { "AM" })));
         }
         if !past && matches!(x.kind, "fundraiser" | "forum") && cx.upcoming.len() < 3 && status == "confirmed" {
             cx.upcoming.push((id.clone(), x.title.clone()));

@@ -28,6 +28,10 @@ pub fn area_label(prefix: &str) -> &'static str {
         "ai" => "Assistant",
         "home" => "Home",
         "data" => "Data",
+        "automation" | "automations" | "sequences" => "Automations",
+        "approvals" => "Approvals",
+        "auth" | "people" => "People",
+        "core" | "system" => "Campaign HQ",
         _ => "Other",
     }
 }
@@ -175,4 +179,18 @@ async fn areas(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resul
         })
         .collect();
     Ok(Json(json!({ "items": items })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::area_label;
+
+    #[test]
+    fn every_module_that_writes_activity_has_a_plain_area_name() {
+        for p in ["automation", "broadcasts", "flows", "schedule", "approvals", "core", "ai"] {
+            assert_ne!(area_label(p), "Other", "{p} has no area name");
+        }
+        assert_eq!(area_label("automation"), "Automations");
+        assert_eq!(area_label("something-new"), "Other");
+    }
 }

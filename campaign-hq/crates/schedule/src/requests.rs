@@ -103,7 +103,7 @@ pub async fn create(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
     e.request = Some(clean_request(&m)?);
     let id = e.id.clone();
     let title = e.title.clone();
-    let when = if e.all_day { e.start_date.clone() } else { format!("{} {}", e.start_date, time::parse(&e.start_at).map(|d| d.with_timezone(&tz).format("%-I:%M %p").to_string()).unwrap_or_default()) };
+    let when = when_words(&e.start_date, if e.all_day { None } else { time::parse(&e.start_at).map(|d| d.with_timezone(&tz).format("%-I:%M %p").to_string()) });
     let e2 = e.clone();
     let u = user.clone();
     state
@@ -196,7 +196,7 @@ pub async fn apply_decision(state: &AppState, id: &str, decision: &str, by: Opti
     let summary = match decision {
         "confirmed" => "Said yes",
         "tentative" => "Put on hold",
-        _ => "Sent regrets",
+        _ => "Said no",
     };
     let (e2, u) = (e.clone(), by.cloned());
     state
@@ -253,4 +253,25 @@ async fn approval_note(state: &AppState, p: &Value) -> Result<Option<String>> {
         .db
         .call(move |c| Ok(approvals::get(c, &aid)?.and_then(|v| v["note"].as_str().map(str::to_string))))
         .await
+}
+
+/// "Wednesday, December 30 at 2:00 PM" (or "..., all day") for the approval card, from a `YYYY-MM-DD` day and a clock time.
+fn when_words(day: &str, clock: Option<String>) -> String {
+    let d = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map(|d| d.format("%A, %B %-d").to_string()).unwrap_or_else(|_| day.to_string());
+    match clock {
+        Some(c) if !c.is_empty() => format!("{d} at {c}"),
+        _ => format!("{d}, all day"),
+    }
+}
+
+#[cfg(test)]
+mod when_words_tests {
+    use super::when_words;
+
+    #[test]
+    fn plain_words_for_the_approval_card() {
+        assert_eq!(when_words("2026-12-30", Some("2:00 PM".into())), "Wednesday, December 30 at 2:00 PM");
+        assert_eq!(when_words("2026-12-30", None), "Wednesday, December 30, all day");
+        assert_eq!(when_words("soon", None), "soon, all day");
+    }
 }

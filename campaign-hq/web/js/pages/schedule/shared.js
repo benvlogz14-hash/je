@@ -1,7 +1,7 @@
 // Schedule pages, shared parts: date helpers (campaign time zone, as YYYY-MM-DD keys), the event sheet with its
 // briefing, the add and edit form, and quick add by typing.
 
-import { html, useState, useEffect, useMemo, useRef } from '/js/lib/html.js';
+import { html, useState, useEffect, useLayoutEffect, useMemo, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { Link, navigate } from '/js/lib/router.js';
@@ -267,7 +267,8 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState('basics');
-  useEffect(() => { if (open) { setF(event ? fromEvent(event) : blankForm(initial)); setErr(null); setTab('basics'); } }, [open, event?.id, initial?.date, initial?.start_time]);
+  // Filled in before the sheet can be typed in (a later reset would wipe what was just typed).
+  useLayoutEffect(() => { if (open) { setF(event ? fromEvent(event) : blankForm(initial)); setErr(null); setTab('basics'); } }, [open, event?.id, initial?.date, initial?.start_time]);
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const setB = (k) => (v) => setF((s) => ({ ...s, briefing: { ...s.briefing, [k]: v } }));
   const canPrivate = ['owner', 'admin', 'candidate'].includes(session.user?.role);

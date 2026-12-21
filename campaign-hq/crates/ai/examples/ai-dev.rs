@@ -115,16 +115,24 @@ const ANSWERS: &[(&str, &str, &[&str])] = &[
 ];
 
 async fn seed(state: &AppState) -> Result<()> {
-    let already: i64 = state.db.call(|c| db::one(c, "SELECT COUNT(*) FROM kb_articles", [])).await?;
+    // The stand-in key is saved even when the shared sample data already added answers, so drafting works here.
+    if state.settings.get::<Value>("ai.key_hint").await?.is_none() {
+        state.secrets.set(hq_ai::client::SECRET_KEY, DEV_KEY).await?;
+        state.settings.set("ai.key_hint", "ends in 0042", None).await?;
+        state
+            .settings
+            .set("ai.last_test", &json!({ "ok": true, "at": time::now(), "model": hq_ai::client::DEFAULT_FAST, "message": "Claude answered." }), None)
+            .await?;
+    }
+    // This server's own answers replace the shared sample ones, so the checks in tests/e2e/ai.mjs know what to expect.
+    let already: i64 = state
+        .db
+        .call(|c| db::one(c, "SELECT COUNT(*) FROM kb_articles WHERE title = ?1", [ANSWERS[0].0]))
+        .await?;
     if already > 0 {
         return Ok(());
     }
-    state.secrets.set(hq_ai::client::SECRET_KEY, DEV_KEY).await?;
-    state.settings.set("ai.key_hint", "ends in 0042", None).await?;
-    state
-        .settings
-        .set("ai.last_test", &json!({ "ok": true, "at": time::now(), "model": hq_ai::client::DEFAULT_FAST, "message": "Claude answered." }), None)
-        .await?;
+    state.db.call(|c| Ok(c.execute("DELETE FROM kb_articles", [])?)).await?;
     let now = time::now_utc();
     state
         .db

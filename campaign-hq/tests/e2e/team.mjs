@@ -33,7 +33,7 @@ let browser;
 async function open(role, width, { start = '/team' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
-  page.allowed = [];
+  page.allowed = [{ path: '/api/home/bell', status: 404 }]; // the bell belongs to Home, which this dev server does not run
   const allowedHit = (url, status) => page.allowed.some((a) => url.includes(a.path) && (!a.status || a.status === status));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -272,7 +272,7 @@ async function approvalFlows() {
   const card = cand.locator('.team-ap', { hasText: 'Statement on the library budget' });
   await card.getByRole('button', { name: 'Approve', exact: true }).click();
   await expectSel(cand, 'text=Approved: Statement on the library budget', { timeout: 8000 }, 'the candidate approves with one tap', 'approve failed');
-  const rotary = cand.locator('.team-ap', { hasText: 'Rotary' });
+  const rotary = cand.locator('.team-ap', { hasText: 'Speak at the Rotary' });
   await rotary.getByRole('button', { name: 'Decline' }).click();
   await cand.locator('.hq-sheet textarea').fill('That evening is family time.');
   await cand.locator('.hq-sheet').getByRole('button', { name: 'Decline' }).click();
@@ -362,16 +362,13 @@ async function settingsFlows() {
   await guest.context().close();
 
   await page.goto(`${BASE}/settings/appearance`); await settle(page);
-  await page.getByRole('radio', { name: 'Dark' }).click();
-  await settle(page, 400);
-  check(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'dark', 'choosing Dark switches the theme');
-  await shot(page, 'appearance-dark-1440');
+  check(await page.getByRole('radio', { name: 'Dark' }).count() === 0, 'Campaign HQ is light only (no Dark choice)');
   await page.getByRole('radio', { name: 'Larger' }).click();
   await settle(page, 300);
   check(await page.evaluate(() => document.documentElement.getAttribute('data-text-size')) === '2', 'text size changes right away');
+  await shot(page, 'appearance-larger-1440');
   await page.reload(); await settle(page);
-  check(await page.evaluate(() => document.documentElement.getAttribute('data-theme')) === 'dark', 'the theme is remembered after a reload');
-  await page.getByRole('radio', { name: 'Light' }).click();
+  check(await page.evaluate(() => document.documentElement.getAttribute('data-text-size')) === '2', 'the text size is remembered after a reload');
   await page.getByRole('radio', { name: 'Standard' }).click();
   await settle(page, 300);
   await page.locator('.hq-field', { hasText: 'Your title' }).locator('input').fill('Campaign manager');
