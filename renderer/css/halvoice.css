@@ -1,0 +1,40 @@
+/* HAL voice mode (modules/halvoice.js): red ring around the screen, a voice-memo card, the record button by HAL. */
+:root { --hv-red: #ff3b30; --hv-think: #8f78ea; --hv-hal: #e5484d; --hv-claude: #d9a441; }
+.hal-rec { position: fixed; z-index: 60; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #fff; background: var(--hv-red); box-shadow: 0 4px 12px rgba(255, 59, 48, .45); cursor: pointer; display: grid; place-items: center; transition: transform .15s; padding: 0; }
+.hal-rec span { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.hal-rec:hover { transform: scale(1.1); }
+.hal-rec.on span { border-radius: 2px; }
+.hv-ring { position: fixed; inset: 0; z-index: 9998; pointer-events: none; border-radius: 0; box-shadow: inset 0 0 0 6px var(--hv-red), inset 0 0 60px 10px color-mix(in srgb, var(--hv-red) 45%, transparent); animation: hv-breathe 1.4s ease-in-out infinite; }
+.hv-ring.think, .hv-ring.wait { box-shadow: inset 0 0 0 5px var(--hv-think), inset 0 0 50px 6px color-mix(in srgb, var(--hv-think) 40%, transparent); animation-duration: .9s; }
+.hv-ring.speak { box-shadow: inset 0 0 0 4px var(--hv-hal), inset 0 0 40px 4px color-mix(in srgb, var(--hv-hal) 30%, transparent); animation: hv-talk .5s ease-in-out infinite alternate; }
+.hv-ring.claude { --hv-hal: var(--hv-claude); --hv-think: var(--hv-claude); }
+.hv-ring.done { opacity: 0; transition: opacity .4s; animation: none; }
+@keyframes hv-breathe { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes hv-talk { from { opacity: .55; } to { opacity: 1; } }
+.hv-card { position: fixed; z-index: 9999; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(460px, calc(100vw - 32px)); background: #1c1c1e; color: #f5f5f7; border-radius: 26px; padding: 16px 18px 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 10px; font-size: 15px; animation: hv-in .22s cubic-bezier(.2, 1.3, .4, 1); }
+@keyframes hv-in { from { transform: translate(-50%, 24px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+.hv-top { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.hv-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--hv-red); animation: hv-breathe 1s infinite; }
+.hv-card.think .hv-dot, .hv-card.wait .hv-dot { background: var(--hv-think); }
+.hv-card.speak .hv-dot, .hv-card.done .hv-dot { background: var(--hv-hal); animation: none; }
+.hv-time { color: var(--hv-red); font-variant-numeric: tabular-nums; font-weight: 600; }
+.hv-x { border: 0; background: rgba(255, 255, 255, .1); color: #fff; width: 26px; height: 26px; border-radius: 50%; font-size: 18px; line-height: 1; cursor: pointer; }
+.hv-wave { width: 100%; height: 56px; display: block; }
+.hv-eye { display: grid; place-items: center; height: 56px; }
+.hv-eye .hal-eye { width: 44px; height: 44px; }
+.hv-eye.think .hal-eye, .hv-eye.wait .hal-eye { animation: hal-pulse .8s ease-in-out infinite; }
+.hv-eye.speak .hal-eye { animation: hal-pulse .45s ease-in-out infinite; }
+.hv-eye.claude .hal-eye { filter: hue-rotate(40deg) saturate(1.2); }
+.hv-hint { color: #a1a1a6; font-size: 13px; line-height: 1.4; }
+.hv-heard { color: #d1d1d6; font-style: italic; line-height: 1.4; }
+.hv-reply { line-height: 1.45; max-height: 30vh; overflow: auto; }
+.hv-reply.claude { color: #f2dca0; }
+.hv-actions { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin-top: 2px; }
+.hv-actions .hv-opt:last-child { justify-self: end; }
+.hv-opt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #c7c7cc; cursor: pointer; user-select: none; }
+.hv-big { width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; background: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.hv-big span { width: 44px; height: 44px; border-radius: 50%; background: var(--hv-red); transition: all .2s; }
+.hv-big.listen span { width: 22px; height: 22px; border-radius: 5px; }
+.hv-big.think, .hv-big.wait { opacity: .5; pointer-events: none; }
+.hal-ico.claude-mode.on { background: #d9a441; color: #1c1c1e; }
+@media (max-width: 560px) { .hv-card { bottom: 76px; } }

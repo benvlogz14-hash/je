@@ -1,0 +1,200 @@
+// Talk to HAL out loud (Dec 21, Ryan: "click record, a red box around the whole screen like the iPhone voice memo,
+// I say it, he responds out loud, brings me to that page, and we talk back and forth").
+//
+// Press the red record button by HAL's eye (or Ctrl+Shift+Space): a red ring glows around the whole screen and a
+// voice-memo card shows the time and your voice as moving bars. Stop talking and it stops by itself (about a second of
+// quiet), the free speech-to-text on this PC writes it down, HAL does it (pages open at once; his instant commands
+// need no AI), answers out loud, then listens again so you can go back and forth. Esc or × ends it; click the card
+// while he talks to cut in. With Claude switched on, what you say goes to Claude instead and Claude's answer is read
+// out the same way; "talk it over with Claude" has HAL and Claude discuss it out loud.
+import { html, useState, useEffect, useRef, navigate, toast } from '../lib/ui.js';
+import { api } from '../lib/api.js';
+import { play } from '../lib/sound.js';
+
+const PREF = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const SAVE = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
+
+/** Pick HAL's voice once: a low English voice from the PC's own voices. */
+function voice() {
+  const vs = window.speechSynthesis?.getVoices?.() || [];
+  return vs.find((v) => /david|guy|mark|daniel|george|ryan|male/i.test(v.name) && /^en/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
+}
+/** Say it out loud, sentence by sentence (long single utterances get cut off in Chromium). Resolves when he's done. */
+export function sayAloud(text, { who = 'hal' } = {}) {
+  const s = window.speechSynthesis; if (!s || !text) return Promise.resolve();
+  let t = String(text).replace(/https?:\/\/\S+/g, '').replace(/[*_#`>|]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length > 520) t = `${t.slice(0, 500).replace(/[^.!?]*$/, '')} The rest is on screen.`;
+  const parts = t.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [t];
+  s.cancel();
+  return new Promise((done) => {
+    // Some PCs have no voices or never fire "end": carry on after about as long as the words take to say.
+    let over = false; const resolve = () => { if (!over) { over = true; clearTimeout(guard); done(); } };
+    const guard = setTimeout(() => { s.cancel(); resolve(); }, 2500 + t.length * 75);
+    let i = 0; const v = voice();
+    const next = () => {
+      if (i >= parts.length) return resolve();
+      const u = new SpeechSynthesisUtterance(parts[i++].trim());
+      u.voice = who === 'claude' ? ((s.getVoices() || []).find((x) => /zira|aria|jenny|samantha|female/i.test(x.name) && /^en/i.test(x.lang)) || v) : v;
+      u.rate = who === 'claude' ? 1.05 : 1.02; u.pitch = who === 'claude' ? 1 : 0.82;
+      u.onend = next; u.onerror = () => resolve();
+      s.speak(u);
+    };
+    next();
+  });
+}
+
+const fmt = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+/**
+ * The voice session. phase: listen → think → (wait for Claude) → speak → listen again (Keep talking) or done.
+ * `context` is what HAL sees of the page (route, open clip).
+ */
+export function VoiceMode({ context, onClose, onSent }) {
+  const [phase, setPhase] = useState('listen');
+  const [heard, setHeard] = useState(''); const [reply, setReply] = useState(''); const [who, setWho] = useState('hal');
+  const [elapsed, setElapsed] = useState(0);
+  const [keep, setKeep] = useState(() => PREF('eu.halKeepTalking', true));
+  const [toClaude, setToClaude] = useState(() => PREF('eu.halToClaude', false));
+  const canvas = useRef(null); const rt = useRef({}); const alive = useRef(true);
+  const keepRef = useRef(keep); keepRef.current = keep; const claudeRef = useRef(toClaude); claudeRef.current = toClaude;
+
+  const cleanupMic = () => {
+    const r = rt.current; cancelAnimationFrame(r.raf); clearInterval(r.tick);
+    try { if (r.rec && r.rec.state !== 'inactive') r.rec.stop(); } catch { /* stopped */ }
+    r.stream?.getTracks().forEach((t) => t.stop()); try { r.src?.disconnect(); } catch { /* gone */ }
+    rt.current = { ...r, stream: null, rec: null, src: null };
+  };
+  const end = () => { alive.current = false; cleanupMic(); try { rt.current.ac?.close(); } catch { /* closed */ } window.speechSynthesis?.cancel(); rt.current.off?.(); onClose(); };
+
+  // Speak a list of replies in order, then listen again when Keep talking is on.
+  const speakAll = async (items) => {
+    for (const it of items) {
+      if (!alive.current) return;
+      setWho(it.who); setReply(it.text); setPhase('speak');
+      await sayAloud(it.text, { who: it.who });
+    }
+    if (!alive.current) return;
+    if (keepRef.current) listen(); else { setPhase('done'); setTimeout(() => alive.current && end(), 2500); }
+  };
+
+  // After a message to Claude (or a HAL + Claude talk), read out what arrives in HAL's chat, in order. Once Claude
+  // has spoken and nothing new comes for ~6 s (HAL's closing line or his answer to Claude's "@hal" come within that),
+  // it listens again. Gives up after 4 minutes (the answer stays in HAL's chat).
+  const awaitReplies = (since) => {
+    setPhase('wait'); setWho('claude'); setReply('');
+    const seen = new Set(); const queue = []; let running = false, gotClaude = false, lastAt = Date.now(), done = false;
+    const finish = () => { if (done) return; done = true; stopAll(); if (!alive.current) return; if (keepRef.current) listen(); else { setPhase('done'); setTimeout(() => alive.current && end(), 2500); } };
+    const run = async () => {
+      running = true;
+      while (queue.length && alive.current) {
+        const m = queue.shift(); if (m.who === 'claude') gotClaude = true; if (m.navigate) navigate(m.navigate);
+        setWho(m.who === 'claude' ? 'claude' : 'hal'); setReply(m.text); setPhase('speak');
+        await sayAloud(m.text, { who: m.who === 'claude' ? 'claude' : 'hal' });
+      }
+      running = false;
+      if (!alive.current || done) return;
+      if (gotClaude) setTimeout(() => { if (!running && !queue.length && Date.now() - lastAt > 5500) finish(); }, 6000);
+      else setPhase('wait');
+    };
+    const check = async () => {
+      if (!alive.current || done) return;
+      let list = []; try { list = await api.get('/api/hal/history'); } catch { return; }
+      const fresh = list.filter((m) => !seen.has(m.id) && (m.who === 'claude' || m.who === 'hal') && new Date(m.createdAt).getTime() >= since - 500 && m.text && !m.toHal);
+      if (!fresh.length) return;
+      for (const m of fresh) { seen.add(m.id); queue.push(m); }
+      lastAt = Date.now(); if (!running) run();
+    };
+    const off = api.on('hal', () => { check(); });
+    const poll = setInterval(check, 2000);
+    const stopAt = setTimeout(() => { if (!alive.current || done) return; done = true; stopAll(); setReply("Claude is taking a while. The answer will be in HAL's chat."); setPhase('done'); }, 240000);
+    const stopAll = () => { off(); clearInterval(poll); clearTimeout(stopAt); };
+    rt.current.off = stopAll;
+  };
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+
+  const send = async (text) => {
+    setPhase('think'); setHeard(text);
+    const since = Date.now();
+    try {
+      const r = await api.post('/api/hal/chat', { text, context: { ...context, voice: true, toClaude: claudeRef.current } });
+      onSent?.();
+      if (!alive.current) return;
+      if (r.navigate) navigate(r.navigate);
+      if (r.claude && !r.text) return awaitReplies(since);
+      play('receive');
+      await speakAll([{ who: 'hal', text: r.text || 'Done.' }]);
+    } catch (e) { setReply(e.message); setWho('hal'); setPhase('done'); }
+  };
+
+  const listen = async () => {
+    cleanupMic(); setHeard(''); setPhase('listen'); setElapsed(0);
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch { toast('Euclidean needs your microphone to hear you. Allow it in Windows Settings → Privacy → Microphone.', { kind: 'warn' }); return end(); }
+    if (!alive.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+    // One audio context for the whole session, made on the first press (a context made later, without a click, can
+    // start "suspended" and hear nothing).
+    const ac = rt.current.ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {});
+    const src = ac.createMediaStreamSource(stream);
+    const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const rec = new MediaRecorder(stream); const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const started = Date.now(); let floor = 0, samples = 0, spoke = false, lastLoud = 0, bars = [];
+    rec.onstop = async () => {
+      const got = spoke; cleanupMic();
+      if (!alive.current) return;
+      if (!got) { setReply(phaseRef.current === 'listen' && keepRef.current ? "I didn't hear anything. Press record when you want me." : ''); setPhase('done'); setTimeout(() => alive.current && end(), 1800); return; }
+      setPhase('think'); setHeard('…');
+      try {
+        const file = new File(chunks, 'hal.webm', { type: rec.mimeType || 'audio/webm' });
+        const res = await api.upload('/api/hal/listen', [file], {});
+        const text = String(res.text || '').trim();
+        if (!text || text.length < 2) { setReply("I didn't catch that. Say it again."); setWho('hal'); return keepRef.current ? speakAll([{ who: 'hal', text: "I didn't catch that." }]) : setPhase('done'); }
+        if (/^(?:stop|that'?s all|that is all|thanks hal|thank you hal|goodbye|bye|never mind|nevermind|we'?re done|done)\.?$/i.test(text)) { await sayAloud('Standing by.'); return end(); }
+        send(text);
+      } catch (e) { setReply(e.message); setPhase('done'); }
+    };
+    rt.current = { ...rt.current, stream, ac, src, rec, stop: () => rec.state !== 'inactive' && rec.stop() };
+    rec.start(200); play('tap');
+    const buf = new Float32Array(an.fftSize);
+    const loop = () => {
+      an.getFloatTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length); const now = Date.now();
+      // The room's own level from the first 0.3 s (the quietest moment, in case you start talking straight away);
+      // speech is anything well above it, capped so a noisy room or an instant start still counts.
+      if (now - started < 300) { floor = samples ? Math.min(floor, rms) : rms; samples++; } else {
+        const base = samples ? floor : 0.005; const thr = Math.min(0.045, Math.max(0.015, base * 2.6));
+        if (rms > thr) { spoke = true; lastLoud = now; }
+        // stop on ~1 s of quiet after speaking; give up after 8 s of nothing; never longer than 45 s
+        if ((spoke && now - lastLoud > 1000) || (!spoke && now - started > 8000) || now - started > 45000) { rec.state !== 'inactive' && rec.stop(); return; }
+      }
+      bars.push(Math.min(1, rms * 9)); if (bars.length > 70) bars = bars.slice(-70);
+      const cv = canvas.current; if (cv) {
+        const g = cv.getContext('2d'); const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+        const red = getComputedStyle(document.documentElement).getPropertyValue('--hv-red').trim() || '#ff3b30';
+        bars.forEach((v, i) => { const h = Math.max(3, v * H * 0.92); const x = W - (bars.length - i) * (W / 70); g.fillStyle = red; g.globalAlpha = 0.35 + 0.65 * (i / bars.length); g.fillRect(x, (H - h) / 2, W / 70 - 2, h); });
+        g.globalAlpha = 1;
+      }
+      rt.current.raf = requestAnimationFrame(loop);
+    };
+    rt.current.raf = requestAnimationFrame(loop);
+    rt.current.tick = setInterval(() => setElapsed(Date.now() - started), 250);
+  };
+
+  useEffect(() => { alive.current = true; listen(); const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } }; window.addEventListener('keydown', k, true); return () => { window.removeEventListener('keydown', k, true); alive.current = false; cleanupMic(); window.speechSynthesis?.cancel(); rt.current.off?.(); }; }, []);
+
+  const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { window.speechSynthesis?.cancel(); listen(); } };
+  const label = { listen: 'Listening', think: 'Thinking', wait: 'Claude is working on it', speak: who === 'claude' ? 'Claude' : 'HAL', done: 'HAL' }[phase];
+  return html`<div class=${'hv-ring ' + phase + (who === 'claude' && (phase === 'speak' || phase === 'wait') ? ' claude' : '')} aria-hidden="true" />
+    <div class=${'hv-card ' + phase} role="dialog" aria-label="Talking to HAL">
+      <div class="hv-top"><span class="hv-dot" /><b class="grow">${label}</b>${phase === 'listen' ? html`<span class="hv-time tnum">${fmt(elapsed)}</span>` : null}<button type="button" class="hv-x" title="Stop talking (Esc)" onClick=${end}>×</button></div>
+      ${phase === 'listen' ? html`<canvas ref=${canvas} class="hv-wave" width="560" height="84" />` : html`<div class=${'hv-eye ' + phase + (who === 'claude' ? ' claude' : '')}><span class="hal-eye" /></div>`}
+      ${heard && heard !== '…' ? html`<div class="hv-heard">“${heard}”</div>` : phase === 'listen' ? html`<div class="hv-hint">Say it: "go to Finance", "Stringer paid 1000", "remind me at 3 to call Ben", "talk it over with Claude: …". Stop talking and I'll go.</div>` : null}
+      ${reply && phase !== 'listen' ? html`<div class=${'hv-reply' + (who === 'claude' ? ' claude' : '')}>${reply}</div>` : null}
+      <div class="hv-actions">
+        <label class="hv-opt"><input type="checkbox" checked=${keep} onChange=${(e) => { setKeep(e.target.checked); SAVE('eu.halKeepTalking', e.target.checked); }} /> Keep talking</label>
+        <button type="button" class=${'hv-big ' + phase} title=${phase === 'listen' ? 'Done talking' : 'Talk again'} onClick=${tap}><span /></button>
+        <label class="hv-opt" title="Everything you say goes to Claude instead of HAL"><input type="checkbox" checked=${toClaude} onChange=${(e) => { setToClaude(e.target.checked); SAVE('eu.halToClaude', e.target.checked); }} /> To Claude</label>
+      </div>
+    </div>`;
+}

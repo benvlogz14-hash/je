@@ -50,18 +50,60 @@ async function askFromBot(bot, question, { runId = null } = {}) {
   return { queued: true, id: msg.id };
 }
 
+// ------------------------------------------------------------------ Claude Code (the Claude tab) in HAL's chat, both ways
+const tabReady = () => { try { const st = require('../claude/terminal').status(); return st.installed && st.login !== 'needed'; } catch { return false; } };
+const HAND = /(?:^|\n)\s*@hal\b[:,]?\s*([^\n]+(?:\n(?!\s*@)[^\n]+)*)\s*$/i;
+/**
+ * Send one message to Claude Code from HAL's chat and post its answer here. Claude sees the recent chat (HAL's lines
+ * too), and when its answer ends with "@hal <job>", HAL does it and his answer goes back to Claude, who gets the last
+ * word: one round trip per message, so the two never loop.
+ */
+async function viaTab(text, askId = null, actor = 'ryan', hops = 0) {
+  const tab = require('../claude/terminal');
+  const prompt = `${text}\n\n[HAL's chat so far, newest last]\n${recent(10)}`;
+  let out = '';
+  try { out = await tab.ask(prompt); } catch (e) { out = ''; }
+  if (askId) ctx.store.update('halMessages', askId, { answered: true });
+  const answer = String(out || '').trim();
+  const m = HAND.exec(answer);
+  const shown = m ? answer.slice(0, m.index).trim() : answer;
+  post({ who: 'claude', text: shown || (m ? 'Handing this to HAL.' : "I couldn't answer that here. Open the Claude tab to see what happened."), by: 'Claude (Claude tab)', speak: true });
+  if (shown) learnFromChat(shown, 'Claude').catch(() => {});
+  if (m && hops < 1) {
+    const job = m[1].trim().slice(0, 2000);
+    post({ who: 'claude', text: `@hal ${job}`, by: 'Claude (Claude tab)', toHal: true });
+    let r;
+    try { r = await require('./index').handle(job, { history: ctx.store.all('halMessages').slice(-10), actor: 'claude' }); } catch (e) { r = { text: `I couldn't do that: ${e.message}` }; }
+    post({ who: 'hal', text: r.text || 'Done.', by: 'HAL', forClaude: true, navigate: r.navigate || null, confirm: r.confirm || null, speak: true });
+    await viaTab(`HAL answered your request ("${job.slice(0, 200)}"): ${String(r.text || 'Done.').slice(0, 1500)}\nTell Ryan in a sentence or two where that leaves things. Don't hand HAL anything else this turn.`, null, 'hal', hops + 1);
+  }
+  return shown;
+}
+
+/** "HAL, talk it over with Claude: ..." HAL gives his take, Claude answers him, HAL closes. All posted in HAL's chat. */
+async function duo(topic, actor = 'ryan') {
+  const t = String(topic || '').trim().slice(0, 2000); if (!t) throw new Error('Talk over what?');
+  const { think, PERSONA } = require('./brain');
+  let mine = '';
+  try { mine = (await think({ system: `${PERSONA}\nYou're about to talk something over with Claude in front of Ryan. Give your own take in 2-4 sentences, then one question for Claude. Plain words.`, prompt: `Ryan wants the two of you to talk this over: ${t}\n\nRecent chat:\n${recent(8)}`, maxTokens: 300 })).text; } catch { mine = `Ryan wants us to talk this over: ${t}. What's your read, Claude?`; }
+  post({ who: 'hal', text: mine, by: 'HAL', toClaudeDuo: true, speak: true });
+  if (!tabReady()) { post({ who: 'hal', text: "Claude isn't set up on this PC yet (Claude tab → Install Claude Code, then Sign in), so it's just me for now.", by: 'HAL' }); return { text: null }; }
+  const reply = await viaTab(`(HAL, in HAL's chat, with Ryan watching) Ryan asked HAL and you to talk this over: ${t}\n\nHAL said: ${mine}\n\nAnswer HAL directly (use Euclidean's tools if facts are needed), agree or push back, and end with what you'd recommend Ryan does.`, null, 'hal', 1);
+  try {
+    const close = (await think({ system: `${PERSONA}\nClose a short back-and-forth with Claude in front of Ryan: one or two sentences, agree or disagree with Claude's last point and say the next step. No questions.`, prompt: `Topic: ${t}\nYou said: ${mine}\nClaude said: ${reply}`, maxTokens: 200 })).text;
+    if (close) post({ who: 'hal', text: close, by: 'HAL', speak: true });
+  } catch { /* Claude had the last word */ }
+  return { text: null };
+}
+
 /** Ryan (in HAL's panel) asks Claude. Returns HAL's reply for the panel. */
 async function ask(question, actor = 'ryan') {
   const ask = post({ who: 'you', text: `@claude ${question}`, by: actor, toClaude: true, answered: false });
   // Claude Code on this PC (the Claude tab) answers with Euclidean's own tools; the reply lands here and in that tab.
   const tab = require('../claude/terminal');
-  if (tab.status().installed && tab.status().login !== 'needed') {
-    tab.ask(`(Ryan, from HAL's chat) ${question}`).then((text) => {
-      ctx.store.update('halMessages', ask.id, { answered: true });
-      post({ who: 'claude', text: text || "I couldn't answer that here. Open the Claude tab to see what happened.", by: 'Claude (Claude tab)' });
-      if (text) learnFromChat(text, 'Claude').catch(() => {});
-    }).catch(() => {});
-    return { text: 'Asked Claude. The answer shows up here, and the whole conversation is in the Claude tab.', by: 'HAL' };
+  if (tabReady()) {
+    viaTab(`(${actor === 'hal' ? 'HAL' : 'Ryan'}, from HAL's chat) ${question}`, ask.id, actor).catch(() => {});
+    return { text: null, waiting: true, by: 'HAL' };
   }
   const bridge = require('../integrations/bridge');
   const loggedIn = !!(ctx.store.settings._bridgeLoggedIn || {}).claude;
@@ -127,4 +169,4 @@ async function learnFromChat(text, who = 'Ryan') {
   return out;
 }
 
-module.exports = { forClaude, ask, askFromBot, inbox, reply, learnFromChat, recent };
+module.exports = { forClaude, ask, askFromBot, inbox, reply, learnFromChat, recent, viaTab, duo, tabReady };

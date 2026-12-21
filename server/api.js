@@ -136,10 +136,19 @@ r.post('/api/hal/chat', async (req, b) => {
   const claude = require('./hal/claude');
   const fromClaude = String(req.headers['x-euclidean-via'] || '').startsWith('claude');
   // "@claude ..." in HAL's panel goes to Claude (its reply lands in this chat), not to HAL.
-  const q = !fromClaude && claude.forClaude(text);
+  // "Talk it over with Claude": HAL gives his take, Claude answers him, HAL closes (all in this chat, as it happens).
+  const duo = !fromClaude && /\b(?:talk (?:it|this|that) (?:over|through) with claude|(?:you|hal) and claude (?:discuss|talk|figure|work)|discuss (?:it |this |that )?with claude|get claude(?:'s take| in on (?:it|this))|what (?:do|would) you and claude think)\b/i.exec(text);
+  if (duo) {
+    ctx.store.insert('halMessages', { who: 'you', text, by: actorOf(req), context: b.context || null }); events.publish('hal', {});
+    const topic = text.replace(duo[0], '').replace(/^[\s,:.-]+|[\s,:.-]+$/g, '') || text;
+    claude.duo(topic, actorOf(req)).catch(() => {});
+    return { text: '', claude: true, duo: true };
+  }
+  // Claude mode in HAL's panel: every message goes to Claude until it's switched off.
+  const q = !fromClaude && (claude.forClaude(text) || (b.context?.toClaude ? text : null));
   if (q) {
     const r = await claude.ask(q, actorOf(req));
-    if (!r.text) return { text: '', id: r.posted, claude: true };
+    if (!r.text) return { text: '', id: r.posted, claude: true, waiting: !!r.waiting };
     const m = ctx.store.insert('halMessages', { who: 'hal', text: r.text, by: 'HAL' }); events.publish('hal', { id: m.id });
     return { text: r.text, id: m.id, claude: 'queued' };
   }
@@ -147,7 +156,7 @@ r.post('/api/hal/chat', async (req, b) => {
   ctx.store.insert('halMessages', fromClaude ? { who: 'claude', text, by: 'Claude (the Claude app)' } : { who: 'you', text, by: actorOf(req), context: b.context || null });
   claude.learnFromChat(text, fromClaude ? 'Claude' : (actorOf(req)[0] || 'R').toUpperCase() + actorOf(req).slice(1)).catch(() => {}); // HAL keeps what's worth keeping
   const res = await require('./hal').handle(text, { history, context: b.context || {}, actor: actorOf(req) });
-  const saved = ctx.store.insert('halMessages', { who: 'hal', text: res.text || '', by: res.by || null, draft: res.draft || null, gmail: res.gmail || null, confirm: res.confirm || null, navigate: res.navigate || null });
+  const saved = ctx.store.insert('halMessages', { who: 'hal', text: res.text || '', by: res.by || (res.quick ? 'instant' : null), draft: res.draft || null, gmail: res.gmail || null, confirm: res.confirm || null, navigate: res.navigate || null, voice: !!b.context?.voice });
   const all = ctx.store.all('halMessages'); for (const m of all.slice(0, Math.max(0, all.length - HAL_KEEP))) ctx.store.remove('halMessages', m.id);
   events.publish('hal', { id: saved.id });
   return { ...res, id: saved.id };
@@ -173,7 +182,7 @@ r.post('/api/hal/listen', async (req) => {
     await require('./video/ffmpeg').extractWav(f.path, wav);
     const info = await require('./video/ffmpeg').probe(wav).catch(() => ({ duration: 10 }));
     const id = `hal${Date.now()}`;
-    const t = await require('./video/intelligence').transcribe({ id, path: wav, workDir: dir, info: { duration: info.duration || 10 }, clientId: null });
+    const t = await require('./video/intelligence').transcribe({ id, path: wav, workDir: dir, info: { duration: info.duration || 10 }, clientId: null }, { fast: true }); // greedy: about twice as quick for a spoken command
     for (const x of fs.readdirSync(dir).filter((n) => n.startsWith(id))) { try { fs.unlinkSync(path.join(dir, x)); } catch { /* temp */ } }
     return { text: String(t.text || '').replace(/\[(?:BLANK_AUDIO|MUSIC|NOISE)[^\]]*\]/gi, '').replace(/\s+/g, ' ').trim() };
   } catch (e) {

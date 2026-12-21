@@ -40,6 +40,28 @@ function folder() {
 function workDir() { const d = path.join(paths.root, 'claude'); fs.mkdirSync(d, { recursive: true }); return d; }
 
 /** Euclidean's connector, as an MCP config file for Claude Code. */
+// Which tools Claude may use without asking. Every Euclidean tool is listed by its own name as well as by the server
+// name and a wildcard: some Claude Code versions only honour one of these forms in -p mode, and a tool missing from the
+// list is refused with "this chat doesn't have permission" (Ryan's screenshot, Dec 21: money and find_features blocked).
+// The engine itself still refuses anything that sends, posts or deletes without the person's OK (send_or_publish).
+function euclideanTools() {
+  try {
+    const src = fs.readFileSync(require('../setup/claude-connect').SCRIPT || path.join(__dirname, '..', '..', 'mcp', 'euclidean-mcp.js'), 'utf8');
+    return [...new Set([...src.matchAll(/\{ name: '([a-z_]+)', description:/g)].map((m) => `mcp__euclidean__${m[1]}`))];
+  } catch { return []; }
+}
+function allowList(mode) {
+  const out = ['mcp__euclidean', 'mcp__euclidean__*', ...euclideanTools(), 'Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'TodoWrite', 'Task'];
+  if (mode === 'full') out.push('Bash', 'Edit', 'Write', 'NotebookEdit');
+  return out;
+}
+/** The same list as a settings file (permissions.allow), the other way Claude Code reads what it may use. */
+function settingsFile(allowed) {
+  const file = path.join(workDir(), 'euclidean-settings.json');
+  try { fs.writeFileSync(file, JSON.stringify({ permissions: { allow: allowed } }, null, 1)); } catch { /* best effort */ }
+  return file;
+}
+
 function mcpConfig() {
   const e = require('../setup/claude-connect').entry();
   const file = path.join(workDir(), 'euclidean-mcp.json');
@@ -52,14 +74,15 @@ function cleanEnv(extra = {}) { const env = { ...process.env, ...extra }; delete
 
 function ffmpegPath() { try { return require('../video/ffmpeg').bin('ffmpeg'); } catch { return 'ffmpeg'; } }
 
-function systemNote(mode) {
+function systemNote(mode, fromHal = false) {
   return [
-    "You're Claude, working with the founders of Euclidean Media (Ryan Rosario and Ben Gingold, a short-form video agency for creators and political campaigns) from the Claude tab inside their Euclidean app. They talk to you here instead of using the app's pages, so you are their way of running it.",
+    "You're Claude, working with the founders of Euclidean Media (Ryan Rosario and Ben Gingold, a full-service media agency for creators, businesses and political campaigns) from the Claude tab inside their Euclidean app. They talk to you here instead of using the app's pages, so you are their way of running it.",
     "Euclidean's connector is attached (tools named mcp__euclidean__*). The app is first a place to run the business: today (how things stand), client (one client's details, money, history and notes; it also logs a line), money (the agency's finances), reminder (an alarm that rings out loud in the app), team_chat (Ryan and Ben's chat), notes (the notebooks), post_video (schedule a video to any platform, ask first). Then the video tools: footage, clips and captions, Studio, Quick cut, the ad machine, leads, outreach, the Data tab, documents, HAL and the bots. find_features finds any feature; look reads, use_feature does it. Read before you change, and say what you did.",
     "Anything that sends, approves, posts, calls or deletes: tell them exactly what will happen and wait for their yes in this chat, then use send_or_publish with their words. Political emails are always sent by a person. You don't need reply_in_hal here: this chat is already saved in Euclidean.",
     mode === 'full'
       ? `Full access is on: you can run commands and edit files on this PC in ${folder()}. FFmpeg is at "${ffmpegPath()}" for any video or audio work. Never delete their footage or exports without asking.`
       : "You're in Euclidean mode: the app's tools, reading files and the web. If a job needs running commands or editing files on this PC (for example cutting a video with FFmpeg yourself), say they can switch on Full access at the top of the chat.",
+    ...(fromHal ? ["This chat is HAL's chat: Ryan and HAL (the app's own assistant, a dry, precise voice) talk to you from the panel in the corner of every page, often by voice, and your answer is shown there and may be read out loud, so keep it short and speakable (no tables). HAL can do things in the app too: to hand HAL a job or ask him something, end your reply with a line that starts \"@hal \" and what you want; he answers in the same chat and you'll get his answer back."] : []),
     "When they attach files, the paths are in their message. Write plainly and briefly, no jargon, like talking to a busy founder. Show links and file paths in full so they can click them.",
   ].join('\n\n');
 }
@@ -144,10 +167,9 @@ function send(chatId, { text, files = [], by = 'you' } = {}) {
 function start(chatId, msg) {
   const c = chat(chatId);
   const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}`;
-  const allowed = ['mcp__euclidean', 'Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'TodoWrite', 'Task'];
-  if (c.mode === 'full') allowed.push('Bash', 'Edit', 'Write', 'NotebookEdit');
+  const allowed = allowList(c.mode);
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcpConfig(),
-    '--append-system-prompt', systemNote(c.mode), '--allowedTools', allowed.join(',')];
+    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, c.title === HAL_CHAT), '--allowedTools', allowed.join(',')];
   if (c.mode === 'full') args.push('--permission-mode', 'acceptEdits', '--add-dir', folder());
   const model = ctx.setting('claude.model', ''); if (model) args.push('--model', model);
   if (c.sessionId) args.push('--resume', c.sessionId);
@@ -236,7 +258,8 @@ function stop(chatId) {
 function unqueue(msgId) { const m = ctx.store.get(MSGS, msgId); if (m?.queued) ctx.store.remove(MSGS, m.id); events.publish('claude', { chatId: m?.chatId, kind: 'chats' }); return { ok: true }; }
 
 /** Ask and wait for Claude's answer (HAL's "@claude ..."): goes into the "From HAL's chat" chat in the Claude tab. */
-function ask(text, { title = "From HAL's chat", by = 'HAL' } = {}) {
+const HAL_CHAT = "From HAL's chat";
+function ask(text, { title = HAL_CHAT, by = 'HAL' } = {}) {
   let c = ctx.store.find(CHATS, (x) => x.title === title) || create({ title });
   c = chat(c.id);
   return new Promise((resolve) => {

@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { play } from '../lib/sound.js';
 import { openArcade, halMood, moodWord } from './arcade.js';
+import { VoiceMode, sayAloud } from './halvoice.js';
 
 const PREF = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const SAVE = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } };
@@ -17,14 +18,7 @@ function Rich({ text }) {
 }
 
 /** Read a reply out loud (Windows' own voices), without the links. */
-function speak(text) {
-  try {
-    const s = window.speechSynthesis; if (!s) return; s.cancel();
-    const u = new SpeechSynthesisUtterance(String(text).replace(/https?:\/\/\S+/g, '').slice(0, 600));
-    const vs = s.getVoices(); u.voice = vs.find((v) => /david|guy|mark|daniel|george|male/i.test(v.name) && /^en/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
-    u.rate = 1.02; u.pitch = 0.82; s.speak(u);
-  } catch { /* no voices */ }
-}
+function speak(text, who = 'hal') { sayAloud(text, { who }); }
 
 /** What HAL can see of the page you're on: the open clip (Production / Approvals) or prospect. */
 function useContext() {
@@ -64,6 +58,8 @@ export function HalDock() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [rec, setRec] = useState(null);
+  const [talk, setTalk] = useState(false);
+  const [toClaude, setToClaude] = useState(() => PREF('eu.halToClaude', false));
   const { data: history, reload, setData } = useApi('/api/hal/history', ['hal']);
   const { data: status, reload: reStatus } = useApi(open ? '/api/hal/status' : null, []);
   const { data: watch, reload: reWatch } = useApi(open ? '/api/hal/watch' : null, ['hal']);
@@ -71,14 +67,17 @@ export function HalDock() {
   const list = useRef(null); const input = useRef(null);
   const toggle = (v = !open) => { setOpen(v); SAVE('eu.halOpen', v); if (v) { play('open'); setTimeout(() => input.current?.focus(), 60); } };
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [history?.length, open, busy]);
-  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); toggle(); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
+  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); toggle(); } if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === 'Space' || e.key === ' ')) { e.preventDefault(); setTalk((v) => !v); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
+  // Read Claude's answers out loud too when read-aloud is on (they arrive later than HAL's).
+  const heardRef = useRef(null);
+  useEffect(() => { const last = (history || [])[history?.length - 1]; if (!last) return; if (heardRef.current && last.id !== heardRef.current && last.who === 'claude' && voice && !talk) speak(last.text, 'claude'); heardRef.current = last.id; }, [history?.length]);
 
   const send = async (msg = text) => {
     const t = String(msg || '').trim(); if (!t || busy) return;
     setText(''); setBusy(true);
     setData([...(history || []), { id: `tmp${Date.now()}`, who: 'you', text: t }]);
     try {
-      const r = await api.post('/api/hal/chat', { text: t, context: { ...context, mood: halMood() } });
+      const r = await api.post('/api/hal/chat', { text: t, context: { ...context, mood: halMood(), toClaude } });
       if (voice && r.text) speak(r.text);
       if (r.navigate) navigate(r.navigate);
       if (r.arcade) openArcade(r.arcade);
@@ -93,35 +92,20 @@ export function HalDock() {
   const setWatch = (on) => act(() => api.post('/api/hal/watch', { on }), { ok: on ? `HAL reads the web every ${watch?.everyMin || 60} min while the app is open` : 'HAL stopped watching the web', sound: 'tap' }).then(reWatch);
   const setBrain = (b) => act(() => api.post('/api/hal/brain', { brain: b }), { ok: b === 'grok' ? 'HAL is using Grok' : 'HAL is using the local brain on this PC', sound: 'tap' }).then(reStatus);
 
-  // Talk to HAL: click the mic, speak, click again; the free speech-to-text turns it into text and sends it.
-  const mic = async () => {
-    if (rec) { rec.stop(); return; }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const r = new MediaRecorder(stream); const chunks = [];
-      r.ondataavailable = (e) => chunks.push(e.data);
-      r.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop()); setRec(null); setBusy(true);
-        try {
-          const file = new File(chunks, 'hal.webm', { type: r.mimeType || 'audio/webm' });
-          const res = await api.upload('/api/hal/listen', [file], {});
-          setBusy(false);
-          if (res.text) send(res.text); else toast("I didn't catch that. Try again a little closer to the mic.", { kind: 'warn' });
-        } catch (e) { setBusy(false); toast(e.message, { kind: 'warn' }); }
-      };
-      r.start(); setRec(r); play('tap');
-    } catch { toast('Euclidean needs your microphone to hear you. Allow it in Windows Settings → Privacy → Microphone.', { kind: 'warn' }); }
-  };
-
+  // Talk to HAL: the mic opens voice mode (record, he answers out loud, back and forth).
+  const mic = () => setTalk(true);
   const offline = status && ((status.brain === 'local' && !status.local) || (status.brain === 'grok' && !status.grok));
   return html`
     <button type="button" class=${'hal-fab' + (open ? ' on' : '') + (busy ? ' busy' : '')} style=${{ right: `${pos.right}px`, bottom: `${pos.bottom + lift}px` }} title="HAL (Ctrl+Shift+H). Drag to move." aria-label="Open HAL" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onKeyDown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}><span class="hal-eye" /></button>
+    <button type="button" class=${'hal-rec' + (talk ? ' on' : '')} style=${{ right: `${pos.right + 52}px`, bottom: `${pos.bottom + lift + 8}px` }} title="Talk to HAL out loud (Ctrl+Shift+Space)" aria-label="Talk to HAL" onClick=${() => setTalk(!talk)}><span /></button>
+    ${talk ? html`<${VoiceMode} context=${context} onClose=${() => setTalk(false)} onSent=${reload} />` : null}
     ${open ? html`<section class="hal-panel" role="dialog" aria-label="HAL" style=${{ right: `${Math.min(pos.right, Math.max(6, window.innerWidth - 440))}px`, bottom: `${Math.min(pos.bottom + 54, Math.max(10, window.innerHeight - 640))}px` }}>
       <header class="hal-head"><span class="hal-eye sm" /><b class="grow">HAL</b>
         <button type="button" class=${'hal-ico' + (notes ? ' on' : '')} title="HAL's notebook: what Euclidean has learned" onClick=${() => setNotes(!notes)}><${Icon} name="book" size=${15} /></button>
         <button type="button" class="hal-ico" title=${`Play a game with HAL (he's ${moodWord(halMood())})`} onClick=${() => openArcade()}><${Icon} name="gamepad" size=${15} /></button>
         <button type="button" class=${'hal-ico watch' + (watch?.on ? ' on' : '')} title=${watch?.on ? `Watching the web for news and leads every ${watch.everyMin} min${watch.grok ? ', live through your Grok login (JEV link)' : ''}${watch.last?.at ? `. Last look ${new Date(watch.last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}. Click to stop.` : 'Not watching. Click and HAL reads the news and looks for leads through the day.'} onClick=${() => setWatch(!watch?.on)}><${Icon} name="globe" size=${15} /></button>
         <${Seg} value=${status?.brain || 'local'} onChange=${setBrain} options=${[{ value: 'local', label: 'Local' }, { value: 'grok', label: 'Grok' }]} />
+        <button type="button" class=${'hal-ico claude-mode' + (toClaude ? ' on' : '')} title=${toClaude ? 'Claude mode: everything you type or say goes to Claude. Click to talk to HAL again.' : 'Claude mode: send everything to Claude (it answers here)'} onClick=${() => { const v = !toClaude; setToClaude(v); SAVE('eu.halToClaude', v); }}><${Icon} name="sparkle" size=${15} /></button>
         <button type="button" class=${'hal-ico' + (voice ? ' on' : '')} title=${voice ? 'Reading replies out loud' : 'Read replies out loud'} onClick=${() => { const v = !voice; setVoice(v); SAVE('eu.halSpeak', v); if (!v) window.speechSynthesis?.cancel(); }}><${Icon} name=${voice ? 'volume' : 'mute'} size=${15} /></button>
         <button type="button" class="hal-ico" title="Clear the conversation" onClick=${() => act(() => api.del('/api/hal/history'), { ok: 'Cleared', sound: 'tap' }).then(reload)}><${Icon} name="trash" size=${15} /></button>
         <button type="button" class="hal-ico" title="Close" onClick=${() => toggle(false)}><${Icon} name="x" size=${16} /></button></header>
@@ -131,18 +115,18 @@ export function HalDock() {
       <div class="hal-list" ref=${list} style=${notes ? { display: 'none' } : null}>
         ${!(history || []).length ? html`<div class="hal-empty"><span class="hal-eye lg" /><p>Good evening. I read the web for you while the app is open and post new stories and leads here. I can research anyone, draft outreach by the guide (Ben sends it by hand), and drive the app: "re-edit this clip, start at the reveal", "email Siela Bynoe", "what's in the queue".</p></div>` : null}
         ${(history || []).map((m) => html`<div key=${m.id} class=${'hal-msg ' + (m.who === 'hal' ? 'hal' : m.who === 'claude' ? 'hal claude' : m.who === 'bot' ? 'you bot' : 'you') + (m.watch ? ' watch' : '')}>
-          ${m.who === 'bot' ? html`<div class="hal-who you">${m.bot} (bot)${m.toClaude ? ` · to Claude${m.answered ? '' : ' · waiting'}` : ''}</div>` : m.who === 'claude' ? html`<div class="hal-who">Claude${m.by === 'Claude (your login)' ? ' · your login' : ''}${m.forBot ? ` · to ${m.forBot}` : ''}</div>` : m.toClaude ? html`<div class="hal-who you">to Claude${m.answered ? '' : ' · waiting'}</div>` : m.inClaudeApp ? html`<div class="hal-who you">You · in the Claude app</div>` : null}
+          ${m.who === 'bot' ? html`<div class="hal-who you">${m.bot} (bot)${m.toClaude ? ` · to Claude${m.answered ? '' : ' · waiting'}` : ''}</div>` : m.who === 'claude' ? html`<div class="hal-who">Claude${m.by === 'Claude (your login)' ? ' · your login' : ''}${m.forBot ? ` · to ${m.forBot}` : ''}${m.toHal ? ' · to HAL' : ''}</div>` : m.who === 'hal' && (m.forClaude || m.toClaudeDuo) ? html`<div class="hal-who">HAL · to Claude</div>` : m.toClaude ? html`<div class="hal-who you">to Claude${m.answered ? '' : ' · waiting'}</div>` : m.inClaudeApp ? html`<div class="hal-who you">You · in the Claude app</div>` : null}
           <div class="hal-bubble"><${Rich} text=${m.text} /></div>
           ${m.draft ? html`<div class="hal-draft"><pre>${m.draft}</pre><div class="row gap-s"><${Button} size="sm" kind="ghost" icon="paperclip" onClick=${() => { navigator.clipboard?.writeText(m.draft); toast('Copied', { kind: 'success' }); }}>Copy</${Button}>${m.gmail ? html`<${Button} size="sm" kind="ghost" icon="mail" onClick=${() => window.open(m.gmail, '_blank')}>Open in Gmail</${Button}>` : null}</div></div>` : null}
           ${m.confirm ? html`<div class="hal-confirm">${m.confirm.done ? html`<span class="faint">Done</span>` : html`<${Button} size="sm" kind="primary" icon="check" onClick=${() => ok(m)}>Confirm: ${m.confirm.label}</${Button}>`}</div>` : null}
-          ${m.who === 'hal' && m.by ? html`<div class="hal-by">${m.by === 'watch' ? `from my watch · ${new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : m.by === 'guide' ? 'outreach guide' : /ollama/.test(m.by) ? 'local brain' : /xai/.test(m.by) ? 'Grok' : m.by.split(':')[0]}</div>` : null}
+          ${m.who === 'hal' && m.by ? html`<div class="hal-by">${m.by === 'watch' ? `from my watch · ${new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : m.by === 'guide' ? 'outreach guide' : m.by === 'instant' ? 'instant' : /ollama/.test(m.by) ? 'local brain' : /xai/.test(m.by) ? 'Grok' : m.by.split(':')[0]}</div>` : null}
         </div>`)}
         ${busy ? html`<div class="hal-msg hal"><div class="hal-bubble hal-dots"><i /><i /><i /></div></div>` : null}
       </div>
-      <div class="hal-chips">${[["What did you find?", 'what did you find'], ["What's in the news?", "what's in the news today"], ['Best picks', 'who are our best picks'], ['Draft the batch', 'draft the batch for the new prospects'], ['Queue', '/queue']].map(([l, q]) => html`<button type="button" class="chip" onClick=${() => send(q)}>${l}</button>`)}<button type="button" class="chip" title="Start a message to Claude: it answers here" onClick=${() => { setText('@claude '); input.current?.focus(); }}>Ask Claude</button></div>
+      <div class="hal-chips">${[["What did you find?", 'what did you find'], ["What's in the news?", "what's in the news today"], ['Best picks', 'who are our best picks'], ['Draft the batch', 'draft the batch for the new prospects'], ['Queue', '/queue']].map(([l, q]) => html`<button type="button" class="chip" onClick=${() => send(q)}>${l}</button>`)}<button type="button" class="chip" title="Start a message to Claude: it answers here" onClick=${() => { setText('@claude '); input.current?.focus(); }}>Ask Claude</button><button type="button" class="chip" title="HAL gives his take, Claude answers him, HAL closes" onClick=${() => { setText('Talk it over with Claude: '); input.current?.focus(); }}>HAL + Claude</button></div>
       <div class="hal-input">
-        <textarea ref=${input} rows="1" placeholder=${rec ? 'Listening… click the mic again when you are done' : label ? 'Tell HAL what to change in this clip, or ask anything' : 'Ask HAL anything, or tell him what to do'} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button type="button" class=${'hal-ico mic' + (rec ? ' rec' : '')} title=${rec ? 'Stop and send' : 'Talk to HAL'} onClick=${mic}><${Icon} name="mic" size=${17} /></button>
+        <textarea ref=${input} rows="1" placeholder=${toClaude ? 'Talking to Claude (sparkle button switches back to HAL)' : rec ? 'Listening… click the mic again when you are done' : label ? 'Tell HAL what to change in this clip, or ask anything' : 'Ask HAL anything, or tell him what to do'} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        <button type="button" class=${'hal-ico mic' + (rec ? ' rec' : '')} title="Talk out loud (Ctrl+Shift+Space): he answers out loud and listens again" onClick=${mic}><${Icon} name="mic" size=${17} /></button>
         <button type="button" class="hal-ico send" title="Send (Enter)" disabled=${!text.trim() || busy} onClick=${() => send()}><${Icon} name="send" size=${16} /></button>
       </div>
     </section>` : null}`;

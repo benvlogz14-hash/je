@@ -339,6 +339,8 @@ async function handle(text, { history = [], context = {}, actor = 'user' } = {})
       if (needsOk(low)) return { text: `${t.split(/\s/)[0]} needs your OK.`, confirm: ask(t, 'Runs as soon as you press Confirm.', (a) => runCommand(t, a)) };
       return runCommand(t, actor);
     }
+    // Instant commands (no AI): pages, clients, notes, reminders, Team chat, values, payments, undo, yes/no.
+    { const q = await require('./quick').run(t, context, actor); if (q) return q; }
     const onThis = await onClip(low, t, context, actor); if (onThis) return onThis;
     const mem = notebook(low, t, actor); if (mem) return mem;
     const game = arcade(low); if (game) return game;
