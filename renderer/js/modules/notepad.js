@@ -1,78 +1,70 @@
-// The notepad that floats over every page (status bar → Notepad, Ctrl+Shift+N, Home's Quick note): a scratchpad that
-// is always there plus any note from Notes, typed straight in and saved as you type. Drag it by its top bar, resize it
-// from the corner, fold it to its bar; where it sits is remembered (eu.notepad).
-import { html, useState, useEffect, useRef, navigate } from '../lib/ui.js';
+// Sticky notes on the screen (Dec 21, Ryan: "notepads like the old Windows notepad that move around the screen, that we
+// can move and change the colours of, and they look like paper"). Any number of paper notes float over every page:
+// drag one by its top strip, resize it from the corner, pick its paper colour, fold it to its strip, or take it off the
+// screen (it stays in Notes). Each one is a real note (`sticky: true`, `paper`); where it sits is kept per note in
+// eu.stickies. Status bar → Notepad, Ctrl+Shift+N or Home's Notepad makes a new one; Notes → "Stick on screen" puts
+// any note up.
+import { html, useState, useEffect, useRef, useApi, navigate } from '../lib/ui.js';
 import { api } from '../lib/api.js';
-import { Icon } from '../lib/icons.js';
 
-const KEY = 'eu.notepad';
+export const PAPERS = [['yellow', 'Yellow'], ['pink', 'Pink'], ['blue', 'Blue'], ['green', 'Green'], ['purple', 'Lavender'], ['orange', 'Peach'], ['white', 'White']];
+const KEY = 'eu.stickies';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
-const keep = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+const keep = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* full */ } };
 let opener = null;
-/** Open the notepad from anywhere (optionally on a new note with some text). */
+/** New sticky note from anywhere: openNotepad({ body, title, paper }). */
 export function openNotepad(opts = {}) { if (opener) opener(opts); }
 
 export function NotepadDock() {
-  const st = load();
-  const [open, setOpen] = useState(!!st.open);
-  const [pos, setPos] = useState({ x: st.x ?? Math.max(20, innerWidth - 460), y: st.y ?? 90, w: st.w ?? 380, h: st.h ?? 420 });
-  const [fold, setFold] = useState(!!st.fold);
-  const [notes, setNotes] = useState([]);
-  const [cur, setCur] = useState(null); // { id, title, body }
-  const [state, setState] = useState('');
-  const timer = useRef(null); const box = useRef(null);
-
-  const refresh = async (pick) => {
-    const list = (await api.get('/api/notes').catch(() => [])) || [];
-    const arr = Array.isArray(list) ? list : list.notes || [];
-    let pad = arr.find((n) => n.title === 'Scratchpad');
-    if (!pad) pad = await api.post('/api/notes', { title: 'Scratchpad', body: '', pinned: true }).catch(() => null);
-    const all = pad ? [pad, ...arr.filter((n) => n.id !== pad.id)] : arr;
-    setNotes(all.slice(0, 40));
-    const want = pick || st.note;
-    const n = all.find((x) => x.id === want) || pad || all[0];
-    if (n) setCur(await api.get(`/api/notes/${n.id}`).catch(() => n));
+  const { data, reload } = useApi('/api/notes/stickies', ['notes']);
+  const [where, setWhere] = useState(load);
+  const [top, setTop] = useState(null);
+  const place = (id, patch) => setWhere((w) => { const n = { ...w, [id]: { ...(w[id] || {}), ...patch } }; keep(n); return n; });
+  const make = async (o = {}) => {
+    const count = (data || []).length;
+    const n = await api.post('/api/notes', { title: o.title || '', body: o.body || '', sticky: true, paper: o.paper || PAPERS[count % 5][0] });
+    place(n.id, { x: Math.max(16, innerWidth - 330 - (count % 6) * 28), y: 90 + (count % 6) * 28, w: 280, h: 300 });
+    setTop(n.id); reload();
   };
   useEffect(() => {
-    opener = async (o) => {
-      setOpen(true); setFold(false);
-      if (o.new) { const n = await api.post('/api/notes', { title: o.title || 'New note', body: o.body || '' }); await refresh(n.id); }
-      else if (!cur) await refresh();
-    };
-    const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setOpen((o) => !o); } };
+    opener = make;
+    const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); make(); } };
     addEventListener('keydown', k);
     return () => { opener = null; removeEventListener('keydown', k); };
-  }, [cur]);
-  useEffect(() => { if (open && !cur) refresh(); }, [open]);
-  useEffect(() => { keep({ ...pos, open, fold, note: cur?.id }); }, [pos, open, fold, cur?.id]);
+  }, [data?.length]);
+  return html`${(data || []).map((n, i) => html`<${Sticky} key=${n.id} note=${n} at=${where[n.id] || { x: Math.max(16, innerWidth - 330 - i * 28), y: 90 + i * 28, w: 280, h: 300 }} place=${(p) => place(n.id, p)} front=${top === n.id} raise=${() => setTop(n.id)} onNew=${() => make({ paper: n.paper })} reload=${reload} />`)}`;
+}
 
-  const type = (field, v) => {
-    const next = { ...cur, [field]: v }; setCur(next); setState('Saving…');
+function Sticky({ note, at, place, front, raise, onNew, reload }) {
+  const [n, setN] = useState(note); const [colors, setColors] = useState(false); const [saved, setSaved] = useState('');
+  const timer = useRef(null); const box = useRef(null); const pending = useRef({});
+  useEffect(() => { if (!Object.keys(pending.current).length) setN(note); }, [note.updatedAt]);
+  const save = (patch, now = false) => {
+    setN((c) => ({ ...c, ...patch })); Object.assign(pending.current, patch); setSaved('…');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => api.patch(`/api/notes/${next.id}`, { title: next.title, body: next.body }).then(() => setState('Saved')).catch(() => setState('Not saved')), 600);
+    timer.current = setTimeout(() => { const p = pending.current; pending.current = {}; api.patch(`/api/notes/${note.id}`, p).then(() => setSaved('')).catch(() => setSaved('not saved')); }, now ? 0 : 600);
   };
   const drag = (e) => {
-    if (e.target.closest('button,select,input')) return;
-    const sx = e.clientX - pos.x, sy = e.clientY - pos.y;
-    const mv = (ev) => setPos((p) => ({ ...p, x: Math.min(innerWidth - 120, Math.max(0, ev.clientX - sx)), y: Math.min(innerHeight - 40, Math.max(0, ev.clientY - sy)) }));
+    if (e.button !== 0 || e.target.closest('button,input,textarea')) return; raise();
+    const sx = e.clientX - at.x, sy = e.clientY - at.y;
+    const mv = (ev) => place({ x: Math.min(innerWidth - 80, Math.max(0, ev.clientX - sx)), y: Math.min(innerHeight - 36, Math.max(0, ev.clientY - sy)) });
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };
-  const resized = () => { const r = box.current?.getBoundingClientRect(); if (r && !fold) setPos((p) => (Math.abs(p.w - r.width) > 2 || Math.abs(p.h - r.height) > 2 ? { ...p, w: Math.round(r.width), h: Math.round(r.height) } : p)); };
-  const newNote = async () => { const n = await api.post('/api/notes', { title: 'New note', body: '' }); await refresh(n.id); };
-
-  if (!open) return null;
-  return html`<div class=${'npad' + (fold ? ' fold' : '')} ref=${box} style=${{ left: pos.x + 'px', top: pos.y + 'px', width: pos.w + 'px', height: fold ? 'auto' : pos.h + 'px' }} onPointerUp=${resized}>
-    <div class="npad-bar" onPointerDown=${drag}>
-      <${Icon} name="book" size=${14} />
-      <select class="npad-pick" value=${cur?.id || ''} onChange=${(e) => refresh(e.target.value)} aria-label="Which note">${notes.map((n) => html`<option value=${n.id}>${n.title || 'Untitled'}</option>`)}</select>
-      <span class="faint npad-st">${state}</span>
-      <button title="New note" onClick=${newNote}><${Icon} name="plus" size=${14} /></button>
-      <button title="Open in Notes" onClick=${() => navigate(`/notes${cur ? `?note=${cur.id}` : ''}`)}><${Icon} name="external" size=${13} /></button>
-      <button title=${fold ? 'Open' : 'Fold'} onClick=${() => setFold(!fold)}>${fold ? '▢' : '–'}</button>
-      <button title="Close (Ctrl+Shift+N)" onClick=${() => setOpen(false)}>×</button>
+  const resized = () => { const r = box.current?.getBoundingClientRect(); if (r && !at.fold && (Math.abs((at.w || 280) - r.width) > 2 || Math.abs((at.h || 300) - r.height) > 2)) place({ w: Math.round(r.width), h: Math.round(r.height) }); };
+  const off = () => { clearTimeout(timer.current); const p = { ...pending.current, sticky: false }; pending.current = {}; api.patch(`/api/notes/${note.id}`, p).then(reload); };
+  return html`<div ref=${box} class=${'sticky p-' + (n.paper || 'yellow') + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized}>
+    <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
+      <button title="New sticky note" onClick=${onNew}>+</button>
+      <span class="grow sticky-name">${at.fold ? n.title || (n.body || '').split('\n')[0] || 'Note' : ''}</span>
+      <span class="sticky-saved">${saved}</span>
+      <button title="Paper colour" onClick=${() => setColors(!colors)}>●</button>
+      <button title="Open in Notes" onClick=${() => navigate(`/notes?note=${note.id}`)}>↗</button>
+      <button title=${at.fold ? 'Unfold' : 'Fold'} onClick=${() => place({ fold: !at.fold })}>${at.fold ? '▾' : '–'}</button>
+      <button title="Take it off the screen (it stays in Notes)" onClick=${off}>×</button>
     </div>
-    ${fold ? null : cur ? html`<input class="npad-title" value=${cur.title || ''} placeholder="Title" onInput=${(e) => type('title', e.target.value)} />
-      <textarea class="npad-body" value=${cur.body || ''} placeholder="Type anything. It saves as you go, and it's in Notes too." onInput=${(e) => type('body', e.target.value)} />` : html`<div class="pad faint">Opening…</div>`}
+    ${colors ? html`<div class="sticky-colors">${PAPERS.map(([c, label]) => html`<button key=${c} class=${'p-' + c + (n.paper === c ? ' on' : '')} title=${label} aria-label=${label} onClick=${() => { save({ paper: c }, true); setColors(false); }} />`)}</div>` : null}
+    ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title" onInput=${(e) => save({ title: e.target.value })} />
+      <textarea class="sticky-body" value=${n.body || ''} placeholder="Write here…" onInput=${(e) => save({ body: e.target.value })} />`}
   </div>`;
 }

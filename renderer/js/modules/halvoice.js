@@ -20,7 +20,13 @@ function voice() {
   return vs.find((v) => /david|guy|mark|daniel|george|ryan|male/i.test(v.name) && /^en/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
 }
 /** Say it out loud, sentence by sentence (long single utterances get cut off in Chromium). Resolves when he's done. */
+// Only the newest reply ever speaks: Chrome reports a cancelled sentence as finished, so without this an older reply
+// went on to its next sentence over the new one (HAL talking over himself).
+let sayTurn = 0;
+/** Stop talking now, for good (no leftover sentence starts after this). */
+export function shush() { sayTurn++; shush(); }
 export function sayAloud(text, { who = 'hal' } = {}) {
+  const mine = ++sayTurn;
   const s = window.speechSynthesis; if (!s || !text) return Promise.resolve();
   let t = String(text).replace(/https?:\/\/\S+/g, '').replace(/[*_#`>|]/g, '').replace(/\s+/g, ' ').trim();
   if (t.length > 520) t = `${t.slice(0, 500).replace(/[^.!?]*$/, '')} The rest is on screen.`;
@@ -29,14 +35,14 @@ export function sayAloud(text, { who = 'hal' } = {}) {
   return new Promise((done) => {
     // Some PCs have no voices or never fire "end": carry on after about as long as the words take to say.
     let over = false; const resolve = () => { if (!over) { over = true; clearTimeout(guard); done(); } };
-    const guard = setTimeout(() => { s.cancel(); resolve(); }, 2500 + t.length * 75);
+    const guard = setTimeout(() => { if (mine === sayTurn) s.cancel(); resolve(); }, 4000 + t.length * 90);
     let i = 0; const v = voice();
     const next = () => {
-      if (i >= parts.length) return resolve();
+      if (mine !== sayTurn || i >= parts.length) return resolve();
       const u = new SpeechSynthesisUtterance(parts[i++].trim());
       u.voice = who === 'claude' ? ((s.getVoices() || []).find((x) => /zira|aria|jenny|samantha|female/i.test(x.name) && /^en/i.test(x.lang)) || v) : v;
       u.rate = who === 'claude' ? 1.12 : 1.1; u.pitch = who === 'claude' ? 1 : 0.82;
-      u.onend = next; u.onerror = () => resolve();
+      u.onend = () => (mine === sayTurn ? next() : resolve()); u.onerror = () => resolve();
       s.speak(u);
     };
     next();
@@ -73,27 +79,37 @@ export function VoiceMode({ context, onClose, onSent }) {
     r.stream?.getTracks().forEach((t) => t.stop()); try { r.src?.disconnect(); } catch { /* gone */ }
     rt.current = { ...r, stream: null, rec: null, src: null };
   };
-  const end = () => { alive.current = false; cleanupMic(); try { rt.current.ac?.close(); } catch { /* closed */ } window.speechSynthesis?.cancel(); rt.current.off?.(); onClose(); };
+  const end = () => { alive.current = false; cleanupMic(); try { rt.current.ac?.close(); } catch { /* closed */ } shush(); rt.current.off?.(); onClose(); };
 
   // Cut in: while HAL (or Claude) talks, the mic keeps an ear open. Talk over him for about 2 seconds and he stops
-  // and listens. His own voice coming back through the speakers is measured first (0.6 s) so it doesn't count.
+  // and listens. Background noise and his own voice coming back through the speakers never count.
   const barge = async () => {
     rt.current.bargeStop?.();
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return; }
     const ac = rt.current.ac;
     if (!alive.current || phaseRef.current !== 'speak' || !ac) { stream.getTracks().forEach((t) => t.stop()); return; }
     const src = ac.createMediaStreamSource(stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
-    const buf = new Float32Array(an.fftSize); const t0 = performance.now(); let prev = t0, sum = 0, n = 0, loud = 0, quiet = 0, raf = 0;
+    // Only steady talking counts (Dec 21, Ryan: "way too sensitive ... a little background noise and he stopped"):
+    // the sound has to be in the voice range (250 Hz-3.5 kHz, where a fan's hum or a bump isn't), well above both the
+    // room you were in before he spoke and his own voice coming back (its loud end, measured over his first second),
+    // and it has to keep going: 2 seconds with no break longer than a quarter second.
+    const buf = new Float32Array(an.fftSize); const fq = new Uint8Array(an.frequencyBinCount); const hz = ac.sampleRate / an.fftSize;
+    const lo = Math.floor(250 / hz), hi = Math.ceil(3500 / hz);
+    const t0 = performance.now(); let prev = t0, loud = 0, quiet = 0, raf = 0; const echo = [];
+    const room = Math.max(0.004, rt.current.room || 0.006);
     const stop = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); try { src.disconnect(); } catch { /* gone */ } if (rt.current.bargeStop === stop) rt.current.bargeStop = null; };
     rt.current.bargeStop = stop;
     const tick = () => {
       if (!alive.current || phaseRef.current !== 'speak') return stop();
       an.getFloatTimeDomainData(buf); let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i];
-      const rms = Math.sqrt(q / buf.length); const now = performance.now(); const dt = now - prev; prev = now;
-      if (now - t0 < 600) { sum += rms; n++; } else {
-        const thr = Math.max(0.035, (n ? sum / n : 0.01) * 2.5);
-        if (rms > thr) { loud += dt; quiet = 0; } else { quiet += dt; if (quiet > 450) loud = 0; }
-        if (loud >= 2000) { stop(); rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); window.speechSynthesis?.cancel(); play('tap'); listen(); return; }
+      const rms = Math.sqrt(q / buf.length); const now = performance.now(); const dt = Math.min(100, now - prev); prev = now;
+      an.getByteFrequencyData(fq); let band = 0, all = 0; for (let i = 1; i < fq.length; i++) { const e = fq[i] * fq[i]; all += e; if (i >= lo && i <= hi) band += e; }
+      const voiceLike = all > 0 && band / all > 0.6;
+      if (now - t0 < 1000) echo.push(rms); else {
+        const e = echo.slice().sort((a, b) => a - b); const echoHi = e.length ? e[Math.floor(e.length * 0.9)] : 0.01;
+        const thr = Math.max(0.05, room * 6, echoHi * 1.8);
+        if (rms > thr && voiceLike) { loud += dt; quiet = 0; } else { quiet += dt; if (quiet > 250) loud = 0; }
+        if (loud >= 2000) { stop(); rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); shush(); play('tap'); listen(); return; }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -202,7 +218,7 @@ export function VoiceMode({ context, onClose, onSent }) {
       const rms = Math.sqrt(sum / buf.length); const now = Date.now();
       // The room's own level from the first 0.3 s (the quietest moment, in case you start talking straight away);
       // speech is anything well above it, capped so a noisy room or an instant start still counts.
-      if (now - started < 300) { floor = samples ? Math.min(floor, rms) : rms; samples++; } else {
+      if (now - started < 300) { floor = samples ? Math.min(floor, rms) : rms; samples++; rt.current.room = floor; } else {
         const base = samples ? floor : 0.005; const thr = Math.min(0.045, Math.max(0.015, base * 2.6));
         if (rms > thr) { spoke = true; lastLoud = now; }
         // stop on ~0.7 s of quiet after speaking; give up after 8 s of nothing; never longer than 45 s
@@ -221,9 +237,9 @@ export function VoiceMode({ context, onClose, onSent }) {
     rt.current.tick = setInterval(() => setElapsed(Date.now() - started), 250);
   };
 
-  useEffect(() => { alive.current = true; listen(); const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } }; window.addEventListener('keydown', k, true); return () => { window.removeEventListener('keydown', k, true); alive.current = false; cleanupMic(); window.speechSynthesis?.cancel(); rt.current.off?.(); }; }, []);
+  useEffect(() => { alive.current = true; listen(); const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } }; window.addEventListener('keydown', k, true); return () => { window.removeEventListener('keydown', k, true); alive.current = false; cleanupMic(); shush(); rt.current.off?.(); }; }, []);
 
-  const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); window.speechSynthesis?.cancel(); listen(); } };
+  const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); shush(); listen(); } };
   const label = { listen: 'Listening', think: 'Thinking', wait: 'Claude is working on it', speak: who === 'claude' ? 'Claude' : 'HAL', done: toClaude ? 'Claude' : 'HAL' }[phase];
   return html`<div class=${'hv-ring ' + phase + (who === 'claude' && (phase === 'speak' || phase === 'wait') ? ' claude' : '')} aria-hidden="true" />
     <div class=${'hv-card ' + phase + (pos ? ' moved' : '') + (toClaude ? ' to-claude' : '')} role="dialog" aria-label=${toClaude ? 'Talking to Claude' : 'Talking to HAL'} style=${pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : null}>

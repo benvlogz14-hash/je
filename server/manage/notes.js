@@ -14,6 +14,7 @@ const OWNER = ['owner'];
 const STAFF = ['owner', 'contractor'];
 const actorOf = (req) => req.user?.id || 'unknown';
 const COLORS = ['grey', 'teal', 'gold', 'rose', 'moss', 'sky', 'lav', 'slate'];
+const PAPERS = ['yellow', 'pink', 'blue', 'green', 'purple', 'orange', 'white']; // sticky-note paper colours
 const TRASH_DAYS = 30;
 
 const seed = [['Inbox', 'teal'], ['Clients', 'gold'], ['Ideas', 'lav'], ['Meetings', 'sky'], ['Admin', 'slate']];
@@ -87,6 +88,8 @@ function cleanNote(b) {
   if (b.tags !== undefined) p.tags = tagsOf(b.tags);
   if (b.pinned !== undefined) p.pinned = !!b.pinned;
   if (b.color !== undefined) p.color = COLORS.includes(b.color) ? b.color : null;
+  if (b.paper !== undefined) p.paper = PAPERS.includes(b.paper) ? b.paper : null;
+  if (b.sticky !== undefined) p.sticky = !!b.sticky;
   if (b.folderId !== undefined) { const f = b.folderId ? ctx.store.get('noteFolders', b.folderId) : null; if (b.folderId && !f) throw new HttpError(400, 'That notebook is gone.'); p.folderId = f ? f.id : inbox().id; }
   if (b.clientId !== undefined) { if (b.clientId && !ctx.store.get('clients', b.clientId)) throw new HttpError(400, 'That client is gone.'); p.clientId = b.clientId || null; }
   if (b.prospectId !== undefined) { if (b.prospectId && !ctx.store.get('prospects', b.prospectId)) throw new HttpError(400, 'That lead is gone.'); p.prospectId = b.prospectId || null; }
@@ -110,11 +113,68 @@ function list(q = {}) {
 function get(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); return view(n); }
 function create(b = {}, actor = 'user') {
   ensure();
-  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
+  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, paper: b.paper || null, sticky: !!b.sticky, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
   const n = ctx.store.insert('notes', { ...p, createdBy: actor, deletedAt: null });
   publish(n); return view(n);
 }
-function update(id, b) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); const u = ctx.store.update('notes', id, cleanNote(b)); publish(u); return view(u); }
+function update(id, b) {
+  const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
+  const p = cleanNote(b);
+  // Version history (like Evernote's): the text as it was, kept at most every 5 minutes while it changes; last 20.
+  if ((p.body !== undefined && p.body !== n.body) || (p.title !== undefined && p.title !== n.title)) {
+    const h = n.history || []; const last = h[h.length - 1];
+    if ((n.body || n.title) && (!last || Date.now() - new Date(last.at).getTime() > 5 * 60000)) p.history = [...h, { at: n.updatedAt || now(), title: n.title || '', body: n.body || '' }].slice(-20);
+  }
+  const u = ctx.store.update('notes', id, p); publish(u); return view(u);
+}
+function history(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); return (n.history || []).map((h, i) => ({ i, at: h.at, title: h.title, words: words(h.body), preview: preview(h.body) })).reverse(); }
+function restoreVersion(id, i) { const n = ctx.store.get('notes', id); const h = n?.history?.[Number(i)]; if (!h) throw new HttpError(404, 'That version is gone.'); return update(id, { title: h.title, body: h.body }); }
+
+// ------------------------------------------------------------------ files and pictures in a note
+const fs = require('fs'); const path = require('path');
+const filesDir = (id) => path.join(require('../core/paths').root, 'notes', id);
+const safeName = (s) => (decodeURIComponent(String(s || 'file')).replace(/[^\w .()-]/g, '').trim().slice(-80) || 'file');
+async function attach(req, id) {
+  const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
+  const dir = filesDir(id); fs.mkdirSync(dir, { recursive: true });
+  const name = `${Date.now().toString(36)}-${safeName(req.headers['x-file-name'])}`; const file = path.join(dir, name);
+  await new Promise((ok, bad) => { const w = fs.createWriteStream(file); let size = 0; req.on('data', (c) => { size += c.length; if (size > 100e6) { req.destroy(); bad(new HttpError(400, 'That file is too big (100 MB max).')); } }); req.pipe(w); w.on('finish', ok); w.on('error', bad); req.on('error', bad); });
+  const image = /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+  const label = name.replace(/^[a-z0-9]+-/, '');
+  return { name, label, image, url: `/api/notes/${id}/files/${encodeURIComponent(name)}`, markdown: `${image ? '!' : ''}[${label}](/api/notes/${id}/files/${encodeURIComponent(name)})` };
+}
+
+// ------------------------------------------------------------------ clip a web page into a note (Evernote's web clipper)
+async function clip(b, actor) {
+  const url = String(b.url || '').trim(); if (!/^https?:\/\//i.test(url)) throw new HttpError(400, 'Paste a link that starts with http.');
+  let page; try { page = await require('../integrations/websearch').read(url, { maxChars: 40000 }); } catch (e) { throw new HttpError(400, `Couldn't read that page: ${e.message}`); }
+  const text = String(page.text || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean).join('\n\n');
+  const body = `Clipped from ${page.url || url} on ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n${page.description ? `\n> ${page.description}\n` : ''}\n${text}`;
+  return create({ title: String(page.title || url).slice(0, 200), body, tags: ['clipped'], folderId: b.folderId || null, clientId: b.clientId || null }, actor);
+}
+
+// ------------------------------------------------------------------ links between notes and every to-do in one place
+const linksIn = (body) => [...String(body || '').matchAll(/\[\[([^\]\n]{1,200})\]\]/g)].map((m) => m[1].trim().toLowerCase());
+function backlinks(id) {
+  const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
+  const t = String(n.title || '').trim().toLowerCase(); if (!t) return [];
+  return ctx.store.all('notes', (x) => !x.deletedAt && x.id !== id && linksIn(x.body).includes(t)).map((x) => ({ id: x.id, title: x.title || 'Untitled', preview: preview(x.body) }));
+}
+function byTitle(title) { const t = String(title || '').trim().toLowerCase(); return ctx.store.find('notes', (x) => !x.deletedAt && String(x.title || '').trim().toLowerCase() === t) || null; }
+function todos({ done = false } = {}) {
+  const out = [];
+  for (const n of ctx.store.all('notes', (x) => !x.deletedAt)) {
+    String(n.body || '').split('\n').forEach((l, line) => { const m = /^\s*[-*]\s+\[( |x)\]\s*(.*)/i.exec(l); if (m && (done || m[1] === ' ') && m[2].trim()) out.push({ noteId: n.id, title: n.title || 'Untitled', line, text: m[2].trim(), done: m[1].toLowerCase() === 'x', updatedAt: n.updatedAt, paper: n.paper || null }); });
+  }
+  return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+}
+function check(id, line, done) {
+  const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
+  const lines = String(n.body || '').split('\n'); const i = Number(line);
+  if (!/^\s*[-*]\s+\[( |x)\]/i.test(lines[i] || '')) throw new HttpError(409, 'That to-do moved. Open the note.');
+  lines[i] = lines[i].replace(/^(\s*[-*]\s+)\[( |x)\]/i, (m, a, b) => `${a}[${done === undefined ? (b === ' ' ? 'x' : ' ') : (done ? 'x' : ' ')}]`);
+  return update(id, { body: lines.join('\n') });
+}
 function trash(id, actor, forever = false) {
   const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
   if (forever) { ctx.store.remove('notes', id); audit.log(actor, 'notes.removed', { title: n.title }); publish(n); return { ok: true, forever: true }; }
@@ -152,11 +212,26 @@ function routes(r) {
   r.get('/api/notes/search', (req) => search(req.query.q || ''), { roles: STAFF });
   r.get('/api/notes/tags', () => tags(), { roles: STAFF });
   r.post('/api/notes/trash/empty', () => emptyTrash(), { roles: OWNER });
+  // Every unticked to-do across all notes (?done=1 includes ticked ones); tick one: POST /api/notes/:id/check { line, done }.
+  r.get('/api/notes/todos', (req) => todos({ done: req.query.done === '1' }), { roles: STAFF });
+  // Sticky notes on the screen: notes marked sticky.
+  r.get('/api/notes/stickies', () => ctx.store.all('notes', (n) => n.sticky && !n.deletedAt).map(view), { roles: STAFF });
+  // Clip a web page into a note: { url, folderId? }.
+  r.post('/api/notes/clip', (req, b) => clip(b, actorOf(req)), { roles: STAFF });
+  // A note by its exact title (for [[links]]).
+  r.get('/api/notes/by-title', (req) => { const n = byTitle(req.query.title); if (!n) throw new HttpError(404, 'No note has that title yet.'); return view(n); }, { roles: STAFF });
   r.post('/api/notes', (req, b) => create(b, actorOf(req)), { roles: STAFF });
   r.get('/api/notes/:id', (req, b, p) => get(p.id), { roles: STAFF });
   r.patch('/api/notes/:id', (req, b, p) => update(p.id, b), { roles: STAFF });
   r.del('/api/notes/:id', (req, b, p) => trash(p.id, actorOf(req), req.query.forever === '1'), { roles: STAFF });
   r.post('/api/notes/:id/restore', (req, b, p) => restore(p.id), { roles: STAFF });
+  r.post('/api/notes/:id/check', (req, b, p) => check(p.id, b.line, b.done), { roles: STAFF });
+  r.get('/api/notes/:id/history', (req, b, p) => history(p.id), { roles: STAFF });
+  r.post('/api/notes/:id/history/:i/restore', (req, b, p) => restoreVersion(p.id, p.i), { roles: STAFF });
+  r.get('/api/notes/:id/backlinks', (req, b, p) => backlinks(p.id), { roles: STAFF });
+  // Files and pictures: upload raw with x-file-name; served back for the note.
+  r.post('/api/notes/:id/files', async (req, res, p) => { const { send } = require('../core/http'); try { send(res, 200, await attach(req, p.id)); } catch (e) { send(res, e.status || 400, { error: e.message }); } }, { stream: true, raw: true, roles: STAFF });
+  r.get('/api/notes/:id/files/:name', (req, res, p) => { const { send, serveFile } = require('../core/http'); const f = path.join(filesDir(p.id), safeName(p.name)); return fs.existsSync(f) ? serveFile(req, res, f, { cache: true }) : send(res, 404, { error: 'Not found' }); }, { stream: true, roles: STAFF });
 }
 
 module.exports = { routes, list, get, create, update, trash, restore, search, tags, folders, createFolder, forClient, forProspect, ensure };

@@ -259,19 +259,6 @@
 .tx-mini { cursor: pointer; }
 
 /* The notepad over every page (modules/notepad.js) */
-.npad { position: fixed; z-index: 900; display: flex; flex-direction: column; background: #fffbea; color: #2b2610; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.08); resize: both; overflow: hidden; min-width: 260px; min-height: 44px; max-width: 95vw; max-height: 90vh; animation: h2in .2s ease-out both; }
-.npad.fold { resize: none; }
-.npad-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: #fbe88f; cursor: grab; user-select: none; }
-.npad-bar:active { cursor: grabbing; }
-.npad-bar button { border: 0; background: transparent; cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 5px; border-radius: 6px; color: inherit; display: inline-grid; place-items: center; }
-.npad-bar button:hover { background: rgba(0,0,0,.08); }
-.npad-pick { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
-.npad-st { font-size: 11px; white-space: nowrap; color: #6b6030; }
-.npad-title { border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 700; padding: 10px 14px 4px; color: inherit; outline: none; }
-.npad-body { flex: 1; border: 0; background: transparent; resize: none; font: inherit; font-size: 14px; line-height: 1.55; padding: 4px 14px 14px; color: inherit; outline: none; }
-html[data-night] .npad { background: #120406; color: #ffd6da; border: 1px solid #7a1622; }
-html[data-night] .npad-bar { background: #3a0910; }
-html[data-night] .npad-st { color: #ff8a95; }
 .h2-hero .hm-quick { flex: none; }
 .tx-card > .tx-bar { flex: none; }
 .h2 .panel-head { flex-wrap: wrap; row-gap: 6px; }
@@ -340,3 +327,54 @@ td.num .editv { justify-content: flex-end; }
 .biz-tabs button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .biz-tabs button b { font-weight: 600; color: var(--ink-3); margin-left: 3px; }
 .biz-tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+
+
+/* Sticky notes (notepad.js): paper notes that float over every page. Ruled lines, a soft drop shadow and a lifted
+   bottom corner; the paper colour is per note. Same paper in light and dark (real paper doesn't change). */
+@font-face { font-family: "Kalam"; src: url("../assets/fonts/Kalam-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+.sticky { --paper: #fff59a; --edge: #f2e46e; --ink-p: #3a3410; --rule: rgba(80, 110, 170, .16);
+  position: fixed; z-index: 900; display: flex; flex-direction: column; color: var(--ink-p); background: var(--paper);
+  border-radius: 3px 3px 14px 3px; resize: both; overflow: hidden; min-width: 200px; min-height: 34px; max-width: 95vw; max-height: 90vh;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 10px 24px -6px rgba(0,0,0,.28), inset 0 -18px 22px -18px rgba(0,0,0,.12); animation: h2in .18s ease-out both; }
+.sticky.front { z-index: 901; }
+.sticky.fold { resize: none; border-radius: 3px; }
+.sticky.p-yellow { --paper: #fff59a; --edge: #f3e46c; --ink-p: #3a3410; }
+.sticky.p-pink { --paper: #ffd3e2; --edge: #f7b5cc; --ink-p: #4a1d2c; }
+.sticky.p-blue { --paper: #cfe8ff; --edge: #add5fb; --ink-p: #15304a; }
+.sticky.p-green { --paper: #d4f5c9; --edge: #b5e8a5; --ink-p: #1f3b17; }
+.sticky.p-purple { --paper: #e6dcff; --edge: #d1c1fb; --ink-p: #2e2050; }
+.sticky.p-orange { --paper: #ffe0c2; --edge: #fbc995; --ink-p: #4a2a0e; }
+.sticky.p-white { --paper: #fffdf7; --edge: #efe9d8; --ink-p: #2d2a22; --rule: rgba(80, 110, 170, .2); }
+.sticky-bar { display: flex; align-items: center; gap: 2px; padding: 4px 6px; background: var(--edge); cursor: grab; user-select: none; min-height: 30px; }
+.sticky-bar:active { cursor: grabbing; }
+.sticky-bar button { border: 0; background: transparent; cursor: pointer; font-size: 15px; line-height: 1; width: 24px; height: 24px; border-radius: 6px; color: var(--ink-p); opacity: .65; }
+.sticky-bar button:hover { opacity: 1; background: rgba(0,0,0,.07); }
+.sticky-name { font: 700 14px "Kalam", cursive; padding-left: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sticky-saved { font-size: 11px; opacity: .55; padding: 0 4px; }
+.sticky-colors { display: flex; gap: 6px; padding: 8px 10px; background: var(--edge); border-top: 1px solid rgba(0,0,0,.06); }
+.sticky-colors button { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); background: var(--paper); cursor: pointer; padding: 0; }
+.sticky-colors button.on { box-shadow: 0 0 0 2px var(--ink-p); }
+.sticky-colors .p-yellow { --paper: #fff59a; } .sticky-colors .p-pink { --paper: #ffd3e2; } .sticky-colors .p-blue { --paper: #cfe8ff; } .sticky-colors .p-green { --paper: #d4f5c9; } .sticky-colors .p-purple { --paper: #e6dcff; } .sticky-colors .p-orange { --paper: #ffe0c2; } .sticky-colors .p-white { --paper: #fffdf7; }
+.sticky-title { border: 0; background: transparent; outline: none; color: inherit; font: 700 19px/1.2 "Kalam", cursive; padding: 10px 16px 0; }
+.sticky-title::placeholder, .sticky-body::placeholder { color: var(--ink-p); opacity: .38; }
+.sticky-body { flex: 1; border: 0; outline: none; resize: none; color: inherit; font: inherit; font-size: 14.5px; line-height: 26px; padding: 2px 16px 16px; background: transparent;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 25px, var(--rule) 25px 26px); background-attachment: local; background-position: 0 2px; }
+html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; --rule: rgba(255, 60, 80, .18); border: 1px solid #7a1622; }
+
+/* Notes: Evernote-style additions (toolbar groups, to-dos, links between notes, pictures, sticky-note colours in the list). */
+.nt-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.nt-read { cursor: text; min-height: 260px; }
+.nt-img { margin: 10px 0; } .nt-img img { max-width: 100%; border-radius: 10px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.nt-wiki { color: var(--teal-ink, #1a7a6a); text-decoration: none; border-bottom: 1px dashed currentColor; }
+.nt-backs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: var(--fs-sm); }
+.nt-todos { display: flex; flex-direction: column; }
+.nt-todo { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.nt-todo input { margin-top: 3px; width: 16px; height: 16px; cursor: pointer; }
+.nt-todo button { border: 0; background: none; text-align: left; cursor: pointer; padding: 0; color: var(--ink); font: inherit; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nt-todo small { font-size: var(--fs-xs); }
+.nt-row[class*="paper-"] { border-left: 4px solid #f3e46c; }
+.nt-row.paper-pink { border-left-color: #f7b5cc; } .nt-row.paper-blue { border-left-color: #add5fb; } .nt-row.paper-green { border-left-color: #b5e8a5; } .nt-row.paper-purple { border-left-color: #d1c1fb; } .nt-row.paper-orange { border-left-color: #fbc995; } .nt-row.paper-white { border-left-color: #e2dccb; }
+.mb-take-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; gap: 2px; min-width: 40px; }
+.mb-take-bar i, .mb-dot { display: block; height: 100%; }
+.mb-take-bar .keep, .mb-dot.keep { background: var(--moss, #6aa564); } .mb-take-bar .tax, .mb-dot.tax { background: var(--gold, #c9a24a); }
+.mb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }

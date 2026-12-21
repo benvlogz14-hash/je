@@ -74,5 +74,5 @@
 /* small things */
 :root[data-theme="dark"]:not([data-night]) .tooltip { color: var(--ink); }
 :root[data-theme="dark"]:not([data-night]) ::selection { background: #44387a; }
-:root[data-theme="dark"]:not([data-night]) .npad { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 50px rgba(0, 0, 0, 0.6); } /* the notepad stays a yellow sticky note */
+:root[data-theme="dark"]:not([data-night]) .sticky { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 50px rgba(0, 0, 0, 0.6); } /* the notepad stays a yellow sticky note */
 :root[data-theme="dark"]:not([data-night]) .hal-msg.hal .hal-bubble { background: #26272b; }

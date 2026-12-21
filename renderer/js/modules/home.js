@@ -108,7 +108,8 @@ function Kpis({ h, b, tx, metric, setMetric }) {
     { id: 'revenue', l: 'Coming in each month', v: sum(cur, 'mrr'), d: `${on.filter((c) => cur.clients[c.id]?.mrr).length} paying clients`, sp: past.slice(-12).map((m) => sum(m, 'mrr')), c: 'var(--teal)' },
     { id: 'arr', l: 'ARR in 12 months', v: sum(ahead12, 'mrr') * 12, d: `now ${short(sum(cur, 'mrr') * 12)}`, sp: b.months.filter((m) => m.month >= b.current).slice(0, 13).map((m) => sum(m, 'mrr') * 12), c: 'var(--lav)' },
     { id: 'profit', l: 'Profit this month', v: profit(cur), d: `${short(past.slice(-12).reduce((t, m) => t + profit(m), 0))} in 12 months`, sp: past.slice(-12).map(profit), c: 'var(--moss)' },
-    { id: 'takehome', l: 'Taxes this year', v: tx?.total || 0, d: tx ? `${Math.round(tx.rate * 100)}% real rate · ${short(tx.monthly)}/mo` : 'working it out…', sp: null, c: 'var(--gold)', go: '/finance?taxes=1' },
+    { id: 'takehome', l: 'After taxes this month', v: profit(cur) * (1 - (tx?.rate || 0)), d: tx ? `${short(past.slice(-12).reduce((t, m) => t + profit(m), 0) * (1 - tx.rate))} in 12 months · after ${Math.round(tx.rate * 100)}% tax` : 'working out the tax…', sp: past.slice(-12).map((m) => profit(m) * (1 - (tx?.rate || 0))), c: 'var(--teal)' },
+    { id: 'taxes', l: 'Taxes this year', v: tx?.total || 0, d: tx ? `${Math.round(tx.rate * 100)}% real rate · ${short(tx.monthly)}/mo` : 'working it out…', sp: null, c: 'var(--gold)', go: '/finance?taxes=1' },
     { id: 'owed', l: 'Owed to us', v: on.reduce((t, c) => t + c.owed, 0), d: on.reduce((t, c) => t + c.overdue, 0) ? `${on.reduce((t, c) => t + c.overdue, 0)} overdue` : 'nothing overdue', sp: null, c: 'var(--coral)', go: '/finance' },
     { id: 'views', l: 'Views, 14 days', v: views.reduce((t, x) => t + x, 0), d: `${h.pulse.reduce((t, x) => t + x.posts, 0)} videos posted`, sp: views, c: 'var(--sky)', fmt: (x) => Math.round(x).toLocaleString(), go: '/analytics' },
   ];
