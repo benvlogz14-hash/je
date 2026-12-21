@@ -24,9 +24,19 @@ The audits, their fixes, the Meta app review kit, deployment and the final check
 works, how it was tested, what needs the founders' accounts, and the next steps in order. `tests/e2e/all.mjs` runs
 every check.
 
+## Update, Monday 21 December, late morning: the build is finished
+
+Every part is done and saved: the audits and their fixes (setup code for the first owner, sign-in limits, link-click
+limits, viewers kept out of donor details in alerts), the polish passes (light mode only, no decorative gradients),
+the Meta kit, deployment and the final check (333 cargo tests, `node tests/e2e/all.mjs` 16 of 16). The demo was
+rebuilt from the finished app (`demo-site/`, `_build/publish.py` makes the upload copy) and the founders' private
+"Campaign HQ demo" page was updated with it.
+
 ## What Claude does with the command
 
-1. Read this file, docs/INTEGRATION.md, ARCHITECTURE.md and design-lab/DECISION.md.
-2. Keep usage sensible: one Workflow, at most two helpers at a time, on Opus.
-3. Run the remaining steps above. The prompts for them are in `finishSteps()` in `docs/build-scripts/conductor.js` (audit:security, the product audit, fix:audits, meta-review-kit, deploy-docs, final); write a small workflow that runs those prompts (skip home, demo and integrate, which are done).
-4. Tell the founders what is running and save to GitHub after each part.
+Nothing is left to build without the founders. When the command is used:
+1. Read docs/STATUS.md and tell the founders what's next: hosting, ActBlue, the Meta app and review, Google Calendar,
+   the Anthropic key, inviting the staffer and the candidate.
+2. Help them through those steps on their own accounts (they sign in themselves; Claude never submits, sends or pays).
+3. Only build more when they ask. The next features listed are a Treasurer role, a simpler candidate view, pictures in
+   broadcasts, repeating events, a bank connection and chat reactions. One helper at a time, on Opus.
