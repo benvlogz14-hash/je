@@ -76,14 +76,14 @@ pub async fn overview(State(state): State<AppState>, AuthUser(user): AuthUser) -
     user.need(Perm::ViewInbox)?;
     let ch = sim(&state).await?;
     let chid = ch.id.clone();
-    let (posts, people) = state
+    let (posts, people, handled_before) = state
         .db
         .call(move |c| {
             let posts = db::rows(
                 c,
                 "SELECT p.external_id, p.kind, p.caption, p.posted_at,
                    (SELECT COUNT(*) FROM msg_comments m WHERE m.channel_id = p.channel_id AND m.post_external_id = p.external_id) AS comments
-                 FROM msg_posts p WHERE p.channel_id = ?1 ORDER BY p.posted_at DESC",
+                 FROM msg_posts p WHERE p.channel_id = ?1 AND COALESCE(p.kind, 'post') != 'story' ORDER BY p.posted_at DESC",
                 [chid.as_str()],
             )?;
             let mut people = Vec::new();
@@ -104,10 +104,11 @@ pub async fn overview(State(state): State<AppState>, AuthUser(user): AuthUser) -
                     "told_automated": !r["disclosed_at"].is_null(),
                 }));
             }
-            Ok((posts, people))
+            let handled: i64 = db::one(c, "SELECT COUNT(*) FROM channels_log WHERE channel_id = ?1 AND kind = 'handled'", [chid.as_str()])?;
+            Ok((posts, people, handled > 0))
         })
         .await?;
-    let has_handlers = state.services.flows().is_some();
+    let has_handlers = handled_before || state.services.flows().is_some();
     Ok(Json(json!({
         "channel": ch.public(),
         "posts": posts,

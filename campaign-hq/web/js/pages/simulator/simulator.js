@@ -54,7 +54,7 @@ export default function SimulatorPage() {
 
   return html`<div class="chn-sim">
     <${Top} canReset=${session.can('edit_automations')} reload=${reload} />
-    ${o && !o.automations_ready && html`<p class="chn-sim__note" role="status"><${Icon} name="info" size=${16} />No automations are running here yet, so messages wait for the team. Build one under Automations, Flows, then come back and try it.</p>`}
+    ${o && !o.automations_ready && html`<p class="chn-sim__note" role="status"><${Icon} name="info" size=${16} />Nothing has been answered automatically here yet. When no automation matches, a message waits for the team in the Inbox. Automations are built under Automations, Flows.</p>`}
     ${phone
       ? html`<div class="chn-sim__phonebar"><${Segmented} full label="Show" value=${pane} onChange=${setPane}
           options=${[{ value: 'phone', label: 'Phone' }, { value: 'try', label: 'Be someone' }, { value: 'log', label: 'What happened' }]} /></div>
@@ -241,7 +241,7 @@ function Thread({ o, t, me, canAct, reload }) {
         if (m.direction === 'in') {
           return html`<${ChatBubble} key=${m.id} side="out" text=${inboundText(m)} time=${m.at} />`;
         }
-        const c = m.content_json || {};
+        const c = m.content || {};
         const isLast = m === lastOut && lastIsOut && canAct;
         const qrs = c.type === 'text' && c.quick_replies && c.quick_replies.length
           ? c.quick_replies.map((q) => ({ title: q.title, onClick: isLast ? () => post({ kind: 'quick_reply', payload: q.payload, title: q.title }) : undefined }))
@@ -250,12 +250,15 @@ function Thread({ o, t, me, canAct, reload }) {
         const card = c.type === 'card' ? { title: c.card.title, subtitle: c.card.subtitle, image_url: safeUrl(c.card.image_url) }
           : c.type === 'cards' && c.cards[0] ? { title: c.cards[0].title, subtitle: c.cards.length > 1 ? `${c.cards[0].subtitle || ''} (and ${c.cards.length - 1} more)` : c.cards[0].subtitle, image_url: safeUrl(c.cards[0].image_url) }
           : undefined;
-        return html`<${ChatBubble} key=${m.id} side="in"
+        const stopped = m.status === 'blocked' || m.status === 'failed';
+        const bubble = html`<${ChatBubble} key=${m.id} side="in"
           text=${c.type === 'text' ? c.text : c.type === 'image' ? c.caption : m.text}
           image=${c.type === 'image' ? safeUrl(c.url) : undefined}
           card=${card} buttons=${buttons} quickReplies=${qrs}
-          time=${m.at} status=${m.status === 'sent' || m.status === 'received' ? undefined : m.status} by=${BY[m.origin] || 'flow'}
-          title=${m.error || undefined} />`;
+          time=${m.at} status=${m.status === 'sent' || m.status === 'received' || stopped ? undefined : m.status} by=${BY[m.origin] || 'flow'} />`;
+        if (!stopped) return bubble;
+        return html`<div key=${m.id} class="chn-stopped">${bubble}
+          <p class="chn-err">${m.status === 'blocked' ? 'Not sent: ' : 'Could not send: '}${m.error || 'no reason was given.'}</p></div>`;
       })}
     <div ref=${end}></div>
   <//>`;
