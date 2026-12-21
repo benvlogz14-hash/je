@@ -23,7 +23,7 @@ const DESIGN_JOURNALS = [
 const READER = 'node /tmp/claude-0/s/259802279181/scratchpad/probe/read-page.js'
 const role = args && args.role
 const lane = args && args.lane
-const TARGET = ROOT + '/target/' + (role === 'lane' ? 'lane-' + lane : role)
+const TARGET = ROOT + '/target/' + (role === 'lane' ? 'lane-' + lane : role === 'swarm' ? 'overnight' : role)
 
 const CONTEXT = `You are part of the team building "Campaign HQ", a NEW standalone app in this repository under campaign-hq/: a private command center for one political campaign (the candidate, two agency founders, a staffer and teammates they invite) with a mirror of the campaign's ActBlue fundraising, a ManyChat-style Instagram and Facebook DM automation suite, a full financial dashboard, a schedule synced with the candidate's Google Calendar, and team chat, tasks and approvals. Rust (axum + SQLite) does the work; the screens are plain ES modules (Preact + htm) styled like an iOS 26 app (pastel, rounded, Liquid Glass on the navigation layer only, no decorative gradients). It is separate from the Euclidean desktop app that the repository's CLAUDE.md describes: never touch files outside campaign-hq/ unless your task says so. The CLAUDE.md working rules still apply to everything a person reads: plain English for beginners, sentence case, no em dashes, nothing sent or posted without a person.
 
@@ -509,6 +509,39 @@ Return the summary.`
   }
   const finish = await finishSteps()
   return { role, results, finish }
+}
+
+
+// ---------------------------------------------------------------- swarm: five lanes run side by side (two agents each)
+if (role === 'swarm') {
+  const SWARM = {
+    a: [[M.actblue, M.fundraising]],
+    b: [[M.team, M.schedule]],
+    c: [[M.channels, M.inbox], [M.flows], [M.builder]],
+    d: [[M.finance, M.ai], [M.broadcasts]],
+    e: [[M.demo, M.home]],
+  }
+  const NOTE = {
+    actblue: 'A previous builder started this module and was stopped part way: continue from the files already in crates/actblue (and any actblue page files), keeping what is good.',
+    team: 'A previous builder started this module and was stopped part way: continue from the files already in crates/team and its page files, keeping what is good.',
+    demo: 'PRIORITY: the founders need a working demo tonight. Every table already exists in crates/core/migrations, so seed believable sample data for ALL of them (Jane Doe for State Senate) and make "the server started with --demo" (or HQ_DEMO=1) come up signed in-able with that data, with a one-time sign-in link printed in the log. Do this first and save it before anything else.',
+    home: 'PRIORITY: Home is the first screen of tonight\'s demo. Build it against the endpoint table in ARCHITECTURE.md; where another module\'s endpoint is not there yet, read the tables directly through a small summary in your own crate or show the calm empty state, and keep going.',
+  }
+  const swarmStage = (m) => agent(`${CONTEXT}
+
+# Working alongside nine other builders tonight
+Nine other builders are building other modules at the same time in this same checkout. Code against the contracts in ARCHITECTURE.md; never edit another module's crate or pages; if something you need from another module is not there yet, code against its documented endpoint or table, note it in needs_from_others and keep going. Cargo shares one warm target folder, so a build may wait on a lock: wait and retry, never delete the target folder. Save early (after the first working slice) and again at the end.
+${NOTE[m.key] || ''}
+
+` + buildPrompt(m).replace(CONTEXT, '') + saveTail(m), { label: 'build:' + m.key, phase: 'Build', schema: BUILT, model: 'opus', effort: 'high' })
+    .then((b) => ({ key: m.key, built: b && b.summary, tests: b && b.tests, not_done: b && b.not_done, needs: b && b.needs_from_others }), () => ({ key: m.key, error: 'the build step failed' }))
+  const results = []
+  for (const wave of SWARM[lane]) {
+    const r = await pipeline(wave, swarmStage)
+    results.push(...r.filter(Boolean))
+    log('lane ' + lane + ': ' + wave.map((m) => m.key).join(' and ') + ' done')
+  }
+  return { role, lane, results }
 }
 
 return { error: 'unknown role ' + role }
