@@ -5,6 +5,8 @@
 // taxes, clients and the Team chat. The notepad opens on top from here and from every page.
 import { html, useState, useEffect, useRef, useStore, useApi, Button, Seg, Toggle, Sparkline, act, navigate, promptDialog, confirmDialog } from '../lib/ui.js';
 import { api } from '../lib/api.js';
+import { ClientEdit } from './clientedit.js';
+import { Editable } from '../lib/editable.js';
 import { Icon } from '../lib/icons.js';
 import { money, ago } from '../lib/format.js';
 import * as teamMod from './team.js';
@@ -80,13 +82,14 @@ export function Home() {
     </div>
     <div class="h2-grid">
       <div class="panel"><div class="panel-head"><h4 class="grow">Clients</h4>${owner ? html`<${Button} size="sm" kind="ghost" icon="plus" onClick=${() => setModal({ kind: 'client' })}>New client</${Button}>` : null}<a href="#/clients">All</a></div>
-        <div class="list">${h.clients.map((c) => html`<div class="list-row click h2-client" key=${c.id} onClick=${() => navigate(`/clients/${c.id}`)}>
+        <div class="list">${h.clients.map((c) => html`<div class="list-row click h2-client" key=${c.id} title=${`Click to change ${c.name}'s details`} onClick=${() => setModal({ kind: 'edit', id: c.id })}>
           <span class="h2-av" style=${{ background: colorOf(h.clients.indexOf(c)) }}>${c.name.slice(0, 1)}</span>
-          <div class="grow" style="min-width:0"><b class="ellipsis">${c.name}</b><div class="row wrap" style="gap:4px;margin-top:2px">${c.flags.length ? c.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone}>${f.text}</span>`) : html`<span class="badge moss">All good</span>`}</div></div>
-          <div class="col h2-cnum"><b class="tnum">${money(c.monthly)}</b><span class="faint">${c.weekViews ? `${short(c.weekViews).replace('$', '')} views` : c.lastPost ? `posted ${ago(c.lastPost)}` : 'no posts yet'}</span></div></div>`)}
+          <div class="grow" style="min-width:0"><button type="button" class="linkish ellipsis" style="font-weight:700;text-decoration:none" title=${`Open ${c.name}'s page`} onClick=${(e) => { e.stopPropagation(); navigate(`/clients/${c.id}`); }}>${c.name}</button><div class="row wrap" style="gap:4px;margin-top:2px">${c.flags.length ? c.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone}>${f.text}</span>`) : html`<span class="badge moss">All good</span>`}</div></div>
+          <div class="col h2-cnum"><b class="tnum"><${Editable} type="money" value=${c.monthly} title="What they pay a month: click to change" onSave=${(v) => api.patch(`/api/clients/${c.id}`, { retainer: { amount: v || 0 } }).then(reload)} /></b><span class="faint">${c.weekViews ? `${short(c.weekViews).replace('$', '')} views` : c.lastPost ? `posted ${ago(c.lastPost)}` : 'no posts yet'}</span></div></div>`)}
           ${!h.clients.length ? html`<div class="list-row faint">No clients yet. <a href="#" onClick=${(e) => { e.preventDefault(); setModal({ kind: 'client' }); }}>Add the first one.</a></div>` : null}</div></div>
       ${Team ? html`<div class="panel"><div class="panel-head"><h4 class="grow">Team chat</h4><a href="#/team">Open</a></div><div class="pad"><${Team} /></div></div>` : null}
     </div>
+    ${modal?.kind === 'edit' ? html`<${ClientEdit} id=${modal.id} onClose=${() => { setModal(null); reload(); }} />` : null}
     ${modal?.kind === 'post' ? html`<${PostVideo} clientId=${modal.clientId || ''} onClose=${() => { setModal(null); reload(); }} />` : null}
     ${modal?.kind === 'client' ? html`<${QuickClient} onClose=${(c) => { setModal(null); reload(); if (c?.id) navigate(`/clients/${c.id}`); }} />` : null}
   </div>`;

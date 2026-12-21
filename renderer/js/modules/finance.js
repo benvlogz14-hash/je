@@ -5,10 +5,12 @@ import { Icon } from '../lib/icons.js';
 import { money } from '../lib/format.js';
 import { TaxPanel } from './taxes.js';
 import { MoneyBoard } from './moneyboard.js';
+import { ClientEdit } from './clientedit.js';
+import { Editable } from '../lib/editable.js';
 
 export function Finance() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const [cm, setCm] = useState(null);
+  const [cm, setCm] = useState(null); const [pick, setPick] = useState(false);
   const { data: s, loading, reload } = useApi(`/api/finance?month=${month}`, ['clients', 'posts']);
   const { data: invoices, reload: reloadInv } = useApi('/api/invoices', []);
   const [addExp, setAddExp] = useState(false); const [split, setSplit] = useState(false); const [hours, setHours] = useState(false); const [inv, setInv] = useState(null);
@@ -25,10 +27,12 @@ export function Finance() {
   return html`<div class="page">
     <div class="page-head"><div class="grow"><h1>Finance</h1><div class="sub">Revenue from ${s.revenueSource}. AI costs are tracked per call and charged to the client they served.</div></div>
       <input class="input" type="month" style="width:160px" value=${month} onInput=${(e) => setMonth(e.target.value)} aria-label="Month" />
+      <${Button} kind="primary" icon="finance" title="Pick a client and record what they paid" onClick=${() => setPick(true)}>Record a payment</${Button}>
       <${Button} kind="ghost" icon="plus" onClick=${() => setAddExp(true)}>Expense</${Button}>
       <${Button} kind="ghost" icon="clock" onClick=${() => setHours(true)}>Log hours</${Button}>
       <${Button} kind="soft" icon="mail" onClick=${() => act(() => api.post('/api/invoices/draft'), { ok: (r) => `${r.length} draft invoice${r.length === 1 ? '' : 's'} created` }).then(reloadInv)}>Draft invoices</${Button}></div>
     <div class="grid c4">${[['Monthly recurring', money(s.mrr), `${money(s.arr)} a year · ${s.activeClients} clients`, () => document.getElementById('fin-clients')?.scrollIntoView({ behavior: 'smooth' }), 'Click a retainer in Client profitability to change it'], ['Profit', money(s.profit), s.margin != null ? `${s.margin}% margin` : '—', () => override('revenue', 'Revenue this month', s.overrides?.revenue ? s.revenue : '', s.autoRevenue), 'Profit is revenue minus costs: click to set this month\'s revenue'], ['AI and compute', money(s.aiCost, 2), s.overrides?.aiCost ? 'Your number (click to change)' : Object.entries(s.aiByProvider).map(([k, v]) => `${{ anthropic: 'Claude', openai: 'GPT', xai: 'Grok' }[k] || k} ${money(v, 2)}`).join(' · ') || 'No usage yet', () => override('aiCost', 'AI and compute this month', s.overrides?.aiCost ? s.aiCost : '', s.autoAiCost), 'Click to enter your own number'], ['Founder hours / client', s.hoursPerClient, `${s.totalHours} h logged this month · target 2`, () => setHours(true), 'Click to log or edit hours']].map(([l, v, d, fn, tip]) => html`<div class="panel kpi" style=${click} title=${tip} onClick=${fn}><div class="eyebrow">${l} ✎</div><div class="v">${v}</div><div class="d">${d}</div></div>`)}</div>
+    <${PaidThisMonth} month=${month} perClient=${s.perClient} invoices=${invoices || []} open=${setCm} after=${() => { reload(); reloadInv(); }} />
     <${MoneyBoard} />
     <${MonthsChart} month=${month} setMonth=${setMonth} />
     <div class="grid c2" style="margin-top:14px;align-items:start">
@@ -54,6 +58,7 @@ export function Finance() {
         <div class="list-row"><span class="grow faint">Prospect conversion</span><span class="tnum">${s.prospects.conversion != null ? `${s.prospects.conversion}% (${s.prospects.won} of ${s.prospects.contacted})` : '—'}</span></div>
         <div class="list-row"><span class="grow faint">Churn, last 90 days</span><span class="tnum">${s.churn90}%</span></div></div></div>
     </div>
+    ${pick ? html`<${PickClient} clients=${s.perClient} onPick=${(id) => { setPick(false); setCm(id); }} onClose=${() => setPick(false)} />` : null}
     ${cm ? html`<${ClientMoney} id=${cm} onClose=${() => { setCm(null); reload(); reloadInv(); }} />` : null}
     ${inv ? html`<${InvoiceModal} inv=${inv} onClose=${() => { setInv(null); reload(); reloadInv(); }} />` : null}
     ${addExp ? html`<${ExpenseModal} exp=${addExp === true ? null : addExp} onClose=${() => { setAddExp(false); reload(); }} />` : null}
@@ -140,7 +145,8 @@ function ClientMoney({ id, onClose }) {
   const { data: m, reload } = useApi(`/api/clients/${id}/money`, ['invoices', 'clients']);
   const cur = new Date().toISOString().slice(0, 7);
   const [pay, setPay] = useState(null);
-  const [edit, setEdit] = useState(null);
+  const [edit, setEdit] = useState(null); const [details, setDetails] = useState(false);
+  if (details) return html`<${ClientEdit} id=${id} onClose=${() => { setDetails(false); reload(); }} />`;
   if (!m) return html`<${Modal} title="Loading…" onClose=${onClose}><${Loading} /></${Modal}>`;
   const f = pay || { amount: String(m.monthly || ''), count: '1', last: cur, date: new Date().toISOString().slice(0, 10), note: '' };
   const setF = (k) => (e) => setPay({ ...f, [k]: e.target.value });
@@ -160,7 +166,7 @@ function ClientMoney({ id, onClose }) {
     : html`<div class="list-row"><div class="grow"><b class="tnum">${money(i.amount)}</b> <span class="faint">for ${ymLabel(i.period)}${i.status === 'paid' && i.paidAt ? ` · paid ${new Date(i.paidAt + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''}${i.notes && i.notes !== 'Payment recorded on Finance' ? ` · ${i.notes}` : ''}</span></div>
       ${i.status !== 'paid' ? html`<${StatusBadge} status=${i.status} /><${Button} size="sm" kind="moss" onClick=${() => patch(i, { status: 'paid' }, 'Marked paid')}>Paid</${Button}>` : null}
       <${Button} size="sm" kind="ghost" icon="edit" onClick=${() => setEdit(i.id)} title="Change" /><${Button} size="sm" kind="ghost" icon="trash" onClick=${() => del(i)} title="Remove" /></div>`;
-  return html`<${Modal} title=${m.name} icon="finance" wide onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${() => { onClose(); navigate(`/clients/${id}?tab=money`); }}>Open their page</${Button}><span class="grow" /><${Button} kind="primary" onClick=${onClose}>Done</${Button}>`}>
+  return html`<${Modal} title=${m.name} icon="finance" wide onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${() => { onClose(); navigate(`/clients/${id}?tab=money`); }}>Open their page</${Button}><${Button} kind="ghost" icon="edit" onClick=${() => setDetails(true)}>Edit details</${Button}><span class="grow" /><${Button} kind="primary" onClick=${onClose}>Done</${Button}>`}>
     <div class="cm-tiles">
       <button class="cm-tile" onClick=${setRetainer}><span>Pays a month ✎</span><b>${money(m.monthly)}</b><i>ARR ${money(m.monthly * 12)}</i></button>
       <div class="cm-tile"><span>Paid so far</span><b>${money(m.lifetime)}</b><i>${m.paidCount} payment${m.paidCount === 1 ? '' : 's'}</i></div>
@@ -209,4 +215,36 @@ function InvoiceModal({ inv, onClose }) {
     </div>
     <${Field} label="Notes" id="iv-no"><textarea id="iv-no" class="textarea" rows="2" value=${f.notes} onInput=${set('notes')} /></${Field}>
   </${Modal}>`;
+}
+
+/** Who has paid this month: every active client with what they owe for the month and one click to mark it paid. */
+function PaidThisMonth({ month, perClient, invoices, open, after }) {
+  const rows = perClient.filter((c) => c.status === 'active' || invoices.some((i) => i.clientId === c.id && i.period === month));
+  if (!rows.length) return null;
+  const label = new Date(`${month}-15`).toLocaleDateString([], { month: 'long', year: 'numeric' });
+  const info = rows.map((c) => { const inv = invoices.filter((i) => i.clientId === c.id && i.period === month && i.status !== 'void'); const paid = inv.filter((i) => i.status === 'paid'); return { c, inv, paid, open: inv.filter((i) => i.status !== 'paid'), paidSum: paid.reduce((t, i) => t + (Number(i.amount) || 0), 0) }; });
+  const expected = info.reduce((t, x) => t + (x.c.revenue || 0), 0), got = info.reduce((t, x) => t + x.paidSum, 0);
+  const markPaid = (x) => act(async () => {
+    if (x.open.length) { for (const i of x.open) await api.patch(`/api/invoices/${i.id}`, { status: 'paid' }); }
+    else await api.post('/api/invoices', { clientId: x.c.id, amount: Math.max(0, (x.c.revenue || 0) - x.paidSum), period: month, status: 'paid', notes: 'Marked paid on Finance' });
+  }, { ok: `${x.c.name} paid for ${label}` }).then(after);
+  // Undo takes back the newest payment only: one this button recorded is removed, a real invoice goes back to sent.
+  const undo = (x) => { const i = x.paid[0]; if (!i) return; act(() => (/Marked paid on Finance/.test(i.notes || '') ? api.del(`/api/invoices/${i.id}`) : api.patch(`/api/invoices/${i.id}`, { status: 'sent' })), { ok: `Took back ${money(i.amount)} from ${x.c.name}` }).then(after); };
+  return html`<div class="panel" style="margin-top:14px"><div class="panel-head"><h4 class="grow">Who's paid for ${label}</h4><span class="faint tnum" style="font-size:var(--fs-sm)">${money(got)} of ${money(expected)} in · ${info.filter((x) => x.paidSum > 0).length} of ${info.length} clients</span></div>
+    <div class="fin-paid">${info.map((x) => { const done = x.paidSum > 0 && x.paidSum >= (x.c.revenue || 0) * 0.999; return html`<div class=${'row-p' + (done ? ' done' : '')}>
+      <button type="button" class="linkish" style="text-align:left;font-weight:700" title="Payments, what they owe, edit" onClick=${() => open(x.c.id)}>${x.c.name}</button>
+      <span class="tnum hide-s"><${Editable} type="money" value=${x.c.revenue} title="What they pay a month: click to change" onSave=${(v) => api.patch(`/api/clients/${x.c.id}`, { retainer: { amount: v || 0 } }).then(after)} /></span>
+      <span class="tnum">${x.paidSum ? html`<span class=${'badge ' + (done ? 'moss' : 'gold')}>Paid ${money(x.paidSum)}${done ? '' : ` of ${money(x.c.revenue || 0)}`}</span>` : x.open.length ? html`<span class="badge gold">Invoice ${x.open[0].status}</span>` : html`<span class="badge">Not yet</span>`}</span>
+      <span class="acts">${done ? null : html`<${Button} size="sm" kind="moss" icon="check" onClick=${() => markPaid(x)}>${x.paidSum && !x.open.length ? 'Paid the rest' : 'Paid'} ${money(x.open.length ? x.open.reduce((t, i) => t + (Number(i.amount) || 0), 0) : Math.max(0, (x.c.revenue || 0) - x.paidSum))}</${Button}>`}${x.paidSum ? html`<${Button} size="sm" kind="ghost" title=${`Take back the newest payment (${money(x.paid[0]?.amount || 0)})`} onClick=${() => undo(x)}>Undo</${Button}>` : null}<${Button} size="sm" kind="ghost" onClick=${() => open(x.c.id)}>Other amount…</${Button}></span></div>`; })}</div>
+    <div class="faint" style="font-size:var(--fs-xs);padding:8px 16px 12px">Paid marks their invoice for this month paid (or records one at what they pay). "Other amount…" records a different payment or several months at once.</div></div>`;
+}
+
+/** Record a payment: pick the client first. */
+function PickClient({ clients, onPick, onClose }) {
+  const [q, setQ] = useState('');
+  const list = clients.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return html`<${Modal} title="Who paid?" icon="finance" onClose=${onClose}><div class="col" style="gap:10px">
+    <input class="input" ref=${(el) => { if (el && !el.dataset.f) { el.dataset.f = 1; setTimeout(() => el.focus(), 30); } }} placeholder="Type a client's name" value=${q} onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && list[0]) onPick(list[0].id); }} />
+    <div class="list">${list.map((c) => html`<button type="button" class="list-row" style="width:100%;text-align:left;border:0;background:none;cursor:pointer" onClick=${() => onPick(c.id)}><${Avatar} name=${c.name} size="sm" /><b class="grow">${c.name}</b><span class="faint tnum">${money(c.revenue)} a month</span></button>`)}
+      ${!list.length ? html`<div class="list-row faint">No client by that name.</div>` : null}</div></div></${Modal}>`;
 }

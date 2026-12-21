@@ -306,3 +306,19 @@ button.cm-tile { cursor: pointer; } button.cm-tile:hover { background: var(--sur
 .cm-pay-row label .input { width: 120px; } .cm-pay-row label.grow .input { width: 100%; min-width: 140px; }
 .cm-edit { gap: 6px; } .cm-edit .input { width: 110px; } .cm-edit .input.grow { width: auto; }
 @media (max-width: 640px) { .cm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Click-to-change values (lib/editable.js) */
+.editv { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 1px 4px; margin: -1px -4px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; text-align: inherit; border-bottom: 1px dashed transparent; }
+.editv:hover, .editv:focus-visible { background: var(--surface-2); border-bottom-color: var(--line-strong); }
+.editv .editv-pen { font-size: .75em; opacity: 0; color: var(--ink-3); transition: opacity .12s; }
+.editv:hover .editv-pen, .editv:focus-visible .editv-pen { opacity: 1; }
+.editv.empty { color: var(--ink-3); font-style: italic; }
+.editv-h1 { font-weight: inherit; letter-spacing: inherit; }
+.editv-box { min-width: 90px; max-width: 100%; }
+td.num .editv { justify-content: flex-end; }
+.fin-paid { display: grid; gap: 0; }
+.fin-paid .row-p { display: grid; grid-template-columns: minmax(0, 1.6fr) 110px 110px minmax(0, 1.4fr); align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.fin-paid .row-p:first-child { border-top: 0; }
+.fin-paid .row-p.done { background: color-mix(in srgb, var(--moss-bg, #e8f6ee) 60%, transparent); }
+.fin-paid .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 720px) { .fin-paid .row-p { grid-template-columns: 1fr auto; } .fin-paid .row-p .hide-s { display: none; } .fin-paid .acts { grid-column: 1 / -1; justify-content: flex-start; } }
