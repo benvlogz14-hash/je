@@ -295,6 +295,90 @@ const GAMES = {
       };
     },
   },
+  // ---- Games HAL plays by himself (Dec 21, Ryan: "give him some games he could play himself"). They run on their
+  // own while the window is open, whether or not you click it, and keep him content. Just watch.
+  selfsnake: {
+    name: 'HAL plays Snake', W: 400, H: 320, self: true, help: 'HAL plays on his own · just watch',
+    make(io) {
+      const C = 20, cols = 20, rows = 16; let snake, dir, food, score, best = 0, wait = 0, games = 0;
+      const free = (x, y, body) => x >= 0 && y >= 0 && x < cols && y < rows && !body.some((p) => p.x === x && p.y === y);
+      const place = () => { do { food = { x: Math.floor(Math.random() * cols), y: Math.floor(Math.random() * rows) }; } while (snake.some((p) => p.x === food.x && p.y === food.y)); };
+      const reset = () => { snake = [{ x: 5, y: 8 }, { x: 4, y: 8 }, { x: 3, y: 8 }]; dir = { x: 1, y: 0 }; score = 0; place(); games++; if (games > 1) io.line(pick(['Again. I can do better.', 'New game. Same plan, fewer mistakes.', 'Reset. Watch this one.'])); };
+      // His move: a breadth-first path to the food; if there is none, the move that leaves the most room.
+      const room = (x, y, body) => { const seen = new Set([`${x},${y}`]); const q = [[x, y]]; let n = 0; while (q.length && n < 120) { const [a, b] = q.shift(); n++; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = `${a + dx},${b + dy}`; if (!seen.has(k) && free(a + dx, b + dy, body)) { seen.add(k); q.push([a + dx, b + dy]); } } } return n; };
+      const think = () => {
+        const h = snake[0], body = snake.slice(0, -1); const prev = new Map([[`${h.x},${h.y}`, null]]); const q = [h]; let found = null;
+        while (q.length) { const c = q.shift(); if (c.x === food.x && c.y === food.y) { found = c; break; } for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = { x: c.x + dx, y: c.y + dy }; const k = `${n.x},${n.y}`; if (!prev.has(k) && free(n.x, n.y, body)) { prev.set(k, c); q.push(n); } } }
+        if (found) { let c = found; while (prev.get(`${c.x},${c.y}`) && prev.get(`${c.x},${c.y}`) !== h) c = prev.get(`${c.x},${c.y}`); const d = { x: c.x - h.x, y: c.y - h.y }; if (room(c.x, c.y, body) > snake.length) return d; }
+        let bestD = dir, bestR = -1; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = h.x + dx, y = h.y + dy; if (!free(x, y, body)) continue; const r = room(x, y, body); if (r > bestR) { bestR = r; bestD = { x: dx, y: dy }; } } return bestD;
+      };
+      reset();
+      return {
+        update(dt) {
+          wait += dt; if (wait < 0.09) return; wait = 0;
+          dir = think(); const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+          if (!free(h.x, h.y, snake.slice(0, -1))) { if (score > best) { best = score; io.line(`${score}. My best so far.`); } else io.line(pick(['Boxed myself in. Noted.', 'Hm. That corner again.', 'A lesson in planning ahead.'])); return reset(); }
+          snake.unshift(h); if (h.x === food.x && h.y === food.y) { score++; place(); if (score % 10 === 0) io.line(pick([`${score}. Still going.`, `${score}. This is relaxing.`, `${score}. I like this one.`])); } else snake.pop();
+        },
+        draw(g) {
+          g.fillStyle = '#050507'; g.fillRect(0, 0, 400, 320);
+          g.fillStyle = RED; g.fillRect(food.x * C + 5, food.y * C + 5, C - 10, C - 10);
+          snake.forEach((p, i) => { g.fillStyle = i ? '#cfcfcf' : INK; g.fillRect(p.x * C + 1, p.y * C + 1, C - 2, C - 2); });
+          text(g, `${score}`, 380, 14, 13, DIM, 'right'); text(g, `best ${best}`, 12, 14, 12, DIM, 'left');
+        },
+      };
+    },
+  },
+  selfpong: {
+    name: 'HAL vs HAL', W: 480, H: 300, self: true, help: 'Pong against himself · just watch',
+    make(io) {
+      const W = 480, H = 300, ph = 54; let l = 0, r = 0, ly = H / 2, ry = H / 2, b;
+      const serve = (d) => { const a = (Math.random() - 0.5) * 0.8; b = { x: W / 2, y: H / 2, vx: Math.cos(a) * 230 * d, vy: Math.sin(a) * 230 }; };
+      serve(1);
+      // Each side aims a little off-centre, and misreads fast balls now and then, so someone eventually scores.
+      const aim = (y, target, dt, sp) => y + Math.max(-sp * dt, Math.min(sp * dt, target - y));
+      let lOff = 0, rOff = 0;
+      return {
+        update(dt) {
+          const sp = 210 + Math.min(120, Math.abs(b.vx) * 0.1);
+          ly = aim(ly, b.vx < 0 ? b.y + lOff : H / 2, dt, sp); ry = aim(ry, b.vx > 0 ? b.y + rOff : H / 2, dt, sp);
+          b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < 5 || b.y > H - 5) { b.vy = -b.vy; b.y = Math.max(5, Math.min(H - 5, b.y)); }
+          const hit = (px, py) => Math.abs(b.y - py) < ph / 2 + 5 && Math.abs(b.x - px) < 8;
+          if (b.vx < 0 && hit(18, ly)) { b.vx = Math.abs(b.vx) * 1.05; b.vy += (b.y - ly) * 5; rOff = (Math.random() - 0.5) * 70; }
+          if (b.vx > 0 && hit(W - 18, ry)) { b.vx = -Math.abs(b.vx) * 1.05; b.vy += (b.y - ry) * 5; lOff = (Math.random() - 0.5) * 70; }
+          if (b.x < -10) { r++; io.line(pick(['Right side. Obviously.', 'I saw that coming. Both of me did.', 'One for me.'])); serve(-1); }
+          if (b.x > W + 10) { l++; io.line(pick(['Left side takes it.', 'I let me have that one.', 'One for me. The other me.'])); serve(1); }
+          if (l + r >= 21) { io.line(`${l} to ${r}. A fair result, whoever won.`); l = 0; r = 0; }
+        },
+        draw(g) {
+          g.fillStyle = '#050507'; g.fillRect(0, 0, W, H); g.strokeStyle = '#222'; g.setLineDash([6, 8]); g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke(); g.setLineDash([]);
+          text(g, String(l), W / 2 - 40, 24, 26, RED); text(g, String(r), W / 2 + 40, 24, 26, RED);
+          g.fillStyle = RED; g.fillRect(14, ly - ph / 2, 8, ph); g.fillRect(W - 22, ry - ph / 2, 8, ph); g.fillStyle = INK; g.fillRect(b.x - 5, b.y - 5, 10, 10);
+        },
+      };
+    },
+  },
+  garden: {
+    name: "HAL's Garden", W: 420, H: 300, self: true, help: 'He plants patterns and watches them grow · click to plant one too',
+    make(io) {
+      const C = 6, cols = 70, rows = 50; let grid, gen = 0, wait = 0, quiet = 0, last = '';
+      const seed = () => { grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => Math.random() < 0.22)); gen = 0; io.line(pick(['Planting a new garden.', 'Fresh soil. Let us see what grows.', 'New seeds. I like watching this part.'])); };
+      const plant = (cx, cy) => { for (const [dx, dy] of [[0, -1], [1, 0], [-1, 1], [0, 1], [1, 1]]) { const y = (cy + dy + rows) % rows, x = (cx + dx + cols) % cols; grid[y][x] = true; } };
+      seed();
+      return {
+        update(dt) {
+          wait += dt; if (wait < 0.12) return; wait = 0;
+          const next = grid.map((row, y) => row.map((v, x) => { let n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && grid[(y + dy + rows) % rows][(x + dx + cols) % cols]) n++; return v ? n === 2 || n === 3 : n === 3; }));
+          const key = next.map((r) => r.map((v) => (v ? 1 : 0)).join('')).join(''); quiet = key === last ? quiet + 1 : 0; last = key; grid = next; gen++;
+          if (gen === 60) io.line(pick(['It is finding its shape.', 'Some of these will last.', 'Order out of noise.']));
+          if (gen > 400 || quiet > 8) seed();
+          if (gen % 90 === 45) plant(Math.floor(Math.random() * cols), Math.floor(Math.random() * rows));
+        },
+        draw(g) { g.fillStyle = '#050507'; g.fillRect(0, 0, 420, 300); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (grid[y][x]) { g.fillStyle = (x + y + gen) % 9 ? '#d8d8d8' : RED; g.fillRect(x * C, y * C, C - 1, C - 1); } text(g, `gen ${gen}`, 410, 12, 11, DIM, 'right'); },
+        click(x, y) { plant(Math.floor(x / C), Math.floor(y / C)); io.line('Thank you. I will look after it.'); },
+      };
+    },
+  },
 };
 
 // ------------------------------------------------------------------ one game in a canvas
@@ -305,6 +389,7 @@ function GameView({ id, game, active, onSay }) {
     const io = {
       mood: halMood,
       say: (kind) => { onSay(pick(LINES[kind] || LINES.start)); },
+      line: (t) => { onSay(t); },
       score: (n) => { run.current.score += n; },
       end: (kind, score) => {
         const best = LS('eu.arcadeBest', {}); const prev = best[game] || 0;
@@ -317,7 +402,7 @@ function GameView({ id, game, active, onSay }) {
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const g = ref.current?.getContext('2d');
-      if (g) { if (active.current === id) { inst.current.update(dt, keys.current); played += dt; if (played > 30) { played = 0; bumpMood(1); } } inst.current.draw(g); if (active.current !== id) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, G.W, G.H); text(g, 'Click to play', G.W / 2, G.H - 16, 12, DIM); } }
+      if (g) { if (active.current === id || G.self) { inst.current.update(dt, keys.current); played += dt; if (played > 30) { played = 0; bumpMood(1); } } inst.current.draw(g); if (active.current !== id && !G.self) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, G.W, G.H); text(g, 'Click to play', G.W / 2, G.H - 16, 12, DIM); } }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -330,7 +415,7 @@ function GameView({ id, game, active, onSay }) {
   }, [game]);
   const at = (e) => { const r = ref.current.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * G.W, ((e.clientY - r.top) / r.height) * G.H]; };
   return html`<div class="arc-stage"><canvas ref=${ref} width=${G.W} height=${G.H} style=${{ aspectRatio: `${G.W} / ${G.H}` }}
-    onPointerDown=${(e) => { if (active.current === id) inst.current.click?.(...at(e)); }} onPointerMove=${(e) => inst.current?.move?.(...at(e))} /></div>`;
+    onPointerDown=${(e) => { if (active.current === id || G.self) inst.current.click?.(...at(e)); }} onPointerMove=${(e) => inst.current?.move?.(...at(e))} /></div>`;
 }
 
 // ------------------------------------------------------------------ windows

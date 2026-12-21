@@ -38,3 +38,14 @@
 .hv-big.think, .hv-big.wait { opacity: .5; pointer-events: none; }
 .hal-ico.claude-mode.on { background: #d9a441; color: #1c1c1e; }
 @media (max-width: 560px) { .hv-card { bottom: 76px; } }
+.hv-top { cursor: grab; user-select: none; touch-action: none; }
+.hv-top:active { cursor: grabbing; }
+.hv-card.moved { animation: none; }
+.hv-seg { display: inline-flex; background: rgba(255, 255, 255, .1); border-radius: 999px; padding: 2px; }
+.hv-seg button { border: 0; background: none; color: #c7c7cc; font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.hv-seg button.on { background: #fff; color: #1c1c1e; font-weight: 600; }
+.hv-card.to-claude .hv-seg button.on { background: var(--hv-claude); }
+.hv-claude { font-size: 40px; line-height: 1; color: var(--hv-claude); display: inline-block; }
+.hv-eye.think .hv-claude, .hv-eye.wait .hv-claude { animation: hv-spin 2.4s linear infinite; }
+.hv-eye.speak .hv-claude { animation: hal-pulse .5s ease-in-out infinite; }
+@keyframes hv-spin { to { transform: rotate(360deg); } }

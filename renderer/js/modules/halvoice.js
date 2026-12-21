@@ -56,6 +56,15 @@ export function VoiceMode({ context, onClose, onSent }) {
   const [keep, setKeep] = useState(() => PREF('eu.halKeepTalking', true));
   const [toClaude, setToClaude] = useState(() => PREF('eu.halToClaude', false));
   const canvas = useRef(null); const rt = useRef({}); const alive = useRef(true);
+  // The card can be dragged anywhere by its top bar; it remembers the spot (null = bottom centre).
+  const [pos, setPos] = useState(() => PREF('eu.halVoicePos', null));
+  const grab = (e) => {
+    if (e.button !== 0 || e.target.closest('button,input,label')) return; e.preventDefault();
+    const card = e.currentTarget.closest('.hv-card').getBoundingClientRect(); const ox = e.clientX - card.left, oy = e.clientY - card.top; let last = null;
+    const mv = (ev) => { last = { x: Math.max(4, Math.min(window.innerWidth - card.width - 4, ev.clientX - ox)), y: Math.max(4, Math.min(window.innerHeight - 60, ev.clientY - oy)) }; setPos(last); };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); if (last) SAVE('eu.halVoicePos', last); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  };
   const keepRef = useRef(keep); keepRef.current = keep; const claudeRef = useRef(toClaude); claudeRef.current = toClaude;
 
   const cleanupMic = () => {
@@ -99,7 +108,7 @@ export function VoiceMode({ context, onClose, onSent }) {
     const check = async () => {
       if (!alive.current || done) return;
       let list = []; try { list = await api.get('/api/hal/history'); } catch { return; }
-      const fresh = list.filter((m) => !seen.has(m.id) && (m.who === 'claude' || m.who === 'hal') && new Date(m.createdAt).getTime() >= since - 500 && m.text && !m.toHal);
+      const fresh = list.filter((m) => !seen.has(m.id) && (m.who === 'claude' || (m.who === 'hal' && !claudeRef.current)) && new Date(m.createdAt).getTime() >= since - 500 && m.text && !m.toHal);
       if (!fresh.length) return;
       for (const m of fresh) { seen.add(m.id); queue.push(m); }
       lastAt = Date.now(); if (!running) run();
@@ -184,17 +193,18 @@ export function VoiceMode({ context, onClose, onSent }) {
   useEffect(() => { alive.current = true; listen(); const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } }; window.addEventListener('keydown', k, true); return () => { window.removeEventListener('keydown', k, true); alive.current = false; cleanupMic(); window.speechSynthesis?.cancel(); rt.current.off?.(); }; }, []);
 
   const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { window.speechSynthesis?.cancel(); listen(); } };
-  const label = { listen: 'Listening', think: 'Thinking', wait: 'Claude is working on it', speak: who === 'claude' ? 'Claude' : 'HAL', done: 'HAL' }[phase];
+  const label = { listen: 'Listening', think: 'Thinking', wait: 'Claude is working on it', speak: who === 'claude' ? 'Claude' : 'HAL', done: toClaude ? 'Claude' : 'HAL' }[phase];
   return html`<div class=${'hv-ring ' + phase + (who === 'claude' && (phase === 'speak' || phase === 'wait') ? ' claude' : '')} aria-hidden="true" />
-    <div class=${'hv-card ' + phase} role="dialog" aria-label="Talking to HAL">
-      <div class="hv-top"><span class="hv-dot" /><b class="grow">${label}</b>${phase === 'listen' ? html`<span class="hv-time tnum">${fmt(elapsed)}</span>` : null}<button type="button" class="hv-x" title="Stop talking (Esc)" onClick=${end}>×</button></div>
-      ${phase === 'listen' ? html`<canvas ref=${canvas} class="hv-wave" width="560" height="84" />` : html`<div class=${'hv-eye ' + phase + (who === 'claude' ? ' claude' : '')}><span class="hal-eye" /></div>`}
-      ${heard && heard !== '…' ? html`<div class="hv-heard">“${heard}”</div>` : phase === 'listen' ? html`<div class="hv-hint">Say it: "go to Finance", "Stringer paid 1000", "remind me at 3 to call Ben", "talk it over with Claude: …". Stop talking and I'll go.</div>` : null}
+    <div class=${'hv-card ' + phase + (pos ? ' moved' : '') + (toClaude ? ' to-claude' : '')} role="dialog" aria-label=${toClaude ? 'Talking to Claude' : 'Talking to HAL'} style=${pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : null}>
+      <div class="hv-top" title="Drag to move (double-click to put it back)" onPointerDown=${grab} onDblClick=${() => { setPos(null); SAVE('eu.halVoicePos', null); }}><span class="hv-dot" /><b class="grow">${label}</b>
+        <span class="hv-seg" role="group" aria-label="Who you're talking to"><button type="button" class=${toClaude ? '' : 'on'} onClick=${() => { setToClaude(false); SAVE('eu.halToClaude', false); }}>HAL</button><button type="button" class=${toClaude ? 'on' : ''} onClick=${() => { setToClaude(true); SAVE('eu.halToClaude', true); }}>Claude</button></span>${phase === 'listen' ? html`<span class="hv-time tnum">${fmt(elapsed)}</span>` : null}<button type="button" class="hv-x" title="Stop talking (Esc)" onClick=${end}>×</button></div>
+      ${phase === 'listen' ? html`<canvas ref=${canvas} class="hv-wave" width="560" height="84" />` : html`<div class=${'hv-eye ' + phase + (who === 'claude' || toClaude ? ' claude' : '')}>${toClaude ? html`<span class="hv-claude">✳</span>` : html`<span class="hal-eye" />`}</div>`}
+      ${heard && heard !== '…' ? html`<div class="hv-heard">“${heard}”</div>` : phase === 'listen' ? html`<div class="hv-hint">${toClaude ? "Talk to Claude: it can read and run Euclidean for you. Stop talking and it goes." : 'Say it: "go to Finance", "Stringer paid 1000", "remind me at 3 to call Ben", "talk it over with Claude: …". Stop talking and I\'ll go.'}</div>` : null}
       ${reply && phase !== 'listen' ? html`<div class=${'hv-reply' + (who === 'claude' ? ' claude' : '')}>${reply}</div>` : null}
       <div class="hv-actions">
         <label class="hv-opt"><input type="checkbox" checked=${keep} onChange=${(e) => { setKeep(e.target.checked); SAVE('eu.halKeepTalking', e.target.checked); }} /> Keep talking</label>
         <button type="button" class=${'hv-big ' + phase} title=${phase === 'listen' ? 'Done talking' : 'Talk again'} onClick=${tap}><span /></button>
-        <label class="hv-opt" title="Everything you say goes to Claude instead of HAL"><input type="checkbox" checked=${toClaude} onChange=${(e) => { setToClaude(e.target.checked); SAVE('eu.halToClaude', e.target.checked); }} /> To Claude</label>
+        <span class="hv-opt">${toClaude ? 'Just you and Claude' : 'HAL answers'}</span>
       </div>
     </div>`;
 }
