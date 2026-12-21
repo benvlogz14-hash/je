@@ -50,7 +50,7 @@ export default function HomePage() {
   }
   const simple = !!session.simple;
   return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} class=${simple ? 'home home--simple' : 'home'}
-      actions=${!simple && html`<${Button} variant="primary" icon="sparkles" href="/welcome" class="home-tour-btn">Take the tour<//>`}>
+      actions=${!simple && html`<${Button} variant="primary" icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}>
     ${simple ? html`<${SimpleHome} d=${data} reload=${reload} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} />`}
   <//>`;
 }

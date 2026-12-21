@@ -113,7 +113,7 @@ export function applyAppearance({ theme = 'auto', textSize = 0, simple = false }
   applied = { theme: pref, textSize: step, simple: !!simple };
   const root = document.documentElement;
   const resolved = pref === 'auto' ? (systemDark() ? 'dark' : 'light') : pref;
-  root.setAttribute('data-theme', resolved);
+  root.setAttribute('data-theme', 'light');
   root.setAttribute('data-theme-pref', pref);
   root.setAttribute('data-text-size', String(step));
   root.style.setProperty('--text-scale', String(TEXT_SCALE[step]));

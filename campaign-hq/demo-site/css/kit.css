@@ -1471,3 +1471,9 @@ html[data-simple] .hq-nav__item { height: 52px; }
   .hq-bars:has(.hq-bars__row.is-action) { gap: 2px; }
   .hq-bars__row.is-action { min-height: 44px; }
 }
+
+/* Smooth selection: chosen items glide instead of jumping. */
+.hq-nav__item, .hq-tabbar a, [role="tab"], [role="radio"], [aria-pressed], [aria-selected] {
+  transition: background-color 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.24s ease, box-shadow 0.24s ease, transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) { .hq-nav__item, .hq-tabbar a, [role="tab"], [role="radio"], [aria-pressed], [aria-selected] { transition: none; } }

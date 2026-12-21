@@ -45,15 +45,6 @@ export default function AppearanceSettings() {
 
   return html`<${Page} title="Appearance" subtitle="How Campaign HQ looks for you. Your teammates keep their own choices.">
     <div class="set-page">
-      <${Card} title="Light or dark" icon="sun">
-        ${theme === null ? html`<${Skeleton} h=${120} />` : html`<div class="set-themes" role="radiogroup" aria-label="Light or dark">
-          ${THEMES.map((t) => html`<button key=${t.value} type="button" role="radio" aria-checked=${theme === t.value}
-            class=${cx('set-theme', theme === t.value && 'is-on')} onClick=${() => pickTheme(t.value)}>
-            <span class=${`set-theme__pic set-theme__pic--${t.value}`} aria-hidden="true"><span class="set-theme__bar"></span><span class="set-theme__card"></span></span>
-            <span class="set-theme__label">${t.label}</span>
-          </button>`)}
-        </div>`}
-      <//>
       <${Card} title="Text size" icon="type" subtitle="Makes every page bigger or smaller.">
         ${size === null ? html`<${Skeleton} h=${84} />` : html`<div class="set-sizes" role="radiogroup" aria-label="Text size">
           ${SIZES.map((s) => html`<button key=${s.value} type="button" role="radio" aria-checked=${size === s.value}
