@@ -32,6 +32,7 @@ import { ClaudeTab } from './modules/claude.js';
 import { Home } from './modules/home.js';
 import { Team } from './modules/team.js';
 import { Notes } from './modules/notes.js';
+import { Stickies } from './modules/stickies.js';
 import { Review } from './modules/review.js';
 
 const NAV = [
@@ -42,6 +43,7 @@ const NAV = [
   { path: '/clients', tone: 'gold', icon: 'clients', label: 'Clients', hint: 'Every client: their money, posts, messages, notes and log', key: '4' },
   { path: '/finance', tone: 'rose', icon: 'finance', label: 'Finance', hint: 'Revenue, invoices, overdue, expenses, payouts', key: '5', owner: true },
   { path: '/notes', tone: 'sky', icon: 'book', label: 'Notes', hint: 'Notebooks and notes, like Evernote', key: '6' },
+  { path: '/stickies', tone: 'gold', icon: 'pin', label: 'Sticky notes', hint: 'Paper notes for quick stuff; put them on the screen (Ctrl+Shift+N)' },
   { path: '/messages', tone: 'teal', icon: 'messages', label: 'Messages', hint: 'Texts and emails with clients and contacts', key: '7' },
   { path: '/automations', tone: 'moss', icon: 'bolt', label: 'Automations', hint: 'Everything Euclidean does by itself, with on/off switches and Pause all' },
   { path: '/notifications', tone: 'gold', icon: 'bell', label: 'Notifications', badge: 'notices', hint: 'Everything that chimed, and which kinds ring' },
@@ -59,7 +61,7 @@ const NAV = [
   { path: '/bridge', tone: 'lav', icon: 'sparkle', label: 'Connections', hint: 'Talk to your Grok, Claude and ChatGPT accounts (no API keys)', video: true },
   { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0', video: true },
 ];
-const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Review, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
+const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/stickies': Stickies, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Review, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
 
 function useCounts() {
   const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0, team: 0, due: 0 });
@@ -144,7 +146,7 @@ function StatusBar() {
     <span class="item click" onClick=${() => navigate('/system?tab=health')} title="Automation health"><span class=${'led ' + (!online ? 'err' : hl)} />${!online ? 'Engine offline: reconnecting' : health ? `${health.error ? `${health.error} error${health.error > 1 ? 's' : ''}` : health.warn ? `${health.warn} warning${health.warn > 1 ? 's' : ''}` : 'All systems normal'}` : 'Checking'}</span>
     <span class="item click" onClick=${() => navigate('/system?tab=queue')} title="Job queue">${q.running ? html`<span class="led live" />` : html`<${Icon} name="layers" size=${13} />`}${q.paused ? 'Paused' : `${q.running || 0} running · ${q.queued || 0} queued`}${q.waitingAgent ? ` · ${q.waitingAgent} for Astra` : ''}</span>
     ${busy ? html`<span class="item"><span class="led live" />${busy} agent call${busy > 1 ? 's' : ''}</span>` : null}
-    <span class="item click" onClick=${() => openNotepad()} title="Notepad on top of any page (Ctrl+Shift+N)"><${Icon} name="book" size=${14} />Notepad</span>
+    <span class="item click" onClick=${() => openNotepad()} title="A new sticky note on top of any page (Ctrl+Shift+N)"><${Icon} name="pin" size=${14} />Sticky note</span>
     <span class="item click" onClick=${() => openArcade()} title="Arcade: games to play with HAL (Ctrl+Shift+G)"><${Icon} name="gamepad" size=${14} />Arcade</span>
     <div class="spacer" />
     ${res ? html`

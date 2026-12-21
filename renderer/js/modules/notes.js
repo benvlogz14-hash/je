@@ -85,7 +85,7 @@ export function Notes() {
       ${undo ? html`<div class="nt-undo"><span class="grow">Moved to the trash.</span><button class="linkish" onClick=${() => act(() => api.post(`/api/notes/${undo}/restore`), { ok: 'Restored' }).then(() => { open(undo); setUndo(null); reloadNotes(); })}>Undo</button></div>` : null}
       <div class="nt-rows">
         ${sel.kind === 'todos' && !q.trim() ? html`<${Todos} list=${notes} open=${open} reload=${reloadNotes} />` : null}
-        ${shown.map((n) => html`<button key=${n.id} class=${'nt-row' + (n.id === current ? ' on' : '') + (n.color ? ' c-' + n.color : '') + (n.paper ? ' paper-' + n.paper : '')} onClick=${() => open(n.id)}>
+        ${shown.map((n) => html`<button key=${n.id} class=${'nt-row' + (n.id === current ? ' on' : '') + (n.color ? ' c-' + n.color : '') + (n.paper ? ' paper-' + n.paper : '')} onClick=${() => open(n.id)} onContextMenu=${(e) => noteMenu(e, n, { folders: folders || [], open, reload: reloadNotes, trashView: sel.kind === 'trash' })}>
           <span class="nt-row-t"><span class="grow ellipsis">${n.title || 'Untitled'}</span>${n.pinned ? html`<${Icon} name="pin" size=${12} />` : null}</span>
           <span class="nt-row-p">${n.snippet ? hilite(n.snippet, n.matched) : n.preview || html`<i class="faint">Empty</i>`}</span>
           <span class="nt-row-m">${(n.tags || []).slice(0, 3).map((t) => html`<span class="nt-chip">#${t}</span>`)}<span class="grow" /><span>${ago(n.deletedAt || n.updatedAt)}</span></span>
@@ -99,6 +99,31 @@ export function Notes() {
         : html`<div class="nt-blank"><div class="nt-mark"><${Icon} name="book" size=${26} /></div><h2>Your notes</h2><p>Meeting notes, ideas, client details, to-do lists. Notebooks on the left, a note per thing. Everything is searchable.</p><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap"><${Button} kind="primary" icon="plus" onClick=${() => newNote()}>New note</${Button}><${Button} kind="ghost" onClick=${newMenu}>Use a template</${Button}></div><p class="faint" style="font-size:var(--fs-xs)">Ctrl+N new note · Ctrl+F search · Ctrl+Enter preview</p></div>`}
     </section>
   </div>`;
+}
+
+/** Right-click a note (in the list): everything you can do to it. */
+export function noteMenu(e, n, { folders = [], open, reload = () => {}, trashView = false } = {}) {
+  e.preventDefault();
+  const patch = (p, ok) => act(() => api.patch(`/api/notes/${n.id}`, p), { ok, sound: 'tap' }).then(reload);
+  if (trashView) return openMenu(e, [{ label: 'Restore', icon: 'check', onClick: () => act(() => api.post(`/api/notes/${n.id}/restore`), { ok: 'Restored' }).then(reload) }, { label: 'Delete for good', icon: 'trash', danger: true, onClick: () => act(() => api.del(`/api/notes/${n.id}?forever=1`), { ok: 'Deleted' }).then(reload) }]);
+  openMenu(e, [
+    open && { label: 'Open', icon: 'book', onClick: () => open(n.id) },
+    { label: n.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin', onClick: () => patch({ pinned: !n.pinned }, n.pinned ? 'Unpinned' : 'Pinned') },
+    n.sticky ? { label: 'Take it off the screen', icon: 'x', onClick: () => patch({ sticky: false }, 'Off the screen (still a sticky note)') } : { label: 'Stick on the screen', icon: 'pin', onClick: () => patch({ sticky: true, paper: n.paper || 'yellow' }, 'On the screen') },
+    { heading: 'Paper colour' },
+    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c ? 'check' : null, onClick: () => patch({ paper: c }) })),
+    n.paper && { label: 'No paper (plain note)', onClick: () => patch({ paper: null, sticky: false }) },
+    'sep',
+    { heading: 'Move to' },
+    ...folders.map((f) => ({ label: `${f.parentId ? '   ' : ''}${f.name}`, icon: n.folderId === f.id ? 'check' : null, onClick: () => patch({ folderId: f.id }, `Moved to ${f.name}`) })),
+    'sep',
+    { label: 'Make a copy', icon: 'plus', onClick: () => act(async () => { const full = await api.get(`/api/notes/${n.id}`); return api.post('/api/notes', { title: `${full.title || 'Untitled'} (copy)`, body: full.body, tags: full.tags, folderId: full.folderId, paper: full.paper || null, clientId: full.clientId || null }); }, { ok: 'Copied' }).then((c) => { reload(); if (c && open) open(c.id); }) },
+    { label: 'Copy the text', icon: 'layers', onClick: async () => { const full = await api.get(`/api/notes/${n.id}`); try { await navigator.clipboard.writeText(`${full.title ? full.title + '\n\n' : ''}${full.body || ''}`); toast('Copied'); } catch { toast("Couldn't copy", { kind: 'warn' }); } } },
+    { label: 'Remind me about it…', icon: 'bell', onClick: async () => { const v = await promptDialog({ title: 'Remind me about this note', label: 'When', placeholder: 'tomorrow 9am · Friday 3pm', confirm: 'Set reminder' }); if (v?.trim()) act(() => api.post('/api/reminders', { text: `${v.trim()} to look at the note "${n.title || 'Untitled'}"` }), { ok: 'Reminder set' }); } },
+    { label: 'Rename…', icon: 'edit', onClick: async () => { const v = await promptDialog({ title: 'Rename note', value: n.title || '', confirm: 'Save' }); if (v != null) patch({ title: v.trim() }, 'Renamed'); } },
+    'sep',
+    { label: 'Move to the trash', icon: 'trash', danger: true, onClick: () => act(() => api.del(`/api/notes/${n.id}`), { ok: 'Moved to the trash' }).then(reload) },
+  ].filter(Boolean));
 }
 
 /** Every unticked to-do from every note, in one list (tick it here; click the words to open its note). */
@@ -164,7 +189,14 @@ function Editor({ id, folders, inTrash, onBack, onGone }) {
     setN((cur) => ({ ...cur, ...patch })); Object.assign(dirty.current, patch); setSaved('Saving…');
     clearTimeout(timer.current); timer.current = setTimeout(flush, now ? 0 : 600);
   };
-  useEffect(() => () => { if (Object.keys(dirty.current).length) { const p = dirty.current; dirty.current = {}; api.patch(`/api/notes/${id}`, p).catch(() => {}); } clearTimeout(timer.current); }, [id]);
+  const nRef = useRef(null); nRef.current = n;
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    const cur = nRef.current;
+    // A note left completely empty (no title, no words, not a sticky) goes away by itself, so New doesn't leave a pile of "Untitled".
+    if (cur && !String(cur.title || '').trim() && !String(cur.body || '').trim() && !cur.paper && !cur.sticky && !(cur.tags || []).length && !cur.deletedAt) { dirty.current = {}; api.del(`/api/notes/${id}?forever=1`).catch(() => {}); return; }
+    if (Object.keys(dirty.current).length) { const p = dirty.current; dirty.current = {}; api.patch(`/api/notes/${id}`, p).catch(() => {}); }
+  }, [id]);
   useEffect(() => { const t = bodyRef.current; if (t && !preview) { t.style.height = 'auto'; t.style.height = Math.max(260, t.scrollHeight) + 'px'; } }, [n?.body, preview]);
   useEffect(() => { const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.querySelector('.nt-editor')?.closest('.screen.on')) { e.preventDefault(); setPreview((v) => !v); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   if (!n) return html`<div class="nt-editor"><div class="faint" style="padding:20px">Opening…</div></div>`;

@@ -90,6 +90,8 @@ function cleanNote(b) {
   if (b.color !== undefined) p.color = COLORS.includes(b.color) ? b.color : null;
   if (b.paper !== undefined) p.paper = PAPERS.includes(b.paper) ? b.paper : null;
   if (b.sticky !== undefined) p.sticky = !!b.sticky;
+  if (b.paperColor !== undefined) p.paperColor = /^#[0-9a-f]{6}$/i.test(String(b.paperColor || '')) ? String(b.paperColor).toLowerCase() : null;
+  if (b.texture !== undefined) p.texture = ['lined', 'wool', 'photo', 'plain'].includes(b.texture) ? b.texture : null;
   if (b.folderId !== undefined) { const f = b.folderId ? ctx.store.get('noteFolders', b.folderId) : null; if (b.folderId && !f) throw new HttpError(400, 'That notebook is gone.'); p.folderId = f ? f.id : inbox().id; }
   if (b.clientId !== undefined) { if (b.clientId && !ctx.store.get('clients', b.clientId)) throw new HttpError(400, 'That client is gone.'); p.clientId = b.clientId || null; }
   if (b.prospectId !== undefined) { if (b.prospectId && !ctx.store.get('prospects', b.prospectId)) throw new HttpError(400, 'That lead is gone.'); p.prospectId = b.prospectId || null; }
@@ -113,7 +115,7 @@ function list(q = {}) {
 function get(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); return view(n); }
 function create(b = {}, actor = 'user') {
   ensure();
-  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, paper: b.paper || null, sticky: !!b.sticky, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
+  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, paper: b.paper || null, sticky: !!b.sticky, paperColor: b.paperColor || null, texture: b.texture || null, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
   const n = ctx.store.insert('notes', { ...p, createdBy: actor, deletedAt: null });
   publish(n); return view(n);
 }
@@ -214,8 +216,8 @@ function routes(r) {
   r.post('/api/notes/trash/empty', () => emptyTrash(), { roles: OWNER });
   // Every unticked to-do across all notes (?done=1 includes ticked ones); tick one: POST /api/notes/:id/check { line, done }.
   r.get('/api/notes/todos', (req) => todos({ done: req.query.done === '1' }), { roles: STAFF });
-  // Sticky notes on the screen: notes marked sticky.
-  r.get('/api/notes/stickies', () => ctx.store.all('notes', (n) => n.sticky && !n.deletedAt).map(view), { roles: STAFF });
+  // Sticky notes: the ones on the screen; ?all=1 every sticky note (any note with a paper colour), newest first.
+  r.get('/api/notes/stickies', (req) => ctx.store.all('notes', (n) => !n.deletedAt && (n.sticky || (req.query.all === '1' && n.paper))).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map(view), { roles: STAFF });
   // Clip a web page into a note: { url, folderId? }.
   r.post('/api/notes/clip', (req, b) => clip(b, actorOf(req)), { roles: STAFF });
   // A note by its exact title (for [[links]]).

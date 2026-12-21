@@ -62,7 +62,7 @@ export function Home() {
         <div class="h2-acts">
           ${owner ? html`<button onClick=${() => setModal({ kind: 'client' })}><${Icon} name="clients" size=${15} />New client</button>` : null}
           <button onClick=${() => setModal({ kind: 'post' })}><${Icon} name="send" size=${15} />Post a video</button>
-          <button onClick=${() => openNotepad()}><${Icon} name="book" size=${15} />Notepad</button>
+          <button onClick=${() => openNotepad()}><${Icon} name="pin" size=${15} />Sticky note</button>
           <button onClick=${toBen}><${Icon} name="user" size=${15} />Team</button>
           <button onClick=${() => navigate('/claude')}><${Icon} name="sparkle" size=${15} />Ask Claude</button>
         </div>

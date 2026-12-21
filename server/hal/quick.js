@@ -6,6 +6,7 @@
  *   go to finance / open the calendar / finance          → that page
  *   open Stringer / Stringer's money / show me Oliver    → that client's page (tab)
  *   note: call the printer back / write down ...         → a note in the Inbox notebook
+ *   sticky: buy SD cards                                 → a yellow sticky note on the screen
  *   remind me tomorrow at 9 to invoice Stringer          → a reminder that rings
  *   tell Ben the edit is done / hand off to Ben: ...     → Team chat (a hand-off has a done box)
  *   set Oliver's pay to 3000 / Oliver pays 3000          → what they pay a month
@@ -31,6 +32,7 @@ const PAGES = [
   ['/clients', /^(?:clients|client list|all clients|the clients|customers)$/],
   ['/finance', /^(?:finance|finances|money|the money|financials|revenue|invoices|payments|the books)$/],
   ['/finance#taxes', /^(?:taxes|tax|tax estimate|the tax estimate|tax page)$/],
+  ['/stickies', /^(?:sticky notes?|stickies|my sticky notes|the sticky notes|stickys|sticky board|sticky note board)$/],
   ['/notes', /^(?:notes|my notes|notebook|notebooks|the notes|notepad)$/],
   ['/messages', /^(?:messages|texts|inbox|emails|the inbox)$/],
   ['/automations', /^(?:automations|automation|autopilot)$/],
@@ -161,6 +163,15 @@ async function run(text, context = {}, actor = 'user') {
     const tab = Object.keys(TABS).find((k) => new RegExp(`\\b${k}\\b`).test(rest));
     const short = rest.split(/\s+/).length <= 5;
     if (short && (NAV.exec(low)?.[0]?.trim() || tab || rest.split(/\s+/).length <= 3)) return { text: `${c.name}${tab ? `: ${tab}` : ''}.`, navigate: `/clients/${c.id}${tab ? `?tab=${TABS[tab]}` : ''}`, quick: true };
+  }
+
+  // ---- a sticky note on the screen ("sticky: buy SD cards", "put a sticky note up that says ...")
+  const sm = /^(?:(?:make|add|put(?: up)?|new|leave)(?: me)?(?: a)? sticky(?: note)?(?: up)?(?: that says| saying| for)?|sticky(?: note)?)\s*[:,-]?\s+(.{2,})$/i.exec(orig.replace(/^\s*(?:hey\s+)?hal[,\s]+/i, ''));
+  if (sm) {
+    const body = sm[1].trim(); const notes = require('../manage/notes');
+    const n = notes.create({ title: '', body, sticky: true, paper: 'yellow', clientId: c?.id || null }, actor);
+    remember('that sticky note', () => notes.trash(n.id, actor, true));
+    return { text: `Stuck it on your screen: "${body.slice(0, 80)}".`, quick: true };
   }
 
   // ---- a note

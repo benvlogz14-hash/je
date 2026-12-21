@@ -4,14 +4,51 @@
 // screen (it stays in Notes). Each one is a real note (`sticky: true`, `paper`); where it sits is kept per note in
 // eu.stickies. Status bar → Notepad, Ctrl+Shift+N or Home's Notepad makes a new one; Notes → "Stick on screen" puts
 // any note up.
-import { html, useState, useEffect, useRef, useApi, navigate } from '../lib/ui.js';
+import { html, useState, useEffect, useRef, useApi, navigate, openMenu, act, toast } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 
 export const PAPERS = [['yellow', 'Yellow'], ['pink', 'Pink'], ['blue', 'Blue'], ['green', 'Green'], ['purple', 'Lavender'], ['orange', 'Peach'], ['white', 'White']];
+export const TEXTURES = [['lined', 'Lined paper'], ['wool', 'Wool'], ['photo', 'Photo'], ['plain', 'Plain']];
+const HEX = { yellow: '#fff59a', pink: '#ffd3e2', blue: '#cfe8ff', green: '#d4f5c9', purple: '#e6dcff', orange: '#ffe0c2', white: '#fffdf7' };
+const lum = (hex) => { const v = parseInt(hex.slice(1), 16); const c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+/** The look of a sticky note: its paper class, texture and (for a custom colour) the colours worked out from it. */
+export function paperLook(n) {
+  const tex = n.texture || 'lined';
+  if (!n.paperColor) return { cls: `p-${n.paper || 'yellow'} tex-${tex}`, style: {} };
+  const hex = n.paperColor; const dark = lum(hex) < 0.28;
+  return { cls: `p-custom tex-${tex}${dark ? ' dark' : ''}`, style: { '--paper': hex, '--edge': `color-mix(in srgb, ${hex} 84%, ${dark ? '#fff' : '#000'})`, '--ink-p': dark ? '#fbf8ee' : '#2a2614', '--rule': dark ? 'rgba(255,255,255,.14)' : 'rgba(60,60,90,.16)' } };
+}
+/** Colour and texture picker for a sticky note (the ● button): the paper colours, any colour you like, and the texture. */
+export function PaperPicker({ n, onPick }) {
+  return html`<div class="sticky-colors">
+    <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">${PAPERS.map(([c, l]) => html`<button key=${c} class=${'p-' + c + (n.paper === c && !n.paperColor ? ' on' : '')} title=${l} aria-label=${l} onClick=${() => onPick({ paper: c, paperColor: null })} />`)}
+      <label class=${'sticky-any' + (n.paperColor ? ' on' : '')} title="Any colour" style=${n.paperColor ? { background: n.paperColor } : null}>+<input type="color" value=${n.paperColor || HEX[n.paper || 'yellow']} onInput=${(e) => onPick({ paperColor: e.target.value }, false)} onChange=${(e) => onPick({ paperColor: e.target.value })} /></label></div>
+    <div class="sticky-tex">${TEXTURES.map(([t, l]) => html`<button key=${t} class=${(n.texture || 'lined') === t ? 'on' : ''} onClick=${() => onPick({ texture: t })}><i class=${'sw tex-' + t} style=${{ '--paper': n.paperColor || HEX[n.paper || 'yellow'] }} />${l}</button>`)}</div>
+  </div>`;
+}
 const KEY = 'eu.stickies';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
 const keep = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* full */ } };
 let opener = null;
+/** Right-click a sticky note (on the screen or on the board). Writing areas keep the normal copy/paste menu. */
+export function stickyMenu(e, n, { save, onNew, fold, folded, reload = () => {} }) {
+  if (e.target.closest('textarea,input')) return;
+  e.preventDefault();
+  openMenu(e, [
+    { heading: 'Paper colour' },
+    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c ? 'check' : null, onClick: () => save({ paper: c }, true) })),
+    'sep',
+    n.sticky ? { label: 'Take it off the screen', icon: 'x', onClick: () => save({ sticky: false }, true) } : { label: 'Put it on the screen', icon: 'pin', onClick: () => save({ sticky: true }, true) },
+    fold && { label: folded ? 'Unfold' : 'Fold it up', icon: folded ? 'chevronDown' : 'chevronRight', onClick: fold },
+    onNew && { label: 'New sticky note', icon: 'plus', onClick: onNew },
+    { label: 'Make a copy', icon: 'layers', onClick: () => act(() => api.post('/api/notes', { title: n.title ? `${n.title} (copy)` : '', body: n.body || '', paper: n.paper || 'yellow', sticky: !!n.sticky }), { ok: 'Copied' }).then(reload) },
+    { label: 'Copy the text', icon: 'layers', onClick: async () => { try { await navigator.clipboard.writeText(`${n.title ? n.title + '\n\n' : ''}${n.body || ''}`); toast('Copied'); } catch { toast("Couldn't copy", { kind: 'warn' }); } } },
+    { label: 'Open in Notes', icon: 'book', onClick: () => navigate(`/notes?note=${n.id}`) },
+    { label: 'See all sticky notes', icon: 'layers', onClick: () => navigate('/stickies') },
+    'sep',
+    { label: 'Throw it away', icon: 'trash', danger: true, onClick: () => act(() => api.del(`/api/notes/${n.id}`), { ok: 'In the Trash (Notes keeps it 30 days)' }).then(reload) },
+  ].filter(Boolean));
+}
 /** New sticky note from anywhere: openNotepad({ body, title, paper }). */
 export function openNotepad(opts = {}) { if (opener) opener(opts); }
 
@@ -53,17 +90,18 @@ function Sticky({ note, at, place, front, raise, onNew, reload }) {
   };
   const resized = () => { const r = box.current?.getBoundingClientRect(); if (r && !at.fold && (Math.abs((at.w || 280) - r.width) > 2 || Math.abs((at.h || 300) - r.height) > 2)) place({ w: Math.round(r.width), h: Math.round(r.height) }); };
   const off = () => { clearTimeout(timer.current); const p = { ...pending.current, sticky: false }; pending.current = {}; api.patch(`/api/notes/${note.id}`, p).then(reload); };
-  return html`<div ref=${box} class=${'sticky p-' + (n.paper || 'yellow') + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized}>
+  const look = paperLook(n);
+  return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
     <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
       <button title="New sticky note" onClick=${onNew}>+</button>
       <span class="grow sticky-name">${at.fold ? n.title || (n.body || '').split('\n')[0] || 'Note' : ''}</span>
       <span class="sticky-saved">${saved}</span>
-      <button title="Paper colour" onClick=${() => setColors(!colors)}>●</button>
+      <button title="Colour and texture" onClick=${() => setColors(!colors)}>●</button>
       <button title="Open in Notes" onClick=${() => navigate(`/notes?note=${note.id}`)}>↗</button>
       <button title=${at.fold ? 'Unfold' : 'Fold'} onClick=${() => place({ fold: !at.fold })}>${at.fold ? '▾' : '–'}</button>
       <button title="Take it off the screen (it stays in Notes)" onClick=${off}>×</button>
     </div>
-    ${colors ? html`<div class="sticky-colors">${PAPERS.map(([c, label]) => html`<button key=${c} class=${'p-' + c + (n.paper === c ? ' on' : '')} title=${label} aria-label=${label} onClick=${() => { save({ paper: c }, true); setColors(false); }} />`)}</div>` : null}
+    ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
     ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title" onInput=${(e) => save({ title: e.target.value })} />
       <textarea class="sticky-body" value=${n.body || ''} placeholder="Write here…" onInput=${(e) => save({ body: e.target.value })} />`}
   </div>`;

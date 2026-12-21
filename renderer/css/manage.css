@@ -351,9 +351,9 @@ td.num .editv { justify-content: flex-end; }
 .sticky-bar button:hover { opacity: 1; background: rgba(0,0,0,.07); }
 .sticky-name { font: 700 14px "Kalam", cursive; padding-left: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sticky-saved { font-size: 11px; opacity: .55; padding: 0 4px; }
-.sticky-colors { display: flex; gap: 6px; padding: 8px 10px; background: var(--edge); border-top: 1px solid rgba(0,0,0,.06); }
-.sticky-colors button { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); background: var(--paper); cursor: pointer; padding: 0; }
-.sticky-colors button.on { box-shadow: 0 0 0 2px var(--ink-p); }
+.sticky-colors { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--edge); border-top: 1px solid rgba(0,0,0,.06); position: relative; z-index: 2; }
+.sticky-colors .row > button { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); background: var(--paper); cursor: pointer; padding: 0; }
+.sticky-colors .row > button.on { box-shadow: 0 0 0 2px var(--ink-p); }
 .sticky-colors .p-yellow { --paper: #fff59a; } .sticky-colors .p-pink { --paper: #ffd3e2; } .sticky-colors .p-blue { --paper: #cfe8ff; } .sticky-colors .p-green { --paper: #d4f5c9; } .sticky-colors .p-purple { --paper: #e6dcff; } .sticky-colors .p-orange { --paper: #ffe0c2; } .sticky-colors .p-white { --paper: #fffdf7; }
 .sticky-title { border: 0; background: transparent; outline: none; color: inherit; font: 700 19px/1.2 "Kalam", cursive; padding: 10px 16px 0; }
 .sticky-title::placeholder, .sticky-body::placeholder { color: var(--ink-p); opacity: .38; }
@@ -378,3 +378,47 @@ html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; 
 .mb-take-bar i, .mb-dot { display: block; height: 100%; }
 .mb-take-bar .keep, .mb-dot.keep { background: var(--moss, #6aa564); } .mb-take-bar .tax, .mb-dot.tax { background: var(--gold, #c9a24a); }
 .mb-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+
+/* Sticky notes page: paper on a board. */
+.stk-head { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.stk-head h1 { margin: 0 0 4px; }
+.stk-new { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.stk-papers { display: flex; gap: 6px; padding: 6px 8px; border-radius: 999px; background: var(--surface-3, #f0f0ee); }
+.stk-papers button { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); cursor: pointer; padding: 0; background: var(--paper); }
+.stk-papers button.on { box-shadow: 0 0 0 2px var(--ink); }
+.stk-papers .p-yellow { --paper: #fff59a; } .stk-papers .p-pink { --paper: #ffd3e2; } .stk-papers .p-blue { --paper: #cfe8ff; } .stk-papers .p-green { --paper: #d4f5c9; } .stk-papers .p-purple { --paper: #e6dcff; } .stk-papers .p-orange { --paper: #ffe0c2; } .stk-papers .p-white { --paper: #fffdf7; }
+.stk-bar { display: flex; gap: 16px; align-items: center; font-size: var(--fs-sm); margin-bottom: 14px; }
+.stk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 26px 22px; padding: 6px 4px 40px; }
+.sticky.on-board { position: relative; left: auto; top: auto; z-index: auto; width: auto; height: 270px; resize: none; animation: none; transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease, box-shadow .15s ease; }
+.sticky.on-board:hover, .sticky.on-board:focus-within { transform: rotate(0deg) translateY(-3px); box-shadow: 0 2px 4px rgba(0,0,0,.12), 0 16px 32px -8px rgba(0,0,0,.3); }
+.sticky.on-board.up .sticky-name { font-size: 12px; opacity: .6; }
+.sticky-bar .stk-on { opacity: 1; }
+.stk-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed rgba(0,0,0,.15); cursor: pointer; font: 700 18px "Kalam", cursive; color: var(--ink-p); opacity: .7; --tilt: 0deg; }
+.stk-add span { font-size: 44px; line-height: 1; }
+.stk-add:hover { opacity: 1; }
+
+/* Sticky textures: lined (default), wool (a fuzzy, speckled felt drawn in code: fine dark grain plus soft light fibres),
+   photo (Ryan's picture in grey, tinted by the paper colour), plain. Any colour: .p-custom gets its colours inline. */
+.sticky.tex-wool::before, .sticky.tex-photo::before, .sticky.tex-wool::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.sticky.tex-wool::before { filter: blur(.35px); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 220px; mix-blend-mode: multiply; opacity: .3; }
+.sticky.tex-wool::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.9 1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"); background-size: 400px; mix-blend-mode: soft-light; opacity: .7; }
+.sticky.tex-wool.dark::before { opacity: .5; }
+.sticky.tex-photo::before { background: url("../assets/stickies/photo.png") center / cover; filter: grayscale(1) contrast(1.05) brightness(1.3); mix-blend-mode: multiply; opacity: .42; }
+.sticky.tex-photo.dark::before { mix-blend-mode: screen; filter: grayscale(1) contrast(1.2) brightness(.8); opacity: .45; }
+.sticky > * { position: relative; z-index: 1; }
+.sticky:not(.tex-lined) .sticky-body { background-image: none; }
+.sticky.tex-photo .sticky-title, .sticky.tex-photo .sticky-body { text-shadow: 0 0 2px var(--paper), 0 0 8px var(--paper), 0 0 14px var(--paper); }
+.sticky.p-custom { background: var(--paper); }
+.sticky-any { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px dashed var(--ink-p); font-size: 13px; cursor: pointer; color: var(--ink-p); overflow: hidden; }
+.sticky-any.on { border-style: solid; box-shadow: 0 0 0 2px var(--ink-p); color: transparent; }
+.sticky-any input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sticky-tex { display: flex; gap: 4px; flex-wrap: wrap; }
+.sticky-tex button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px 0 4px; border-radius: 8px; border: 1px solid rgba(0,0,0,.12); background: rgba(255,255,255,.35); color: var(--ink-p); font: inherit; font-size: 12px; cursor: pointer; }
+.sticky-tex button.on { background: rgba(255,255,255,.75); border-color: var(--ink-p); }
+.sticky-tex .sw { position: relative; width: 18px; height: 18px; border-radius: 5px; background: var(--paper); overflow: hidden; border: 1px solid rgba(0,0,0,.12); }
+.sticky-tex .sw.tex-lined { background-image: repeating-linear-gradient(to bottom, transparent 0 4px, rgba(80,110,170,.35) 4px 5px); }
+.sticky-tex .sw.tex-wool { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 60px; background-blend-mode: multiply; }
+.sticky-tex .sw.tex-photo { background-image: url("../assets/stickies/photo.png"); background-size: cover; background-blend-mode: multiply; filter: grayscale(.2); }
+.stk-texs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-3, #f0f0ee); }
+.stk-texs button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.stk-texs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
