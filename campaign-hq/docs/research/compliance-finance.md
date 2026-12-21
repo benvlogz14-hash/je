@@ -519,6 +519,13 @@ Campaign HQ already does.
 - **To check**: the 2026 traditional limits chart, itemization line, contractor certification wording, eCRIS import
   capabilities, CEP qualifying-contribution documentation rules.
 
+### 3.4 Colorado (Secretary of State, TRACER) [REPORTED]
+
+Its own file: [compliance-colorado.md](compliance-colorado.md). It covers Article XXVIII limits ($725 statewide /
+$225 legislative per election, 2023-2026, re-set in Q1 2027), the corporate ban and LLC attribution, small donor
+committees, $20 itemization and $100 employer/occupation, 24-hour major contributor reports, TRACER imports,
+"Paid for by" with a registered agent, the $50 SOS voter list and Denver's Fair Elections Fund.
+
 ---
 
 ## Part 4. Disclaimers and texting
@@ -627,4 +634,5 @@ What this means for a CRM [our recommendation]:
 5. **New Jersey**: current limits chart, 2027 adoption, e-filing import format, late-contribution notices.
 6. **New York**: official 2026/2027 chart, EFS import layout, PCFB matchable rules; NYC CFB limits and C-SMART upload spec.
 7. **Connecticut**: traditional limits chart for 2026+, itemization threshold, contractor certification text, eCRIS import.
-8. **TCPA**: current FCC consent rules for political texts, state mini-TCPAs, carrier 10DLC rules (fcc.gov blocked).
+8. **Colorado**: see the open questions at the end of [compliance-colorado.md](compliance-colorado.md).
+9. **TCPA**: current FCC consent rules for political texts, state mini-TCPAs, carrier 10DLC rules (fcc.gov blocked).
