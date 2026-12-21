@@ -35,7 +35,7 @@ export function sayAloud(text, { who = 'hal' } = {}) {
       if (i >= parts.length) return resolve();
       const u = new SpeechSynthesisUtterance(parts[i++].trim());
       u.voice = who === 'claude' ? ((s.getVoices() || []).find((x) => /zira|aria|jenny|samantha|female/i.test(x.name) && /^en/i.test(x.lang)) || v) : v;
-      u.rate = who === 'claude' ? 1.05 : 1.02; u.pitch = who === 'claude' ? 1 : 0.82;
+      u.rate = who === 'claude' ? 1.12 : 1.1; u.pitch = who === 'claude' ? 1 : 0.82;
       u.onend = next; u.onerror = () => resolve();
       s.speak(u);
     };
@@ -68,20 +68,49 @@ export function VoiceMode({ context, onClose, onSent }) {
   const keepRef = useRef(keep); keepRef.current = keep; const claudeRef = useRef(toClaude); claudeRef.current = toClaude;
 
   const cleanupMic = () => {
-    const r = rt.current; cancelAnimationFrame(r.raf); clearInterval(r.tick);
+    const r = rt.current; cancelAnimationFrame(r.raf); clearInterval(r.tick); r.bargeStop?.();
     try { if (r.rec && r.rec.state !== 'inactive') r.rec.stop(); } catch { /* stopped */ }
     r.stream?.getTracks().forEach((t) => t.stop()); try { r.src?.disconnect(); } catch { /* gone */ }
     rt.current = { ...r, stream: null, rec: null, src: null };
   };
   const end = () => { alive.current = false; cleanupMic(); try { rt.current.ac?.close(); } catch { /* closed */ } window.speechSynthesis?.cancel(); rt.current.off?.(); onClose(); };
 
+  // Cut in: while HAL (or Claude) talks, the mic keeps an ear open. Talk over him for about 2 seconds and he stops
+  // and listens. His own voice coming back through the speakers is measured first (0.6 s) so it doesn't count.
+  const barge = async () => {
+    rt.current.bargeStop?.();
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch { return; }
+    const ac = rt.current.ac;
+    if (!alive.current || phaseRef.current !== 'speak' || !ac) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const src = ac.createMediaStreamSource(stream); const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const buf = new Float32Array(an.fftSize); const t0 = performance.now(); let prev = t0, sum = 0, n = 0, loud = 0, quiet = 0, raf = 0;
+    const stop = () => { cancelAnimationFrame(raf); stream.getTracks().forEach((t) => t.stop()); try { src.disconnect(); } catch { /* gone */ } if (rt.current.bargeStop === stop) rt.current.bargeStop = null; };
+    rt.current.bargeStop = stop;
+    const tick = () => {
+      if (!alive.current || phaseRef.current !== 'speak') return stop();
+      an.getFloatTimeDomainData(buf); let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i];
+      const rms = Math.sqrt(q / buf.length); const now = performance.now(); const dt = now - prev; prev = now;
+      if (now - t0 < 600) { sum += rms; n++; } else {
+        const thr = Math.max(0.035, (n ? sum / n : 0.01) * 2.5);
+        if (rms > thr) { loud += dt; quiet = 0; } else { quiet += dt; if (quiet > 450) loud = 0; }
+        if (loud >= 2000) { stop(); rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); window.speechSynthesis?.cancel(); play('tap'); listen(); return; }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  };
+  const startSpeak = (w, text) => { setWho(w); setReply(text); setPhase('speak'); phaseRef.current = 'speak'; barge(); };
+
   // Speak a list of replies in order, then listen again when Keep talking is on.
   const speakAll = async (items) => {
+    const g = rt.current.sg = (rt.current.sg || 0) + 1;
     for (const it of items) {
       if (!alive.current) return;
-      setWho(it.who); setReply(it.text); setPhase('speak');
+      startSpeak(it.who, it.text);
       await sayAloud(it.text, { who: it.who });
+      if (rt.current.sg !== g) return;
     }
+    rt.current.bargeStop?.();
     if (!alive.current) return;
     if (keepRef.current) listen(); else { setPhase('done'); setTimeout(() => alive.current && end(), 2500); }
   };
@@ -94,15 +123,17 @@ export function VoiceMode({ context, onClose, onSent }) {
     const seen = new Set(); const queue = []; let running = false, gotClaude = false, lastAt = Date.now(), done = false;
     const finish = () => { if (done) return; done = true; stopAll(); if (!alive.current) return; if (keepRef.current) listen(); else { setPhase('done'); setTimeout(() => alive.current && end(), 2500); } };
     const run = async () => {
-      running = true;
+      running = true; const g = rt.current.sg = (rt.current.sg || 0) + 1;
       while (queue.length && alive.current) {
         const m = queue.shift(); if (m.who === 'claude') gotClaude = true; if (m.navigate) navigate(m.navigate);
-        setWho(m.who === 'claude' ? 'claude' : 'hal'); setReply(m.text); setPhase('speak');
+        startSpeak(m.who === 'claude' ? 'claude' : 'hal', m.text);
         await sayAloud(m.text, { who: m.who === 'claude' ? 'claude' : 'hal' });
+        if (rt.current.sg !== g) { running = false; done = true; return; }
       }
+      rt.current.bargeStop?.();
       running = false;
       if (!alive.current || done) return;
-      if (gotClaude) setTimeout(() => { if (!running && !queue.length && Date.now() - lastAt > 5500) finish(); }, 6000);
+      if (gotClaude) setTimeout(() => { if (!running && !queue.length && Date.now() - lastAt > 3200) finish(); }, 3500);
       else setPhase('wait');
     };
     const check = async () => {
@@ -114,7 +145,7 @@ export function VoiceMode({ context, onClose, onSent }) {
       lastAt = Date.now(); if (!running) run();
     };
     const off = api.on('hal', () => { check(); });
-    const poll = setInterval(check, 2000);
+    const poll = setInterval(check, 1000);
     const stopAt = setTimeout(() => { if (!alive.current || done) return; done = true; stopAll(); setReply("Claude is taking a while. The answer will be in HAL's chat."); setPhase('done'); }, 240000);
     const stopAll = () => { off(); clearInterval(poll); clearTimeout(stopAt); };
     rt.current.off = stopAll;
@@ -136,7 +167,7 @@ export function VoiceMode({ context, onClose, onSent }) {
   };
 
   const listen = async () => {
-    cleanupMic(); setHeard(''); setPhase('listen'); setElapsed(0);
+    cleanupMic(); setHeard(''); setPhase('listen'); phaseRef.current = 'listen'; setElapsed(0);
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch { toast('Euclidean needs your microphone to hear you. Allow it in Windows Settings → Privacy → Microphone.', { kind: 'warn' }); return end(); }
@@ -174,8 +205,8 @@ export function VoiceMode({ context, onClose, onSent }) {
       if (now - started < 300) { floor = samples ? Math.min(floor, rms) : rms; samples++; } else {
         const base = samples ? floor : 0.005; const thr = Math.min(0.045, Math.max(0.015, base * 2.6));
         if (rms > thr) { spoke = true; lastLoud = now; }
-        // stop on ~1 s of quiet after speaking; give up after 8 s of nothing; never longer than 45 s
-        if ((spoke && now - lastLoud > 1000) || (!spoke && now - started > 8000) || now - started > 45000) { rec.state !== 'inactive' && rec.stop(); return; }
+        // stop on ~0.7 s of quiet after speaking; give up after 8 s of nothing; never longer than 45 s
+        if ((spoke && now - lastLoud > 700) || (!spoke && now - started > 8000) || now - started > 45000) { rec.state !== 'inactive' && rec.stop(); return; }
       }
       bars.push(Math.min(1, rms * 9)); if (bars.length > 70) bars = bars.slice(-70);
       const cv = canvas.current; if (cv) {
@@ -192,7 +223,7 @@ export function VoiceMode({ context, onClose, onSent }) {
 
   useEffect(() => { alive.current = true; listen(); const k = (e) => { if (e.key === 'Escape') { e.preventDefault(); end(); } }; window.addEventListener('keydown', k, true); return () => { window.removeEventListener('keydown', k, true); alive.current = false; cleanupMic(); window.speechSynthesis?.cancel(); rt.current.off?.(); }; }, []);
 
-  const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { window.speechSynthesis?.cancel(); listen(); } };
+  const tap = () => { if (phase === 'listen') rt.current.stop?.(); else if (phase === 'speak' || phase === 'done') { rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); window.speechSynthesis?.cancel(); listen(); } };
   const label = { listen: 'Listening', think: 'Thinking', wait: 'Claude is working on it', speak: who === 'claude' ? 'Claude' : 'HAL', done: toClaude ? 'Claude' : 'HAL' }[phase];
   return html`<div class=${'hv-ring ' + phase + (who === 'claude' && (phase === 'speak' || phase === 'wait') ? ' claude' : '')} aria-hidden="true" />
     <div class=${'hv-card ' + phase + (pos ? ' moved' : '') + (toClaude ? ' to-claude' : '')} role="dialog" aria-label=${toClaude ? 'Talking to Claude' : 'Talking to HAL'} style=${pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : null}>
@@ -201,6 +232,7 @@ export function VoiceMode({ context, onClose, onSent }) {
       ${phase === 'listen' ? html`<canvas ref=${canvas} class="hv-wave" width="560" height="84" />` : html`<div class=${'hv-eye ' + phase + (who === 'claude' || toClaude ? ' claude' : '')}>${toClaude ? html`<span class="hv-claude">✳</span>` : html`<span class="hal-eye" />`}</div>`}
       ${heard && heard !== '…' ? html`<div class="hv-heard">“${heard}”</div>` : phase === 'listen' ? html`<div class="hv-hint">${toClaude ? "Talk to Claude: it can read and run Euclidean for you. Stop talking and it goes." : 'Say it: "go to Finance", "Stringer paid 1000", "remind me at 3 to call Ben", "talk it over with Claude: …". Stop talking and I\'ll go.'}</div>` : null}
       ${reply && phase !== 'listen' ? html`<div class=${'hv-reply' + (who === 'claude' ? ' claude' : '')}>${reply}</div>` : null}
+      ${phase === 'speak' ? html`<div class="hv-hint">Talk over ${who === 'claude' ? 'Claude' : 'me'} for 2 seconds to cut in.</div>` : null}
       <div class="hv-actions">
         <label class="hv-opt"><input type="checkbox" checked=${keep} onChange=${(e) => { setKeep(e.target.checked); SAVE('eu.halKeepTalking', e.target.checked); }} /> Keep talking</label>
         <button type="button" class=${'hv-big ' + phase} title=${phase === 'listen' ? 'Done talking' : 'Talk again'} onClick=${tap}><span /></button>

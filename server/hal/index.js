@@ -222,7 +222,7 @@ async function lookup(subject, question) {
     if (!news.length) return { text: 'No live headlines came back. Check the internet and ask again.' };
     const heads = lines(news, (n) => `- ${n.t} (${n.url})`);
     try {
-      const r = await think({ maxTokens: 340, messages: [{ role: 'user', content: `Ryan asked what is in the news right now. Here are the REAL live headlines the app just pulled:\n${heads}\n\nIn 3 to 4 short sentences, tell him the most important things and anything that touches NY/CT politics or our niche. Use ONLY these headlines. Put one real URL on its own line.` }] });
+      const r = await think({ maxTokens: 340, messages: [{ role: 'user', content: `Ryan asked what is in the news right now. Here are the REAL live headlines the app just pulled:\n${heads}\n\nIn 3 to 4 short sentences, tell him the most important things and anything that touches our clients or the people we're after. Use ONLY these headlines. Put one real URL on its own line.` }] });
       return { text: r.text, by: r.by };
     } catch { return { text: `Top headlines right now:\n${heads}` }; }
   }
@@ -267,7 +267,8 @@ async function chat(text, history, c) {
   const msgs = (history || []).slice(-8).map((h) => ({ role: h.who === 'hal' ? 'assistant' : 'user', content: String(h.text || '').slice(0, 2000) }));
   msgs.push({ role: 'user', content: text });
   const known = memory.context(`${text} ${(history || []).slice(-2).map((h) => h.text).join(' ')}`);
-  const r = await think({ maxTokens: 300, system: `${PERSONA}\n\nWhat the app shows right now (the only facts about the app you may state): ${contextFacts(c)}${known ? `\n\nYour notebook (what Euclidean has learned, dated, with where it came from; you may state these, newer wins, say the date when it matters):\n${known}` : ''}`, messages: msgs });
+  const spoken = !!c?.voice; // voice mode: short, so he answers fast and it's quick to say
+  const r = await think({ maxTokens: spoken ? 140 : 300, system: `${PERSONA}${spoken ? '\n\nThis is a live voice conversation: answer in one or two short spoken sentences, no lists, no links.' : ''}\n\nWhat the app shows right now (the only facts about the app you may state): ${contextFacts(c)}${known ? `\n\nYour notebook (what Euclidean has learned, dated, with where it came from; you may state these, newer wins, say the date when it matters):\n${known}` : ''}`, messages: msgs });
   return { text: r.text, by: r.by };
 }
 

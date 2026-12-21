@@ -74,7 +74,7 @@ export function HalDock() {
 
   const send = async (msg = text) => {
     const t = String(msg || '').trim(); if (!t || busy) return;
-    setText(''); setBusy(true);
+    setText(''); setBusy(true); setNotes(false);
     setData([...(history || []), { id: `tmp${Date.now()}`, who: 'you', text: t }]);
     try {
       const r = await api.post('/api/hal/chat', { text: t, context: { ...context, mood: halMood(), toClaude } });
@@ -111,7 +111,7 @@ export function HalDock() {
         <button type="button" class="hal-ico" title="Close" onClick=${() => toggle(false)}><${Icon} name="x" size=${16} /></button></header>
       ${offline ? html`<div class="hal-note">${status.brain === 'local' ? "My local brain (Llama) isn't running. Open Ollama, or switch me to Grok." : 'Grok needs your xAI key in Settings → Connections, or switch me to Local.'}${status.any ? ' Until then I use whatever AI is connected.' : ''}</div>` : null}
       ${label ? html`<div class="hal-ctx"><${Icon} name="eye" size=${12} /> Looking at ${label}</div>` : null}
-      ${notes ? html`<${Notebook} />` : null}
+      ${notes ? html`<div class="hal-note" style="display:flex;gap:8px;align-items:center"><span class="grow">This is HAL's notebook, not the chat.</span><button type="button" class="btn sm" onClick=${() => setNotes(false)}>Back to chat</button></div><${Notebook} />` : null}
       <div class="hal-list" ref=${list} style=${notes ? { display: 'none' } : null}>
         ${!(history || []).length ? html`<div class="hal-empty"><span class="hal-eye lg" /><p>Good evening. I read the web for you while the app is open and post new stories and leads here. I can research anyone, draft outreach by the guide (Ben sends it by hand), and drive the app: "re-edit this clip, start at the reveal", "email Siela Bynoe", "what's in the queue".</p></div>` : null}
         ${(history || []).map((m) => html`<div key=${m.id} class=${'hal-msg ' + (m.who === 'hal' ? 'hal' : m.who === 'claude' ? 'hal claude' : m.who === 'bot' ? 'you bot' : 'you') + (m.watch ? ' watch' : '')}>

@@ -180,11 +180,16 @@ r.post('/api/hal/listen', async (req) => {
   const wav = path.join(dir, `${path.basename(f.path)}.wav`);
   try {
     await require('./video/ffmpeg').extractWav(f.path, wav);
-    const info = await require('./video/ffmpeg').probe(wav).catch(() => ({ duration: 10 }));
+    const info = { duration: Math.max(1, (fs.statSync(wav).size - 44) / 32000) }; // 16 kHz mono 16-bit: no second FFmpeg run
     const id = `hal${Date.now()}`;
-    const t = await require('./video/intelligence').transcribe({ id, path: wav, workDir: dir, info: { duration: info.duration || 10 }, clientId: null }, { fast: true }); // greedy: about twice as quick for a spoken command
+    const intel = require('./video/intelligence');
+    let quick = null; try { quick = await intel.quickText(wav); } catch { quick = null; } // the quick way (no word timing); else the usual
+    const t = quick != null ? { text: quick } : await intel.transcribe({ id, path: wav, workDir: dir, info: { duration: info.duration || 10 }, clientId: null }, { fast: true });
     for (const x of fs.readdirSync(dir).filter((n) => n.startsWith(id))) { try { fs.unlinkSync(path.join(dir, x)); } catch { /* temp */ } }
-    return { text: String(t.text || '').replace(/\[(?:BLANK_AUDIO|MUSIC|NOISE)[^\]]*\]/gi, '').replace(/\s+/g, ' ').trim() };
+    // Speech-to-text keeps hearing "Claude" as "cloud": in HAL's chat it's always Claude.
+    const said = String(t.text || '').replace(/\[(?:BLANK_AUDIO|MUSIC|NOISE)[^\]]*\]/gi, '').replace(/\s+/g, ' ').trim()
+      .replace(/\b(?:clouds?|claud|clod|clawed|klaud|klod|clode|cloude)\b/gi, 'Claude');
+    return { text: said };
   } catch (e) {
     throw new HttpError(400, e.notConnected ? "Talking to me needs speech-to-text. Press Install free speech-to-text on the Production page, then try again." : `I couldn't make out the recording: ${e.message}`);
   } finally { for (const x of [f.path, wav]) { try { fs.unlinkSync(x); } catch { /* temp */ } } }
@@ -485,6 +490,13 @@ r.post('/api/outreach/:lane/new/approve', (req, b, p) => {
   }
   events.publish('prospects', {});
   return { ok: true, started: n };
+});
+// Small-business scout (Outreach → Local businesses): towns, kinds and what was found; POST starts a scout job.
+r.get('/api/business', () => require('./outreach/business').overview());
+r.post('/api/business/scout', (req, b) => {
+  const towns = (Array.isArray(b.towns) ? b.towns : String(b.towns || '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+  if (towns.length) ctx.store.setSettings({ outreach: { business: { towns } } });
+  return queue.enqueue('business.scout', { towns, kinds: b.kinds, radius: b.radius, max: b.max }, { actor: actorOf(req), dedupeKey: 'business.scout' });
 });
 r.post('/api/outreach/:lane/new/skip', (req, b, p) => {
   let n = 0;

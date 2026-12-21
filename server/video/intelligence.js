@@ -421,4 +421,17 @@ function transcriptExcerpt(transcript, start, end, pad = 20) {
   return (transcript.segments || []).filter((s) => s.e > start - pad && s.s < end + pad).map((s) => `[${s.s.toFixed(1)}] ${s.t}`).join('\n').slice(0, 6000);
 }
 
-module.exports = { unecho, needsRedo, wordsFromWhisper, segmentsFromWords, whisperLocal, cleanHook, topicHook, TASTE_RULES, transcribe, discoverClips, planRevision, transcriptExcerpt, normalizeClips };
+/**
+ * A spoken command to HAL, as text, as quick as the PC allows: the local whisper.cpp straight on the 16 kHz WAV, greedy,
+ * no word timing (the caption path's DTW and per-word output aren't needed for a sentence), every core but one, normal
+ * priority, the prompt nudged toward the names we use. Returns null when there's no local whisper (caller falls back).
+ */
+async function quickText(wav) {
+  const bin = ctx.setting('ai.transcription.localWhisperPath', ''); const model = ctx.setting('ai.transcription.localWhisperModel', '');
+  if (!bin || !model || !fs.existsSync(bin) || !fs.existsSync(model)) return null;
+  const threads = Math.max(1, Math.min(8, require('os').cpus().length - 1));
+  const r = await run(bin, ['-m', model, '-f', wav, '-nt', '-np', '-bs', '1', '-bo', '1', '-t', String(threads), '--prompt', 'HAL, Claude, Euclidean, Stringer, Oliver, Ben, Ryan, Jackie Howard.'], { timeoutMs: 60000 });
+  return String(r.out || '').replace(/\s+/g, ' ').trim();
+}
+
+module.exports = { quickText, unecho, needsRedo, wordsFromWhisper, segmentsFromWords, whisperLocal, cleanHook, topicHook, TASTE_RULES, transcribe, discoverClips, planRevision, transcriptExcerpt, normalizeClips };

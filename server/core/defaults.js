@@ -14,7 +14,7 @@ module.exports = {
   },
   // HAL, the assistant in the corner of every page (server/hal). brain: 'local' (Llama on this PC) or 'grok' (xAI).
   // Offer values go into his outreach email (Part 3 of his master prompt).
-  hal: { brain: 'local', watch: { on: true, everyMin: 60, topics: 'New York politics\nConnecticut politics\nLong Island politics', useGrok: true, grokPerHour: 4, maxStories: 8 } },
+  hal: { brain: 'local', watch: { on: true, everyMin: 60, topics: 'urban exploration YouTube\nAI safety research\nnew nonprofit launch New York\nU.S. Senate race New York\nLong Island small business', useGrok: true, grokPerHour: 4, maxStories: 8 } },
   political: {
     purpose: 'social',         // what the videos are for: 'social' (everyday content for people in office: Follow, no race language) or 'campaign' (Vote, "for the 35th")
     adSound: 'full',           // interface sounds on the pro ads: 'full' (cuts, graphics, end card), 'light' (cuts and end card) or 'off'

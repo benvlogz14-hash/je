@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { ago, providerLabel } from '../lib/format.js';
 import { Political, AdMachine } from './political.js';
+import { LocalBusinesses } from './business.js';
 import { Autopilot, NewProspects, ReviewQueue, Leads, CreatorsLane, ScoutChat, Learning } from './outreach.js';
 
 const STAGES = [['new', 'New'], ['drafted', 'Draft ready'], ['contacted', 'Contacted'], ['replied', 'Replied'], ['meeting', 'Meeting'], ['proposal', 'Proposal'], ['won', 'Won'], ['lost', 'Lost']];
@@ -30,6 +31,7 @@ export function Growth({ only = null } = {}) {
     ${only ? html`<${HealthBanner} />` : null}
     ${view === 'political' || view === 'creators' ? html`<div class="col" style="gap:16px" key=${view}>
       ${view === 'political' ? html`<${AdMachine} list=${(data || []).filter((p) => p.type === 'political')} jobs=${jobs} onOpen=${(id) => window.dispatchEvent(new CustomEvent('eu:openLead', { detail: id }))} reload=${reload} />` : null}
+      ${view === 'creators' ? html`<${LocalBusinesses} />` : null}
       <${Autopilot} lane=${view === 'political' ? 'political' : 'creators'} />
       <${ScoutChat} lane=${view === 'political' ? 'political' : 'creators'} />
       <${NewProspects} lane=${view === 'political' ? 'political' : 'creators'} />

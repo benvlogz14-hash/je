@@ -2,8 +2,8 @@
 /**
  * HAL's watch: while Euclidean is open he keeps reading the live internet for you, like the old HAL did all day.
  * Every `hal.watch.everyMin` minutes (default 60) he pulls the news on what you care about (your watch topics, your
- * clients, the politicians you're talking to) and looks for new leads (election winners and newly sworn-in officials in
- * NY and CT), through the free news feeds and web search, plus the founders' own Grok login when it's logged in (the
+ * clients, the people you're talking to) and looks for new leads (Dec 21: people running for higher office, new NGOs
+ * and nonprofits, AI safety groups and researchers; Connecticut politics is dropped), through the free news feeds and web search, plus the founders' own Grok login when it's logged in (the
  * JEV link). Anything new lands as one message in his panel with real links. Leads are never added on their own: the
  * message carries a Confirm button that puts them in Politics → New prospects for you to wave through.
  */
@@ -19,17 +19,18 @@ const seen = () => new Set(ctx.store.settings._halSeen || []);
 function remember(keys) { const all = [...(ctx.store.settings._halSeen || []), ...keys]; ctx.store.settings._halSeen = all.slice(-3000); ctx.store.touch(); }
 const keyOf = (it) => String(it.url || it.t || '').replace(/[?#].*$/, '').toLowerCase() || String(it.t).toLowerCase();
 
+const DEFAULT_TOPICS = 'urban exploration YouTube\nAI safety research\nnew nonprofit launch New York\nU.S. Senate race New York\nLong Island small business';
 const LEAD_QUERIES = [
-  '(wins OR won OR "declares victory" OR elected OR "sworn in") ("State Senate" OR Assembly OR assemblywoman OR assemblyman) ("New York" OR "Long Island" OR Nassau OR Suffolk)',
-  '(wins OR won OR elected OR "sworn in") ("county legislature" OR legislator OR "town council" OR "city council" OR supervisor) (Nassau OR Suffolk OR Westchester OR "Long Island")',
-  '(wins OR won OR elected OR "sworn in") ("state representative" OR "state senator" OR "House seat" OR council) Connecticut',
+  '("announces run" OR "launches campaign" OR "running for" OR "exploratory committee") ("U.S. Senate" OR Senate OR Congress OR "congressional seat" OR governor OR "attorney general") ("New York" OR "Long Island" OR "New Jersey")',
+  '("launches" OR "founded" OR "new nonprofit" OR "new organization" OR "starts nonprofit") (nonprofit OR NGO OR foundation OR guild) ("New York" OR "Long Island")',
+  '("AI safety" OR "AI alignment" OR "AI research") (launches OR founded OR "new lab" OR raises OR "new institute")',
 ];
 
 /** Topics to follow: the watch list, active clients, and politicians already in conversation with us. */
 function topics() {
-  const list = String(S('topics', 'New York politics\nConnecticut politics\nLong Island politics') || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  const list = String(S('topics', DEFAULT_TOPICS) || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   const clients = ctx.store.all('clients', (c) => c.status === 'active').map((c) => c.name);
-  const people = ctx.store.all('prospects', (p) => p.type === 'political' && ['contacted', 'replied', 'meeting', 'proposal', 'won'].includes(p.stage)).map((p) => p.name);
+  const people = ctx.store.all('prospects', (p) => ['contacted', 'replied', 'meeting', 'proposal', 'won'].includes(p.stage)).map((p) => p.name);
   // Rotate through people so a long list is covered over the day, a few per run.
   const i = Number(ctx.store.settings._halWatchI || 0); ctx.store.settings._halWatchI = i + 4;
   const rot = people.length ? Array.from({ length: Math.min(4, people.length) }, (_, k) => people[(i + k) % people.length]) : [];
@@ -40,13 +41,14 @@ function topics() {
 async function leadsFrom(items) {
   if (!items.length || !require('../integrations/ai').anyConnected()) return [];
   try {
-    const r = await require('./brain').think({ json: true, maxTokens: 700, system: 'You read REAL news headlines and list people who just won or were sworn into an elected office in New York or Connecticut (state legislature, county legislature, town or city council, supervisor, mayor, Congress). Use only the headline text. Skip judges, governors and anyone who lost. Return JSON {"leads":[{"i":<headline number>,"name":"exact name as written","office":"office as written, or empty"}]}.', messages: [{ role: 'user', content: items.slice(0, 20).map((it, i) => `${i}. ${it.t}${it.b ? ` :: ${it.b}` : ''}`).join('\n') }] });
+    const r = await require('./brain').think({ json: true, maxTokens: 700, system: 'You read REAL news headlines and list possible clients for a media agency: (a) people announcing or running a campaign for higher office (U.S. Senate, Congress, governor, statewide), kind "candidate"; (b) people or groups launching a nonprofit, NGO, foundation or guild, kind "organization"; (c) AI research or AI safety labs, institutes and their leads, kind "ai". Use only the headline text. Skip local races, judges and anyone who lost or dropped out. Return JSON {"leads":[{"i":<headline number>,"name":"exact person or group name as written","office":"office, group or role as written, or empty","kind":"candidate|organization|ai"}]}.', messages: [{ role: 'user', content: items.slice(0, 20).map((it, i) => `${i}. ${it.t}${it.b ? ` :: ${it.b}` : ''}`).join('\n') }] });
     const out = [];
     for (const l of r.json?.leads || []) {
       const it = items[Number(l.i)]; const name = String(l.name || '').trim();
       if (!it || name.split(/\s+/).length < 2 || !`${it.t} ${it.b}`.includes(name)) continue; // never a name the headline doesn't carry
-      if (/governor|judge|justice/i.test(String(l.office || ''))) continue;
-      out.push({ name, office: String(l.office || '').slice(0, 80), headline: it.t, url: it.url });
+      if (/judge|justice/i.test(String(l.office || ''))) continue;
+      const kind = ['candidate', 'organization', 'ai'].includes(l.kind) ? l.kind : 'candidate';
+      out.push({ name, kind, office: String(l.office || '').slice(0, 80), headline: it.t, url: it.url });
     }
     return out;
   } catch { return []; }
@@ -70,7 +72,7 @@ async function run({ force = false } = {}) {
     // The JEV link: the founders' Grok login browses the web live (a few times an hour at most).
     let via = '';
     if (S('useGrok', true)) {
-      try { const g = await web.live('List today\'s most important New York and Connecticut political news, and anyone newly elected or sworn in to a state, county or town office there.'); if (g) { via = g.via; stories.push(...g.items.map((x) => ({ ...x, about: 'live web' }))); leadHeads.push(...g.items); } } catch { /* not available */ }
+      try { const g = await web.live('List today\'s most important news about: people announcing runs for U.S. Senate, Congress or statewide office in New York; new nonprofits and NGOs launching in New York; AI safety research labs and researchers; big urban exploration YouTube channels.'); if (g) { via = g.via; stories.push(...g.items.map((x) => ({ ...x, about: 'live web' }))); leadHeads.push(...g.items); } } catch { /* not available */ }
     }
     const newStories = fresh(stories).slice(0, Number(S('maxStories', 8)));
     const known = new Set(ctx.store.all('prospects').map((p) => String(p.name || '').toLowerCase()));
@@ -106,15 +108,21 @@ function addLeads(leads, actor) {
   let added = 0;
   for (const l of leads || []) {
     if (ctx.store.find('prospects', (p) => String(p.name || '').toLowerCase() === String(l.name).toLowerCase())) continue;
-    ctx.store.insert('prospects', { name: l.name, type: 'political', office: l.office || '', location: l.office || '', why: `${l.headline} (${l.url})`, newsUrl: l.url, stage: 'new', triage: 'pending', source: 'hal-watch', verified: false, platforms: [], handle: '', publicContact: '' });
+    ctx.store.insert('prospects', { name: l.name, type: l.kind === 'organization' ? 'organization' : l.kind === 'ai' ? 'ai' : 'political', office: l.office || '', location: l.office || '', why: `${l.headline} (${l.url})`, newsUrl: l.url, stage: 'new', triage: 'pending', source: 'hal-watch', verified: false, platforms: [], handle: '', publicContact: '' });
     added++;
   }
   audit.log(actor, 'hal.leads_added', { added });
   events.publish('prospects', {});
-  return { text: added ? `${added} added to Politics → New prospects. Say "email" and a name when you want the outreach drafted.` : 'They were already on the board.', navigate: '/politics' };
+  return { text: added ? `${added} added to New prospects. Say "email" and a name when you want the outreach drafted.` : 'They were already on the board.', navigate: leads.every((l) => !l.kind || l.kind === 'candidate') ? '/politics' : '/growth' };
 }
 
-function tick() { if (!ctx.store) return; run().catch((e) => audit.log('system', 'hal.watch_error', { error: e.message }, 'warn')); }
+function refocus() {
+  if (ctx.store.settings._halFocusV2) return;
+  const cur = String(ctx.setting('hal.watch.topics', '') || '');
+  if (!cur || /connecticut politics/i.test(cur)) ctx.store.setSettings({ hal: { watch: { topics: cur ? cur.split(/\r?\n/).filter((x) => !/connecticut/i.test(x) && !/^new york politics$/i.test(x.trim())).concat(DEFAULT_TOPICS.split('\n')).filter((x, i, a) => x.trim() && a.indexOf(x) === i).join('\n') : DEFAULT_TOPICS } } });
+  ctx.store.settings._halFocusV2 = true; ctx.store.touch();
+}
+function tick() { if (!ctx.store) return; try { refocus(); } catch { /* settings */ } run().catch((e) => audit.log('system', 'hal.watch_error', { error: e.message }, 'warn')); }
 const status = () => ({ on: !!S('on', true), everyMin: Number(S('everyMin', 60)), topics: S('topics', ''), useGrok: !!S('useGrok', true), grok: web.grokReady(), last: ctx.store.settings._halWatchLast || null });
 
 module.exports = { run, tick, addLeads, status };
