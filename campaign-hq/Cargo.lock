@@ -829,6 +829,7 @@ version = "0.1.0"
 dependencies = [
  "hq-core",
  "hq-devkit",
+ "hq-server",
  "serde",
  "serde_json",
  "tokio",
