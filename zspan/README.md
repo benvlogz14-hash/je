@@ -235,6 +235,10 @@ The Spanish edition opens from `es.html` beside it (ES / EN go back and forth).
 
 `netlify.toml` is ready: Netlify runs `node build.js` and publishes `dist/`.
 
+**Squarespace:** `node squarespace.js` writes `squarespace/`, the whole site as files to paste into a Squarespace 7.1 site
+(Core plan or higher): uploads, the Code Injection header and footer, and one Code Block file per page. The step-by-step
+guide and what works differently there (no /admin editor or vault, Squarespace's newsletter block, news updated by pasting) are in `squarespace/README.md`.
+
 ## Fonts
 
 Archivo (SIL Open Font License, `assets/fonts/OFL-Archivo.txt`), the closest free match to the logo's heavy italic.
