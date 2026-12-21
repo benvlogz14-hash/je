@@ -1,7 +1,12 @@
-//! `HQ_PORT=4317 HQ_DEMO=1 cargo run -p hq-broadcasts --example broadcasts-dev` serves the kernel, this module, the
-//! Channels module (so broadcasts and sequences really send, through the built-in phone simulator) and web/.
-//! The sample people and messages come from `hq-demo` (HQ_DEMO=1).
+//! `HQ_PORT=4317 HQ_DEMO=1 cargo run -p hq-broadcasts --example broadcasts-dev` serves the kernel, this module and the
+//! neighbours its pages use (channels for the simulator, inbox for tags and people, flows to pick from, growth tools).
 
 fn main() {
-    hq_devkit::serve(vec![hq_channels::module(), hq_broadcasts::module()]);
+    hq_devkit::serve(vec![
+        hq_channels::module(),
+        hq_inbox::module(),
+        hq_flows::module(),
+        hq_broadcasts::module(),
+        hq_growth::module(),
+    ]);
 }

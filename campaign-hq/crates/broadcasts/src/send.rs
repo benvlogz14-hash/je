@@ -223,7 +223,8 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
         .await?;
     state.bus.publish("broadcasts.broadcast.changed", json!({ "id": id, "status": "sending" }));
     if left > 0 {
-        let pause_ms = if per_minute >= 100_000 { 0 } else { (people.len() as i64).max(1) * 60_000 / per_minute.max(1) };
+        // Only messages that actually went out count toward the pace: people who could not be messaged cost Meta nothing.
+        let pause_ms = if per_minute >= 100_000 { 0 } else { sent_now.max(1) * 60_000 / per_minute.max(1) };
         let when = time::now_utc() + CDuration::milliseconds(pause_ms);
         // A fresh key per batch: the running job still holds the old one.
         state.jobs.enqueue_at("broadcasts.batch", json!({ "id": id }), when).await?;
@@ -256,7 +257,6 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
         n.route = Some(format!("/automations/broadcasts/{id}"));
         notify::send(state, n).await?;
     }
-    let _ = sent_now;
     state.bus.publish("broadcasts.broadcast.changed", json!({ "id": id, "status": "sent" }));
     Ok(())
 }
