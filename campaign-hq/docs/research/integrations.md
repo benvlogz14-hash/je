@@ -493,3 +493,13 @@ technology builder, and the Integration Partner Addendum's requirements and cost
 4. Switchboard webhook event names and signing.
 5. Google: confirm the Internal-app exception for restricted Gmail scopes and the current CASA cost.
 6. Action Network: donation webhook payload.
+
+## Addendum (Dec 21, read at source on docs.ngpvan.com) [VERIFIED]
+
+- **Sandbox key (us, the developer):** request one with the form at https://docs.ngpvan.com/docs/api-key-request. New developers get a Tier 1 sandbox key (send data in, no export) unless they ask for more; spec the endpoints first and apply at the tier they need (https://docs.ngpvan.com/docs/security-review-process). The sandbox holds fake data only.
+- **Tiers that matter for Campaign HQ (My Campaign):** People, Canvass Responses, Events, Email, Activist Codes = Tier 1; Contributions, Commitments, Disbursements, Custom Fields, Designations = Tier 2; Changed Entities = Tier 4. Two reviews: NGP VAN's one-time Platform Review, then each client's own review.
+- **Production key (the campaign):** the client requests it inside VAN under **API Integrations → Request an API Key**, picks our app if listed or uses "Submit a Support Request" and names Campaign HQ; the vendor can't request it for them. It gets the same permissions as our sandbox key (https://docs.ngpvan.com/docs/key-generation-and-usage). Users should add the key themselves inside the app; never in client-side JS, email or repos.
+- **Cost:** no cost to use supported endpoints for existing clients (https://docs.ngpvan.com/docs/limitations-and-warnings).
+- **Middleware warning:** connectors that move mission-critical data between VAN and other systems are only approved for single-client custom integrations, never for vendor integrations or voter-file environments. Campaign HQ must be a direct integration (its own app reading/writing for its own client), not a pass-through to other tools.
+- **The VAN dropdown is not a marketplace:** apps get listed after Tier 2+, 50+ active clients and steady new clients (https://docs.ngpvan.com/docs/faqs).
+- **Throttle:** about 5 requests/second, synchronous; findOrCreate 2/second.
