@@ -26,7 +26,8 @@ export default function SetupPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const [me, setMe] = useState({ name: '', email: '', password: '', again: '', title: '' });
+  const [me, setMe] = useState({ name: '', email: '', password: '', again: '', title: '', code: new URLSearchParams(location.search).get('code') || '' });
+  const needCode = !!session.setupCodeRequired;
   const [c, setC] = useState({
     name: '', candidate_name: '', office: '', state: '', district: '', election_date: '', timezone: guessZone(),
     committee_name: '', paid_for_by: '', donate_url: '', goal_cents: null,
@@ -39,6 +40,7 @@ export default function SetupPage() {
 
   const check = () => {
     if (step === 0) {
+      if (needCode && !me.code.trim()) return "Please enter the setup code. It is in the server's log, on the line that says to open /setup.";
       if (!me.name.trim()) return 'Please enter your name.';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(me.email.trim())) return 'Please enter a full email address, like name@example.org.';
       if (me.password.length < 8) return 'Please use a password with at least 8 characters.';
@@ -68,7 +70,7 @@ export default function SetupPage() {
     const campaign = {};
     for (const [k, v] of Object.entries(c)) if (v !== '' && v !== null && v !== undefined) campaign[k] = typeof v === 'string' ? v.trim() : v;
     try {
-      await api.post('/api/auth/setup', { name: me.name.trim(), email: me.email.trim(), password: me.password, title: me.title.trim() || undefined, campaign }, { quiet: true });
+      await api.post('/api/auth/setup', { name: me.name.trim(), email: me.email.trim(), password: me.password, title: me.title.trim() || undefined, setup_code: me.code.trim() || undefined, campaign }, { quiet: true });
       setDone(true);
       await loadSession({ redirect: false });
       setTimeout(() => navigate('/', { replace: true }), 900);
@@ -95,6 +97,7 @@ export default function SetupPage() {
       <form class="team-auth__form" onSubmit=${nextStep} noValidate>
         ${step === 0 && html`
           <div><h1 class="team-auth__title">First, you</h1><p class="team-auth__lede">You will be the owner. You can invite everyone else afterwards.</p></div>
+          ${needCode && html`<${Field} label="Setup code" hint="A short code the server printed when it started, next to the address it told you to open. It keeps strangers from setting up your campaign first."><${Input} value=${me.code} onInput=${setM('code')} autocomplete="off" spellcheck=${false} maxLength="40" /><//>`}
           <div class="team-auth__row">
             <${Field} label="Your name"><${Input} value=${me.name} onInput=${setM('name')} autofocus autocomplete="name" maxLength="80" /><//>
             <${Field} label="Your title" optional><${Input} value=${me.title} onInput=${setM('title')} placeholder="Campaign manager" maxLength="60" /><//>

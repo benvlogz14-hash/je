@@ -153,7 +153,7 @@ function PeopleTab() {
     { key: 'follower', label: 'Follower', render: (r) => html`<span class="inb-nowrap">${follower(r.is_follower)}</span>` },
     { key: 'source', label: 'Came from', render: (r) => sourceName(r.source) },
     { key: 'last', label: 'Last message', sortable: true, render: (r) => (r.last_message_at ? relTime(r.last_message_at) : html`<span class="inb-muted">Never</span>`) },
-    ...(donors ? [{ key: 'gave', label: 'Gave', num: true, sortable: true, render: (r) => (r.donated_cents ? money(r.donated_cents) : html`<span class="inb-muted">\u2013</span>`) }] : []),
+    ...(donors ? [{ key: 'gave', label: 'Gave', num: true, sortable: true, render: (r) => (r.donated_cents ? money(r.donated_cents) : '') }] : []),
   ];
   const phoneCols = [columns[0], columns[4]];
   const filtersOn = !!(qLive || Object.values(filters).some(Boolean));
@@ -252,7 +252,7 @@ function FieldsTab() {
     <${Table} columns=${[
       { key: 'label', label: 'Field' },
       { key: 'type', label: 'Kind', render: (f) => (FTYPES.find((t) => t.value === f.type) || {}).label || f.type },
-      { key: 'options', label: 'Choices', render: (f) => (f.options || []).join(', ') || html`<span class="inb-muted">\u2013</span>` },
+      { key: 'options', label: 'Choices', render: (f) => (f.options || []).join(', ') || '' },
       { key: 'used', label: 'Filled in', num: true, render: (f) => num(f.used || 0) },
       ...(canEdit ? [{ key: 'x', label: '', align: 'right', render: (f) => html`<span class="inb-rowbtns"><${IconButton} icon="pencil" label=${`Rename ${f.label}`} onClick=${() => rename(f)} /><${IconButton} icon="trash-2" label=${`Delete ${f.label}`} onClick=${() => remove(f)} /></span>` }] : []),
     ]} rows=${items} rowKey="key" loading=${fields.loading && !fields.data} empty=${html`<${EmptyState} icon="list" title="No custom fields yet">Add one to keep answers like a T-shirt size or a volunteer shift.<//>`} />
@@ -406,7 +406,7 @@ function RepliesTab() {
       <span class="inb-muted">In the inbox, type / and the shortcut to drop one in. {{first_name}} becomes their first name.</span></div>`}
     <${Table} columns=${[
       { key: 'title', label: 'Name' },
-      { key: 'shortcut', label: 'Shortcut', render: (r) => (r.shortcut ? html`<code class="inb-code">/${r.shortcut}</code>` : html`<span class="inb-muted">\u2013</span>`) },
+      { key: 'shortcut', label: 'Shortcut', render: (r) => (r.shortcut ? html`<code class="inb-code">/${r.shortcut}</code>` : '') },
       { key: 'body', label: 'Text', render: (r) => html`<span class="inb-clip">${r.body}</span>` },
       ...(canEdit ? [{ key: 'x', label: '', align: 'right', render: (r) => html`<span class="inb-rowbtns"><${IconButton} icon="pencil" label=${`Edit ${r.title}`} onClick=${() => start(r)} /><${IconButton} icon="trash-2" label=${`Delete ${r.title}`} onClick=${() => remove(r)} /></span>` }] : []),
     ]} rows=${items} loading=${replies.loading && !replies.data} empty=${html`<${EmptyState} icon="bookmark" title="No saved replies yet">Save answers you send often, like where to vote or how to volunteer.<//>`} />

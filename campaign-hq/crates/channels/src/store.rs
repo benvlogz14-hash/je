@@ -2,7 +2,8 @@
 
 use hq_core::prelude::*;
 
-pub const MIGRATIONS: &[(&str, &str)] = &[(
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    (
     "channels_001_log",
     "CREATE TABLE channels_log (
        id          TEXT PRIMARY KEY,
@@ -46,7 +47,14 @@ pub const MIGRATIONS: &[(&str, &str)] = &[(
        at               TEXT NOT NULL
      );
      CREATE INDEX channels_pr_post ON channels_public_replies(post_external_id, at);",
-)];
+    ),
+    (
+        "channels_002_deletions",
+        "ALTER TABLE channels_deletions ADD COLUMN source TEXT;           -- meta | team
+         ALTER TABLE channels_deletions ADD COLUMN requested_by TEXT;     -- users.id when the team did it
+         CREATE INDEX channels_del_at ON channels_deletions(requested_at);",
+    ),
+];
 
 /// A connected account (a row of `msg_channels`). The token is never here: it lives in secrets.
 #[derive(Clone, Debug, Serialize)]

@@ -53,8 +53,8 @@ function Recipients({ id, live }) {
         { key: 'name', label: 'Person', render: (p) => html`<span class="bc-person"><${Avatar} name=${p.name} src=${p.avatar_url} size=${28} /><span>${p.name}${p.username ? html`<small>@${p.username}</small>` : ''}</span></span>` },
         { key: 'status', label: 'Result', render: (p) => html`<${Badge} tone=${RTONE[p.status] || 'slate'}>${RLABEL[p.status] || p.status}<//>` },
         { key: 'reason', label: 'Why', render: (p) => (p.reason ? html`<span class="bc-clip">${p.reason}</span>` : p.message_status ? html`<span class="bc-muted">${p.message_status === 'read' ? 'Read it' : p.message_status === 'delivered' ? 'Delivered' : 'Sent'}</span>` : '') },
-        ...(showMoney ? [{ key: 'donated_cents', label: 'Has given', num: true, render: (p) => (p.donated_cents ? money(p.donated_cents) : '\u2013') }] : []),
-        { key: 'at', label: 'When', render: (p) => (p.at ? relTime(p.at) : '\u2013') },
+        ...(showMoney ? [{ key: 'donated_cents', label: 'Has given', num: true, render: (p) => (p.donated_cents ? money(p.donated_cents) : 'None') }] : []),
+        { key: 'at', label: 'When', render: (p) => (p.at ? relTime(p.at) : 'None') },
       ]}
       empty=${html`<${EmptyState} icon="users" title="Nobody here">${status === 'all' ? 'People are listed once the broadcast starts.' : 'Nobody with this result.'}<//>`} />
     ${cursor && html`<div class="bc-pad"><${LoadMore} onClick=${loadMore} loading=${busy} /></div>`}
@@ -170,7 +170,7 @@ export default function BroadcastPage({ route: r }) {
     ${started ? html`<${Grid} min=${150} cols=${4}>
         <${Stat} filled size="lg" tone="lavender" icon="send" label="Got the message" value=${num(st.sent || 0)} sub=${`of ${plural(st.audience || 0, 'person', 'people')} in the audience`} style=${{ gridColumn: '1 / -1' }} />
         <${Stat} icon="circle-alert" label="Could not be sent" value=${num((st.blocked || 0) + (st.failed || 0))} />
-        <${Stat} icon="eye" label="Read" value=${st.sent ? pct((st.read || 0) / st.sent) : '\u2013'} sub=${`${num(st.read || 0)} people`} />
+        <${Stat} icon="eye" label="Read" value=${st.sent ? pct((st.read || 0) / st.sent) : 'None'} sub=${`${num(st.read || 0)} people`} />
         <${Stat} icon="mouse-pointer-click" label="Clicked" value=${num(st.clicked || 0)} />
         <${Stat} icon="reply" label="Replied" value=${num(st.replied || 0)} />
         ${showMoney && html`<${Stat} icon="hand-coins" label="Raised" value=${money(st.raised_cents || 0)} sub=${plural(st.gifts || 0, 'gift')} />`}

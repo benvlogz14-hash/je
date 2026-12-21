@@ -14,7 +14,7 @@ import {
 } from '/js/ui/index.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
-  toneStyle, mins, useTypes, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS,
+  toneStyle, mins, useTypes, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta,
 } from './shared.js';
 
 const HOUR = 48;
@@ -151,7 +151,7 @@ function TodayView({ onOpen, canEdit, onAdd }) {
       ${timed.map((e) => html`<li><button type="button" class=${cx('sch-trow', new Date(e.end_at) < new Date() && 'is-past')} style=${toneStyle(e.tone)} onClick=${() => onOpen(e)}>
           <span class="sch-trow__time">${hm(e.start_time)}</span>
           <span class="sch-trow__body"><b>${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</b>
-            <span>${[e.location, e.leave_by ? `leave by ${leaveText(e)}` : null].filter(Boolean).join(' · ')}</span></span>
+            <${Meta} parts=${[e.location, e.leave_by ? `Leave by ${leaveText(e)}` : null]} /></span>
           <${Icon} name="chevron-right" size=${18} />
         </button></li>`)}
     </ol>
@@ -185,10 +185,23 @@ function TimeGrid({ days, items, onOpen, canEdit, onAdd, conflicts, onDay }) {
   const [drag, setDrag] = useState(null);
   const today = todayKey();
   const [now, setNow] = useState(() => nowMinutes());
+  const placed = useRef({ key: null, top: 0 });
   useEffect(() => { const t = setInterval(() => setNow(nowMinutes()), 60000); return () => clearInterval(t); }, []);
   useEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = Math.max(0, (days.includes(today) ? now - 90 : 7 * 60) * HOUR / 60);
-  }, [days[0]]);
+    // Open on the working day: an hour and a half before now during the day, else 7 AM (or the first event, if earlier),
+    // so a page opened at night does not land on empty small hours.
+    if (!scroller.current) return;
+    const starts = items.filter((e) => e.start_time && !e.all_day).map((e) => minutesOf(e.start_time));
+    const first = starts.length ? Math.min(...starts) : 7 * 60;
+    const daytime = now >= 7 * 60 && now <= 22 * 60;
+    const at = days.includes(today) && daytime ? now - 90 : Math.min(7 * 60, first - 30);
+    const el = scroller.current;
+    const key = days[0];
+    // When events arrive after the first draw, move again only if nobody has scrolled since.
+    if (placed.current.key === key && Math.abs(el.scrollTop - placed.current.top) > 2) return;
+    el.scrollTop = Math.max(0, (at * HOUR) / 60);
+    placed.current = { key, top: el.scrollTop };
+  }, [days[0], items.length > 0]);
 
   const allDay = items.filter((e) => e.all_day || (e.end_date !== e.start_date && !e.start_time));
   const timed = items.filter((e) => !allDay.includes(e));
@@ -373,7 +386,7 @@ function AgendaView({ from, to, items, onOpen, warnings, canEdit, onAdd }) {
         <button type="button" class="sch-arow" style=${toneStyle(e.tone)} onClick=${() => onOpen(e)}>
           <span class="sch-arow__time">${e.all_day ? 'All day' : `${hm(e.start_time)} to ${hm(e.end_time)}`}</span>
           <span class="sch-arow__body"><b>${e.title}</b>
-            <span class="sch-muted">${[e.type_label, e.location, e.leave_by ? `leave by ${leaveText(e)}` : null].filter(Boolean).join(' · ')}</span>
+            <${Meta} class="sch-muted" parts=${[e.type_label, e.location, e.leave_by ? `Leave by ${leaveText(e)}` : null]} />
             <${Warnings} items=${warnings.filter((w) => w.event_id === e.id)} /></span>
           <${StatusBadge} e=${e} />
         </button></li>`)}</ul>

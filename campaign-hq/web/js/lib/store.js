@@ -144,6 +144,7 @@ function fromBootstrap(b) {
     perms: user ? normPerms(b.perms, user.role) : [],
     simple,
     sampleData: !!(b.sample_data ?? campaign.sample_data),
+    setupCodeRequired: b.setup_code_required === true,
     version: b.version || '',
     peopleOnline: Array.isArray(online) ? online : [],
     appearance,

@@ -7,11 +7,17 @@
 //! * `setup`: the Meta card under Settings, Connections (app details, sign-in, tests, token refresh).
 //! * `api`: the channel list, posts, ice breakers, the menu and the per-comment delivery log.
 //! * `sim`: the phone simulator.
+//! * `legal`: the public privacy policy, terms and data deletion pages, and their contact details.
+//! * `privacy`: deleting a person's data (Meta's callback and the team's Data requests tool), and the daily clean-up.
+//! * `review`: "Getting approved" on the Meta card: the App Review steps, addresses and texts to paste.
 
 pub mod api;
 pub mod graph;
 pub mod hooks;
 pub mod ingest;
+pub mod legal;
+pub mod privacy;
+pub mod review;
 pub mod sender;
 pub mod setup;
 pub mod sim;
@@ -29,12 +35,12 @@ pub fn module() -> ModuleDef {
             Box::pin(async move {
                 sender::register(&state);
                 sim::ensure(&state).await?;
-                // Old webhook deliveries that were processed fine are not kept forever.
-                let cutoff = time::fmt(time::now_utc() - chrono::Duration::days(30));
+                // Raw webhook copies are kept 30 days (also daily, by `channels.cleanup`).
+                let cutoff = time::fmt(time::now_utc() - chrono::Duration::days(privacy::WEBHOOK_KEEP_DAYS));
                 state
                     .db
                     .call(move |c| {
-                        c.execute("DELETE FROM msg_webhook_events WHERE source = 'meta' AND status = 'done' AND received_at < ?1", [cutoff])?;
+                        c.execute("DELETE FROM msg_webhook_events WHERE source = 'meta' AND received_at < ?1", [cutoff])?;
                         Ok(())
                     })
                     .await?;
@@ -49,6 +55,10 @@ pub fn routes() -> Router<AppState> {
         .route("/", get(api::list))
         .route("/meta/setup", get(setup::get_setup).post(setup::save_setup))
         .route("/meta/verify-token", post(setup::rotate_token))
+        .route("/meta/review", get(review::get_review))
+        .route("/meta/review/tick", post(review::tick))
+        .route("/legal", get(legal::get_legal).post(legal::save_legal))
+        .route("/data-requests", get(privacy::list).post(privacy::erase_one))
         .route("/simulator", get(sim::overview))
         .route("/simulator/thread", get(sim::thread))
         .route("/simulator/comment", post(sim::comment))
@@ -76,6 +86,9 @@ pub fn public_routes() -> Router<AppState> {
         .route("/oauth/meta/start", get(setup::oauth_start))
         .route("/oauth/meta/callback", get(setup::oauth_callback))
         .route("/legal/deletion-status", get(hooks::deletion_status))
+        .route("/legal/privacy", get(legal::privacy_page))
+        .route("/legal/terms", get(legal::terms_page))
+        .route("/legal/data-deletion", get(legal::deletion_page))
 }
 
 fn jobs(r: &mut JobRegistry) {
@@ -85,4 +98,6 @@ fn jobs(r: &mut JobRegistry) {
     r.on("channels.profile", ingest::profile_job);
     r.on("channels.refresh_tokens", setup::refresh_job);
     r.every("channels.refresh_tokens", Duration::from_secs(12 * 3600));
+    r.on("channels.cleanup", privacy::cleanup_job);
+    r.every("channels.cleanup", Duration::from_secs(24 * 3600));
 }

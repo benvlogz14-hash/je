@@ -222,9 +222,10 @@ pub async fn run(o: Options) -> Result<()> {
         tracing::warn!("Dev mode is on: anyone who can reach this server can sign in through /dev/login. Never use it for a real campaign.");
     }
     if people == 0 {
+        let code = hq_core::auth::setup_code(&state);
         tracing::info!(
-            "Campaign HQ is running. Open {} to create the first account.",
-            state.cfg.url("/setup")
+            "Campaign HQ is running. Open {} to create the first account. Setup code: {code}",
+            state.cfg.url(&format!("/setup?code={code}"))
         );
     } else {
         tracing::info!("Campaign HQ is running. Open {}", state.cfg.url("/"));

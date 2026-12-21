@@ -15,6 +15,7 @@ import {
   EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast,
 } from '/js/ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
+import { tagGuess } from '../fundraising/shared.js';
 
 installShellHooks();
 
@@ -192,7 +193,7 @@ function PerDay({ days, goal }) {
 
 function Sources({ refcodes, channels, month }) {
   // The name the campaign gave a code on Fundraising, Ref codes, else the code itself.
-  const bars = (refcodes || []).map((r) => ({ label: r.code ? (r.label || r.code) : r.label, value: r.cents, other: !!r.other, code: r.code }));
+  const bars = (refcodes || []).map((r) => ({ label: r.code ? (r.label && r.label !== r.code ? r.label : tagGuess(r.code)) : r.label, value: r.cents, other: !!r.other, code: r.code }));
   const donut = (channels || []).map((c) => ({ label: c.label, value: c.cents, tone: CHANNEL_TONE[c.channel] || 'other' }));
   const pick = (label) => {
     const r = bars.find((b) => b.label === label);
@@ -223,7 +224,7 @@ function Latest({ items, canDonors }) {
           { key: 'name', label: 'Donor', render: (r) => (r.name ? r.name : html`<span class="home-muted">A donor</span>`) },
           { key: 'amount_cents', label: 'Amount', num: true, render: (r) => money(r.amount_cents) },
           { key: 'recurring', label: 'Type', render: (r) => html`<${Badge} tone=${r.recurring ? 'lavender' : 'slate'}>${r.recurring ? 'Monthly' : 'One time'}<//>` },
-          { key: 'refcode', label: 'Link tag', render: (r) => html`<span class="home-code">${r.refcode || 'No link tag'}</span>` },
+          { key: 'refcode', label: 'Link tag', render: (r) => html`<span class="home-code" title=${r.refcode || ''}>${r.refcode ? (r.refcode_label || tagGuess(r.refcode)) : 'No link tag'}</span>` },
           { key: 'paid_at', label: 'When', align: 'right', render: (r) => html`<span class="home-muted">${relTime(r.paid_at)}</span>` },
         ]}
         rows=${rows} />

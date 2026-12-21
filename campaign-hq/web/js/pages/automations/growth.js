@@ -238,7 +238,7 @@ function KindForm({ kind, f, set, channels, tool, step }) {
           <${IconButton} icon="x" label="Remove this button" onClick=${() => set({ buttons: f.buttons.filter((_, j) => j !== i) })} />
         </div>`)}
         ${f.buttons.length < 8 && html`<${Button} size="sm" variant="ghost" icon="plus" onClick=${() => set({ buttons: [...f.buttons, { label: '', kind: 'link', url: '' }] })}>Add a button<//>`}
-        <p class="bc-muted">Every button is a tracked link, so you see how many people tap each one. Donate opens your ActBlue page with the bio ref code.</p>
+        <p class="bc-muted">Every button is a tracked link, so you see how many people tap each one. Donate opens your ActBlue page with the bio link tag.</p>
       </div>`;
     case 'ice_breakers': return html`${name}${chanField}
       ${f.questions.map((q, i) => html`<div class="gr-qa" key=${i}>

@@ -90,12 +90,14 @@ export default function PeopleSettings() {
     <${Avatar} name=${p.name} tone=${p.tone} size=${44} presence=${p.online ? 'online' : undefined} />
     <div class="set-person__main">
       <span class="set-person__name">${p.name}${p.is_me && html`<${Badge}>You<//>`}</span>
-      <span class="set-person__sub">${[p.title, p.email].filter(Boolean).join('. ')}</span>
+      <span class="set-person__sub set-person__facts">${p.title && html`<span>${p.title}</span>`}${p.email && html`<span>${p.email}</span>`}</span>
       <span class="set-person__sub">${p.disabled_at ? `Access turned off ${relTime(p.disabled_at)}` : p.online ? 'Online now' : p.last_seen_at ? `Last here ${relTime(p.last_seen_at)}` : p.has_password ? 'Has not signed in yet' : 'Signs in with links'}</span>
     </div>
-    <${Badge} tone=${ROLE_TONE[p.role]} class="set-person__role">${roleLabel(p.role)}<//>
-    ${mayChange(p) ? html`<${Menu} align="end" label=${`Options for ${p.name}`} items=${menuFor(p)}
-      trigger=${html`<${IconButton} icon="ellipsis" label=${`Options for ${p.name}`} />`} />` : html`<span style=${{ width: 44 }}></span>`}
+    <div class="set-person__end">
+      <${Badge} tone=${ROLE_TONE[p.role]} class="set-person__role">${roleLabel(p.role)}<//>
+      ${mayChange(p) ? html`<${Menu} align="end" label=${`Options for ${p.name}`} items=${menuFor(p)}
+        trigger=${html`<${IconButton} icon="ellipsis" label=${`Options for ${p.name}`} />`} />` : html`<span class="set-person__nomenu"></span>`}
+    </div>
   </li>`;
 
   return html`<${Page} title="People" subtitle="Who is on the team and what each person can do"

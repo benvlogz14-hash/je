@@ -13,7 +13,7 @@ import { Page, Grid, Stat, Card, DateRange, Select, Table, EmptyState, Skeleton,
 import { KINDS } from './growth.js';
 
 const series = (days, values) => days.map((x, i) => ({ x, y: values[i] || 0 }));
-const minutes = (m) => (m == null ? '\u2013' : m < 1 ? 'Under a minute' : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${(m / 60).toFixed(1)} hours` : `${(m / 1440).toFixed(1)} days`);
+const minutes = (m) => (m == null ? 'None' : m < 1 ? 'Under a minute' : m < 60 ? `${Math.round(m)} min` : m < 1440 ? `${(m / 60).toFixed(1)} hours` : `${(m / 1440).toFixed(1)} days`);
 
 /** A number with its word, so the small tables still read when they drop their header row on narrow screens. */
 const nw = (n, word) => html`<span class="bc-numword">${n}<small>${word}</small></span>`;
@@ -68,8 +68,8 @@ export default function InsightsPage() {
           { key: 'status', label: '', render: (f) => (f.status === 'live' ? html`<${Badge} tone="mint" dot>On<//>` : html`<${Badge} tone="slate">${f.status === 'draft' ? 'Draft' : 'Paused'}<//>`) },
           { key: 'runs', label: 'Started', num: true, render: (f) => num(f.runs) },
           { key: 'people', label: 'People', num: true, render: (f) => num(f.people) },
-          { key: 'completion_rate', label: 'Finished', num: true, render: (f) => (f.completion_rate == null ? '\u2013' : pct(f.completion_rate)) },
-          ...(showMoney ? [{ key: 'raised_cents', label: 'Raised', num: true, render: (f) => (f.raised_cents ? money(f.raised_cents) : '\u2013') }] : []),
+          { key: 'completion_rate', label: 'Finished', num: true, render: (f) => (f.completion_rate == null ? 'None' : pct(f.completion_rate)) },
+          ...(showMoney ? [{ key: 'raised_cents', label: 'Raised', num: true, render: (f) => (f.raised_cents ? money(f.raised_cents) : 'None') }] : []),
         ]}
         empty=${html`<${EmptyState} icon="workflow" title="No flows yet">Flows you build show here with how far people get.<//>`} />
     <//>
@@ -108,9 +108,9 @@ export default function InsightsPage() {
         ${loading ? html`<${Skeleton} h=${200} />` : d.money.by_source.length ? html`<${BarList} data=${d.money.by_source.map((x) => ({ label: x.label || x.source_type, value: x.raised_cents }))} format=${money} />`
           : html`<${EmptyState} icon="hand-coins" title="No gifts through messages yet">Donate buttons in flows and broadcasts are tracked per person.<//>`}
       <//>
-      <${Card} title="Money by ref code">
-        ${loading ? html`<${Skeleton} h=${200} />` : d.money.by_refcode.length ? html`<${BarList} data=${d.money.by_refcode.map((x) => ({ label: x.refcode || 'No ref code', value: x.raised_cents }))} format=${money} />`
-          : html`<${EmptyState} icon="tag" title="No ref codes yet" />`}
+      <${Card} title="Money by link tag">
+        ${loading ? html`<${Skeleton} h=${200} />` : d.money.by_refcode.length ? html`<${BarList} data=${d.money.by_refcode.map((x) => ({ label: x.refcode || 'No link tag', value: x.raised_cents }))} format=${money} />`
+          : html`<${EmptyState} icon="tag" title="No link tags yet" />`}
       <//>
     </div>`}
 

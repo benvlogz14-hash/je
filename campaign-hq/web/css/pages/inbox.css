@@ -59,7 +59,7 @@
 .inb-view:hover { background: var(--fill-hover); color: var(--ink); }
 .inb-view:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .inb-view.is-on { background: var(--accent-soft); color: var(--accent-ink); }
-.inb-view__n { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.inb-view__n { font-variant-numeric: tabular-nums; }
 .inb-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .inb-filters .hq-chip__btn { padding: 0 11px; font-size: var(--fs-subhead); }
 .inb-filters .hq-chip__btn svg { width: 15px; height: 15px; }

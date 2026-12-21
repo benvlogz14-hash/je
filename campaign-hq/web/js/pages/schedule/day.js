@@ -8,7 +8,16 @@ import { useRoute, setQuery } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { todayKey, money, plural } from '/js/lib/format.js';
 import { Page, Button, IconButton, DateInput, EmptyState, Skeleton, Icon, Badge, Stack } from '/js/ui/index.js';
-import { LIVE, addDays, niceDay, monthName, dayNum, hm, leaveText, mins, toneStyle, Warnings, BRIEF_FIELDS, StatusBadge } from './shared.js';
+import { LIVE, addDays, niceDay, monthName, dayNum, hm, leaveText, mins, toneStyle, Warnings, BRIEF_FIELDS, StatusBadge, Meta } from './shared.js';
+
+/** "Eastern Standard Time" for "America/New_York"; the place name if the browser has no name for it. */
+function zoneName(tz) {
+  try {
+    const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'long' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName');
+    if (part && !/^GMT/.test(part.value)) return part.value;
+  } catch { /* an unknown zone name falls through */ }
+  return String(tz || '').replace(/_/g, ' ');
+}
 
 function clock(iso, tz) {
   if (!iso) return '';
@@ -56,7 +65,7 @@ export default function DaySheetPage() {
             <div class="sch-stop__body">
               <h3 class="sch-stop__title">${e.title} <${StatusBadge} e=${e} /></h3>
               ${e.hidden ? html`<p class="sch-muted">Private time.</p>` : html`
-                <p class="sch-stop__meta">${[e.type_label, e.location, e.address].filter(Boolean).join(' · ')}</p>
+                <p class="sch-stop__meta"><${Meta} parts=${[e.type_label, e.location, e.address]} /></p>
                 ${e.travel_before_min ? html`<p class="sch-muted">${mins(e.travel_before_min)} drive before${e.travel_after_min ? `, ${mins(e.travel_after_min)} after` : ''}.</p>` : null}
                 ${e.staff_lead_name ? html`<p><b>Staff lead:</b> ${e.staff_lead_name}</p>` : null}
                 ${e.link ? html`<p><b>Join:</b> <span class="sch-url">${e.link}</span></p>` : null}
@@ -69,7 +78,7 @@ export default function DaySheetPage() {
               `}
             </div>
           </li>`)}</ol>`}
-        <p class="sch-day__foot sch-muted">Times are in ${d.time_zone.replace(/_/g, ' ')}. Printed from Campaign HQ.</p>
+        <p class="sch-day__foot sch-muted">Times are in ${zoneName(d.time_zone)}. Printed from Campaign HQ.</p>
       `}
     </div>
   <//>`;

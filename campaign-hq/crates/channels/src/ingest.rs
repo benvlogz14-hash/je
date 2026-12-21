@@ -310,7 +310,7 @@ async fn hand_to_team(state: &AppState, contact_id: &str, who: &str, ch: &Channe
         let _ = f.stop_for(state, contact_id, "They asked for a person.").await;
     }
     confirm(state, contact_id, "Thanks. Someone from the team will reply here soon.".into()).await;
-    let mut n = notify::Notice::new(notify::To::Everyone, "inbox", &format!("{who} asked to talk to a person"));
+    let mut n = notify::Notice::new(notify::To::Perm(hq_core::auth::Perm::ViewInbox), "inbox", &format!("{who} asked to talk to a person"));
     n.route = Some(format!("/inbox/{contact_id}"));
     n.tone = Some("peach".into());
     let _ = notify::send(state, n).await;

@@ -1,7 +1,8 @@
 // Settings, Connections, Instagram and Facebook (/settings/connections/meta): the Meta app's details (the app secret
 // is saved as a secret and never shown again), the webhook address and verify token to paste into Meta, connecting a
 // Facebook Page with its Instagram account (or Instagram Login), a Test button per account, starter questions and the
-// conversation menu. Owners and admins only (manage_connections). Data comes from /api/channels/meta/setup.
+// conversation menu, then "Getting approved by Meta" and "Data requests" (meta-review.js). Owners and admins only
+// (manage_connections). Data comes from /api/channels/meta/setup.
 //
 // The default export is the whole page. The Settings page that lists connections can also render it inside its own
 // page with `embedded` (no Page wrapper).
@@ -15,6 +16,7 @@ import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { Link } from '/js/lib/router.js';
 import { relTime, dateTime, date } from '/js/lib/format.js';
+import { GettingApproved, DataRequests } from '/js/pages/settings/connections/meta-review.js';
 
 const KIND = { instagram: 'Instagram', messenger: 'Messenger', simulator: 'Simulator' };
 const STATUS = {
@@ -63,6 +65,8 @@ export function MetaConnection({ embedded }) {
         <${AppCard} s=${s} reload=${setup.reload} />
         <${WebhookCard} s=${s} reload=${setup.reload} />
         <${AccountsCard} s=${s} reload=${setup.reload} />
+        <${GettingApproved} />
+        <${DataRequests} />
         <${SimulatorCard} />
       </div>`;
   if (embedded) return body;
@@ -124,8 +128,8 @@ function AppCard({ s, reload }) {
     <div class="chn-stack">
       <p class="chn-small">Make an app of the Business type, add the Messenger and Instagram products, then open App settings, Basic. Copy the App ID and the App secret here. The secret is kept locked away and never shown again.</p>
       <div class="chn-two">
-        <${Field} label="App ID"><${Input} value=${appId} onInput=${setAppId} inputMode="numeric" placeholder="Numbers only" /><//>
-        <${Field} label="App secret" hint=${s.has_app_secret ? 'Saved. Type a new one only to replace it.' : 'Press Show next to App secret in Meta and copy all of it.'}>
+        <${Field} label="Meta app ID"><${Input} value=${appId} onInput=${setAppId} inputMode="numeric" placeholder="Numbers only" /><//>
+        <${Field} label="Meta app secret" hint=${s.has_app_secret ? 'Saved. Type a new one only to replace it.' : 'Press Show next to App secret in Meta and copy all of it.'}>
           <${Input} type="password" value=${secret} onInput=${setSecret} placeholder=${s.has_app_secret ? 'Saved' : 'Paste the app secret'} autocomplete="off" />
         <//>
       </div>
@@ -168,14 +172,14 @@ function WebhookCard({ s, reload }) {
   return html`<${Card} title="2. Point Meta's webhook here" subtitle="So comments and messages reach Campaign HQ within seconds." icon="webhook" iconTone="sky">
     <div class="chn-stack">
       ${noAddress ? html`<${Callout} tone="warn" icon="globe" title="Campaign HQ has no public web address yet">
-          Meta can only send comments and messages to an https address it can reach on the internet. Until this computer has one, nothing from Instagram or Facebook can arrive. You can still try every automation in the <${Link} href="/simulator" class="chn-link">phone simulator<//>, which works the same way.
+          Meta can only send comments and messages to an https address it can reach on the internet, and its review needs one too. Until Campaign HQ is hosted with its own address (the founders' guide in the deploy folder shows how), nothing from Instagram or Facebook can arrive, so the addresses to paste into Meta are hidden for now. You can still try every automation in the <${Link} href="/simulator" class="chn-link">phone simulator<//>, which works the same way.
         <//>`
         : !s.https ? html`<${Callout} tone="warn" icon="lock-open" title="The address is not https">Meta only accepts https addresses. Ask whoever set up Campaign HQ to put it behind https.<//>`
         : null}
-      ${s.webhook_url && html`<${CopyRow} label="Callback URL" value=${s.webhook_url} hint="In your app: Messenger (and Instagram), Webhooks, Callback URL." />`}
-      <div class="chn-copy">
+      ${s.webhook_url && !noAddress && html`<${CopyRow} label="Webhook address (Meta calls it Callback URL)" value=${s.webhook_url} hint="In your app: Messenger (and Instagram), Webhooks, Callback URL." />`}
+      ${!noAddress && html`<div class="chn-copy">
         <div class="chn-copy__text">
-          <span class="chn-copy__label">Verify token</span>
+          <span class="chn-copy__label">Check word (Meta calls it Verify token)</span>
           <code class="chn-code">${s.verify_token}</code>
           <span class="chn-small">Paste it next to the callback URL, then press Verify and save in Meta.</span>
         </div>
@@ -183,15 +187,16 @@ function WebhookCard({ s, reload }) {
           <${CopyButton} text=${s.verify_token} />
           <${Button} size="sm" variant="ghost" onClick=${rotate} loading=${busy}>New token<//>
         <//>
-      </div>
-      <${CopyRow} label="Valid OAuth redirect URI" value=${s.redirect_url} hint="Facebook Login for Business, Settings. Also under Instagram, Business login settings if you use Instagram Login." />
-      ${s.deletion_url && html`<${CopyRow} label="Data deletion request URL" value=${s.deletion_url} hint="App settings, Basic. Meta asks for it before the app can go live." />`}
-      ${s.deauthorize_url && html`<${CopyRow} label="Deauthorize callback URL" value=${s.deauthorize_url} hint="Facebook Login for Business, Settings." />`}
+      </div>`}
+      ${!noAddress && html`<${CopyRow} label="Sign-in return address (Meta calls it Valid OAuth redirect URI)" value=${s.redirect_url} hint="Facebook Login for Business, Settings. Also under Instagram, Business login settings if you use Instagram Login." />`}
+      ${s.deletion_url && !noAddress && html`<${CopyRow} label="Data deletion address (Data deletion request URL)" value=${s.deletion_url} hint="App settings, Basic. Meta asks for it before the app can go live." />`}
+      ${s.deauthorize_url && !noAddress && html`<${CopyRow} label="Disconnect address (Deauthorize callback URL)" value=${s.deauthorize_url} hint="Facebook Login for Business, Settings." />`}
       <div class="chn-kv">
         <div><span class="chn-copy__label">Checked by Meta</span><${Ago} at=${s.verified_at} empty="Not yet" /></div>
         <div><span class="chn-copy__label">Last message from Meta</span><${Ago} at=${s.last_webhook_at} empty="Nothing yet" /></div>
       </div>
-      ${s.recent_webhooks.length > 0 && html`<ul class="chn-hooks" aria-label="Recent deliveries from Meta">
+      ${s.recent_webhooks.length > 0 && html`<p class="chn-small">The latest deliveries from Meta, newest first. Each line is one comment, message or change Meta sent: Used means it reached the inbox or an automation, Nothing to do means there was nothing for Campaign HQ in it.</p>
+      <ul class="chn-hooks" aria-label="Recent deliveries from Meta">
         ${s.recent_webhooks.map((w, i) => html`<li key=${i} class="chn-hooks__row">
           <${Badge} tone=${w.status === 'failed' ? 'bad' : w.status === 'done' ? 'good' : 'neutral'}>${w.status === 'done' ? 'Used' : w.status === 'ignored' ? 'Nothing to do' : w.status === 'failed' ? 'Problem' : 'Waiting'}<//>
           <span>${w.source === 'instagram' ? 'Instagram' : w.source === 'messenger' ? 'Messenger' : 'Meta'}</span>
@@ -238,12 +243,12 @@ function Account({ c, reload }) {
       <span class=${`chn-account__icon chn-account__icon--${c.kind}`} aria-hidden="true"><${Icon} name=${c.kind === 'instagram' ? 'instagram' : 'facebook'} size=${20} /></span>
       <div class="chn-account__who">
         <strong>${c.name}</strong>
-        <span class="chn-small">${KIND[c.kind] || c.kind}${c.username ? ` · @${c.username}` : ''}${c.api === 'instagram' ? ' · Instagram Login' : ''}</span>
+        <span class="chn-small">${KIND[c.kind] || c.kind}${c.username ? `, @${c.username}` : ''}${c.api === 'instagram' ? ', through Instagram Login' : ''}</span>
       </div>
       <${Badge} tone=${st.tone} dot>${st.label}<//>
     </div>
     ${c.last_error && html`<p class="chn-err">${c.last_error}</p>`}
-    <p class="chn-small">Connected <${Ago} at=${c.connected_at} />${c.token_expires_at ? html` · sign-in renews itself before ${date(c.token_expires_at)}` : ''}</p>
+    <p class="chn-small">Connected <${Ago} at=${c.connected_at} />${c.token_expires_at ? html`. The sign-in renews itself before ${date(c.token_expires_at)}.` : ''}</p>
     ${checks && html`<ul class="chn-checks" aria-label="Test results">
       ${checks.map((k, i) => html`<li key=${i} class=${k.ok ? 'is-ok' : 'is-bad'}>
         <${Icon} name=${k.ok ? 'circle-check' : 'alert-circle'} size=${18} />

@@ -41,8 +41,8 @@ export default function CallTimePage() {
       ${q.error && !d ? html`<${LoadError} error=${q.error} reload=${q.reload} what="call time" />` : html`
       <div class="fr-stats4">
         <${Stat} filled size="lg" tone="mint" class="fr-fit" label="Raised per hour on the phone" loading=${!d}
-          value=${st ? (st.raised_per_hour_cents === null ? 'No time yet' : money(st.raised_per_hour_cents)) : null}
-          sub=${st ? (st.hours ? `${money(st.raised_cents)} arrived from calls in ${hours(st.hours)}` : 'Start the clock on a list to see this') : ''} />
+          value=${st ? (st.raised_per_hour_cents === null ? 'No time yet' : !st.raised_cents ? 'No money yet' : money(st.raised_per_hour_cents)) : null}
+          sub=${st ? (st.hours ? (st.raised_cents ? `${money(st.raised_cents)} arrived from calls in ${hours(st.hours)}` : `A promise counts here once its gift arrives (${hours(st.hours)} on the phone so far)`) : 'Start the clock on a list to see this') : ''} />
         <${Stat} label="Promised per hour" value=${st ? (st.pledged_per_hour_cents === null ? 'No time yet' : money(st.pledged_per_hour_cents)) : null} loading=${!d} icon="handshake" tone="sky"
           sub=${st ? `${money(st.pledged_cents)} promised in all` : ''} />
         <${Stat} label="Promises waiting" value=${d ? money(d.open_pledges.cents) : null} loading=${!d} icon="hourglass" tone="butter"

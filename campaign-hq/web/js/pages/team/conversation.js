@@ -274,7 +274,8 @@ export function Composer({ room, people, me, replyTo, onCancelReply, onSend, pla
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [text]);
 
-  const others = people.filter((p) => !me || p.id !== me.id);
+  // Viewers cannot open team chat (or see donors), so they are never offered for an @mention.
+  const others = people.filter((p) => (!me || p.id !== me.id) && p.role !== 'viewer');
   const dmIds = room.startsWith('dm:') ? room.split(':').slice(1) : null;
   const choices = suggest
     ? others.filter((p) => (!dmIds || dmIds.includes(p.id)) && p.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(suggest.q.toLowerCase()))).slice(0, 6)

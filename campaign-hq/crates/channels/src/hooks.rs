@@ -4,7 +4,7 @@
 
 use axum::body::Bytes;
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{Html, IntoResponse, Response};
+use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use chrono::Duration as CDuration;
 use hmac::{Hmac, Mac};
@@ -433,36 +433,17 @@ pub async fn data_deletion(State(state): State<AppState>, body: Bytes) -> Respon
     let Some(user) = s(&data["user_id"]) else {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "user_id is missing" }))).into_response();
     };
-    let code = ids::short_code(10).to_uppercase();
-    let (c2, u2) = (code.clone(), user.clone());
+    let u2 = user.clone();
     let res = state
         .db
         .tx(move |tx| {
-            let people: i64 = db::one(tx, "SELECT COUNT(*) FROM msg_contacts WHERE external_id = ?1", [u2.as_str()])?;
-            let messages: i64 = db::one(
-                tx,
-                "SELECT COUNT(*) FROM msg_messages WHERE contact_id IN (SELECT id FROM msg_contacts WHERE external_id = ?1)",
-                [u2.as_str()],
-            )?;
-            tx.execute("DELETE FROM channels_log WHERE contact_id IN (SELECT id FROM msg_contacts WHERE external_id = ?1)", [u2.as_str()])?;
-            tx.execute("DELETE FROM msg_comments WHERE from_external_id = ?1", [u2.as_str()])?;
-            tx.execute("DELETE FROM msg_contacts WHERE external_id = ?1", [u2.as_str()])?;
-            let pattern = format!("%\"{}\"%", u2.replace('%', "").replace('_', "\\_"));
-            tx.execute("DELETE FROM msg_webhook_events WHERE payload LIKE ?1 ESCAPE '\\'", [pattern])?;
-            let (status, summary) = if people > 0 {
-                ("done", format!("We deleted {people} contact record{} and {messages} message{} that came from Meta about you.", if people == 1 { "" } else { "s" }, if messages == 1 { "" } else { "s" }))
-            } else {
-                ("nothing_found", "We looked and held no messages or contact details from Meta about you.".to_string())
-            };
-            tx.execute(
-                "INSERT INTO channels_deletions (code, external_user, status, summary, requested_at, done_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                params![c2, ids::sha256_hex(&u2), status, summary, time::now()],
-            )?;
-            Ok(people)
+            let erased = crate::privacy::erase(tx, &[], std::slice::from_ref(&u2))?;
+            let code = crate::privacy::record(tx, &ids::sha256_hex(&u2), &erased, "meta", None)?;
+            Ok((code, erased.people))
         })
         .await;
     match res {
-        Ok(people) => {
+        Ok((code, people)) => {
             let _ = audit::log(&state, None, "channels.data.deleted", &format!("Meta asked us to delete a person's data; {people} contact record{} deleted", if people == 1 { " was" } else { "s were" }), None, json!({})).await;
             let url = state.cfg.url(&format!("/legal/deletion-status?code={code}"));
             Json(json!({ "url": url, "confirmation_code": code })).into_response()
@@ -525,7 +506,7 @@ pub struct CodeQ {
 }
 
 /// `GET /legal/deletion-status?code=`: the page Meta links people to.
-pub async fn deletion_status(State(state): State<AppState>, Query(q): Query<CodeQ>) -> Html<String> {
+pub async fn deletion_status(State(state): State<AppState>, Query(q): Query<CodeQ>) -> Response {
     let code = q.code.unwrap_or_default().trim().to_uppercase();
     let c2 = code.clone();
     let row: Option<(String, String, String)> = if code.is_empty() || code.len() > 40 {
@@ -545,21 +526,24 @@ pub async fn deletion_status(State(state): State<AppState>, Query(q): Query<Code
             .ok()
             .flatten()
     };
-    let campaign = Campaign::load(&state).await.map(|c| c.name).unwrap_or_default();
-    let who = if campaign.trim().is_empty() { "This campaign".to_string() } else { campaign };
+    let legal = crate::legal::load(&state).await.unwrap_or_else(|_| crate::legal::Legal { who: "This campaign".into(), ..Default::default() });
+    let form = "<form method=\"get\" action=\"/legal/deletion-status\" class=\"box\"><label for=\"code\">Confirmation code</label><br>\
+<input id=\"code\" name=\"code\" autocomplete=\"off\" maxlength=\"40\" style=\"font:inherit;padding:8px 12px;border-radius:10px;border:1px solid #c7c7cc;margin:6px 8px 0 0\">\
+<button style=\"font:inherit;padding:8px 16px;border-radius:999px;border:0;background:#dfe9ff;color:#0b3a8c;font-weight:600\">Check</button></form>";
     let body = match row {
-        Some((_, summary, at)) => format!(
-            "<h1>Your data deletion request</h1><p>Confirmation code: <strong>{}</strong></p><p>Status: complete.</p><p>{}</p><p>Received {}.</p>",
-            escape(&code), escape(&summary), escape(&at.replace('T', " ").replace('Z', " UTC"))
+        Some((status, summary, at)) => format!(
+            "<p>Confirmation code: <strong>{}</strong></p><p>Status: {}.</p><p>{}</p><p class=\"small\">Received {}.</p>\
+<p class=\"small\">{} keeps messages from Instagram and Facebook only to answer them. Deleted data cannot be recovered.</p>",
+            escape(&code),
+            if status == "nothing_found" { "complete, nothing to delete" } else { "complete" },
+            escape(&summary),
+            escape(&at.replace('T', " ").replace('Z', " UTC")),
+            escape(&legal.who)
         ),
-        None => "<h1>Data deletion request</h1><p>We could not find a request with that confirmation code. Check the code Meta gave you, or write to the campaign and we will help.</p>".to_string(),
+        None if code.is_empty() => format!("<p>Type the confirmation code you were given to see what happened to your request.</p>{form}"),
+        None => format!("<p>We could not find a request with that confirmation code. Check the code and try again, or see <a href=\"/legal/data-deletion\">Deleting your data</a> to ask us.</p>{form}"),
     };
-    Html(format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Data deletion status</title>\
-<style>body{{font:17px/1.5 -apple-system,system-ui,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;color:#1d1d1f;background:#fbfaf7}}h1{{font-size:26px}}p.small{{color:#6e6e73;font-size:14px}}</style></head>\
-<body>{body}<p class=\"small\">{} keeps messages from Instagram and Facebook only to answer them. Deleted data cannot be recovered.</p></body></html>",
-        escape(&who)
-    ))
+    crate::legal::page(&legal, "Your data deletion request", "", &body)
 }
 
 #[cfg(test)]

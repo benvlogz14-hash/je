@@ -17,6 +17,7 @@ import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, Link } from '/js/lib/router.js';
 import { relTime, dateTime, plural } from '/js/lib/format.js';
+import { Meta } from '/js/pages/schedule/shared.js';
 
 const LIVE = ['schedule.event.changed'];
 const TONES = ['mint', 'sky', 'peach', 'lavender', 'butter', 'rose', 'sage', 'sand', 'slate'];
@@ -139,7 +140,7 @@ function Calendars({ c, reload }) {
       <span class="sch-calrow__dot" style=${`background: var(--${x.tone || 'slate'}-solid)`}></span>
       <div class="sch-calrow__body">
         <b>${x.name}</b>
-        <span class="sch-muted">${x.access === 'owner' || x.access === 'writer' ? 'Two way' : 'Read only (change it in Google)'}${x.event_count ? ` · ${plural(x.event_count, 'event')}` : ''}${x.last_sync_at ? ` · checked ${relTime(x.last_sync_at)}` : ''}</span>
+        <${Meta} class="sch-muted" parts=${[x.access === 'owner' || x.access === 'writer' ? 'Two way' : 'Read only (change it in Google)', x.event_count ? plural(x.event_count, 'event') : null, x.last_sync_at ? `Checked ${relTime(x.last_sync_at)}` : null]} />
         ${x.error ? html`<span class="sch-bad">${x.error}</span>` : null}
       </div>
       ${x.write_target ? html`<${Badge} tone="good">New events<//>` : null}
@@ -218,7 +219,7 @@ function IcalCard() {
     ${links.length ? html`<ul class="sch-cals">${links.map((x) => html`<li class="sch-calrow">
         <span class="sch-calrow__dot" style=${`background: var(--${x.tone || 'slate'}-solid)`}></span>
         <div class="sch-calrow__body"><b>${x.name}</b>
-          <span class="sch-muted">${x.address || ''}${x.event_count ? ` · ${plural(x.event_count, 'event')}` : ''}${x.last_sync_at ? ` · checked ${relTime(x.last_sync_at)}` : ' · not read yet'}</span>
+          <${Meta} class="sch-muted sch-calrow__meta" parts=${[x.address, x.event_count ? plural(x.event_count, 'event') : null, x.last_sync_at ? `Checked ${relTime(x.last_sync_at)}` : 'Not read yet']} />
           ${x.error ? html`<span class="sch-bad">${x.error}</span>` : null}</div>
         <${Toggle} checked=${!!x.shown} onChange=${(v) => toggle(x, v)} label=${`Show ${x.name}`} />
         <${Button} size="sm" variant="ghost" icon="trash-2" onClick=${() => remove(x)}>Remove<//>

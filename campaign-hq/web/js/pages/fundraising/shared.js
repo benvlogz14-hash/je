@@ -31,9 +31,19 @@ export function useRange() {
 }
 
 /** "No link tag" for an empty code, else the label with the code under it. */
+// A readable stand-in for a link tag nobody has named yet: "fb_post_costs" reads "Facebook post costs".
+const TAG_WORDS = { fb: 'Facebook', ig: 'Instagram', sms: 'Text', txt: 'Text', em: 'Email', email: 'Email', web: 'Website', website: 'Website',
+  yt: 'YouTube', tt: 'TikTok', x: 'X', dm: 'message', qr: 'QR code', bio: 'bio', ad: 'ad', ads: 'ads' };
+export function tagGuess(code) {
+  if (!code) return '';
+  const words = String(code).split(/[_\-\s.]+/).filter(Boolean).map((w) => TAG_WORDS[w.toLowerCase()] || w.toLowerCase());
+  const out = words.join(' ');
+  return out ? out.charAt(0).toUpperCase() + out.slice(1) : String(code);
+}
+
 export function TagName({ label, code, hasLabel = true }) {
   if (!code) return html`<span class="fr-tagname"><strong>No link tag</strong><span class="fr-muted">Gifts from a plain link</span></span>`;
-  return html`<span class="fr-tagname"><strong>${hasLabel ? label : code}</strong>${hasLabel && label !== code && html`<code class="fr-code">${code}</code>`}
+  return html`<span class="fr-tagname"><strong>${hasLabel ? label : tagGuess(code)}</strong>${(hasLabel ? label !== code : tagGuess(code) !== code) && html`<code class="fr-code">${code}</code>`}
     ${!hasLabel && html`<span class="fr-muted">No label yet</span>`}</span>`;
 }
 

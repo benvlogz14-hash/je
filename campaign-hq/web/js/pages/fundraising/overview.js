@@ -245,7 +245,7 @@ function Rules() {
   const needLimits = d.limits.source === 'federal_default' && !federalRace;
   return html`<${Section} title="Rules to watch" subtitle=${needLimits ? 'Set your limits first' : d.limits.label}>
     ${needLimits && html`<${Callout} tone="warn" title=${`Set ${s.campaign && s.campaign.state ? `${stateName(s.campaign.state)}'s` : "your state's"} contribution limits`}>
-      No limits are set for this race yet, so the counts below use the federal limits as a stand-in. State and local limits are often much lower, so a gift marked fine here may be over yours.
+      No limits are set for this race yet, so the counts below use the federal limits as a stand-in. State and local limits are often much lower, so a gift marked fine here may be over yours.${' '}
       <a href="/finance/limits">Set the limits in Finance</a>.
     <//>`}
     <${Grid} cols=${4} min=${200}>

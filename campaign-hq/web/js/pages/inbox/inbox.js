@@ -10,7 +10,7 @@ import { relTime, num } from '/js/lib/format.js';
 import {
   Page, Avatar, Button, Chip, Drawer, EmptyState, Icon, LoadMore, Menu, SearchInput, Sheet, Skeleton, useMedia, usePhone, cx,
 } from '/js/ui/index.js';
-import { Thread, safeUrl, channelName } from './conversation.js';
+import { Thread, safeUrl, channelName, left } from './conversation.js';
 import { PersonDetails } from '../automations/person.js';
 
 const VIEWS = [
@@ -35,7 +35,11 @@ const EMPTY = {
 function Row({ c, selected, onPick }) {
   const tags = c.tags || [];
   // About two pills fit on one line: what matters about the conversation first, then tags.
-  const statusPills = [c.automation_paused, c.opted_out, c.status === 'snoozed', !!c.assigned_name].filter(Boolean).length;
+  // The reply window: a pill when it closes within a day, or when a person can no longer reply.
+  const closesIn = c.window_open && c.window_closes_at ? Date.parse(c.window_closes_at) - Date.now() : null;
+  const closing = closesIn != null && closesIn > 0 && closesIn < 86400000;
+  const shut = c.status === 'open' && !c.opted_out && c.last_message_at && c.reply_open === false;
+  const statusPills = [c.automation_paused, c.opted_out, c.status === 'snoozed', !!c.assigned_name, closing || shut].filter(Boolean).length;
   const tagRoom = Math.max(1, 2 - statusPills);
   const preview = c.last_message_text ? `${c.last_message_dir === 'out' ? 'You: ' : c.last_message_dir === 'note' ? 'Note: ' : ''}${c.last_message_text}` : 'No messages yet';
   return html`<li>
@@ -50,7 +54,9 @@ function Row({ c, selected, onPick }) {
           ${c.last_message_at && html`<time class="inb-row__time" datetime=${c.last_message_at}>${relTime(c.last_message_at)}</time>`}
         </span>
         <span class="inb-row__preview">${preview}</span>
-        ${(tags.length > 0 || c.automation_paused || c.assigned_name || c.opted_out || c.status === 'snoozed') && html`<span class="inb-row__meta">
+        ${(tags.length > 0 || c.automation_paused || c.assigned_name || c.opted_out || c.status === 'snoozed' || closing || shut) && html`<span class="inb-row__meta">
+          ${closing && html`<span class="inb-pill is-paused" title="Time left to reply"><${Icon} name="clock" size=${11} />${left(closesIn)} left</span>`}
+          ${shut && html`<span class="inb-pill" title="Meta only allows a reply within a set time after their last message">Can't reply now</span>`}
           ${c.automation_paused && html`<span class="inb-pill is-paused"><${Icon} name="pause" size=${11} />Paused</span>`}
           ${c.opted_out && html`<span class="inb-pill is-bad">Opted out</span>`}
           ${c.status === 'snoozed' && html`<span class="inb-pill"><${Icon} name="alarm-clock" size=${11} />Snoozed</span>`}

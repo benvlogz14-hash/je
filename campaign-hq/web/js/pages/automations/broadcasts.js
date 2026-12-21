@@ -184,9 +184,9 @@ export default function BroadcastsPage() {
     { key: 'status', label: 'Status', render: (b) => { const s = statusOf(b.status); return html`<${Badge} tone=${s.tone} dot>${s.label}<//>`; } },
     { key: 'audience_text', label: 'Who', render: (b) => html`<span class="bc-clip">${b.audience_text}</span>` },
     { key: 'when', label: 'When', render: (b) => (b.status === 'scheduled' && b.scheduled_at ? dateTime(b.scheduled_at) : b.finished_at ? relTime(b.finished_at) : b.started_at ? relTime(b.started_at) : relTime(b.updated_at)) },
-    { key: 'sent', label: 'Sent', num: true, render: (b) => (b.stats && b.stats.sent != null ? num(b.stats.sent) : '\u2013') },
-    { key: 'read', label: 'Read', num: true, render: (b) => (b.stats && b.stats.sent ? pct((b.stats.read || 0) / b.stats.sent) : '\u2013') },
-    ...(showMoney ? [{ key: 'raised', label: 'Raised', num: true, render: (b) => (b.stats && b.stats.raised_cents ? money(b.stats.raised_cents) : '\u2013') }] : []),
+    { key: 'sent', label: 'Sent', num: true, render: (b) => (b.stats && b.stats.sent != null ? num(b.stats.sent) : 'None') },
+    { key: 'read', label: 'Read', num: true, render: (b) => (b.stats && b.stats.sent ? pct((b.stats.read || 0) / b.stats.sent) : 'None') },
+    ...(showMoney ? [{ key: 'raised', label: 'Raised', num: true, render: (b) => (b.stats && b.stats.raised_cents ? money(b.stats.raised_cents) : 'None') }] : []),
   ];
 
   return html`<${Page} title="Broadcasts" subtitle="One message to many supporters at once, only to people Meta lets you reach."
