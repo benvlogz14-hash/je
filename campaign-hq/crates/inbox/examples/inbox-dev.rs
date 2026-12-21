@@ -16,7 +16,8 @@ use hq_core::prelude::*;
 use hq_core::services::Sender;
 
 fn main() {
-    hq_devkit::serve(vec![hq_inbox::module(), dev_module()]);
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    hq_devkit::serve(vec![hq_inbox::module(), hq_home::module(), dev_module()]);
 }
 
 fn dev_module() -> ModuleDef {

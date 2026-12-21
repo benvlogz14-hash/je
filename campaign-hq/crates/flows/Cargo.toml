@@ -17,5 +17,6 @@ async-trait.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+hq-home.workspace = true
 hq-devkit.workspace = true
 hq-channels.workspace = true

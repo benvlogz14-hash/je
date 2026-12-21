@@ -121,3 +121,37 @@ Kernel changes other modules can see:
 - The data folder is made private to the account running the program (0700, database files 0600) on Linux and Mac.
 - Team: `@` mentions only reach people who can open the room; the backup download is owner only; spreadsheet exports
   leave out `channels_oauth` and any setting whose key mentions a token, secret or password.
+
+## Changes from the final check (2026-12-21)
+
+- One-time sign-in links did not work in a real browser. The link page sent `Referrer-Policy: no-referrer`, so the
+  browser posted its own Sign in button with `Origin: null`, which the cross-site check refused (403, "Open the link
+  directly"). The API tests passed because they send no Origin. The page now uses `same-origin` (the token still never
+  goes to another site), and `auth::routes::cross_site` believes `Sec-Fetch-Site: same-origin` and refuses `same-site`
+  as well as `cross-site`. Test: `one_time_sign_in_links` now posts what Chromium sends, and checks that forms from
+  other sites are refused. Found by `tests/e2e/story.mjs`, which signs in with a printed link.
+- `ids::new_id` uses a monotonic ULID generator, so ids made in the same millisecond still sort in the order they were
+  made. Team chat orders by `at, id` with `at` to the second, and `chat_paging` failed now and then when two messages
+  were sent within one millisecond. Test: `ids_made_one_after_another_sort_in_order`.
+- Automations, AI and answers at 390 px in the candidate's larger simple-view text scrolled sideways (the Reply to DMs
+  switch would not wrap its hint). `.ai-switch__toggle` may now shrink.
+- `tests/e2e/all.mjs` (new): runs every e2e script against the release build (each module script against its own
+  dev example, which brings its stand-ins) plus a crawl of every route as the owner, staff, the candidate and a viewer
+  at 1440 and 390 px. It needs `cargo build --workspace --release --bins --examples` first (`--examples` alone does
+  not rebuild the server program).
+- `deploy/docker-entrypoint.sh` had lost its executable bit in the working copy; put back.
+- The Channels, Inbox, Flows and Broadcasts dev examples now mount `hq_home` (their `Cargo.toml` has `hq-home` as a
+  dev dependency), like the Fundraising one: the shell asks `/api/home/bell` on every page, and without Home it was a
+  404 in every browser check against them.
+- `fundraising-dev` with `HQ_FUNDRAISING_SAMPLE=own` skips the shared sample data, so only that module's own made-up
+  gifts (the donors `dnr_s000`, `dnr_s001` and "Avery Ashgrove" that `tests/e2e/fundraising.mjs` uses) are added.
+  Since the shared demo gained ActBlue rows, the module's own sample was never added and the script failed.
+  `all.mjs` sets it, runs `flows.mjs` without sample data (the sample Volunteer sign-up flow already takes the
+  VOLUNTEER comment) and waits for a dev server's output to go quiet before testing (sample data is added just after
+  it starts answering, so `ai.mjs` used to open an empty page).
+- `tests/e2e/kit.mjs`'s shell checks waited for "This part is being built" on pages that are real now; they wait for
+  any page content, ignore the 404s from the API its static server does not have, and pick the tab bar's More button
+  exactly (Finance has a "More budget tools" button too).
+- `team-dev` added its made-up chat, tasks and approvals only when there was no chat yet, and the shared sample data
+  (added at about the same moment) sometimes came first, so `team.mjs` found no "Book the hall" task now and then. It
+  now checks for its own task instead.

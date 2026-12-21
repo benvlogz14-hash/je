@@ -186,7 +186,8 @@ async function main() {
     await sheet.getByLabel('What for').fill(costNote);
     await sheet.getByRole('button', { name: 'Add cost' }).click();
     await expectVisible(sheet.getByText(costNote), 'a cost was added', 'the cost did not show');
-    await sheet.getByRole('button', { name: 'Remove this cost' }).last().click();
+    // Costs are listed newest first and the sample data may already have some, so remove the one just added.
+    await sheet.locator('.fr-costs li', { hasText: costNote }).getByRole('button', { name: 'Remove this cost' }).click();
     await expectVisible(confirmBox(page), 'removing a cost asks first', 'no question before removing a cost');
     await confirmBox(page).getByRole('button', { name: 'Remove' }).click();
     await settle(page);
@@ -222,9 +223,14 @@ async function main() {
     await search.fill("'; drop table ab_donors; --");
     await settle(page, 900);
     await expectVisible(page.getByText(/Nobody matches|No one matches|No donors match/i), 'a search with SQL in it just finds nobody', 'odd search did not show the empty state');
-    await search.fill('Ashgrove');
+    // Search for a donor who is on the list (the shared sample data or this module's own, whichever was added).
+    await search.fill('');
     await settle(page, 900);
-    check((await rows().count()) >= 1 && (await page.getByText('Avery Ashgrove').count()) > 0, 'search by last name finds the donor');
+    const firstName = ((await rows().first().locator('td').first().innerText()) || '').split('\n')[0].trim();
+    const lastName = firstName.split(/\s+/).pop();
+    await search.fill(lastName);
+    await settle(page, 900);
+    check(lastName.length > 1 && (await rows().count()) >= 1 && (await page.locator('tbody').getByText(firstName).count()) > 0, `search by last name finds the donor (${lastName})`);
     await search.fill('');
     await settle(page, 900);
     await page.getByRole('button', { name: 'Monthly donors' }).first().click();
@@ -235,7 +241,7 @@ async function main() {
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await settle(page, 700);
     await page.getByRole('row').nth(1).click();
-    await page.waitForURL(/\/fundraising\/donors\/dnr_/);
+    await page.waitForURL(/\/fundraising\/donors\/[a-z]+_/);
     await settle(page);
     await noOverflow(page, 'a donor page at 1440px');
     const tagBox = page.getByLabel('New tag');

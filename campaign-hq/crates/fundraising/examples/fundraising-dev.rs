@@ -1,6 +1,7 @@
 //! Dev server for the Fundraising module: the kernel, this module and `web/`, in dev mode, on `HQ_PORT`.
-//! With `HQ_DEMO=1` it also fills the ActBlue tables with made-up gifts for "Jane Doe for State Senate" (the shared
-//! demo crate has no ActBlue rows yet), so every screen has something to show.
+//! With `HQ_DEMO=1` it adds the shared sample data and, only if that left the ActBlue tables empty, made-up gifts
+//! of its own for "Jane Doe for State Senate", so every screen has something to show. `HQ_FUNDRAISING_SAMPLE=own`
+//! skips the shared sample data, so only this module's own made-up gifts are added (tests/e2e/fundraising.mjs expects them).
 //!
 //! export CARGO_TARGET_DIR=target/overnight; HQ_PORT=4312 HQ_DEMO=1 cargo run -p hq-fundraising --example fundraising-dev
 
@@ -40,7 +41,10 @@ async fn run() -> Result<()> {
     hq_devkit::ensure_dev_campaign(&state).await?;
     let people = app::ensure_sample_people(&state).await?;
     if std::env::var("HQ_DEMO").map(|v| v.trim() == "1").unwrap_or(false) {
-        let _ = hq_demo::seed(&state).await;
+        let own_only = std::env::var("HQ_FUNDRAISING_SAMPLE").map(|v| v.trim() == "own").unwrap_or(false);
+        if !own_only {
+            let _ = hq_demo::seed(&state).await;
+        }
         if Campaign::load(&state).await?.donate_url.trim().is_empty() {
             state
                 .settings

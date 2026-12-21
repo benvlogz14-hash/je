@@ -4,5 +4,6 @@
 //! tested by commenting and messaging as the made-up sample supporters.
 
 fn main() {
-    hq_devkit::serve(vec![hq_channels::module(), hq_flows::module()]);
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    hq_devkit::serve(vec![hq_channels::module(), hq_flows::module(), hq_home::module()]);
 }

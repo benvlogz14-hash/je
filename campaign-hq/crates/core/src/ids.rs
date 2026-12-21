@@ -7,8 +7,19 @@ use base64::Engine;
 use rand::Rng;
 
 /// `new_id("con")` gives `con_01jf...` (prefix + lower-case ULID).
+///
+/// Ids made one after another in this program always sort in the order they were made, even inside the same
+/// millisecond (a monotonic generator), so `ORDER BY at, id` keeps things like chat messages in order.
 pub fn new_id(prefix: &str) -> String {
-    format!("{prefix}_{}", ulid::Ulid::new().to_string().to_lowercase())
+    use std::sync::{Mutex, OnceLock};
+    static GEN: OnceLock<Mutex<ulid::Generator>> = OnceLock::new();
+    let id = GEN
+        .get_or_init(|| Mutex::new(ulid::Generator::new()))
+        .lock()
+        .ok()
+        .and_then(|mut g| g.generate().ok())
+        .unwrap_or_else(ulid::Ulid::new);
+    format!("{prefix}_{}", id.to_string().to_lowercase())
 }
 
 /// True when `id` looks like `<prefix>_<26 lower-case ULID characters>`.
@@ -59,6 +70,14 @@ mod tests {
         assert!(!is_id(&id, "usr"));
         assert!(!is_id("con_../../etc", "con"));
         assert_ne!(new_id("con"), new_id("con"));
+    }
+
+    #[test]
+    fn ids_made_one_after_another_sort_in_order() {
+        let ids: Vec<String> = (0..500).map(|_| new_id("msg")).collect();
+        let mut sorted = ids.clone();
+        sorted.sort();
+        assert_eq!(ids, sorted);
     }
 
     #[test]

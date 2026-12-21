@@ -48,7 +48,8 @@ fn day(offset: i64) -> String {
 async fn seed(state: &AppState) -> Result<()> {
     let already: i64 = state
         .db
-        .call(|c| db::one(c, "SELECT COUNT(*) FROM chat_messages", []))
+        // Its own marker, not "any chat": the shared sample data is added at about the same moment and may come first.
+        .call(|c| db::one(c, "SELECT COUNT(*) FROM tasks WHERE title = 'Book the hall for the January kickoff'", []))
         .await?;
     if already > 0 {
         return Ok(());

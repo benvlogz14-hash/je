@@ -8,5 +8,6 @@ fn main() {
         hq_flows::module(),
         hq_broadcasts::module(),
         hq_growth::module(),
+        hq_home::module(), // the shell asks for its bell on every page, as in the full app
     ]);
 }

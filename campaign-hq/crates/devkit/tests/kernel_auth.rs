@@ -419,6 +419,42 @@ async fn one_time_sign_in_links() {
         .await;
     assert_eq!(s, 200);
     assert_eq!(b["user"]["role"], "candidate");
+    // What a real browser sends when the page's own button is pressed (Chromium, checked with Playwright).
+    let link2 = auth::create_login_link(&c, &app.state.cfg, &cand.id, None, None).unwrap();
+    let path2 = format!("/auth/link/{}", link2.token);
+    let r = app.anonymous().send(Method::GET, &path2, None).await;
+    assert_eq!(r.header("referrer-policy").as_deref(), Some("same-origin"));
+    let r = app
+        .anonymous()
+        .without_request_header()
+        .with_header("sec-fetch-site", "same-origin")
+        .with_header("origin", "null")
+        .send(Method::POST, &path2, None)
+        .await;
+    assert_eq!(r.status, StatusCode::SEE_OTHER, "{}", r.text());
+    assert!(r.session_cookie().is_some());
+    // A form on another site may not use a link.
+    let link3 = auth::create_login_link(&c, &app.state.cfg, &cand.id, None, None).unwrap();
+    let path3 = format!("/auth/link/{}", link3.token);
+    for (site, origin) in [("cross-site", "https://evil.example"), ("same-site", "https://other.localhost")] {
+        let r = app
+            .anonymous()
+            .without_request_header()
+            .with_header("sec-fetch-site", site)
+            .with_header("origin", origin)
+            .send(Method::POST, &path3, None)
+            .await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN);
+        assert!(r.session_cookie().is_none());
+    }
+    let r = app
+        .anonymous()
+        .without_request_header()
+        .with_header("host", "localhost:4300")
+        .with_header("origin", "https://evil.example")
+        .send(Method::POST, &path3, None)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
     // Used once only.
     let r = app.anonymous().send(Method::POST, &path, None).await;
     assert_eq!(r.status, StatusCode::GONE);

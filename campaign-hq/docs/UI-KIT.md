@@ -18,9 +18,13 @@ All imports are absolute from the web root (`/js/...`, `/css/...`), so a file wo
 **The look is "Pastel rooms"** (picked by the founders on 2026-12-20, see `design-lab/DECISION.md`). Every area of the app is a
 softly coloured room: the shell puts `data-room="<tone>"` on `<html>` for the area you are in, and the page wall, the key card,
 selected rows, chips, primary buttons, switches and chart marks all take that tone (they cross-fade when you change area).
+**Light only:** dark mode was taken out on 2026-12-21 at the founders' request (the dark tokens, the theme switch and the
+Light or dark setting are gone; `applyAppearance` always sets `data-theme="light"`). The glass keeps a plain top line
+instead of an inner glow, and chosen items in a `Segmented` or tab row glide to their new place.
 Cards stay white so numbers read cleanly. `data-tone="<tone>"` on any element makes it a small room of its own (a card about
-another area, a toned badge). The kit gallery at **`/dev/kit.html`** shows every component and chart in every state, light and
-dark, in any room; `node tests/e2e/kit.mjs` checks it.
+another area, a toned badge). The kit gallery at **`/dev/kit.html`** (served only with `--dev`) shows every component and chart in every state,
+in any room; `node tests/e2e/kit.mjs` checks it. Its Light and Dark switch is left over from before light only: both now
+show the light theme.
 
 ## How to build a page
 
@@ -85,7 +89,7 @@ What that means for every screen:
 
 ## Design tokens (`/css/tokens.css`)
 
-CSS custom properties on `:root`. Names are fixed; values belong to the kit. Dark values live under `html[data-theme="dark"]`.
+CSS custom properties on `:root`. Names are fixed; values belong to the kit. There are no dark values any more (light only).
 
 | Group | Tokens |
 | --- | --- |
@@ -106,7 +110,7 @@ CSS custom properties on `:root`. Names are fixed; values belong to the kit. Dar
 
 The accent is the room: `--accent` is the current tone's solid, `--accent-ink` its ink, `--accent-soft` its fill. Primary
 buttons are the tone's solid with its ink on top. Meanings `good`, `warn`, `bad` and `info` work as tones too (`data-tone="bad"`
-is the rose room). Every pair the kit draws was checked for WCAG AA in all nine rooms, light and dark (normal text 4.5:1,
+is the rose room). Every pair the kit draws was checked for WCAG AA in all nine rooms (normal text 4.5:1,
 strokes and icons 3:1). The only gradients in the kit are hard-stop fills that are not decoration: the slider's filled part,
 the zero line of a bar with negative numbers, and the stripes on a heatmap cell with no data.
 
@@ -140,7 +144,12 @@ Tones are how colour carries meaning. Each area of the app owns one tone (its na
   - `setShellSearch({ placeholder, search(q) })`: `search` resolves to `[{ title, subtitle, href, icon, tone }]`, shown above
     the matching pages.
   - `setShellCounts({ inbox: 3 })`: small counts beside areas in the navigation.
-- `BeingBuilt({ area, tab })` is the panel main.js shows for a page whose file does not exist yet.
+- `BeingBuilt({ area, tab })` is the panel main.js shows for a page whose file does not exist yet (no page uses it today:
+  every route in the registry has its page).
+- `SampleDataPill()` is the "Sample data" pill the top bar draws; `Toaster()` hosts toasts and the confirm and prompt
+  dialogs (main.js mounts one; the first toast mounts one if none is). Pages never draw either themselves.
+- A route the signed-in person may not open shows "This page is not open to you" in the shell (main.js checks the route's
+  `perm`); `tests/e2e/all.mjs` checks this for every route and role.
 
 ## Components (`/js/ui/index.js`)
 
@@ -174,6 +183,8 @@ Every component accepts `class` and `style` and passes unknown props to its root
 - `MoneyInput({ cents, onChange })`, `DateInput({ value, onChange })` (`YYYY-MM-DD`), `TimeInput({ value, onChange })` (`HH:MM`), `SearchInput({ value, onInput, placeholder })`, `Slider({ value, min, max, step, onChange })`, `TonePicker({ value, onChange })`
 - `Chip({ selected, onClick, icon, count, tone, onRemove, children })`
 - `DateRange({ value, onChange, presets })`: `value` is `{ preset, from, to }`; presets `today`, `7d`, `30d`, `mtd`, `qtd`, `ytd`, `cycle`, `all`, `custom`.
+  `rangeFor(preset, { today, cycleStart })` gives the `{ from, to }` for a preset in the campaign's zone (`cycle` starts on
+  January 1 of the last odd-numbered year unless `cycleStart` is given; `all` gives `from: null`).
 - `Menu({ trigger, items, align })`: `items` is `[{ label, icon, onClick, href, danger, checked, disabled } | 'divider']`.
 - `FileDrop({ accept, multiple, onFiles, title, hint, busy })`
 - `CopyButton({ text, label })`
@@ -232,4 +243,7 @@ dot; negative numbers go below a zero line; huge numbers get compact labels. Hel
 
 ## Formatting (`/js/lib/format.js`)
 
-Money is always integer cents in data. `money(cents)` gives "$1,234"; `moneyExact(cents)` "$1,234.56"; `moneyCompact(cents)` "$48.2K"; `num(n)`; `pct(fraction, digits)`; `delta(fraction)` "+18%"; `date(iso)` "Dec 20"; `dateLong(iso)`; `time(iso)` "2:30 PM"; `dateTime(iso)`; `relTime(iso)` "3 min ago"; `plural(n, 'donor')` "1 donor / 2 donors"; `initials(name)`.
+Money is always integer cents in data. `money(cents)` gives "$1,234"; `moneyExact(cents)` "$1,234.56"; `moneyCompact(cents)` "$48.2K"; `num(n)`; `pct(fraction, digits)`; `delta(fraction)` "+18%"; `date(iso)` "Dec 20"; `dateLong(iso)`; `time(iso)` "2:30 PM"; `dateTime(iso)`; `relTime(iso)` "3 min ago"; `plural(n, 'donor')` "1 donor / 2 donors"; `initials(name)`; `timeRange(start, end)` "9:00 to
+10:30 AM"; `bytes(n)` "1.5 KB"; `dayKey(iso)` and `todayKey()` give the calendar day ("2026-12-20") in the campaign's
+zone, which the session sets with `setTimeZone(tz)` (`getTimeZone()` reads it). Dates and times are always shown in the
+campaign's zone, not the computer's.

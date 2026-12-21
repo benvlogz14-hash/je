@@ -78,6 +78,8 @@ function watch(page, label) {
     if (m.type() !== 'error') return;
     // A page file that is not written yet is a 404 by design: the shell shows "This part is being built" for it.
     if (/\/js\/pages\/.+\.js/.test((m.location() || {}).url || '') && /404/.test(m.text())) return;
+    // This static server has no API, so the real pages' own data calls are 404 here; the full crawl (all.mjs) checks them on a real server.
+    if (/\/api\//.test((m.location() || {}).url || '') && /404/.test(m.text())) return;
     errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -204,7 +206,7 @@ async function main() {
         if (theme === 'light') {
           // The large title slides under the glass top bar as the page scrolls.
           await page.goto(`${BASE}/fundraising`);
-          await page.waitForSelector('.hq-building');
+          await page.waitForSelector('.hq-building, .hq-page__body > *'); // Fundraising is a real page now, not "being built"
           await page.evaluate(() => { const s = document.createElement('div'); s.style.height = '1600px'; document.querySelector('.hq-page__body').appendChild(s); });
           await page.mouse.wheel(0, 400);
           await page.waitForTimeout(400);
@@ -230,7 +232,7 @@ async function main() {
           await page.keyboard.press('Escape');
           ok(`shell ${tag}: bell and sample data pill open`);
           if (tag === 'phone') {
-            await page.getByRole('button', { name: 'More' }).click();
+            await page.getByRole('button', { name: 'More', exact: true }).click();
             await page.waitForSelector('.hq-sheet-wrap.is-open');
             await page.waitForTimeout(450);
             await page.screenshot({ path: join(SHOTS, 'shell-phone-more.png') });
@@ -270,7 +272,7 @@ async function main() {
       const done = watch(page, 'reduced');
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(`${BASE}/`);
-      await page.waitForSelector('.hq-building');
+      await page.waitForSelector('.hq-building, .hq-page__body > *');
       const dur = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--dur-3').trim());
       if (dur !== '1ms') fail(`reduced motion: --dur-3 is ${dur}`); else ok('reduced motion: motion is off');
       done();

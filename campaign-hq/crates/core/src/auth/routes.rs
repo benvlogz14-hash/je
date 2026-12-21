@@ -443,7 +443,7 @@ pub async fn login_link(
         .unwrap_or_default();
     let action = format!("/auth/link/{}", urlencoding::encode(&token));
     let page = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"no-referrer\"><title>Sign in to Campaign HQ</title></head><body style=\"font-family:-apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f;line-height:1.5\"><h1 style=\"font-size:1.6rem\">Sign in to Campaign HQ</h1><p>This link signs you in{who}. It works once.</p><form method=\"post\" action=\"{action}\"><button type=\"submit\" style=\"font:inherit;font-weight:600;padding:.7rem 1.4rem;border:0;border-radius:999px;background:#0a84ff;color:#fff;cursor:pointer\">Sign in</button></form></body></html>",
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"referrer\" content=\"same-origin\"><title>Sign in to Campaign HQ</title></head><body style=\"font-family:-apple-system,system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:#1d1d1f;line-height:1.5\"><h1 style=\"font-size:1.6rem\">Sign in to Campaign HQ</h1><p>This link signs you in{who}. It works once.</p><form method=\"post\" action=\"{action}\"><button type=\"submit\" style=\"font:inherit;font-weight:600;padding:.7rem 1.4rem;border:0;border-radius:999px;background:#0a84ff;color:#fff;cursor:pointer\">Sign in</button></form></body></html>",
         action = esc(&action)
     );
     let mut res = (StatusCode::OK, Html(page)).into_response();
@@ -455,19 +455,24 @@ pub async fn login_link(
         ),
     );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    // `same-origin`, not `no-referrer`: with `no-referrer` the browser sends `Origin: null` on the button's own POST,
+    // which looks like a form on another site. The address (with its token) still never goes to another site.
     h.insert(
         header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
+        HeaderValue::from_static("same-origin"),
     );
     Ok(res)
 }
 
-/// True when a request came from a page on another site (`Sec-Fetch-Site: cross-site`, or an `Origin` that is not
-/// this server).
+/// True when a request came from a page on another site (`Sec-Fetch-Site: cross-site` or `same-site`, or an `Origin`
+/// that is not this server). A browser that says `Sec-Fetch-Site: same-origin` is believed even when its `Origin` is
+/// `null` (a page with a strict referrer policy sends that for its own forms).
 pub fn cross_site(headers: &axum::http::HeaderMap) -> bool {
     let get = |n: &str| headers.get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
-    if get("sec-fetch-site").as_deref() == Some("cross-site") {
-        return true;
+    match get("sec-fetch-site").as_deref() {
+        Some("cross-site") | Some("same-site") => return true,
+        Some("same-origin") => return false,
+        _ => {}
     }
     match (get("origin"), get("host")) {
         (Some(o), _) if o == "null" => true,

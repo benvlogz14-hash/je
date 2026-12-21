@@ -23,4 +23,5 @@ base64.workspace = true
 urlencoding.workspace = true
 
 [dev-dependencies]
+hq-home.workspace = true
 hq-devkit.workspace = true

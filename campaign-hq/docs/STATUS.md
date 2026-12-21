@@ -1,0 +1,164 @@
+# Campaign HQ: where it stands
+
+Checked on Monday 21 December 2026, on the branch `claude/exciting-goldberg-qihxrm`. Everything below was run in a
+cloud build session with the made-up sample campaign "Jane Doe for State Senate". No real ActBlue, Meta, Google or
+Anthropic account was available there, so every outside service was tested against a stand-in that answers the way
+the research says the real one does.
+
+Screenshots of the finished screens are in `docs/design/final/` (1440 px and 390 px wide).
+
+## In one paragraph
+
+All of Campaign HQ is built and runs as one program: Home, Fundraising (the ActBlue mirror), Finance, the Inbox,
+Automations (visual flows, growth tools, broadcasts, sequences, people, insights, approved answers for Claude),
+Schedule (with Google Calendar), Team (chat, tasks, approvals, activity) and Settings. Every page opens without errors
+for every role, the money and message stories join up end to end on the sample campaign, and there are 333 Rust tests,
+15 browser scripts and a crawl of every page for every role, all passing on the last run. What is left is mostly
+connecting the founders' real accounts and checking the parts that only a real account can prove.
+
+## What you can do today
+
+Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the README) and you can:
+
+- **Home:** see the money raised this month, the active goal and pace, donors, average gift, monthly recurring, money
+  in the bank and weeks of spending left, raised per day (7, 30 or 90 days), what needs a yes (approve from the card),
+  today's schedule, the newest gifts arriving live, and the inbox at a glance. Search with `/` or Ctrl+K, the bell, and
+  a welcome tour. The candidate gets a simple view with fewer, larger things.
+- **Fundraising:** every gift, the donor list and each donor's page with notes, monthly donors, link tags (ref codes)
+  with cost and return, a link builder, forms and tests, a state map, goals, and call time with call lists, scripts
+  and promises. Bring in ActBlue history by CSV upload, by ActBlue's CSV API, and live by webhook.
+- **Finance:** money in the bank, money in and out (add, edit, delete with undo, bring in a bank CSV with duplicates
+  caught), the budget by category, burn and runway to election day, reports with a tie-out to FEC Form 3 lines, giving
+  limits and legal deadlines, debts, and a forecast with sliders.
+- **Inbox:** one team inbox for Instagram and Facebook, filters, assign, close, notes that mention a teammate, saved
+  replies with `/`, the 24 hour window shown on every conversation, pause and resume automation for a person, tags
+  and details beside the chat, CSV import and export, segments.
+- **Automations:** the visual flow builder (drag steps, connect dots, a problem checker, undo and redo, play a test run,
+  per-step numbers, templates), comment-to-DM, keywords, welcome and default replies, story replies and mentions, ref
+  links and QR codes, starter questions and the menu, a bio page; broadcasts that wait for an approval and only send
+  inside Meta's rules; sequences; Insights with money traced from a message to a gift; and the approved answers Claude
+  replies from.
+- **Schedule:** today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
+  move and stretch by dragging, requests that the candidate approves, a day sheet with briefings, and Google Calendar
+  kept the same both ways (plus read-only calendar links).
+- **Team:** chat rooms, tasks (list and board), approvals, the activity feed; Settings for the campaign, people
+  (invites, roles, sign-in links), connections, appearance and data (spreadsheet export, backup download, failed jobs).
+- **The phone simulator** (`/simulator`): comment, message and tap as a made-up supporter and watch the flows answer,
+  with nothing leaving the computer.
+
+## How it was tested
+
+| Part | How |
+| --- | --- |
+| Rust | `cargo build --workspace --release` and `cargo test --workspace`: 333 tests pass, 0 fail (5 doc examples are marked not to run). Each module has unit tests and API tests through `hq_devkit::test`, including who may call what. |
+| Every page, every role | `tests/e2e/all.mjs`, the crawl: all 44 signed-in routes as the owner, staff, the candidate and a viewer, at 1440 and 390 px (352 page loads) on the release server with sample data. Fails on console errors, failed requests, any error reply from `/api`, sideways scrolling, blank pages and a page shown to someone who should not see it (or hidden from someone who should). |
+| The sample campaign | `demo.mjs`: every page at both widths, no empty states with sample data. |
+| The joined-up story | `story.mjs` on the real server: signs in with a printed one-time link, a sample supporter comments VOLUNTEER in the phone simulator, the flow replies publicly and by DM through the real sender, the conversation opens in the Inbox with the email saved. |
+| Each module | Its own script against its own dev server and stand-ins: `team`, `actblue` (CSV upload with ActBlue's real header, Sync now, webhook arriving live), `fundraising`, `finance`, `channels`, `inbox`, `flows`, `flow-builder`, `broadcasts` (approval then send), `schedule` (drags, Google through the stand-in), `ai` (Claude stand-in), `home`. Each opens its pages at 1440, 834 and 390 px, clicks the main actions, checks live updates between two browsers and checks what a viewer may not see. |
+| The look | `kit.mjs`: every component and chart in the kit gallery, every export the UI kit promises, touch targets. |
+| Security | A whole-app audit (every route signed out and as each role, webhooks, OAuth state and PKCE, secrets, headers, XSS, SSRF, uploads, rate limits, sessions, downloads) and its fixes are recorded in `docs/INTEGRATION.md`. |
+
+The results of the last full run are at the end of this file.
+
+## What could not be tested here, and why
+
+These need the founders' own accounts; nothing in the build session could reach them.
+
+- **ActBlue:** the CSV API, the webhook and the dashboard steps were built from ActBlue's documentation and tested
+  against a stand-in. Still to confirm with a real login: who in the campaign can create API credentials, which time
+  zone ActBlue cuts date ranges in, and whether one request can cover more than six months
+  (`docs/research/actblue-data.md` lists them).
+- **Instagram and Facebook (Meta):** no Meta app or public address was available, so sending, private replies to
+  comments, public replies, the follow check, story replies and webhook signatures were tested with the simulator and a
+  stand-in Graph API. Meta's App Review has not been started (the kit for it is in `docs/meta-app-review/`).
+- **Google Calendar:** sign-in and both-way sync were tested against a stand-in Google. A repeating event changed in
+  Campaign HQ changes only that day in Google.
+- **Claude (Anthropic):** replies from approved answers, drafts and summaries were tested against a stand-in; no real
+  Anthropic call was made, so real costs per month are estimates from the price table.
+- **Hosting:** the Docker image, Fly.io, a small server and a home PC with Cloudflare Tunnel are written up in
+  `deploy/` but were not deployed from here. The GitHub Actions build for Windows, macOS and Linux failed on the last
+  pushes for two reasons fixed in this check (an out-of-date `Cargo.lock` and the chat paging test that failed now and
+  then); the next push will show whether it is green.
+- **Browsers:** Chromium only, at 1440, 834 and 390 px. Safari on an iPhone, Edge on the candidate's PC and installing
+  as an app were not tried.
+
+## Known gaps
+
+- Starter questions and the menu from Growth tools send `ice_breaker:N` and `menu:N` taps; the Flows engine matches a
+  tap by its trigger or by the question's words. That works when Meta's tap carries the question as its title, which
+  needs checking on a real account.
+- A flow question that had to wait for Meta's window is sent when the person writes back, and that first reply is not
+  taken as the answer.
+- Broadcast and sequence messages are text with buttons; pictures and cards in the composer are not built. Flow cards
+  go one at a time (no carousels).
+- Repeating events cannot be made in Campaign HQ (they come in from Google or calendar links). Drive times are typed in.
+- The giving limits in Finance are a starting point marked "Check this" until the treasurer confirms them; the
+  2027 to 2028 federal figure is a placeholder. Nothing files reports with the FEC or the state.
+- No bank connection: bank activity comes in as CSV. Receipts are matched by hand.
+- If Finance records an ActBlue payout by hand as money in, it counts twice (bank lines that mention ActBlue are left
+  out of an import).
+- The app sends no email: invites and sign-in links are copied and sent by a person, on purpose.
+- Team chat has no reactions, search or typing indicators; the Inbox has no "who is viewing".
+- The screens are light only (dark mode was taken out at the founders' request). The kit gallery's Light and Dark
+  switch is left over and shows light either way.
+- The legal pages (privacy, terms, data deletion) are a plain-English starting point and need a lawyer's review.
+- The research files mark a number of points [UNSURE] (mostly Meta, ActBlue and Google details that change often);
+  each needs checking against the real account before the campaign relies on it.
+
+## Next steps, in order
+
+1. **Push and check the GitHub build** goes green (Actions, Campaign HQ). Download the Windows program and try
+   `Start Campaign HQ.bat` once on a founder's PC with `--demo`.
+2. **Host it** on Fly.io with the campaign's own address (`deploy/FLY.md`, about 30 minutes). Create the owner
+   account straight away with the setup code from the log, fill in the campaign basics, and download a first backup.
+3. **ActBlue:** make an API credential in the ActBlue dashboard and paste it in Settings, Connections, ActBlue; add the
+   webhook with the address and password the card shows; load the history. Compare a week of totals with ActBlue's own
+   dashboard, and settle the three open ActBlue questions above.
+4. **Google Calendar:** make the Google client (the card walks through it), connect the candidate's calendar, and check
+   an event made on each side shows on the other.
+5. **Claude:** add the Anthropic key and a monthly budget; write or approve the first answers; try "Suggest a reply"
+   and the assistant on the simulator before switching on DM replies.
+6. **Meta:** follow `docs/meta-app-review/README.md`: create the app, connect the Page and Instagram account, check the
+   webhook, test with the team's own accounts (development mode), have a lawyer read the legal pages, record the
+   screencast (`tests/e2e/meta-screencast.mjs` films the in-app part) and submit for review. Until it is approved, only
+   people with a role on the app can be answered.
+7. **Bring the team in:** invite the staffer and the candidate (README, "Setting it up on the candidate's computer"),
+   turn on their notifications, and check the candidate's simple view on their PC and iPhone.
+8. **Before real money and messages:** the treasurer confirms the giving limits and deadlines; the team reviews every
+   flow's wording; check the real copy shows no "Sample data" pill (it only appears when started with `--demo` or
+   when sample data was added on Settings, Data).
+9. Then, by what the campaign misses most: pictures in broadcasts, repeating events, a bank connection, reactions in
+   chat.
+
+## Last full run
+
+Monday 21 December 2026, on the release build, after every fix above.
+
+- `cargo build --workspace --release --bins --examples`: built with no errors.
+- `cargo test --workspace`: 333 passed, 0 failed, 5 ignored (doc examples marked not to run).
+- `node tests/e2e/all.mjs`: 16 of 16 parts passed.
+
+| Part | Result |
+| --- | --- |
+| crawl | Passed, 352 page loads, 0 problem(s) |
+| demo | Passed, 125 s |
+| story | Passed, 13 s |
+| team | Passed, 119 s |
+| actblue | Passed, 27 s |
+| fundraising | Passed, 96 s |
+| finance | Passed, 128 s |
+| channels | Passed, 16 s |
+| inbox | Passed, 43 s |
+| flows | Passed, 2 s |
+| flow-builder | Passed, 40 s |
+| broadcasts | Passed, 58 s |
+| schedule | Passed, 82 s |
+| ai | Passed, 26 s |
+| home | Passed, 26 s |
+| kit | Passed, 52 s |
+
+Earlier runs on the same day found the problems fixed in this check (listed at the end of `docs/INTEGRATION.md`):
+one-time sign-in links refused in a real browser, team chat paging that failed now and then, a sideways scroll on the
+candidate's phone, and test set-up problems in the module scripts (missing Home bell on their dev servers, sample data
+added after the page opened, scripts written before the shared sample data existed). `meta-screencast.mjs` (the
+screen recording for Meta's App Review) was not run; it makes a video, not a check.

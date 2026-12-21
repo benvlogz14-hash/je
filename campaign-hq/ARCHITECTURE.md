@@ -43,8 +43,10 @@ campaign-hq/
     server/      hq-server       the program people run: every module, the web files, one binary
   web/                    the screen layer: plain ES modules (Preact + htm), plain CSS, no build step
   docs/                   research, guides, the Meta app review kit, UI-KIT.md
-  tests/e2e/              Playwright scripts
+  tests/e2e/              Playwright scripts (all.mjs runs every one of them plus a crawl of every page and role)
   deploy/                 Dockerfile and hosting recipes
+  demo-site/              the clickable demo: the real screens answering from recorded sample data
+  design-lab/             the three design takes the founders chose from (DECISION.md says which)
 ```
 
 Rust does the work (data, rules, automation, sync, security). The browser only draws. One server binary serves the API
@@ -72,6 +74,8 @@ and the web files; SQLite (WAL mode) is the database, one file in the data folde
 7. **Test what you build.** Rust: unit tests plus API tests through `hq_devkit::test`. Screens: a Playwright script in
    `tests/e2e/<area>.mjs` that opens every page you built at 1440 and 390 px wide, fails on any console error, clicks the
    main actions and saves screenshots to `tests/e2e/shots/<area>/` (not committed). Look at your screenshots.
+   Before saving, `node tests/e2e/all.mjs` (after `cargo build --workspace --release --bins --examples`) runs every script
+   against the release build plus a crawl of every page as the owner, staff, the candidate and a viewer.
    Do not run the Euclidean app's own `npm run selftest`.
 8. **Security is part of done.** Every `/api` route checks who is asking and what they may do. Queries are parameterised.
    Text from outside (messages, names, CSV cells) is never put into HTML unescaped (htm escapes by default; never use
@@ -229,6 +233,8 @@ Keys are `<module>.<name>`. `Campaign::load(&state).await?` gives the typed camp
 
 - `ids::new_id("con")` gives `con_01jf...` (prefix + lower-case ULID). Prefixes: `usr`, `con` (contact), `msg`, `flw`, `run`,
   `trg`, `brd`, `seq`, `lnk`, `evt` (schedule event), `txn`, `tsk`, `apr`, `job`, `chn`, `don` (donor), `imp`.
+  Ids made one after another by the running program sort in the order they were made, even within one millisecond
+  (a monotonic ULID generator), so `ORDER BY at, id` is a stable order for rows made in the same second.
 - `time::now()` gives `2026-12-20T08:25:00Z`; `time::now_utc()` a `DateTime<Utc>`; `time::tz(&state)` the campaign zone;
   `time::local_date(dt, tz)` gives `2026-12-20`; `time::day_bounds_utc(date, tz)` gives the UTC start and end of a local day.
   Logic that depends on the time takes `now` as a parameter so it can be tested.
@@ -350,9 +356,12 @@ What the kernel does beyond, or slightly differently from, the text above. `crat
 - **Sign-in limit:** 5 failures per email and 20 per address in 15 minutes ("Too many sign-in attempts. Please wait 15
   minutes and try again, or ask a teammate for a sign-in link."). A wrong password answers 422 (not 401, so the sign-in
   page shows the message). `X-Forwarded-For` is only trusted from a proxy on the same computer, and only its last entry.
-- **Bootstrap:** signed in, `setup_needed` is true while the campaign has no name. `appearance` is
+- **Bootstrap:** signed in, the reply is `{ user, campaign, perms, appearance, people_online, sample_data, setup_needed,
+  version }`; `setup_needed` is true while the campaign has no name. Signed out it says `setup_code_required` while no
+  owner exists. `appearance` is
   `{ theme: "auto" | "light" | "dark", text_size: "small" | "default" | "large" | "larger" | "largest", reduce_motion,
-  reduce_transparency, simple_view }` (stored per person; `"system"` is accepted as `"auto"`).
+  reduce_transparency, simple_view }` (stored per person; `"system"` is accepted as `"auto"`). The screens are light
+  only since 2026-12-21: `theme` is still stored and accepted, but the web client always draws the light theme.
 - **Events over SSE:** each message is a default `message` event whose data is `{ "topic", "data", "at" }`. The first is
   `hello`; a browser that falls behind gets `events.lagged` (reload what you show). The kernel also publishes
   `links.link.clicked` (`{ id, source_type, source_id }`). Keep-alive every 15 s. A stream closes when its session ends
@@ -396,6 +405,9 @@ What the kernel does beyond, or slightly differently from, the text above. `crat
 
 ### Endpoints other modules and screens rely on (owners must keep these exact)
 
+Each was called on the running server with the sample campaign on 2026-12-21 and gave at least these keys; replies may
+carry more (for example `latest` items also have `donor_id`, `name`, `refcode_label` and `status`).
+
 | Endpoint | Reply |
 | --- | --- |
 | `GET /api/fundraising/summary?from&to` | `{ raised_cents, net_cents, fees_cents, refunds_cents, gifts, donors, new_donors, avg_cents, median_cents, recurring_monthly_cents, small_dollar_share, prev: { ...same keys for the period before } }` |
@@ -410,14 +422,14 @@ What the kernel does beyond, or slightly differently from, the text above. `crat
 | `POST /api/inbox/audience/count` with `{ rules }` | `{ total, can_message_now, opted_out }` |
 | `GET /api/channels` | `{ items: [{ id, kind, name, username, avatar_url, status, last_error }] }` |
 | `GET /api/channels/:id/posts` | `{ items: [{ external_id, kind, caption, permalink, thumb_url, posted_at }] }` |
-| `GET /api/flows?status` | `{ items: [{ id, name, status, description, triggers: [{ id, kind, summary, enabled }], runs_7d, completion_rate, raised_cents, updated_at }] }` |
+| `GET /api/flows?status=draft\|live\|paused\|archived\|all` | `{ items: [{ id, name, status, description, triggers: [{ id, kind, summary, enabled }], runs_7d, completion_rate, raised_cents, updated_at }] }` |
 | `POST /api/flows/:id/start` with `{ contact_id }` | `{ run_id }` |
 | `GET /api/schedule/events?from&to` | `{ items: [event...] }` |
 | `GET /api/schedule/today` | `{ date, items: [event...], next: event \| null }` |
 | `GET /api/team/people` | `{ items: [{ id, name, role, title, tone, online, last_seen_at }] }` |
 | `GET /api/team/approvals?status=pending` | `{ items: [{ id, kind, title, summary, preview, requested_by_name, requested_at, for_role }] }` |
 | `POST /api/team/approvals/:id/decide` with `{ decision: "approve" \| "decline", note }` | the approval |
-| `GET /api/ai/status` | `{ ready, model, budget_cents, spent_cents, month }` |
+| `GET /api/ai/status` | `{ ready, connected, over_budget, model, budget_cents, spent_cents, month }` |
 | `POST /api/ai/draft` with `{ kind, prompt, context }` | `{ text }` |
 | `GET /api/home/overview` | everything the Home screen shows, in one reply |
 
@@ -536,7 +548,8 @@ Only your own crate and the kernel are compiled, so another builder's half-writt
 All crates share one `target/` folder: if cargo says it is waiting for a file lock, another builder is compiling; wait.
 
 Dev ports: server 4300, team 4310, actblue 4311, fundraising 4312, finance 4313, channels 4314, inbox 4315, flows 4316,
-broadcasts 4317, growth 4318, schedule 4319, ai 4320, home 4321.
+broadcasts 4317, growth 4318, schedule 4319, ai 4320, home 4321, demo 4322, and flows again on 4323 for
+`tests/e2e/flow-builder.mjs`. `tests/e2e/all.mjs` uses 4800 and up (and 4724 for the kit) so it never collides with them.
 
 API tests:
 

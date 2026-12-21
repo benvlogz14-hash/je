@@ -88,5 +88,6 @@ fn sample_bot() -> ModuleDef {
 }
 
 fn main() {
-    hq_devkit::serve(vec![hq_channels::module(), sample_bot()]);
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    hq_devkit::serve(vec![hq_channels::module(), hq_home::module(), sample_bot()]);
 }

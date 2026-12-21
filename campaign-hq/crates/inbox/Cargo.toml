@@ -18,4 +18,5 @@ tracing.workspace = true
 csv.workspace = true
 
 [dev-dependencies]
+hq-home.workspace = true
 hq-devkit.workspace = true

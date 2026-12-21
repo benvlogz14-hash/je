@@ -18,6 +18,12 @@ The link demo: `demo-site/` (the real screens answering from recorded sample dat
 
 Still to do, in order: the security audit and the product audit of the whole app and their fixes, the Meta app review kit (docs/meta-app-review/, legal pages, screencast script), deployment (deploy/, Start Campaign HQ.bat, the Windows build in GitHub Actions, README for the founders), the final check with docs/STATUS.md. Then real-account testing with the founders: ActBlue API keys, the Meta app, Google Calendar, the Anthropic key.
 
+## Update, Monday 21 December, morning
+
+The audits, their fixes, the Meta app review kit, deployment and the final check are done. `docs/STATUS.md` says what
+works, how it was tested, what needs the founders' accounts, and the next steps in order. `tests/e2e/all.mjs` runs
+every check.
+
 ## What Claude does with the command
 
 1. Read this file, docs/INTEGRATION.md, ARCHITECTURE.md and design-lab/DECISION.md.
