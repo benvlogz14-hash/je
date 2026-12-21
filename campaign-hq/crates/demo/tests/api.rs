@@ -1,0 +1,217 @@
+//! The sample data through the real app: every module mounted, seeded, every list endpoint asked, then cleared.
+
+use hq_core::prelude::*;
+use hq_devkit::test::{app, TestApp};
+
+/// Tables the sample data fills. Counts are compared with a fresh app, since some modules add built-in rows
+/// (categories, event types) of their own.
+const TABLES: &[&str] = &[
+    "ab_contributions", "ab_donors", "ab_recurring", "ab_imports", "ab_webhook_events", "ab_forms",
+    "fr_refcodes", "fr_refcode_costs", "fr_goals", "fr_call_sheets", "fr_call_items", "fr_pledges",
+    "fin_accounts", "fin_vendors", "fin_transactions", "fin_budgets", "fin_recurring", "fin_debts", "fin_periods",
+    "msg_channels", "msg_contacts", "msg_tags", "msg_contact_tags", "msg_fields", "msg_messages", "msg_posts",
+    "msg_comments", "msg_segments", "msg_canned", "msg_webhook_events",
+    "flow_flows", "flow_triggers", "flow_runs", "flow_events", "bc_broadcasts", "bc_recipients",
+    "seq_sequences", "seq_subscriptions", "gr_tools",
+    "sch_calendars", "sch_events",
+    "chat_messages", "chat_reads", "tasks", "approvals", "activity", "notifications", "notification_reads",
+    "ai_usage", "kb_articles", "kb_gaps", "links", "link_clicks", "attributions",
+];
+
+/// List endpoints, by module. A 404 means the module has not built that page yet; it is reported, not failed.
+const ENDPOINTS: &[&str] = &[
+    "/api/bootstrap",
+    "/api/notifications",
+    "/api/team/approvals",
+    "/api/team/approvals/count",
+    "/api/team/tasks",
+    "/api/team/chat/rooms",
+    "/api/team/chat/unread",
+    "/api/team/activity",
+    "/api/team/people",
+    "/api/team/data/summary",
+    "/api/actblue/status",
+    "/api/actblue/imports",
+    "/api/actblue/webhooks",
+    "/api/fundraising/summary",
+    "/api/fundraising/series",
+    "/api/fundraising/latest",
+    "/api/fundraising/map",
+    "/api/fundraising/patterns",
+    "/api/fundraising/forms",
+    "/api/fundraising/recurring",
+    "/api/fundraising/compliance",
+    "/api/fundraising/refcodes",
+    "/api/fundraising/links",
+    "/api/fundraising/goals",
+    "/api/fundraising/donors",
+    "/api/fundraising/donors/tags",
+    "/api/fundraising/calltime/sheets",
+    "/api/fundraising/calltime/pledges",
+    "/api/finance/periods",
+    "/api/finance/categories",
+    "/api/finance/accounts",
+    "/api/finance/vendors",
+    "/api/finance/transactions",
+    "/api/finance/recurring",
+    "/api/finance/summary",
+    "/api/finance/overview",
+    "/api/finance/cash",
+    "/api/finance/budget",
+    "/api/finance/forecast",
+    "/api/finance/debts",
+    "/api/finance/limits",
+    "/api/finance/reports/itemized",
+    "/api/finance/reports/disbursements",
+    "/api/channels/",
+    "/api/inbox/summary",
+    "/api/inbox/conversations",
+    "/api/inbox/teammates",
+    "/api/inbox/channels",
+    "/api/inbox/contacts",
+    "/api/inbox/tags",
+    "/api/inbox/fields",
+    "/api/inbox/segments",
+    "/api/inbox/replies",
+    "/api/flows/",
+    "/api/flows/flows",
+    "/api/broadcasts/",
+    "/api/broadcasts/broadcasts",
+    "/api/broadcasts/sequences",
+    "/api/growth/",
+    "/api/growth/tools",
+    "/api/schedule/events",
+    "/api/schedule/today",
+    "/api/schedule/types",
+    "/api/schedule/requests",
+    "/api/schedule/key-dates",
+    "/api/schedule/calendars",
+    "/api/ai/usage",
+    "/api/ai/answers",
+    "/api/ai/gaps",
+    "/api/home/overview",
+    "/api/home/bell",
+];
+
+async fn counts(t: &TestApp) -> Vec<(String, i64)> {
+    let c = t.conn();
+    TABLES
+        .iter()
+        .map(|name| {
+            let n: i64 = c.query_row(&format!("SELECT COUNT(*) FROM {name}"), [], |r| r.get(0)).unwrap_or(-1);
+            (name.to_string(), n)
+        })
+        .collect()
+}
+
+fn items_len(v: &Value) -> Option<usize> {
+    v.get("items").and_then(|i| i.as_array()).map(|a| a.len())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sample_data_fills_every_module_and_clears() {
+    let t = app(hq_server::modules()).await;
+    let before = counts(&t).await;
+
+    let started = std::time::Instant::now();
+    let report = hq_demo::seed(&t.state).await.expect("seed");
+    let took = started.elapsed();
+    println!("seed report: {report:?} in {took:?}");
+    assert!(took.as_secs_f64() < 10.0, "seeding took {took:?}");
+
+    let after = counts(&t).await;
+    let mut empty = Vec::new();
+    for ((name, b), (_, a)) in before.iter().zip(after.iter()) {
+        println!("{name:22} {b:>6} -> {a:>6}");
+        if a <= b {
+            empty.push(name.clone());
+        }
+    }
+    assert!(empty.is_empty(), "these tables got no sample rows: {empty:?}");
+    assert!(report.contributions >= 3500, "{report:?}");
+    assert!((1200..=1400).contains(&report.donors), "{report:?}");
+    assert!(report.contacts == 400, "{report:?}");
+    assert!(report.messages >= 1200, "{report:?}");
+    assert!(report.flows >= 8, "{report:?}");
+
+    // The label is on.
+    let label: Option<bool> = t.state.settings.get("campaign.sample_data").await.unwrap();
+    assert_eq!(label, Some(true));
+
+    // Every list endpoint, as the owner: nothing empty.
+    let owner = t.as_role(Role::Owner);
+    let mut missing = Vec::new();
+    let mut blank = Vec::new();
+    for path in ENDPOINTS {
+        let (status, body) = owner.get(path).await;
+        if matches!(status.as_u16(), 404 | 405) {
+            missing.push(*path);
+            continue;
+        }
+        assert!(status.is_success(), "{path} answered {status}: {body}");
+        let is_blank = match items_len(&body) {
+            Some(n) => n == 0,
+            None => body.is_null() || body.as_object().is_some_and(|o| o.is_empty()) || body.as_array().is_some_and(|a| a.is_empty()),
+        };
+        if is_blank {
+            blank.push(*path);
+        }
+    }
+    println!("not built yet (404): {missing:?}");
+    assert!(blank.is_empty(), "these endpoints came back empty with sample data: {blank:?}");
+
+    // Donor details never reach the viewer.
+    let email: String = t
+        .conn()
+        .query_row("SELECT email FROM ab_donors WHERE email <> '' ORDER BY total_cents DESC LIMIT 1", [], |r| r.get(0))
+        .unwrap();
+    let viewer = t.as_role(Role::Viewer);
+    for path in ENDPOINTS {
+        let (status, body) = viewer.get(path).await;
+        if status.is_success() {
+            assert!(!body.to_string().contains(&email), "{path} showed a donor's email to the viewer");
+        }
+    }
+    // Nobody signed out sees anything.
+    let (status, _) = t.anonymous().get("/api/fundraising/donors").await;
+    assert!(matches!(status.as_u16(), 401 | 404), "{status}");
+
+    // Rows the app itself wrote while the endpoints were asked (sign-ins and the like) are not sample rows.
+    let mid = counts(&t).await;
+    let own: Vec<i64> = mid.iter().zip(after.iter()).map(|((_, m), (_, a))| m - a).collect();
+
+    // Seeding again gives the same amount, not double.
+    let again = hq_demo::seed(&t.state).await.expect("seed again");
+    assert_eq!(again.contributions, report.contributions);
+    assert_eq!(counts(&t).await, mid);
+
+    // Clear: back to a fresh app.
+    hq_demo::clear(&t.state).await.expect("clear");
+    let cleared = counts(&t).await;
+    let left: Vec<_> = before
+        .iter()
+        .zip(cleared.iter())
+        .zip(own.iter())
+        .filter(|(((_, b), (_, c)), o)| b + **o != *c)
+        .map(|(((n, b), (_, c)), o)| format!("{n}: {b} before (+{o} the app's own), {c} after clear"))
+        .collect();
+    assert!(left.is_empty(), "clear left rows behind: {left:?}");
+    let label: Option<bool> = t.state.settings.get("campaign.sample_data").await.unwrap();
+    assert_eq!(label, Some(false));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn clear_leaves_a_persons_own_rows() {
+    let t = app(hq_server::modules()).await;
+    hq_demo::seed(&t.state).await.expect("seed");
+    let owner = t.user(Role::Owner).id.clone();
+    t.conn()
+        .execute(
+            "INSERT INTO tasks (id, title, status, created_by, created_at, updated_at) VALUES ('tsk_01jabcdefghjkmnpqrstvwxyz0', 'A real task', 'todo', ?1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [&owner],
+        )
+        .unwrap();
+    hq_demo::clear(&t.state).await.expect("clear");
+    let n: i64 = t.conn().query_row("SELECT COUNT(*) FROM tasks", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1, "the person's own task should stay");
+}

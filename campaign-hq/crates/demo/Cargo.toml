@@ -12,4 +12,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 hq-devkit.workspace = true
+hq-server = { path = "../server" }
 tokio.workspace = true

@@ -1,11 +1,34 @@
-//! Sample data for "Jane Doe for State Senate" (a made-up campaign). Only this crate creates sample data, and the
-//! app labels it as sample while the setting `campaign.sample_data` is on.
+//! Sample data for "Jane Doe for State Senate" (a made-up campaign in Connecticut's 12th district). Only this crate
+//! creates sample data, and the app labels it as sample while the setting `campaign.sample_data` is on.
 //!
-//! For now this is a stub: `seed` only switches the sample label on. Another builder fills it in later.
+//! `seed` fills every area so each screen looks like a real, busy campaign on first run; `clear` removes exactly what
+//! `seed` made and nothing a person added. Everything is made from a fixed random seed with dates relative to today,
+//! so two runs on the same day give the same data. Every sample id carries the marker `5amp1e` after its time part
+//! (see [`util::MARK`]); rows without an id of their own are marked by their `source`, their owner or their parent.
 
+use hq_core::chrono::{DateTime, NaiveDate, Utc};
+use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
+use hq_core::time;
 
-/// How many sample records `seed` made, by kind (all zero in the stub).
+mod automation;
+mod finance;
+mod fundraising;
+mod messaging;
+pub mod names;
+mod schedule;
+mod team;
+pub mod util;
+
+use util::*;
+
+/// The sample campaign's name; `seed` only changes the campaign settings when they are empty or already this.
+pub const CAMPAIGN_NAME: &str = "Jane Doe for State Senate";
+
+/// The default ActBlue form of the sample campaign (a made-up page name).
+pub const DEFAULT_FORM: &str = "jane-doe-for-state-senate";
+
+/// How many sample records `seed` made, by kind.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct SeedReport {
     pub people: usize,
@@ -17,22 +40,417 @@ pub struct SeedReport {
     pub flows: usize,
     pub events: usize,
     pub tasks: usize,
+    #[serde(default)]
+    pub recurring: usize,
+    #[serde(default)]
+    pub flow_runs: usize,
+    #[serde(default)]
+    pub broadcasts: usize,
+    #[serde(default)]
+    pub chat_messages: usize,
+    #[serde(default)]
+    pub approvals: usize,
+    #[serde(default)]
+    pub millis: u128,
 }
 
-/// Fills the app with sample data and switches the "Sample data" label on.
+/// A teammate the sample data refers to.
+#[derive(Clone, Debug)]
+pub(crate) struct Person {
+    pub id: String,
+    pub name: String,
+}
+
+impl Person {
+    pub fn first(&self) -> &str {
+        self.name.split_whitespace().next().unwrap_or(&self.name)
+    }
+}
+
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub(crate) struct People {
+    pub owner: Person,
+    pub admin: Person,
+    pub staff: Person,
+    pub candidate: Person,
+    pub viewer: Person,
+    /// Two more teammates the sample campaign invited.
+    pub field: Person,
+    pub digital: Person,
+}
+
+#[allow(dead_code)]
+impl People {
+    /// The people who do the work day to day (not the viewer).
+    pub fn team(&self) -> Vec<&Person> {
+        vec![&self.owner, &self.admin, &self.staff, &self.candidate, &self.field, &self.digital]
+    }
+    pub fn staffers(&self) -> Vec<&Person> {
+        vec![&self.owner, &self.admin, &self.staff, &self.field, &self.digital]
+    }
+}
+
+/// A fundraising event: on the calendar, and a spike in giving with its own ref code.
+#[derive(Clone, Debug)]
+pub(crate) struct PlanEvent {
+    /// The calendar event's id (made up front so finance can tie spending to it).
+    pub id: String,
+    pub date: NaiveDate,
+    pub title: String,
+    pub town: String,
+    pub refcode: String,
+    pub goal_cents: i64,
+    /// Extra gifts on the day and the day after.
+    pub lift: f64,
+}
+
+/// One made-up donor, built by the fundraising seeder and used by messaging, call time and the schedule.
+#[derive(Clone, Debug)]
+#[allow(dead_code)]
+pub(crate) struct Donor {
+    pub id: String,
+    pub first: String,
+    pub last: String,
+    pub email: String,
+    pub phone: String,
+    pub city: String,
+    pub state: String,
+    pub zip: String,
+    pub total_cents: i64,
+    pub gift_count: i64,
+    pub largest_cents: i64,
+    pub recurring_active: bool,
+    pub refcodes: Vec<String>,
+    pub contact_id: Option<String>,
+}
+
+/// One made-up gift (kept so messaging can tie some of them to people in the inbox).
+#[derive(Clone, Debug)]
+pub(crate) struct Gift {
+    pub lineitem_id: String,
+    pub donor: usize,
+    pub paid_at: DateTime<Utc>,
+    pub amount_cents: i64,
+    pub refcode: Option<String>,
+    pub refunded: bool,
+}
+
+/// Everything the seeders share.
+pub(crate) struct Ctx {
+    pub tz: Tz,
+    pub now: DateTime<Utc>,
+    pub today: NaiveDate,
+    pub election: NaiveDate,
+    pub people: People,
+    pub fundraisers: Vec<PlanEvent>,
+    pub donors: Vec<Donor>,
+    pub gifts: Vec<Gift>,
+    pub form_url: String,
+    /// Filled by the automation seeder: (id, name) of each flow, by template key.
+    pub flows: Vec<(String, String, String)>,
+    pub broadcasts: Vec<(String, String)>,
+    pub contacts: Vec<messaging::Contact>,
+    pub channel_ig: String,
+    pub channel_fb: String,
+    pub call_sheets: Vec<String>,
+    /// Schedule requests waiting for a yes: (event id, title, when in words).
+    pub requests: Vec<(String, String, String)>,
+    /// A few upcoming events the team talks about: (event id, title).
+    pub upcoming: Vec<(String, String)>,
+    pub report: SeedReport,
+}
+
+#[allow(dead_code)]
+impl Ctx {
+    pub fn flow(&self, key: &str) -> (String, String) {
+        self.flows
+            .iter()
+            .find(|f| f.0 == key)
+            .map(|f| (f.1.clone(), f.2.clone()))
+            .unwrap_or_default()
+    }
+}
+
+/// Fills the app with sample data and switches the "Sample data" label on. Safe to call again: the earlier sample
+/// rows are removed first, then made afresh with today's dates.
 pub async fn seed(state: &AppState) -> Result<SeedReport> {
-    state
-        .settings
-        .set("campaign.sample_data", &true, None)
+    let started = std::time::Instant::now();
+    clear_rows(state).await?;
+    let people = ensure_people(state).await?;
+    campaign_settings(state).await?;
+    let campaign = Campaign::load(state).await?;
+    let tz = time::parse_tz(&campaign.timezone).unwrap_or(hq_core::chrono_tz::America::New_York);
+    let now = time::now_utc();
+    let today = local_day(now, tz);
+    let election = election_day(today);
+    let form_url = if campaign.donate_url.trim().is_empty() {
+        format!("https://secure.actblue.com/donate/{DEFAULT_FORM}")
+    } else {
+        campaign.donate_url.clone()
+    };
+    let cx = Ctx {
+        tz,
+        now,
+        today,
+        election,
+        people,
+        fundraisers: fundraising::plan_events(today),
+        donors: Vec::new(),
+        gifts: Vec::new(),
+        form_url,
+        flows: Vec::new(),
+        broadcasts: Vec::new(),
+        contacts: Vec::new(),
+        channel_ig: String::new(),
+        channel_fb: String::new(),
+        call_sheets: Vec::new(),
+        requests: Vec::new(),
+        upcoming: Vec::new(),
+        report: SeedReport::default(),
+    };
+    let mut report = state
+        .db
+        .tx(move |tx| {
+            let mut cx = cx;
+            fundraising::seed(tx, &mut cx)?;
+            finance::seed(tx, &mut cx)?;
+            messaging::seed(tx, &mut cx)?;
+            automation::seed(tx, &mut cx)?;
+            schedule::seed(tx, &mut cx)?;
+            team::seed(tx, &mut cx)?;
+            Ok(cx.report)
+        })
         .await?;
-    Ok(SeedReport::default())
+    state.settings.set("campaign.sample_data", &true, None).await?;
+    report.millis = started.elapsed().as_millis();
+    state.bus.publish("demo.seeded", json!({ "label": "Sample data added" }));
+    hq_core::tracing::info!(millis = report.millis as u64, "sample data added");
+    Ok(report)
 }
 
-/// Removes the sample data and switches the label off.
+/// Removes the sample data and switches the label off. Rows a person added are left alone.
 pub async fn clear(state: &AppState) -> Result<()> {
-    state
+    clear_rows(state).await?;
+    if state
         .settings
-        .set("campaign.sample_data", &false, None)
-        .await?;
+        .get::<bool>("demo.campaign_set")
+        .await?
+        .unwrap_or(false)
+    {
+        for f in ["state", "district", "election_date", "donate_url", "goal_cents", "candidate_first_name"] {
+            state.settings.delete(&format!("campaign.{f}")).await?;
+        }
+        state.settings.delete("demo.campaign_set").await?;
+    }
+    state.settings.set("campaign.sample_data", &false, None).await?;
+    state.bus.publish("demo.cleared", json!({ "label": "Sample data removed" }));
     Ok(())
+}
+
+/// The ActBlue forms the sample data makes (forms are keyed by name, so they are removed by name).
+pub(crate) const DEMO_FORMS: &[&str] = &[
+    DEFAULT_FORM,
+    "jane-doe-deadline",
+    "jane-doe-monthly",
+    "jane-doe-events",
+    "jane-doe-dm",
+];
+
+/// Custom contact fields the sample data defines.
+pub(crate) const DEMO_FIELDS: &[&str] = &["town", "issue", "volunteer_interest", "rsvp_event", "address"];
+
+/// Built-in calendar event types. They are setup rather than sample records, so `clear` leaves them.
+pub const EVENT_TYPES: &[(&str, &str, &str, i64)] = &[
+    ("call_time", "Call time", "mint", 120),
+    ("fundraiser", "Fundraiser", "butter", 120),
+    ("meet_greet", "Meet and greet", "peach", 60),
+    ("canvass", "Canvass", "sage", 180),
+    ("phone_bank", "Phone bank", "sky", 120),
+    ("forum", "Forum or debate", "lavender", 90),
+    ("press", "Press", "rose", 45),
+    ("community", "Community event", "peach", 90),
+    ("staff", "Staff meeting", "sky", 60),
+    ("travel", "Travel", "slate", 30),
+    ("personal", "Personal", "slate", 60),
+    ("deadline", "Deadline", "rose", 0),
+    ("other", "Other", "slate", 60),
+];
+
+async fn clear_rows(state: &AppState) -> Result<()> {
+    state
+        .db
+        .tx(|tx| {
+            // Rows tied to sample rows through something other than their own id.
+            tx.execute(
+                "DELETE FROM attributions WHERE lineitem_id IN (SELECT lineitem_id FROM ab_contributions WHERE source = 'demo')
+                   OR link_id GLOB ?1 OR contact_id GLOB ?1",
+                [ID_GLOB],
+            )?;
+            tx.execute("DELETE FROM ab_recurring WHERE donor_id GLOB ?1", [ID_GLOB])?;
+            tx.execute("DELETE FROM ab_contributions WHERE source = 'demo'", [])?;
+            if has_table(tx, "ab_import_skips")? {
+                tx.execute("DELETE FROM ab_import_skips WHERE import_id GLOB ?1", [ID_GLOB])?;
+            }
+            for f in DEMO_FORMS {
+                tx.execute("DELETE FROM ab_forms WHERE name = ?1", [f])?;
+            }
+            tx.execute("DELETE FROM fr_refcodes WHERE created_by = 'demo'", [])?;
+            tx.execute("DELETE FROM fr_refcode_costs WHERE id GLOB ?1", [ID_GLOB])?;
+            tx.execute(
+                "DELETE FROM msg_contact_tags WHERE contact_id GLOB ?1 OR tag_id GLOB ?1",
+                [ID_GLOB],
+            )?;
+            tx.execute(
+                "DELETE FROM bc_recipients WHERE broadcast_id GLOB ?1 OR contact_id GLOB ?1",
+                [ID_GLOB],
+            )?;
+            for f in DEMO_FIELDS {
+                tx.execute("DELETE FROM msg_fields WHERE key = ?1", [f])?;
+            }
+            tx.execute(
+                "DELETE FROM notification_reads WHERE notification_id GLOB ?1",
+                [ID_GLOB],
+            )?;
+            if has_table(tx, "team_threads")? {
+                tx.execute(
+                    "DELETE FROM team_threads WHERE room GLOB ?1",
+                    [format!("thread:*:{ID_GLOB}")],
+                )?;
+            }
+            if has_table(tx, "team_task_reminders")? {
+                tx.execute("DELETE FROM team_task_reminders WHERE task_id GLOB ?1", [ID_GLOB])?;
+            }
+            // Every table with an id column: remove the rows whose id carries the sample marker. Children first, so
+            // nothing is left pointing at a removed parent.
+            let mut tables: Vec<String> = {
+                let mut st = tx.prepare(
+                    "SELECT m.name FROM sqlite_master m WHERE m.type = 'table'
+                       AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name = 'id')",
+                )?;
+                let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+                rows.collect::<std::result::Result<_, _>>()?
+            };
+            let order = |t: &str| match t {
+                "msg_channels" | "flow_flows" | "seq_sequences" | "bc_broadcasts" | "fr_call_sheets" | "users" => 2,
+                "msg_contacts" | "msg_tags" => 1,
+                _ => 0,
+            };
+            tables.sort_by_key(|t| order(t));
+            for t in tables {
+                // The table name comes from sqlite_master, not from a person; quoted all the same.
+                tx.execute(
+                    &format!("DELETE FROM \"{}\" WHERE id GLOB ?1", t.replace('"', "")),
+                    [ID_GLOB],
+                )?;
+            }
+            tx.execute(
+                "DELETE FROM chat_reads WHERE room NOT IN (SELECT DISTINCT room FROM chat_messages)
+                   OR user_id GLOB ?1",
+                [ID_GLOB],
+            )?;
+            Ok(())
+        })
+        .await
+}
+
+/// The five sample people (made by the kernel when missing) and two teammates the sample campaign invited.
+async fn ensure_people(state: &AppState) -> Result<People> {
+    let base = hq_core::app::ensure_sample_people(state).await?;
+    let find = |r: Role| -> Result<Person> {
+        base.iter()
+            .find(|u| u.role == r)
+            .map(|u| Person { id: u.id.clone(), name: u.name.clone() })
+            .ok_or_else(|| AppError::Internal(hq_core::anyhow::anyhow!("sample person missing")))
+    };
+    let owner = find(Role::Owner)?;
+    let admin = find(Role::Admin)?;
+    let staff = find(Role::Staff)?;
+    let candidate = find(Role::Candidate)?;
+    let viewer = find(Role::Viewer)?;
+    let extra = state
+        .db
+        .tx(|tx| {
+            let mut rng = Rng::new(0x7EA4);
+            let now = time::now_utc();
+            let mut out = Vec::new();
+            for (name, email, title, tone) in [
+                ("Avery Patel", "field@example.org", "Field director", "sage"),
+                ("Jordan Rivera", "digital@example.org", "Digital director", "rose"),
+            ] {
+                let found: Option<(String, String)> = tx
+                    .query_row(
+                        "SELECT id, name FROM users WHERE email = ?1",
+                        [email],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                let p = match found {
+                    Some((id, name)) => Person { id, name },
+                    None => {
+                        let id = sid(&mut rng, "usr", now - days(200));
+                        ins(
+                            tx,
+                            "users",
+                            &[
+                                ("id", &id),
+                                ("email", &email),
+                                ("name", &name),
+                                ("role", &"staff"),
+                                ("title", &title),
+                                ("tone", &tone),
+                                ("last_seen_at", &ts(now - hours(2))),
+                                ("created_at", &ts(now - days(200))),
+                                ("created_by", &"demo"),
+                            ],
+                        )?;
+                        Person { id, name: name.to_string() }
+                    }
+                };
+                out.push(p);
+            }
+            Ok(out)
+        })
+        .await?;
+    Ok(People {
+        owner,
+        admin,
+        staff,
+        candidate,
+        viewer,
+        field: extra[0].clone(),
+        digital: extra[1].clone(),
+    })
+}
+
+/// Fills the campaign basics when they are empty or already the sample campaign's.
+async fn campaign_settings(state: &AppState) -> Result<()> {
+    let c = Campaign::load(state).await?;
+    if !(c.name.trim().is_empty() || c.name == CAMPAIGN_NAME) {
+        return Ok(());
+    }
+    let tz = time::parse_tz(&c.timezone).unwrap_or(hq_core::chrono_tz::America::New_York);
+    let election = election_day(time::parse_date(&time::today(tz)).unwrap_or_else(|_| Utc::now().date_naive()));
+    let mut pairs: Vec<(String, Value)> = vec![
+        ("campaign.name".into(), json!(CAMPAIGN_NAME)),
+        ("campaign.candidate_name".into(), json!("Jane Doe")),
+        ("campaign.candidate_first_name".into(), json!("Jane")),
+        ("campaign.office".into(), json!("State Senate")),
+        ("campaign.state".into(), json!("CT")),
+        ("campaign.district".into(), json!("12")),
+        ("campaign.election_date".into(), json!(ds(election))),
+        (
+            "campaign.donate_url".into(),
+            json!(format!("https://secure.actblue.com/donate/{DEFAULT_FORM}")),
+        ),
+        ("campaign.goal_cents".into(), json!(30_000_000i64)),
+    ];
+    if c.committee_name.trim().is_empty() {
+        pairs.push(("campaign.committee_name".into(), json!("Friends of Jane Doe")));
+    }
+    if c.paid_for_by.trim().is_empty() {
+        pairs.push(("campaign.paid_for_by".into(), json!("Paid for by Friends of Jane Doe")));
+    }
+    pairs.push(("demo.campaign_set".into(), json!(true)));
+    state.settings.set_many(pairs, None).await
 }
