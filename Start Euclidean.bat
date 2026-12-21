@@ -60,6 +60,9 @@ rem Start menu entry pointing at this copy too (an old installer copy used the s
   powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:APPDATA+'\Microsoft\Windows\Start Menu\Programs\Euclidean.lnk'); $s.TargetPath='%~dp0node_modules\electron\dist\electron.exe'; $s.Arguments=[char]34+'%~dp0.'+[char]34; $s.Description='Euclidean (updates itself when it opens)'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%~dp0build\icon.ico'; $s.WindowStyle=1; $s.Save()" >nul 2>nul
 )
 
+rem Make Windows show the Euclidean icon on the new shortcuts right away (it caches icons).
+ie4uinit.exe -show >nul 2>nul
+
 rem Free speech-to-text: install it now if this copy doesn't have it yet.
 set "HAVEWH="
 for /f "delims=" %%F in ('dir /s /b "%~dp0tools\whisper\whisper-cli.exe" 2^>nul') do set "HAVEWH=1"

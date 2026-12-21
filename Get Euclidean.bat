@@ -13,6 +13,8 @@ set "TMPDIR=%TEMP%\euclidean-download"
 echo.
 echo   Getting Euclidean
 echo   -----------------
+echo   This puts Euclidean in your user folder and an Euclidean icon on your desktop
+echo   and in the Start menu. After that, open it from the icon: it updates itself.
 echo.
 echo   Closing any Euclidean that is still running in the background...
 taskkill /f /im electron.exe >nul 2>nul
