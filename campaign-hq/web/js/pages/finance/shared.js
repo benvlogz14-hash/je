@@ -49,6 +49,13 @@ export function shortDay(iso) {
   return `${MONTHS[m - 1].slice(0, 3)} ${d}${y !== new Date().getFullYear() ? `, ${y}` : ''}`;
 }
 
+/** "Dec 14, 2026" from "2026-12-14": always with the year, for ranges that cross years. */
+export function dayWithYear(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${MONTHS[m - 1].slice(0, 3)} ${d}, ${y}`;
+}
+
 /** A friendly box for a failed load, with a way to try again. */
 export function LoadError({ error, reload, what = 'this' }) {
   return html`<${EmptyState} icon="cloud-off" title=${`We could not load ${what}`}

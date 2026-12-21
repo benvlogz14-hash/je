@@ -45,11 +45,11 @@ export default function DonorPage() {
       <${Grid} cols=${2} min=${320}>
         <${Card} title="Contact">
           <${KeyValue} items=${[
-            { label: 'Email', value: d.email ? html`<a class="fr-code" href=${`mailto:${d.email}`}>${d.email}</a>` : '\u2013' },
-            { label: 'Phone', value: d.phone ? html`<a href=${`tel:${d.phone.replace(/[^0-9+]/g, '')}`}>${fmtPhone(d.phone) || d.phone}</a>` : '\u2013' },
-            { label: 'Address', value: [d.addr1, d.city, d.state, d.zip].filter(Boolean).join(', ') || '\u2013' },
+            { label: 'Email', value: d.email ? html`<a class="fr-code" href=${`mailto:${d.email}`}>${d.email}</a>` : 'None' },
+            { label: 'Phone', value: d.phone ? html`<a href=${`tel:${d.phone.replace(/[^0-9+]/g, '')}`}>${fmtPhone(d.phone) || d.phone}</a>` : 'None' },
+            { label: 'Address', value: [d.addr1, d.city, d.state, d.zip].filter(Boolean).join(', ') || 'None' },
             { label: 'Job', value: [d.occupation, d.employer].filter(Boolean).join(' at ') || html`<span class="fr-muted">Not given</span>` },
-            { label: 'First gift', value: d.first_gift_at ? dateLong(d.first_gift_at) : '\u2013' },
+            { label: 'First gift', value: d.first_gift_at ? dateLong(d.first_gift_at) : 'None' },
             { label: 'Last gift', value: html`<${Ago} at=${d.last_gift_at} />` },
           ]} />
         <//>
@@ -60,16 +60,16 @@ export default function DonorPage() {
       <//>
       ${recurring.length > 0 && html`<${Section} title="Monthly gifts">
         <${Card} flush><${List} inset=${false}>${recurring.map((r) => html`<${ListRow} key=${r.id} title=${`${money(r.amount_cents)} ${r.period === 'weekly' ? 'a week' : 'a month'}`}
-          subtitle=${`Started ${date(r.started_at)} · ${plural(r.charges, 'charge')}${r.cancelled_at ? ` · stopped ${date(r.cancelled_at)}` : ''}`}
+          subtitle=${`Started ${date(r.started_at)}, ${plural(r.charges, 'charge')}${r.cancelled_at ? `, stopped ${date(r.cancelled_at)}` : ''}`}
           trailing=${html`<${Badge} tone=${r.status === 'active' ? 'good' : 'slate'}>${r.status === 'active' ? 'Active' : r.status === 'cancelled' ? 'Stopped' : r.status === 'completed' ? 'Finished' : 'Lapsed'}<//>`} />`)}<//><//>
       <//>`}
       <${Grid} cols=${2} min=${320}>
         <${Card} title="Calls and promises">
           ${calls.length === 0 && pledges.length === 0 ? html`<p class="fr-muted">No calls yet.</p>` : html`<${List} inset=${false}>
-            ${pledges.map((p) => html`<${ListRow} key=${p.id} title=${`Promised ${money(p.amount_cents)}`} subtitle=${`${date(p.pledged_at)}${p.due_date ? ` · due ${date(p.due_date)}` : ''}${p.notes ? ` · ${p.notes}` : ''}`}
+            ${pledges.map((p) => html`<${ListRow} key=${p.id} title=${`Promised ${money(p.amount_cents)}`} subtitle=${`${date(p.pledged_at)}${p.due_date ? `, due ${date(p.due_date)}` : ''}${p.notes ? `, ${p.notes}` : ''}`}
               trailing=${html`<${Badge} tone=${p.status === 'fulfilled' ? 'good' : p.status === 'open' ? 'mint' : 'slate'}>${{ open: 'Waiting for the gift', fulfilled: 'Kept', lapsed: 'Written off', cancelled: 'Cancelled' }[p.status]}<//>`} />`)}
             ${calls.map((k) => html`<${ListRow} key=${k.id} title=${(STATUS[k.status] || {}).label || k.status} href=${`/fundraising/calltime/${k.sheet_id}`}
-              subtitle=${`${k.sheet_name}${k.called_at ? ` · ${date(k.called_at)}` : ''}${k.notes ? ` · ${k.notes}` : ''}`} chevron />`)}
+              subtitle=${`${k.sheet_name}${k.called_at ? `, ${date(k.called_at)}` : ''}${k.notes ? `, ${k.notes}` : ''}`} chevron />`)}
           <//>`}
         <//>
         <${Card} title="Came through" subtitle="Link tags on their gifts">
@@ -87,14 +87,14 @@ function Gifts({ gifts }) {
   if (!gifts.length) return html`<${EmptyState} icon="gift" title="No gifts" />`;
   if (phone) {
     return html`<${List} inset=${false}>${gifts.map((g) => html`<${ListRow} key=${g.lineitem_id} title=${moneyExact(g.amount_cents)}
-      subtitle=${`${date(g.paid_at)} · ${g.refcode_label || g.refcode || 'No link tag'}${g.recurring ? ' · monthly' : ''}`}
+      subtitle=${`${date(g.paid_at)}, ${g.refcode_label || g.refcode || 'No link tag'}${g.recurring ? ', monthly' : ''}`}
       trailing=${g.status !== 'paid' && html`<${Badge} tone="rose">Refunded<//>`} />`)}<//>`;
   }
   return html`<${Table} caption="Gifts" rowKey="lineitem_id" rows=${gifts} columns=${[
     { key: 'paid_at', label: 'Date', render: (g) => date(g.paid_at) },
     { key: 'amount_cents', label: 'Amount', num: true, render: (g) => html`<strong>${moneyExact(g.amount_cents)}</strong>` },
     { key: 'refcode', label: 'Link tag', render: (g) => g.refcode_label || g.refcode || html`<span class="fr-muted">None</span>` },
-    { key: 'form_name', label: 'Page', render: (g) => g.form_name || '\u2013' },
+    { key: 'form_name', label: 'Page', render: (g) => g.form_name || 'None' },
     { key: 'kind', label: '', render: (g) => html`<span class="fr-tags">${g.recurring && html`<${Badge} tone="lavender">Monthly<//>`}
       ${g.is_express ? html`<${Badge} tone="sky">Express<//>` : null}
       ${g.status !== 'paid' && html`<${Badge} tone="rose">${g.status === 'disputed' ? 'Disputed' : 'Refunded'}<//>`}</span>` },

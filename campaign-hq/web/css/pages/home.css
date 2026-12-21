@@ -260,3 +260,16 @@ html[data-reduce-motion] .home-tour__step > *, html[data-reduce-motion] .home-to
 .home { overflow-x: clip; }
 /* Needs you: let long task and conversation lines wrap instead of cutting them short. */
 .home-needlist .hq-row__title, .home-needlist .hq-row__sub { white-space: normal; overflow: visible; text-overflow: clip; display: block; -webkit-line-clamp: unset; }
+
+/* The hero's second line ("$60 so far today") sits under the comparison instead of running on after it. */
+.home-hero .hq-stat__sub { flex-basis: 100%; }
+
+/* Audit fixes: readable labels on the tour's example screens, and the "Example" badge over them. */
+.home-tour__msg small { font-size: 11px; opacity: 1; color: var(--ink-2); font-weight: 600; }
+.home-tour__msg.is-out small { color: inherit; }
+.home-tour__num { color: var(--ink-2); }
+.home-tour__example {
+  position: absolute; top: -34px; right: 0; z-index: 6; padding: 4px 10px; border-radius: 999px;
+  background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink-2); font-size: var(--fs-footnote); font-weight: 650;
+}
+@media (max-width: 760px) { .home-tour__example { top: auto; bottom: -26px; right: 50%; transform: translateX(50%); white-space: nowrap; } }

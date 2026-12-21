@@ -7,7 +7,7 @@ use hq_devkit::test::{app, TestApp};
 /// (categories, event types) of their own.
 const TABLES: &[&str] = &[
     "ab_contributions", "ab_donors", "ab_recurring", "ab_imports", "ab_webhook_events", "ab_forms",
-    "fr_refcodes", "fr_refcode_costs", "fr_goals", "fr_call_sheets", "fr_call_items", "fr_pledges",
+    "fr_refcodes", "fr_refcode_costs", "fr_goals", "fr_call_sheets", "fr_call_items", "fr_call_sessions", "fr_pledges",
     "fin_accounts", "fin_vendors", "fin_transactions", "fin_budgets", "fin_recurring", "fin_debts", "fin_periods",
     "msg_channels", "msg_contacts", "msg_tags", "msg_contact_tags", "msg_fields", "msg_messages", "msg_posts",
     "msg_comments", "msg_segments", "msg_canned", "msg_webhook_events",

@@ -41,7 +41,8 @@ fn main() {
     let _ = STANDIN.set(s);
     println!();
     println!("Stand-in ActBlue CSV API: client id {DEV_CLIENT_ID}, secret {DEV_CLIENT_SECRET}");
-    hq_devkit::serve(vec![hq_actblue::module(), dev_module()]);
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    hq_devkit::serve(vec![hq_actblue::module(), hq_home::module(), dev_module()]);
 }
 
 fn dev_module() -> ModuleDef {
@@ -241,15 +242,20 @@ fn sample() -> (Vec<FakeGift>, Vec<FakeGift>, Vec<FakeCancel>) {
 
 async fn seed(state: &AppState) -> Result<()> {
     let have: i64 = state.db.call(|c| db::one(c, "SELECT COUNT(*) FROM ab_contributions", [])).await?;
-    if have > 0 {
-        return Ok(());
-    }
-    let (history, recent, _) = sample();
     let owner: Option<User> = state
         .db
         .call(|c| Ok(hq_core::auth::list_users(c)?.into_iter().find(|u| u.role == Role::Owner)))
         .await?;
     let by = owner.as_ref().map(|u| u.id.clone());
+    if have > 0 {
+        // The shared sample campaign already brought gifts: only connect the stand-in API and switch webhooks on, so
+        // Sync now, history loads and webhook deliveries work the same way.
+        connect(state, by.as_deref()).await?;
+        println!("ActBlue: the stand-in API is connected and webhooks are on (the sample campaign already has gifts).");
+        println!("Webhook sign-in for the stand-in: {DEV_HOOK_USER} / {DEV_HOOK_PASS}");
+        return Ok(());
+    }
+    let (history, recent, _) = sample();
 
     // 1. The older history as an uploaded CSV, with two rows ActBlue's file would not normally have.
     let mut rows: Vec<Vec<(&str, String)>> = history.iter().map(|g| g.csv_row(false)).collect();
@@ -305,23 +311,14 @@ async fn seed(state: &AppState) -> Result<()> {
         .enqueue_at("actblue.import.csv", json!({ "import_id": import2, "file_id": f2.id, "by": by }), time::now_utc() + chrono::Duration::seconds(4))
         .await?;
 
-    // 2. The API is connected (the stand-in), so the scheduled sync brings in the last two weeks.
-    state.secrets.set(hq_actblue::jobs::SECRET_ID, DEV_CLIENT_ID).await?;
-    state.secrets.set(hq_actblue::jobs::SECRET_KEY, DEV_CLIENT_SECRET).await?;
-    let meta = json!({ "api_connected_at": time::now(), "api_by": by, "api_hint": "ends in 2d41",
-                       "last_test_at": time::now(), "last_test_ok": true, "last_test_message": "ActBlue accepted the credentials.",
-                       "webhook_user": DEV_HOOK_USER, "webhook_created_at": time::now() });
-    state.settings.set("actblue.connection", &meta, None).await?;
+    // 2. The API is connected (the stand-in), so the scheduled sync brings in the last two weeks. 3. Webhooks are on.
+    connect(state, by.as_deref()).await?;
     state
         .jobs
         .enqueue_at("actblue.sync", json!({ "manual": true }), time::now_utc() + chrono::Duration::seconds(8))
         .await?;
 
-    // 3. Webhooks are switched on, and the last two days' gifts arrived as deliveries (stored, then processed).
-    state
-        .secrets
-        .set("actblue.webhook_password_hash", &hq_actblue::routes::hook_digest(DEV_HOOK_USER, DEV_HOOK_PASS))
-        .await?;
+    // The last two days' gifts arrived as webhook deliveries (stored, then processed).
     let two_days = eastern(2, 0);
     for g in recent.iter().filter(|g| g.date >= two_days) {
         let body = g.webhook(false);
@@ -343,5 +340,20 @@ async fn seed(state: &AppState) -> Result<()> {
     }
     println!("ActBlue sample data: {} older gifts by file upload, {} recent ones by the stand-in API and webhooks.", history.len(), recent.len());
     println!("Webhook sign-in for the stand-in: {DEV_HOOK_USER} / {DEV_HOOK_PASS}");
+    Ok(())
+}
+
+/// Connects the stand-in CSV API and switches webhooks on with the dev sign-in.
+async fn connect(state: &AppState, by: Option<&str>) -> Result<()> {
+    state.secrets.set(hq_actblue::jobs::SECRET_ID, DEV_CLIENT_ID).await?;
+    state.secrets.set(hq_actblue::jobs::SECRET_KEY, DEV_CLIENT_SECRET).await?;
+    let meta = json!({ "api_connected_at": time::now(), "api_by": by, "api_hint": "ends in 2d41",
+                       "last_test_at": time::now(), "last_test_ok": true, "last_test_message": "ActBlue accepted the credentials.",
+                       "webhook_user": DEV_HOOK_USER, "webhook_created_at": time::now() });
+    state.settings.set("actblue.connection", &meta, None).await?;
+    state
+        .secrets
+        .set("actblue.webhook_password_hash", &hq_actblue::routes::hook_digest(DEV_HOOK_USER, DEV_HOOK_PASS))
+        .await?;
     Ok(())
 }

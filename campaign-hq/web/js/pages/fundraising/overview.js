@@ -12,7 +12,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { money, moneyExact, num, pct, date, plural, relTime, todayKey } from '/js/lib/format.js';
-import { LIVE, useRange, change, axisMoney, LoadError, Ago, headBits } from './shared.js';
+import { LIVE, useRange, change, axisMoney, LoadError, Ago, headBits, stateName } from './shared.js';
 
 const KIND_LABEL = { amount: 'Money raised', donors: 'People who gave', new_donors: 'First-time donors', recurring: 'Monthly donor income' };
 const isMoneyGoal = (k) => k === 'amount' || k === 'recurring';
@@ -36,15 +36,15 @@ export default function FundraisingOverview() {
   const pinned = goals.data && (goals.data.items.find((g) => g.pinned && g.kind === 'amount') || goals.data.items.find((g) => g.kind === 'amount'));
   const [goalOpen, setGoalOpen] = useState(null);
 
-  return html`<${Page} title="Money" subtitle=${s.campaign && s.campaign.name ? `How ${s.campaign.name} is doing` : 'How the fundraising is doing'} wide
-    ...${headBits(phone, html`<${DateRange} value=${range} onChange=${setRange} />
-      ${canEdit && html`<${Button} icon="link" href="/fundraising/refcodes?build=1">Make a donate link<//>`}`)}>
+  return html`<${Page} title="Fundraising" subtitle=${s.campaign && s.campaign.name ? `How ${s.campaign.name} is doing` : 'How the fundraising is doing'} wide
+    ...${headBits(phone, canEdit && html`<${Button} icon="link" href="/fundraising/refcodes?build=1">Make a donate link<//>`,
+      html`<${DateRange} value=${range} onChange=${setRange} />`)}>
     <div class="fr-page">
       ${sum.error && !d ? html`<${LoadError} error=${sum.error} reload=${sum.reload} what="the numbers" />` : html`
       <div class="fr-stats">
         <${Stat} filled size="lg" tone="mint" label="Money raised" value=${d ? money(d.raised_cents) : null} loading=${!d}
           delta=${d ? change(d.raised_cents, p && p.raised_cents) : null} deltaLabel="vs the period before" trend=${trend}
-          sub=${d ? `${plural(d.gifts, 'gift')}` : ''} class="fr-stats__key" />
+          sub=${d ? `${plural(d.gifts, 'gift')}${d.refunds_cents ? `, ${money(d.raised_cents - d.refunds_cents)} after refunds` : ''}` : ''} class="fr-stats__key fr-fit" />
         <${Stat} label="People who gave" value=${d ? num(d.donors) : null} loading=${!d} icon="users" tone="mint"
           delta=${d ? change(d.donors, p && p.donors) : null} href=${s.can('view_donors') ? '/fundraising/donors' : undefined} />
         <${Stat} label="First-time donors" value=${d ? num(d.new_donors) : null} loading=${!d} icon="user-plus" tone="sky"
@@ -56,9 +56,11 @@ export default function FundraisingOverview() {
           href=${s.can('view_donors') ? '/fundraising/recurring' : undefined} />
         <${Stat} label="You keep" value=${d ? money(d.net_cents) : null} loading=${!d} icon="piggy-bank" tone="sage"
           sub=${d ? `After ${moneyExact(d.fees_cents)} in fees${d.refunds_cents ? ` and ${money(d.refunds_cents)} refunded` : ''}` : ''} />
+        <${Stat} label="From gifts of $200 or less" value=${d ? pct(d.small_dollar_share) : null} loading=${!d} icon="hand-coins" tone="peach"
+          sub=${d && p && p.small_dollar_share !== undefined && p.small_dollar_share !== null ? `${pct(p.small_dollar_share)} in the period before` : 'Share of the money from small gifts'} />
       </div>`}
 
-      <${Card} title="Money raised over time" subtitle=${pinned ? `The dashed line is what each ${by} needs to reach ${pinned.name}` : 'Each bar of time adds up the gifts in it'}
+      <${Card} class="fr-wrap-card" title="Money raised over time" subtitle=${pinned ? `The dashed line is what each ${by} needs to reach ${pinned.name}` : 'Each bar of time adds up the gifts in it'}
         action=${html`<${Segmented} size="sm" label="Split by" value=${split} onChange=${setSplit} options=${[
           { value: 'none', label: 'In all' }, { value: 'refcode', label: 'Link tag' }, { value: 'recurring', label: 'Monthly' }, { value: 'donor_type', label: 'New or not' },
         ]} />`}>
@@ -92,10 +94,10 @@ function RaisedChart({ data, goal, by }) {
 
 function TopTags({ params }) {
   const q = useApi('/api/fundraising/refcodes', { params, live: LIVE });
-  const items = q.data ? q.data.items.filter((r) => r.raised_cents > 0).slice(0, 6) : [];
+  const items = q.data ? q.data.items.filter((r) => r.raised_cents > 0).slice(0, 10) : [];
   return html`<${Card} title="Best link tags" subtitle="Which links people gave through" action=${html`<${Button} size="sm" variant="ghost" href="/fundraising/refcodes" iconRight="chevron-right">All<//>`}>
     ${q.loading && !q.data ? html`<${Skeleton} lines=${5} />`
-      : items.length === 0 ? html`<${EmptyState} icon="tag" title="No link tags yet">Add a ref code to your donate links to see what works.<//>`
+      : items.length === 0 ? html`<${EmptyState} icon="tag" title="No link tags yet">Add a link tag to your donate links to see what works.<//>`
       : html`<${BarList} data=${items.map((r) => ({ label: r.code ? (r.has_label ? r.label : r.code) : 'No link tag', value: r.raised_cents }))} format=${money} label="Money raised by link tag" />`}
   <//>`;
 }
@@ -107,7 +109,7 @@ function LatestGifts() {
     ${q.loading && !q.data ? html`<div class="fr-pad"><${Skeleton} lines=${6} /></div>`
       : items.length === 0 ? html`<${EmptyState} icon="gift" title="No gifts yet">Gifts show up here as they come in.<//>`
       : html`<${List} inset=${false}>${items.map((g) => html`<${ListRow} key=${g.lineitem_id}
-          title=${g.name} subtitle=${html`${g.refcode_label || 'No link tag'} · <${Ago} at=${g.paid_at} />`}
+          title=${g.name} subtitle=${html`${g.refcode_label || 'No link tag'}, <${Ago} at=${g.paid_at} />`}
           href=${g.donor_id ? `/fundraising/donors/${g.donor_id}` : undefined}
           value=${html`<span class="fr-amount">${money(g.amount_cents)}</span>${g.recurring && html`<${Badge} tone="lavender">Monthly<//>`}${g.status !== 'paid' && html`<${Badge} tone="rose">Refunded<//>`}`} />`)}<//>`}
   <//>`;
@@ -147,7 +149,9 @@ function goalPace(g) {
   if (g.done) return `Reached ${f(g.progress)}. Nice work.`;
   if (!g.active) return `Starts ${date(g.start_date)}.`;
   const days = g.days_left === 1 ? 'today is the last day' : `${g.days_left} days left`;
-  const per = g.pace_needed_per_day > 0 ? `${f(g.pace_needed_per_day)} a day gets you there` : 'Keep going';
+  const unit = { donors: ['person', 'people'], new_donors: ['first-time donor', 'first-time donors'] }[g.kind];
+  const perDay = unit ? plural(Math.ceil(g.pace_needed_per_day), unit[0], unit[1]) : f(g.pace_needed_per_day);
+  const per = g.pace_needed_per_day > 0 ? `${perDay} a day gets you there` : 'Keep going';
   const proj = g.projected ? ` At this pace you reach about ${money(g.projected)}.` : '';
   return `${per}, ${days}.${proj}`;
 }
@@ -201,7 +205,7 @@ function Patterns({ params }) {
   return html`<${Section} title="When and how people give" subtitle="Patterns in the same dates">
     <${Grid} cols=${2} min=${320}>
       <${Card} title="Busiest times" subtitle="Money raised by weekday and hour">
-        ${!d ? html`<${Skeleton} h=${200} />` : html`<div class="fr-scroll-x"><${Heatmap} rows=${d.heatmap.rows} cols=${phone ? d.heatmap.cols.map((c, i) => (i % 3 === 0 ? c : '')) : d.heatmap.cols}
+        ${!d ? html`<${Skeleton} h=${200} />` : html`<div class=${phone ? 'fr-scroll-x fr-heat fr-heat--sparse' : 'fr-scroll-x fr-heat'}><${Heatmap} rows=${d.heatmap.rows} cols=${d.heatmap.cols}
           values=${d.heatmap.cents} format=${money} tone="mint" label="Money raised by weekday and hour" /></div>`}
       <//>
       <${Card} title="Gift sizes" subtitle="How many gifts of each size">
@@ -209,7 +213,7 @@ function Patterns({ params }) {
       <//>
       <${Card} title="First-time and returning donors" subtitle="People giving each month">
         ${!d ? html`<${Skeleton} h=${200} />` : d.new_vs_returning.length === 0 ? html`<${EmptyState} icon="users" title="No gifts in these dates" />`
-          : html`<${BarChart} stacked categories=${d.new_vs_returning.map((m) => new Date(m.month + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', year: '2-digit' }))}
+          : html`<${BarChart} stacked categories=${d.new_vs_returning.map((m, i) => monthLabel(m.month, i === 0))}
               series=${[{ name: 'First-time donors', tone: 'mint', values: d.new_vs_returning.map((m) => m.new) }, { name: 'Gave before', tone: 'sky', values: d.new_vs_returning.map((m) => m.returning) }]}
               yFormat=${(v) => num(v)} label="First-time and returning donors by month" height=${220} />`}
       <//>
@@ -221,6 +225,13 @@ function Patterns({ params }) {
   <//>`;
 }
 
+// "Nov", with the year on the first bar and on each January: "Nov 2026", "Dec", "Jan 2027".
+function monthLabel(key, first) {
+  const dt = new Date(key + 'T12:00:00');
+  const m = dt.toLocaleDateString('en-US', { month: 'short' });
+  return first || dt.getMonth() === 0 ? `${m} ${dt.getFullYear()}` : m;
+}
+
 function Rules() {
   const s = useSession();
   const q = useApi('/api/fundraising/compliance', { live: LIVE });
@@ -228,7 +239,15 @@ function Rules() {
   if (!d) return null;
   const names = s.can('view_donors');
   const any = d.over_limit_count + d.near_limit_count + d.missing_job_count > 0;
-  return html`<${Section} title="Rules to watch" subtitle=${d.limits.label}>
+  // A state or local race with no limits set: say plainly that the numbers below are federal stand-ins.
+  const office = String((s.campaign && s.campaign.office) || '');
+  const federalRace = /\b(congress|u\.?s\.? (senate|house)|united states|president|house of representatives)\b/i.test(office);
+  const needLimits = d.limits.source === 'federal_default' && !federalRace;
+  return html`<${Section} title="Rules to watch" subtitle=${needLimits ? 'Set your limits first' : d.limits.label}>
+    ${needLimits && html`<${Callout} tone="warn" title=${`Set ${s.campaign && s.campaign.state ? `${stateName(s.campaign.state)}'s` : "your state's"} contribution limits`}>
+      No limits are set for this race yet, so the counts below use the federal limits as a stand-in. State and local limits are often much lower, so a gift marked fine here may be over yours.
+      <a href="/finance/limits">Set the limits in Finance</a>.
+    <//>`}
     <${Grid} cols=${4} min=${200}>
       <${Stat} label="Over the limit: fix needed" value=${num(d.over_limit_count)} icon="octagon-alert" tone=${d.over_limit_count ? 'rose' : 'sage'}
         sub=${d.over_limit_count ? 'Refund or move the extra within 60 days' : 'Nobody is over'} />
@@ -248,6 +267,6 @@ function Rules() {
           subtitle=${`Gave ${money(o.cycle_cents)} this cycle. Ask for their employer and job.`} trailing=${html`<${Badge} tone="peach">Missing details<//>`} chevron />`)}
       <//>
     <//>`}
-    ${d.limits.source === 'federal_default' && html`<p class="fr-small">These use the federal limits because no other limits are set for this race.</p>`}
+    ${!needLimits && html`<p class="fr-small">${d.limits.source === 'federal_default' ? 'These use the federal limits because no other limits are set for this race. ' : ''}<a href="/finance/limits">Change the limits in Finance</a></p>`}
   <//>`;
 }

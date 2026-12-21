@@ -52,5 +52,6 @@ async fn add_gift(State(state): State<AppState>, AuthUser(user): AuthUser, Json(
 }
 
 fn main() {
-    hq_devkit::serve(vec![hq_home::module(), sample_module()]);
+    // Finance is mounted too: Home's bank number is Finance's own figure (GET /api/finance/summary).
+    hq_devkit::serve(vec![hq_home::module(), hq_finance::module(), sample_module()]);
 }

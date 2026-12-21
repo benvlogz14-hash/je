@@ -178,6 +178,9 @@ async fn summary_matches_the_contract_and_the_math() {
     assert_eq!(s, 200);
     assert_eq!(ov["weeks"].as_array().unwrap().len(), 12);
     assert_eq!(ov["summary"]["spent_cents"], 12_000);
+    // "Spending about $X a week" uses the same 30-day pace as "weeks of money left" and the Forecast page.
+    let burn30 = ov["summary"]["burn_30d_cents"].as_i64().expect("burn_30d_cents in the summary");
+    assert_eq!(ov["weekly_burn_cents"].as_i64(), Some((burn30 as f64 / 30.0 * 7.0).round() as i64));
 }
 
 #[tokio::test]

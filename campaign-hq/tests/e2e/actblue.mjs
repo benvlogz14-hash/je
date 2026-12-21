@@ -251,7 +251,7 @@ try {
     // Disconnect, then a wrong secret, then reconnect.
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
-    await page.getByText('Paste both parts here').first().waitFor();
+    await page.getByText('Paste both parts', { exact: true }).first().waitFor();
     await shot(page, 'connection-form-1440');
     allowed.push(/\/api\/actblue\/connection\/api$/);
     await page.getByPlaceholder('Paste the client id').fill(DEV_ID);

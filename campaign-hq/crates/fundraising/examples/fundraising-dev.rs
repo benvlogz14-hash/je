@@ -30,7 +30,8 @@ async fn run() -> Result<()> {
         Some(d) => PathBuf::from(d),
         None => std::env::temp_dir().join(format!("campaign-hq-fundraising-{}", ulid::Ulid::new().to_string().to_lowercase())),
     };
-    let modules = vec![hq_fundraising::module()];
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    let modules = vec![hq_fundraising::module(), hq_home::module()];
     let mut cfg = Config::new(&data);
     cfg.dev = true;
     cfg.port = port;

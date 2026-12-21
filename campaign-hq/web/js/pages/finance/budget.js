@@ -31,7 +31,7 @@ export default function Budget() {
   const cur = d && (d.totals.find((t) => t.month === d.current_month) || d.totals[0]);
 
   return html`<${Page} title="Budget" wide subtitle="Plan each month, then see what was spent and what is left."
-    actions=${canEdit && html`<${Button} icon="wand-sparkles" onClick=${() => setStarter(true)}>Starter budget<//>
+    actions=${canEdit && html`<${Button} icon="calculator" onClick=${() => setStarter(true)}>Starter budget<//>
       <${Menu} label="More budget tools" align="end" trigger=${html`<${IconButton} icon="ellipsis" label="More budget tools" />`}
         items=${[{ label: 'Copy a month', icon: 'copy', onClick: () => setCopy(true) }]} />`}>
     <div class="fin-page">
@@ -54,7 +54,7 @@ export default function Budget() {
         <${Stat} label="Spent" icon="receipt" tone="peach" loading=${!d} value=${d ? money(d.spent_cents) : null}
           sub=${d && d.budget_cents ? `${Math.round((d.spent_cents / d.budget_cents) * 100)}% of the plan` : ''} />
       </div>`}
-      ${d && d.uncategorized_cents > 0 && html`<${Callout} tone="warning" title=${`${money(d.uncategorized_cents)} spent with no category`}>
+      ${d && d.uncategorized_cents > 0 && html`<${Callout} tone="warn" title=${`${money(d.uncategorized_cents)} spent with no category`}>
         It is not counted against any budget line. <a href="/finance/ledger">Give those payments a category</a>.<//>`}
       ${d && d.budget_cents === 0 && html`<${Callout} tone="info" title="No budget for these months yet">
         ${canEdit ? 'Type an amount into any month below, or use Starter budget to spread one total over the months.' : 'Someone who can edit finance can add one.'}<//>`}

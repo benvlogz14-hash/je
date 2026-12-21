@@ -111,9 +111,7 @@ export default function Ledger() {
         </div>
         ${filtered && html`<${Button} variant="ghost" size="sm" icon="filter-x" onClick=${() => { setDir(''); setQ(''); setCat(''); setAcct(''); setFrom(''); setTo(''); }}>Clear<//>`}
       </div>
-      ${totals && html`<p class="fin-totals" aria-live="polite">${plural(totals.count, 'entry', 'entries')}.
-        <span class="fin-amt fin-amt--in">${moneyExact(totals.in_cents)} in</span>,
-        <span class="fin-amt fin-amt--out">${moneyExact(totals.out_cents)} out</span>.</p>`}
+      ${totals && html`<p class="fin-totals" aria-live="polite">${`${plural(totals.count, 'entry', 'entries')}: `}<span class="fin-amt fin-amt--in">${moneyExact(totals.in_cents)} in</span>${' and '}<span class="fin-amt fin-amt--out">${moneyExact(totals.out_cents)} out</span>.</p>`}
       ${list.error && !list.data ? html`<${LoadError} error=${list.error} reload=${list.reload} what="the ledger" />` : html`
       <${Card} flush>
         <${Table} columns=${columns} rows=${items} loading=${list.loading && !list.data} sort=${sort} onSort=${setSort}

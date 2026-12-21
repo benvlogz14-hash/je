@@ -19,3 +19,4 @@ csv.workspace = true
 
 [dev-dependencies]
 hq-devkit.workspace = true
+hq-home.workspace = true

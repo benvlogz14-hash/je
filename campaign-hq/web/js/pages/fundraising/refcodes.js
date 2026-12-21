@@ -24,18 +24,24 @@ export default function RefCodesPage() {
   const canEdit = s.can('edit_fundraising');
   const { range, setRange, params } = useRange();
   const [hidden, setHidden] = useState(false);
+  const [showEmpty, setShowEmpty] = useState(false);
   const [sort, setSort] = useState({ key: 'raised_cents', dir: 'desc' });
   const [open, setOpen] = useState(null);
   const building = route.query && route.query.build === '1';
   const q = useApi('/api/fundraising/refcodes', { params: { ...params, archived: hidden ? 1 : undefined }, live: LIVE });
   const phone = usePhone();
-  const items = q.data ? [...q.data.items] : [];
+  const all = q.data ? q.data.items : [];
+  const quiet = all.filter((r) => !r.raised_cents && !r.gifts && !r.cost_cents);
+  const items = showEmpty ? [...all] : all.filter((r) => r.raised_cents || r.gifts || r.cost_cents);
   items.sort((a, b) => {
     const av = a[sort.key] ?? -1; const bv = b[sort.key] ?? -1;
     const c = typeof av === 'string' ? String(av).localeCompare(String(bv)) : av - bv;
     return sort.dir === 'asc' ? c : -c;
   });
-  const totals = items.reduce((t, r) => ({ raised: t.raised + r.raised_cents, cost: t.cost + (r.cost_cents || 0), unlabeled: t.unlabeled + (r.code && !r.has_label ? 1 : 0) }), { raised: 0, cost: 0, unlabeled: 0 });
+  const totals = all.reduce((t, r) => ({
+    raised: t.raised + (r.code ? r.raised_cents : 0), plain: t.plain + (r.code ? 0 : r.raised_cents),
+    cost: t.cost + (r.cost_cents || 0), unlabeled: t.unlabeled + (r.code && !r.has_label ? 1 : 0),
+  }), { raised: 0, plain: 0, cost: 0, unlabeled: 0 });
 
   const columns = [
     { key: 'label', label: 'Link tag', sortable: true, render: (r) => html`<${TagName} label=${r.label} code=${r.code} hasLabel=${r.has_label} />` },
@@ -43,32 +49,35 @@ export default function RefCodesPage() {
     { key: 'raised_cents', label: 'Money raised', num: true, sortable: true, render: (r) => html`<strong>${money(r.raised_cents)}</strong>` },
     { key: 'gifts', label: 'Gifts', num: true, sortable: true, render: (r) => num(r.gifts) },
     { key: 'donors', label: 'People', num: true, sortable: true, render: (r) => num(r.donors) },
-    { key: 'avg_cents', label: 'Typical gift', num: true, sortable: true, render: (r) => money(r.avg_cents) },
-    { key: 'clicks', label: 'Clicks', num: true, sortable: true, render: (r) => (r.clicks ? num(r.clicks) : html`<span class="fr-muted">\u2013</span>`) },
-    { key: 'cost_cents', label: 'Cost', num: true, sortable: true, render: (r) => (r.cost_cents ? money(r.cost_cents) : html`<span class="fr-muted">\u2013</span>`) },
-    { key: 'return_ratio', label: 'Back per $1', num: true, sortable: true, render: (r) => (r.return_ratio !== null && r.return_ratio !== undefined ? html`<${Badge} tone=${r.return_ratio >= 1 ? 'good' : 'warn'}>${ratio(r.return_ratio)}<//>` : html`<span class="fr-muted">\u2013</span>`) },
+    { key: 'avg_cents', label: 'Average gift', num: true, sortable: true, render: (r) => money(r.avg_cents) },
+    { key: 'clicks', label: 'Clicks', num: true, sortable: true, render: (r) => (r.clicks ? num(r.clicks) : '') },
+    { key: 'cost_cents', label: 'Cost', num: true, sortable: true, render: (r) => (r.cost_cents ? money(r.cost_cents) : '') },
+    { key: 'return_ratio', label: 'Back per $1', num: true, sortable: true, render: (r) => (r.return_ratio !== null && r.return_ratio !== undefined ? html`<${Badge} tone=${r.return_ratio >= 1 ? 'good' : 'warn'}>${ratio(r.return_ratio)}<//>` : '') },
     { key: 'trend', label: 'Trend', render: (r) => html`<${Sparkline} values=${r.trend} tone="mint" width=${84} height=${26} />` },
   ];
 
-  return html`<${Page} title="Ref codes" subtitle="Which links raised money, and what they cost" wide
-    ...${headBits(phone, html`<${DateRange} value=${range} onChange=${setRange} />
-      ${canEdit && html`<${Button} variant="primary" icon="link" onClick=${() => setQuery({ build: building ? null : '1' })}>${building ? 'Close the link builder' : 'Make a donate link'}<//>`}`)}>
+  return html`<${Page} title="Link tags" subtitle="Which links raised money, and what they cost" wide
+    ...${headBits(phone, canEdit && html`<${Button} variant="primary" icon="link" onClick=${() => setQuery({ build: building ? null : '1' })}>${building ? 'Close the link builder' : 'Make a donate link'}<//>`,
+      html`<${DateRange} value=${range} onChange=${setRange} />`)}>
     <div class="fr-page">
       ${building && canEdit && html`<${LinkBuilder} onClose=${() => setQuery({ build: null })} />`}
       <${Grid} cols=${3} min=${200}>
-        <${Stat} filled tone="mint" label="Money raised through link tags" value=${q.data ? money(totals.raised) : null} loading=${!q.data} />
+        <${Stat} filled tone="mint" label="Money raised through link tags" value=${q.data ? money(totals.raised) : null} loading=${!q.data}
+          sub=${q.data ? (totals.plain ? `Plus ${money(totals.plain)} from links with no tag` : 'Every gift came through a tagged link') : ''} />
         <${Stat} label="Spent on tagged links" value=${q.data ? money(totals.cost) : null} loading=${!q.data} icon="receipt" tone="peach"
           sub=${totals.cost ? `${ratio(totals.raised / totals.cost)} back for each $1` : 'Add costs to see what came back'} />
         <${Stat} label="Tags with no name" value=${q.data ? num(totals.unlabeled) : null} loading=${!q.data} icon="tag" tone="butter"
-          sub="Give them a name so everyone knows what they are" />
+          sub=${totals.unlabeled ? 'Give them a name so everyone knows what they are' : 'Every tag has a name'} />
       <//>
       <${Card} flush title="Every link tag" subtitle="Click one to name it, add costs and see its links"
-        action=${html`<${Chip} selected=${hidden} onClick=${() => setHidden(!hidden)} icon="archive">Show hidden<//>`}>
+        action=${html`<div class="fr-headbar">
+          ${quiet.length > 0 && html`<${Chip} selected=${showEmpty} onClick=${() => setShowEmpty(!showEmpty)} icon="eye">${showEmpty ? 'Hide tags with no gifts' : `Show ${plural(quiet.length, 'tag')} with no gifts`}<//>`}
+          <${Chip} selected=${hidden} onClick=${() => setHidden(!hidden)} icon="archive">Show hidden<//></div>`}>
         ${q.error && !q.data ? html`<${LoadError} error=${q.error} reload=${q.reload} what="the link tags" />`
           : phone ? html`<${List} inset=${false}>
               ${q.loading && !q.data ? html`<div class="fr-pad"><${Skeleton} lines=${6} /></div>` : items.length === 0 ? html`<${EmptyState} icon="tag" title="No link tags in these dates" />`
                 : items.map((r) => html`<${ListRow} key=${r.code || 'none'} title=${r.code ? (r.has_label ? r.label : r.code) : 'No link tag'}
-                    subtitle=${`${plural(r.gifts, 'gift')} · ${r.return_ratio !== null && r.return_ratio !== undefined ? `${ratio(r.return_ratio)} back per $1` : r.code || 'plain links'}`}
+                    subtitle=${`${plural(r.gifts, 'gift')}, ${r.return_ratio !== null && r.return_ratio !== undefined ? `${ratio(r.return_ratio)} back per $1` : r.code || 'plain links'}`}
                     value=${money(r.raised_cents)} chevron onClick=${() => setOpen(r.code || 'none')} />`)}
             <//>`
           : html`<${Table} columns=${columns} rows=${items} rowKey=${(r) => r.code || 'none'} loading=${q.loading && !q.data} sort=${sort} onSort=${setSort}
@@ -111,14 +120,14 @@ function RefSheet({ code, params, canEdit, onClose, onChanged }) {
   };
   const ser = d.data && d.data.series;
   return html`<${Sheet} open onClose=${onClose} size="lg" title=${rc ? (real ? (rc.has_label ? rc.label : code) : 'Gifts with no link tag') : 'Link tag'}
-    subtitle=${real ? html`<code class="fr-code">${code}</code>` : 'From links with no ref code'}
+    subtitle=${real ? html`<code class="fr-code">${code}</code>` : 'Gifts from plain links'}
     footer=${canEdit && real && f && html`${rc && html`<${Button} variant="ghost" icon="archive" onClick=${hide}>${rc.archived ? 'Bring back' : 'Hide'}<//>`}
       <${Button} onClick=${onClose}>Close<//><${Button} variant="primary" loading=${busy} onClick=${save}>Save<//>`}>
     ${d.error && !d.data ? html`<${LoadError} error=${d.error} reload=${d.reload} />` : !d.data ? html`<${Skeleton} lines=${8} />` : html`<div class="fr-detail">
       <${Grid} cols=${3} min=${140}>
         <${Stat} label="Money raised" value=${money(rc.raised_cents)} />
         <${Stat} label="Gifts" value=${num(rc.gifts)} sub=${`${plural(rc.donors, 'person', 'people')}`} />
-        <${Stat} label="Back per $1" value=${rc.return_ratio !== null && rc.return_ratio !== undefined ? ratio(rc.return_ratio) : '\u2013'} sub=${rc.cost_cents ? `Cost ${money(rc.cost_cents)}` : 'No costs added'} />
+        <${Stat} label="Back per $1" value=${rc.return_ratio !== null && rc.return_ratio !== undefined ? ratio(rc.return_ratio) : 'None'} sub=${rc.cost_cents ? `Cost ${money(rc.cost_cents)}` : 'No costs added'} />
       <//>
       ${ser && ser.cents.some((c) => c > 0) && html`<${LineChart} height=${180} yFormat=${axisMoney} label="Money raised over time"
         series=${[{ name: 'Money raised', points: ser.cents.map((c, i) => ({ x: date(ser.buckets[i]), y: c })) }]} />`}
@@ -132,7 +141,7 @@ function RefSheet({ code, params, canEdit, onClose, onChanged }) {
       </div>`}
       ${real && html`<${Section} title="What it cost" subtitle="Ad buys, printing, postage">
         ${d.data.costs.length === 0 ? html`<p class="fr-muted">No costs yet.</p>` : html`<ul class="fr-costs">${d.data.costs.map((c) => html`<li key=${c.id}>
-          <span><strong>${moneyExact(c.amount_cents)}</strong> on ${date(c.date)}${c.note ? ` · ${c.note}` : ''}</span>
+          <span><strong>${moneyExact(c.amount_cents)}</strong> on ${date(c.date)}${c.note ? `, ${c.note}` : ''}</span>
           ${canEdit && html`<${IconButton} icon="trash-2" label="Remove this cost" size="sm" onClick=${() => delCost(c)} />`}</li>`)}</ul>`}
         ${canEdit && html`<div class="fr-form__row">
           <${Field} label="Amount"><${MoneyInput} cents=${cost.amount_cents} onChange=${(v) => setCost({ ...cost, amount_cents: v })} /><//>
@@ -145,7 +154,7 @@ function RefSheet({ code, params, canEdit, onClose, onChanged }) {
         <${List}>${d.data.forms.map((fm) => html`<${ListRow} key=${fm.form_name || 'x'} title=${fm.form_name || 'Unknown page'} value=${money(fm.raised_cents)} subtitle=${plural(fm.gifts, 'gift')} />`)}<//>
       <//>`}
       ${d.data.links.length > 0 && html`<${Section} title="Short links with this tag">
-        <${List}>${d.data.links.map((l) => html`<${ListRow} key=${l.id} title=${l.label || l.short_url} subtitle=${`${plural(l.clicks, 'click')} · made ${date(l.created_at)}`}
+        <${List}>${d.data.links.map((l) => html`<${ListRow} key=${l.id} title=${l.label || l.short_url} subtitle=${`${plural(l.clicks, 'click')}, made ${date(l.created_at)}`}
           trailing=${html`<${CopyButton} text=${l.short_url} label="Copy link" />`} />`)}<//>
       <//>`}
     </div>`}
@@ -241,7 +250,7 @@ function RecentLinks() {
   return html`<${Section} title="Donate links you made" subtitle="Short links count clicks; gifts count once ActBlue reports them">
     ${items.length === 0 ? html`<${EmptyState} icon="link" title="No tracked links yet">Make one with the link builder above.<//>`
       : html`<${Card} flush><${List} inset=${false}>${items.map((l) => html`<${ListRow} key=${l.id} title=${l.label || l.refcode}
-          subtitle=${html`<span class="fr-code">${l.short_url}</span> · ${plural(l.clicks, 'click')} · ${money(l.raised_cents)} from ${plural(l.gifts, 'gift')}`}
+          subtitle=${html`<span class="fr-code">${l.short_url}</span>, ${plural(l.clicks, 'click')}, ${money(l.raised_cents)} from ${plural(l.gifts, 'gift')}`}
           trailing=${html`<${CopyButton} text=${l.short_url} label="Copy" />`} />`)}<//><//>`}
   <//>`;
 }

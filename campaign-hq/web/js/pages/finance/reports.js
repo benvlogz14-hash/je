@@ -76,7 +76,9 @@ function Deadlines({ q, canEdit }) {
   const [presets, setPresets] = useState(false);
   const phone = usePhone();
   const d = q.data;
-  const items = d ? [...d.items].sort((a, b) => (a.status === 'filed') - (b.status === 'filed') || a.due_date.localeCompare(b.due_date)) : [];
+  // Open ones first, soonest due on top; then filed ones, the most recent first.
+  const items = d ? [...d.items].sort((a, b) => (a.status === 'filed') - (b.status === 'filed')
+    || (a.status === 'filed' ? b.due_date.localeCompare(a.due_date) : a.due_date.localeCompare(b.due_date))) : [];
   const up = d && d.upcoming;
   const file = async (p, filed) => {
     await api.post(`/api/finance/periods/${p.id}/file`, { filed });
@@ -100,7 +102,7 @@ function Deadlines({ q, canEdit }) {
           { key: 'due', label: 'Due', render: (p) => html`<div class="fin-cell2"><strong class="fin-num">${shortDay(p.due_date)}</strong><span>${p.status === 'filed' ? `Filed ${p.filed_at ? shortDay(p.filed_at.slice(0, 10)) : ''}` : daysWords(p.days_left)}</span></div>` },
           { key: 'status', label: 'Status', render: (p) => html`<${Badge} tone=${STATUS[p.status][1]}>${STATUS[p.status][0]}<//>` },
           ...(canEdit ? [{ key: 'act', label: html`<span class="hq-sr">Actions</span>`, align: 'right', render: (p) => html`<${Button} size="sm" variant="ghost"
-            icon=${p.status === 'filed' ? 'rotate-ccw' : 'check'} onClick=${() => file(p, p.status !== 'filed')}>${p.status === 'filed' ? (phone ? 'Reopen' : 'Not filed') : 'Filed'}<//>` }] : []),
+            icon=${p.status === 'filed' ? 'rotate-ccw' : 'check'} onClick=${() => file(p, p.status !== 'filed')}>${p.status === 'filed' ? (phone ? 'Reopen' : 'Mark as not filed') : (phone ? 'Filed' : 'Mark as filed')}<//>` }] : []),
         ]} />
     <//>
     ${edit && html`<${PeriodSheet} p=${edit} onClose=${() => { setEdit(null); q.reload(); }} />`}
@@ -152,7 +154,7 @@ function PresetSheet({ open, onClose }) {
       <${Field} label="Which calendar"><${Select} value=${profile} onChange=${setProfile} options=${[
         { value: 'fec', label: 'Federal (FEC), House and Senate' }, { value: 'ct', label: 'Connecticut (SEEC)' }, { value: 'ny', label: 'New York (Board of Elections)' }]} /><//>
       <${Field} label="Year"><${Select} value=${year} onChange=${setYear} options=${ys} /><//>
-      <${Callout} tone="warning" title="Check these dates with your treasurer">The calendar follows the usual pattern for each office. Special elections and primaries can add reports. Dates already on the list are skipped.<//>
+      <${Callout} tone="warn" title="Check these dates with your treasurer">The calendar follows the usual pattern for each office. Special elections and primaries can add reports. Dates already on the list are skipped.<//>
     </div>
   <//>`;
 }
@@ -237,7 +239,7 @@ function Itemized({ range, canExport }) {
   return html`<${Card} title="Donors listed by name" flush
     subtitle=${d ? `Everyone whose gifts this cycle add up to more than ${money(d.itemize_cents)}. ${plural(items.length, 'gift')} in these dates.` : ''}
     action=${canExport && html`<${Button} size="sm" icon="download" href=${csvHref('/api/finance/reports/itemized/export', datesOnly(range))} download>Spreadsheet<//>`}>
-    ${missing > 0 && html`<div class="fin-pad"><${Callout} tone="warning" title=${`${plural(missing, 'gift is', 'gifts are')} missing an employer or job`}>Ask those donors. See Limits and rules for the 30-day timer.<//></div>`}
+    ${missing > 0 && html`<div class="fin-pad"><${Callout} tone="warn" title=${`${plural(missing, 'gift is', 'gifts are')} missing an employer or job`}>Ask those donors. See Limits and rules for the 30-day timer.<//></div>`}
     ${q.error && !d ? html`<${LoadError} error=${q.error} reload=${q.reload} what="the list" />` : html`<${Table} caption="Donors listed by name" rows=${items} rowKey=${(r, i) => `${r.name}-${r.date}-${i}`} loading=${q.loading && !d}
       empty=${html`<${EmptyState} icon="users" title="Nobody over the line in these dates" />`}
       columns=${[
@@ -254,7 +256,7 @@ function Payments({ range, canExport }) {
   const q = useApi('/api/finance/reports/disbursements', { params: datesOnly(range), live: LIVE });
   const d = q.data;
   return html`
-    ${d && d.weak > 0 && html`<${Callout} tone="warning" title=${`${plural(d.weak, 'payment needs', 'payments need')} a clearer purpose`}>
+    ${d && d.weak > 0 && html`<${Callout} tone="warn" title=${`${plural(d.weak, 'payment needs', 'payments need')} a clearer purpose`}>
       Words like "misc" or "supplies" are not enough for a report. Say what it was, such as "Printing yard signs".<//>`}
     <${Card} title="Spending by category" subtitle=${d ? `${money(d.total_cents)} in these dates` : ''} flush>
       <${Table} caption="Spending by category" rows=${(d && d.by_category) || []} rowKey="name" loading=${q.loading && !d}

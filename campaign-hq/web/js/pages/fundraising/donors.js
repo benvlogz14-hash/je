@@ -60,7 +60,7 @@ export default function DonorsPage() {
   const active = ['state', 'min', 'monthly', 'refcode', 'tag', 'dnc', 'lapsed', 'q'].filter((k) => qy[k]).length;
   const columns = [
     { key: 'name', label: 'Name', render: (d) => html`<span class="fr-cell2"><strong>${d.name}</strong><span>${d.email || d.phone || ''}</span></span>` },
-    { key: 'place', label: 'Where', render: (d) => [d.city, d.state].filter(Boolean).join(', ') || html`<span class="fr-muted">\u2013</span>` },
+    { key: 'place', label: 'Where', render: (d) => [d.city, d.state].filter(Boolean).join(', ') || '' },
     { key: 'total_cents', label: 'Given in all', num: true, render: (d) => html`<strong>${money(d.total_cents)}</strong>` },
     { key: 'gift_count', label: 'Gifts', num: true, render: (d) => num(d.gift_count) },
     { key: 'last_gift_at', label: 'Last gift', render: (d) => html`<${Ago} at=${d.last_gift_at} />` },
@@ -100,7 +100,7 @@ export default function DonorsPage() {
           : phone ? html`<${List} inset=${false}>
               ${first.loading && !first.data ? html`<div class="fr-pad"><${Skeleton} lines=${8} /></div>` : rows.length === 0 ? html`<${Empty} active=${active} />`
                 : rows.map((d) => html`<${ListRow} key=${d.id} leading=${html`<${Avatar} name=${d.name} size=${36} />`} title=${d.name}
-                    subtitle=${`${plural(d.gift_count, 'gift')} · last ${d.last_gift_at ? date(d.last_gift_at) : 'never'}${d.recurring_active ? ' · monthly' : ''}`}
+                    subtitle=${`${plural(d.gift_count, 'gift')}, last ${d.last_gift_at ? date(d.last_gift_at) : 'never'}${d.recurring_active ? ', monthly' : ''}`}
                     value=${money(d.total_cents)} chevron href=${`/fundraising/donors/${d.id}`} />`)}
             <//>`
           : html`<${Table} columns=${columns} rows=${rows} loading=${first.loading && !first.data} caption="Donors"

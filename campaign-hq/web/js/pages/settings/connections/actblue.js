@@ -119,7 +119,7 @@ function ApiCard({ c, reload }) {
           <//>
         </div>`
       : html`<div class="ab-stack">
-          <${Stepper} steps=${['Open ActBlue', 'Make a credential', 'Paste both parts here']} current=${id && secret ? 2 : id ? 1 : 0} />
+          <${Stepper} steps=${['Open ActBlue', 'Make a credential', 'Paste both parts']} current=${id && secret ? 2 : id ? 1 : 0} />
           <ol class="ab-steps">
             <li>Sign in to your campaign's ActBlue dashboard.</li>
             <li>Under <strong>Admin</strong>, open <strong>API Credentials</strong> and make a new credential. ActBlue shows a client id and a client secret.</li>

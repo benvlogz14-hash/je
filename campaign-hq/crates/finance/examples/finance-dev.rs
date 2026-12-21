@@ -11,7 +11,8 @@ use hq_finance::calc;
 
 fn main() {
     let on = |k: &str| std::env::var(k).map(|v| v.trim() == "1").unwrap_or(false);
-    let mut mods = vec![hq_finance::module()];
+    // Home is mounted too: the shell asks for its bell on every page, as in the full app.
+    let mut mods = vec![hq_finance::module(), hq_home::module()];
     if on("HQ_FIN_SAMPLE") {
         // Only this module's sample money, straight away.
         mods.push(ModuleDef::new("financedemo", Router::new).start(|state| Box::pin(async move { seed(&state).await })));

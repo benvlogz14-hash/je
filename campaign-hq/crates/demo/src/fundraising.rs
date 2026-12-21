@@ -753,25 +753,10 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             ("by_user", &cx.people.owner.id),
         ],
     )?;
-    let api_id = sid(&mut rng, "imp", cx.now - hours(2));
-    ins(
-        tx,
-        "ab_imports",
-        &[
-            ("id", &api_id),
-            ("kind", &"csv_api"),
-            ("csv_type", &"paid_contributions"),
-            ("date_from", &ds(cx.today - days(7))),
-            ("date_to", &ds(cx.today)),
-            ("started_at", &ts(cx.now - hours(2))),
-            ("finished_at", &ts(cx.now - hours(2) + secs(9))),
-            ("rows_total", &212i64),
-            ("rows_new", &0i64),
-            ("rows_updated", &3i64),
-            ("rows_skipped", &209i64),
-            ("status", &"done"),
-        ],
-    )?;
+    // No ActBlue sync row: the API is not connected in the sample, so a "sync ran 2 hours ago" line would contradict
+    // the "Not connected" badge beside it.
+    // The ActBlue module adds the result columns; without it (a single module's dev server) the plain row is written.
+    let full = has_col(tx, "ab_webhook_events", "result")?;
     for g in cx.gifts.iter().rev().take(8) {
         let d = &cx.donors[g.donor];
         let payload = json!({
@@ -780,17 +765,22 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             "contribution": { "createdAt": ts(g.paid_at), "refcodes": { "refcode": g.refcode } },
             "lineitems": [{ "lineitemId": g.lineitem_id, "amount": format!("{}.{:02}", g.amount_cents / 100, g.amount_cents % 100) }],
         });
-        ins(
-            tx,
-            "ab_webhook_events",
-            &[
-                ("id", &sid(&mut rng, "abw", g.paid_at + secs(2))),
-                ("received_at", &ts(g.paid_at + secs(2))),
-                ("kind", &"contribution"),
-                ("payload", &js(&payload)),
-                ("status", &"done"),
-            ],
-        )?;
+        let id = sid(&mut rng, "abw", g.paid_at + secs(2));
+        let received = ts(g.paid_at + secs(2));
+        let processed = ts(g.paid_at + secs(3));
+        let payload = js(&payload);
+        let mut cols: Vec<(&str, &dyn hq_core::rusqlite::ToSql)> =
+            vec![("id", &id), ("received_at", &received), ("kind", &"contribution"), ("payload", &payload), ("status", &"done")];
+        if full {
+            // Read the same way as a real delivery: the gift is already in from the sample import.
+            cols.extend([
+                ("result", &"unchanged" as &dyn hq_core::rusqlite::ToSql),
+                ("processed_at", &processed),
+                ("lineitem_ids", &g.lineitem_id),
+                ("amount_cents", &g.amount_cents),
+            ]);
+        }
+        ins(tx, "ab_webhook_events", &cols)?;
     }
 
     // 7. Forms.
@@ -972,6 +962,27 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 ],
             )?;
         }
+        // Clocked call time on the two lists that were called, so "raised per hour on the phone" has numbers. The
+        // Fundraising module makes this table, so it is only there when that module is part of the program.
+        if si < 2 && has_table(tx, "fr_call_sessions")? {
+            for (back, mins, calls) in [(2i64 + si as i64, 85i64, 14i64), (1, 50, 9)] {
+                let start = cx.now - days(back) - hours(3);
+                let end = start + secs(mins * 60);
+                ins(
+                    tx,
+                    "fr_call_sessions",
+                    &[
+                        ("id", &sid(&mut rng, "cts", start)),
+                        ("sheet_id", &sheet_id),
+                        ("user_id", &cx.people.candidate.id),
+                        ("started_at", &ts(start)),
+                        ("last_at", &ts(end)),
+                        ("ended_at", &ts(end)),
+                        ("calls", &calls),
+                    ],
+                )?;
+            }
+        }
         cx.call_sheets.push(sheet_id);
     }
     // Pledges made on calls.
@@ -996,7 +1007,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 ("due_date", &ds(local_day(pledged_at, cx.tz) + days(21))),
                 ("status", &status),
                 ("fulfilled_lineitem_id", &fulfilled),
-                ("source", &"call_time"),
+                // Made on a call from one of the lists above, the way call time records it: call:<list>:<person>.
+                ("source", &format!("call:{}:{}", cx.call_sheets[if 3 + 5 * k < 28 { 0 } else { 1 }], d.id)),
                 ("created_by", &cx.people.candidate.id),
                 ("created_at", &ts(pledged_at)),
             ],

@@ -301,9 +301,53 @@ impl Limits {
         l
     }
 
+    /// Reads Finance's own format: `finance.limits` = `{ preset, rows: [{ who, amount_cents, from, to, label }] }`
+    /// (the "individual" row in force on `today`), plus `itemize_cents` and `cycle_start` from `finance.settings`
+    /// when the campaign saved them. Falls back to [`Limits::from_setting`] for the older flat format.
+    pub fn from_finance(limits: Option<&Value>, settings: Option<&Value>, today: &str) -> Limits {
+        let mut l = Limits::from_setting(limits);
+        if let Some(rows) = limits.and_then(|v| v.get("rows")).and_then(|r| r.as_array()) {
+            let active = |r: &&Value| {
+                let from = r.get("from").and_then(|x| x.as_str()).unwrap_or("");
+                let to = r.get("to").and_then(|x| x.as_str()).unwrap_or("");
+                r.get("who").and_then(|x| x.as_str()) == Some("individual")
+                    && r.get("amount_cents").and_then(|x| x.as_i64()).unwrap_or(0) > 0
+                    && (from.is_empty() || from <= today)
+                    && (to.is_empty() || to >= today)
+            };
+            let pick = rows.iter().find(active).or_else(|| {
+                rows.iter().find(|r| r.get("who").and_then(|x| x.as_str()) == Some("individual") && r.get("amount_cents").and_then(|x| x.as_i64()).unwrap_or(0) > 0)
+            });
+            if let Some(r) = pick {
+                let cents = r.get("amount_cents").and_then(|x| x.as_i64()).unwrap_or(0);
+                let preset = limits.and_then(|v| v.get("preset")).and_then(|x| x.as_str()).unwrap_or("");
+                l.per_election_cents = cents;
+                if preset == "federal" && cents == 350_000 {
+                    // Finance's federal preset, same numbers as the built-in default.
+                    l.source = "finance_federal".into();
+                    l.label = format!("Federal limit from Finance ({} per person, per election)", money::fmt_whole(cents));
+                } else {
+                    l.source = "settings".into();
+                    l.label = format!("Your limit from Finance: {} per person, per election", money::fmt_whole(cents));
+                }
+            }
+        }
+        if let Some(s) = settings {
+            if let Some(c) = s.get("itemize_cents").and_then(|x| x.as_i64()).filter(|c| *c > 0) {
+                l.itemize_cents = c;
+            }
+            if let Some(d) = s.get("cycle_start").and_then(|x| x.as_str()).filter(|d| time::parse_date(d).is_ok()) {
+                l.cycle_start = Some(d.to_string());
+            }
+        }
+        l
+    }
+
     pub async fn load(state: &AppState) -> Result<Limits> {
         let v: Option<Value> = state.settings.get("finance.limits").await?;
-        Ok(Limits::from_setting(v.as_ref()))
+        let s: Option<Value> = state.settings.get("finance.settings").await?;
+        let today = today(state).format("%Y-%m-%d").to_string();
+        Ok(Limits::from_finance(v.as_ref(), s.as_ref(), &today))
     }
 }
 
@@ -379,5 +423,29 @@ mod tests {
         assert_eq!(l.label, "State limit");
         let bad = Limits::from_setting(Some(&json!({ "per_election_cents": "lots" })));
         assert_eq!(bad.source, "federal_default");
+    }
+
+    #[test]
+    fn limits_from_finance_rows() {
+        let rows = json!({ "preset": "ct", "rows": [
+            { "who": "pac", "amount_cents": 500000, "from": null, "to": null },
+            { "who": "individual", "amount_cents": 90000, "from": "2020-01-01", "to": "2021-12-31" },
+            { "who": "individual", "amount_cents": 100000, "from": null, "to": null }
+        ] });
+        let l = Limits::from_finance(Some(&rows), None, "2026-12-21");
+        assert_eq!(l.per_election_cents, 100_000);
+        assert_eq!(l.source, "settings");
+        assert!(l.label.contains("$1,000"), "{}", l.label);
+        assert_eq!(l.cycle_start, None);
+        let fed = json!({ "preset": "federal", "rows": [
+            { "who": "individual", "amount_cents": 350000, "from": "2024-11-06", "to": "2026-11-03" },
+            { "who": "individual", "amount_cents": 350000, "from": "2026-11-04", "to": null }
+        ] });
+        let s = json!({ "itemize_cents": 25000, "cycle_start": "2026-11-04" });
+        let l = Limits::from_finance(Some(&fed), Some(&s), "2026-12-21");
+        assert_eq!(l.source, "finance_federal");
+        assert_eq!(l.itemize_cents, 25_000);
+        assert_eq!(l.cycle_start.as_deref(), Some("2026-11-04"));
+        assert_eq!(Limits::from_finance(None, None, "2026-12-21").source, "federal_default");
     }
 }

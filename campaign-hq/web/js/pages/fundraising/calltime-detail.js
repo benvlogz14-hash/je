@@ -160,11 +160,11 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
         ${p.email && html`<${Button} variant="ghost" icon="mail" href=${`mailto:${p.email}`}>Email<//>`}
       </div>
       <${KeyValue} cols=${2} items=${[
-        { label: 'Where', value: [p.city, p.state].filter(Boolean).join(', ') || '\u2013' },
-        { label: 'Job', value: [p.occupation, p.employer].filter(Boolean).join(' at ') || '\u2013' },
-        { label: 'Given in all', value: p.total_cents ? `${money(p.total_cents)} in ${plural(p.gift_count, 'gift')}` : '\u2013' },
-        { label: 'Last gift', value: p.last_gift_at ? date(p.last_gift_at) : '\u2013' },
-        { label: 'Can still give', value: p.can_still_give_cents !== undefined && p.can_still_give_cents !== null ? money(p.can_still_give_cents) : '\u2013' },
+        { label: 'Where', value: [p.city, p.state].filter(Boolean).join(', ') || 'None' },
+        { label: 'Job', value: [p.occupation, p.employer].filter(Boolean).join(' at ') || 'None' },
+        { label: 'Given in all', value: p.total_cents ? `${money(p.total_cents)} in ${plural(p.gift_count, 'gift')}` : 'None' },
+        { label: 'Last gift', value: p.last_gift_at ? date(p.last_gift_at) : 'None' },
+        { label: 'Can still give', value: p.can_still_give_cents !== undefined && p.can_still_give_cents !== null ? money(p.can_still_give_cents) : 'None' },
         { label: 'Monthly', value: p.recurring_active ? `${money(p.recurring_cents)} a month` : 'No' },
       ]} />
       ${p.recent_gifts && p.recent_gifts.length > 0 && html`<div><h3 class="hq-section__title">Recent gifts</h3>
@@ -197,15 +197,15 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
 function WholeList({ items, phone, onPick }) {
   if (phone) {
     return html`<${Card} flush><${List} inset=${false}>${items.map((i) => html`<${ListRow} key=${i.id} title=${i.name}
-      subtitle=${`${(STATUS[i.status] || {}).label} · ask ${money(i.ask_cents)}`} chevron onClick=${() => onPick(i)} />`)}<//><//>`;
+      subtitle=${`${(STATUS[i.status] || {}).label}, ask ${money(i.ask_cents)}`} chevron onClick=${() => onPick(i)} />`)}<//><//>`;
   }
   return html`<${Card} flush><${Table} caption="Everyone on this list" rows=${items} onRowClick=${onPick} columns=${[
     { key: 'name', label: 'Name', render: (i) => html`<span class="fr-cell2"><strong>${i.name}</strong><span>${i.why || ''}</span></span>` },
     { key: 'phone', label: 'Phone', render: (i) => (i.phone ? fmtPhone(i.phone) || i.phone : html`<span class="fr-muted">None</span>`) },
     { key: 'ask_cents', label: 'Ask', num: true, render: (i) => money(i.ask_cents) },
     { key: 'status', label: 'What happened', render: (i) => html`<${Badge} tone=${(STATUS[i.status] || {}).tone}>${(STATUS[i.status] || {}).label}<//>` },
-    { key: 'pledged_cents', label: 'Promised', num: true, render: (i) => (i.pledged_cents ? money(i.pledged_cents) : '\u2013') },
-    { key: 'follow_up_date', label: 'Call back', render: (i) => (i.follow_up_date ? date(i.follow_up_date) : '\u2013') },
+    { key: 'pledged_cents', label: 'Promised', num: true, render: (i) => (i.pledged_cents ? money(i.pledged_cents) : 'None') },
+    { key: 'follow_up_date', label: 'Call back', render: (i) => (i.follow_up_date ? date(i.follow_up_date) : 'None') },
   ]} /><//>`;
 }
 
@@ -220,7 +220,7 @@ function AddPerson({ sheetId, onClose, onAdded }) {
     <div class="fr-form">
       <${SearchInput} value=${text} onInput=${setText} placeholder="Search donors by name, email or phone" autofocus />
       ${q.length >= 2 && (found.loading && !found.data ? html`<${Skeleton} lines=${3} />` : found.data && found.data.items.length === 0 ? html`<p class="fr-muted">No donor matches.</p>`
-        : found.data && html`<${List}>${found.data.items.map((d) => html`<${ListRow} key=${d.id} title=${d.name} subtitle=${`${money(d.total_cents)} given${d.do_not_contact ? ' · do not contact' : ''}`}
+        : found.data && html`<${List}>${found.data.items.map((d) => html`<${ListRow} key=${d.id} title=${d.name} subtitle=${`${money(d.total_cents)} given${d.do_not_contact ? ', do not contact' : ''}`}
             trailing=${!d.do_not_contact && html`<${Button} size="sm" icon="plus" onClick=${() => add({ donor_id: d.id })}>Add<//>`} />`)}<//>`)}
       <h3 class="hq-section__title">Someone who has not given yet</h3>
       <div class="fr-form__row">

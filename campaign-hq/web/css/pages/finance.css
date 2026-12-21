@@ -33,7 +33,23 @@
 .fin-stats > * { min-width: 0; }
 @media (min-width: 900px) { .fin-stats__key { grid-column: span 2; } }
 .fin-stats--5 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
-@media (min-width: 1180px) { .fin-stats--5 { grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); } .fin-stats--5 .fin-stats__key { grid-column: auto; } }
+/* Wide: the key card down the left, the four others two by two beside it. */
+@media (min-width: 1100px) {
+  .fin-stats--5 { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); }
+  .fin-stats--5 .fin-stats__key { grid-column: auto; grid-row: span 2; }
+}
+@media (max-width: 639px) {
+  .fin-stats--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .fin-stats--5 .fin-stats__key { grid-column: span 2; }
+  .fin-stats--5 .hq-stat__top > .hq-tile { display: none; }
+}
+/* The big number sizes itself to its card, so it never breaks over two lines. */
+.fin-fit { container-type: inline-size; }
+.fin-fit .hq-stat__value { white-space: nowrap; font-size: clamp(1.75rem, 14cqi, 4.25rem); }
+
+/* Tables inside flush cards: the first and last columns line up with the card title instead of hugging the edge. */
+.fin-page .hq-card--flush .hq-table th:first-child, .fin-page .hq-card--flush .hq-table td:first-child { padding-left: var(--s-5); }
+.fin-page .hq-card--flush .hq-table th:last-child, .fin-page .hq-card--flush .hq-table td:last-child { padding-right: var(--s-5); }
 .fin-stats--3 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 
 /* Toolbars */
@@ -147,4 +163,26 @@
 @media (max-width: 640px) {
   .fin-alert { grid-template-columns: auto minmax(0, 1fr); }
   .fin-alert__act { grid-column: 2; justify-content: flex-start; }
+}
+
+/* Cards whose header carries a control: below this width the control drops under the title instead of squeezing it. */
+@media (max-width: 1500px) {
+  .fin-wrap-card > .hq-card__head { flex-wrap: wrap; }
+  .fin-wrap-card > .hq-card__head > .hq-card__titles { flex: 1 1 260px; }
+  .fin-wrap-card > .hq-card__head > .hq-card__action { max-width: 100%; overflow-x: auto; }
+}
+
+/* Budget grid: the inputs take the column's width instead of setting it (an input's default width pushed the last
+   month and the total off the right edge). */
+.fin-grid td { min-width: 118px; }
+.fin-grid .fin-cell__input { width: 100%; min-width: 0; }
+.fin-grid .fin-cell__input input { width: 0; flex: 1 1 auto; min-width: 0; }
+.fin-grid__cat { min-width: 160px; }
+.fin-fit .hq-stat__sub { flex-basis: 100%; }
+
+/* Phones: a banner's button goes under its words instead of squeezing them into a narrow column. */
+@media (max-width: 639px) {
+  .fin-page .hq-banner { flex-wrap: wrap; }
+  .fin-page .hq-banner__text { flex: 1 1 calc(100% - 40px); }
+  .fin-page .hq-banner__action { margin-left: 32px; }
 }

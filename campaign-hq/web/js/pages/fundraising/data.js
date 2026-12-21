@@ -94,7 +94,7 @@ export default function ActBlueData() {
           ${canEdit && html`<${UploadBox} onFile=${setPick} />`}
           <${History} onOpen=${setOpenImport} phone=${phone} />
           <${DataCheck} />
-          <${Deliveries} canEdit=${canEdit} configured=${s.webhook.configured} />
+          <${Deliveries} canEdit=${canEdit} configured=${s.webhook.configured} sampleData=${session.sampleData} />
         ` : html`<${EmptyState} icon="circle-alert" title="We could not load the ActBlue data">
             <p>Please check your connection, then try again.</p>
             <${Button} onClick=${() => status.reload()}>Try again<//>
@@ -117,19 +117,20 @@ function Overview({ s }) {
         gifts arrive by themselves. Both are below.</p>
     <//>`;
   }
+  // [name, count, how it reads in the sentence], biggest first.
   const sources = [
-    t.from_webhook && `${num(t.from_webhook)} by webhook`,
-    t.from_api && `${num(t.from_api)} by the sync`,
-    t.from_upload && `${num(t.from_upload)} from files`,
-    t.from_sample && `${num(t.from_sample)} sample`,
-  ].filter(Boolean);
+    ['Webhooks', t.from_webhook || 0, 'by webhook'],
+    ['ActBlue sync', t.from_api || 0, 'by the sync'],
+    ['Files', t.from_upload || 0, 'from files'],
+    ['Sample data', t.from_sample || 0, 'made up for trying the app'],
+  ].filter((x) => x[1] > 0).sort((x, y) => y[1] - x[1]);
   return html`<${Grid} min=${220} cols=${3}>
     <${Stat} filled size="lg" tone="mint" icon="hand-coins" label="Gifts copied from ActBlue" value=${num(gifts)}
       sub=${`From ${plural(t.donors, 'donor')}. The newest arrived ${relTime(t.last_gift_at)}.`} style=${{ gridColumn: '1 / -1' }} />
     <${Stat} icon="piggy-bank" label="Raised, after refunds" value=${money(t.net_cents)} sub=${t.first_gift_at ? `Since ${date(t.first_gift_at)}` : ''} />
     <${Stat} icon="users" label="Donors" value=${num(t.donors)} href="/fundraising/donors" sub="Open the donor list" />
-    <${Stat} icon="git-branch" label="How they arrived" value=${sources.length ? sources[0] : 'Not yet'}
-      sub=${sources.slice(1).join(', ') || ' '} />
+    <${Stat} icon="git-branch" label="How they arrived" value=${sources.length ? sources[0][0] : 'Not yet'}
+      sub=${sources.map((x) => `${num(x[1])} ${x[2]}`).join(', ') || ' '} />
   <//>`;
 }
 
@@ -308,7 +309,7 @@ function SampleTable({ rows, cancel }) {
     { key: 'paid_at', label: 'Date', render: (r) => (r.ok ? dateTime(r.paid_at) : html`<span class="ab-muted">Row ${r.line}</span>`) },
     { key: 'name', label: 'Donor', render: (r) => (r.ok ? (r.name || html`<span class="ab-muted">Hidden</span>`) : html`<span class="ab-skip">${r.reason}</span>`) },
     { key: 'amount_cents', label: 'Amount', num: true, render: (r) => (r.ok ? moneyExact(r.amount_cents) : '') },
-    { key: 'refcode', label: 'Ref code', render: (r) => (r.ok ? (r.refcode || html`<span class="ab-muted">None</span>`) : '') },
+    { key: 'refcode', label: 'Link tag', render: (r) => (r.ok ? (r.refcode || html`<span class="ab-muted">None</span>`) : '') },
     { key: 'kind', label: '', align: 'right', render: (r) => (r.ok ? html`${r.recurring ? html`<${Badge}>Monthly<//>` : ''}${r.refunded ? html`<${Badge} tone="warn">Refunded<//>` : ''}` : '') },
   ];
   return html`<${Table} dense rowKey="line" rows=${rows} columns=${cols} />`;
@@ -442,12 +443,12 @@ function DataCheck() {
   return html`<${Section} title="Data check" subtitle="Things worth a look. Nothing here changes on its own.">
     ${!d ? html`<${Grid} min=${260}><${Skeleton} h=${140} /><${Skeleton} h=${140} /><${Skeleton} h=${140} /><//>` : html`
       <${Grid} min=${260} cols=${3}>
-        <${Card} icon="tag" title="Gifts without a ref code" subtitle="Without one, nobody can tell which post, email or text brought them in.">
+        <${Card} icon="tag" title="Gifts without a link tag" subtitle="Without one, nobody can tell which post, email or text brought them in.">
           <div class="ab-big">${num(d.no_refcode.count)}</div>
           <p class="ab-muted">${money(d.no_refcode.cents)} in all, ${plural(d.no_refcode.month_count, 'gift')} this month.</p>
           ${d.no_refcode_forms.length > 0 && d.no_refcode.count > 0 && html`<p class="ab-small">Most came through ${d.no_refcode_forms[0].form_name
-            ? html`the form <strong>${d.no_refcode_forms[0].form_name}</strong>` : 'forms with no name'}. Share links from Ref codes so new gifts carry one.</p>`}
-          <${Button} size="sm" variant="ghost" href="/fundraising/refcodes" iconRight="chevron-right">Ref codes<//>
+            ? html`the form <strong>${d.no_refcode_forms[0].form_name}</strong>` : 'forms with no name'}. Share links from Link tags so new gifts carry one.</p>`}
+          <${Button} size="sm" variant="ghost" href="/fundraising/refcodes" iconRight="chevron-right">Link tags<//>
         <//>
         <${Card} icon="repeat" title="Refunds this month" subtitle=${`Since ${date(d.month_start)}`}>
           <div class="ab-big">${num(d.refunds_month.count)}</div>
@@ -480,7 +481,7 @@ function DataCheck() {
 const RESULT = { new: ['good', 'New gift'], updated: ['info', 'Updated'], unchanged: ['slate', 'Already here'], skipped: ['warn', 'Skipped'] };
 const KIND = { contribution: 'Gift', refund: 'Refund', cancellation: 'Cancelled monthly gift', unknown: 'Unknown' };
 
-function Deliveries({ canEdit, configured }) {
+function Deliveries({ canEdit, configured, sampleData }) {
   const d = useApi('/api/actblue/webhooks', { params: { limit: 10 }, live: ['actblue.webhook.*'] });
   const items = (d.data && d.data.items) || [];
   const [busy, setBusy] = useState(null);
@@ -494,7 +495,10 @@ function Deliveries({ canEdit, configured }) {
     } catch { /* toast */ }
     setBusy(null);
   };
-  return html`<${Section} title="Latest webhook deliveries" subtitle="The newest notifications ActBlue sent us.">
+  const sub = configured ? 'The newest notifications ActBlue sent us.'
+    : sampleData ? 'Made-up deliveries from the sample data. Real ones show here once webhooks are switched on.'
+    : 'Webhooks are off now. These are the last ones ActBlue sent before that.';
+  return html`<${Section} title="Latest webhook deliveries" subtitle=${sub}>
     <${Card} flush>
       ${d.loading && !d.data ? html`<div class="ab-pad"><${Skeleton} lines=${4} /></div>`
         : !items.length ? html`<${EmptyState} icon="zap" title="No deliveries yet">Once ActBlue switches the webhook on, each gift shows up here within seconds.<//>`

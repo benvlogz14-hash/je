@@ -148,7 +148,8 @@ async fn overview(State(state): State<AppState>, AuthUser(user): AuthUser) -> Re
                 "reserve_cents": s.reserve_cents,
                 "free_to_spend_cents": cash.total_cents - s.reserve_cents - common::debts_open(c)?,
                 "burn_90d_cents": burn90,
-                "weekly_burn_cents": (burn90 as f64 / 90.0 * 7.0).round() as i64,
+                // The same 30-day pace as weeks_left and the Forecast page, so the numbers agree.
+                "weekly_burn_cents": (sum.burn_30d_cents as f64 / 30.0 * 7.0).round() as i64,
                 "weeks_left": calc::weeks_left(cash.total_cents, sum.burn_30d_cents),
                 "month": month,
                 "month_from": ds(mf),
