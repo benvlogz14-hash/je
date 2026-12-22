@@ -51,6 +51,7 @@ async function session(browser, role, width) {
     fail(`[${role} ${width}] request failed: ${r.url()} ${f ? f.errorText : ''}`);
   });
   page.on('response', (res) => {
+    if (res.status() === 404 && new URL(res.url()).pathname === '/api/schedule/calls/now') return; // call time belongs to Schedule, which this dev server does not run
     if (res.status() >= 400 && !allowed.some((re) => re.test(res.url()))) fail(`[${role} ${width}] ${res.status()} from ${res.url()}`);
   });
   if (role) {
