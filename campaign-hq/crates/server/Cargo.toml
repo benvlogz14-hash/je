@@ -15,6 +15,7 @@ path = "src/lib.rs"
 [dependencies]
 hq-core.workspace = true
 hq-team.workspace = true
+hq-field.workspace = true
 hq-actblue.workspace = true
 hq-fundraising.workspace = true
 hq-imports.workspace = true

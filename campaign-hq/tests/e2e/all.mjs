@@ -78,6 +78,8 @@ const MODULE_SCRIPTS = [
   // connector may read a page this script serves on 127.0.0.1, with Playwright's Chromium, headless.
   { script: 'imports', bin: 'campaign-hq', args: ['--dev', '--demo'],
     env: { HQ_SIGNIN_ALLOW_LOCAL: '1', HQ_SIGNIN_HEADLESS: '1', HQ_BROWSER_PATH: process.env.HQ_BROWSER_PATH || chromium.executablePath() } },
+  // Field (voter file, walk lists, door knocking) on the full server with the sample campaign.
+  { script: 'field', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
 ];
@@ -85,7 +87,7 @@ const MODULE_SCRIPTS = [
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];
 const WIDTHS = QUICK ? [1440] : [1440, 390];
 // Signed-out pages are checked by team.mjs; the crawl is about signed-in people.
-const SKIP_ROUTES = new Set(['/login', '/setup', '/invite/:token']);
+const SKIP_ROUTES = new Set(['/login', '/setup', '/invite/:token', '/walk/:token']);
 const NOT_OPEN = /This page is not open to you/;
 
 const results = []; // { part, ok, note }
@@ -188,6 +190,9 @@ async function idsFor(page) {
   const flows = await get('/api/flows');
   const bcs = await get('/api/broadcasts');
   const contact = first(convs, 'contact_id', 'id') || first(contacts, 'id');
+  const walk = await get('/api/field/lists');
+  const voters = await get('/api/field/voters');
+  const walkId = walk && walk.lists && walk.lists[0] && walk.lists[0].id;
   return {
     '/fundraising/donors/:id': first(donors, 'id'),
     '/fundraising/calltime/:id': first(sheets, 'id'),
@@ -196,6 +201,9 @@ async function idsFor(page) {
     '/automations/flows/:id': first(flows, 'id'),
     '/automations/broadcasts/:id': first(bcs, 'id'),
     '/settings/connections/:id': 'actblue',
+    '/field/lists/:id': walkId,
+    '/field/canvass/:id': walkId,
+    '/field/voters/:id': voters && voters.voters && voters.voters[0] && voters.voters[0].id,
   };
 }
 

@@ -152,7 +152,7 @@ function fromBootstrap(b) {
   };
 }
 
-const PUBLIC = /^\/(login|setup|invite)(\/|$)/;
+const PUBLIC = /^\/(login|setup|invite|walk)(\/|$)/;
 let liveHooked = false;
 let refreshTimer = null;
 

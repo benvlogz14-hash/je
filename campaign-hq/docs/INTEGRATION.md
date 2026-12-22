@@ -283,3 +283,21 @@ samples run at the end of `seed_demo`. Pages: `web/js/pages/mail/` (tab **Email*
 - `hq_mail::facts_for(state, user, n)` gives a person's own unread / needs-reply email for their brief; the brief's
   AI feature is `morning_brief` (Fast tier). Live topics: `mail.inbox.changed`, `mail.shared.changed`, `brief.changed`.
 - To-dos from email carry `ref_type email`; schedule items are pushed with key `email:<thread>`.
+
+## Field: voter file, walk lists and door knocking (2026-12-22)
+
+Module `hq-field` (`crates/field`), wired in `crates/server/src/lib.rs` after imports; its sample is added at the end
+of `seed_demo` (after the sample people, so lists can be given to them; after the imports sample, which clears sample
+`imp_events`). Pages in `web/js/pages/field/`, area **Field** in `registry.js`, the public `/walk/:token` page.
+
+- Tables `fld_*` (migration `field_001_voters`). Uploads go to `<data>/field/uploads` through `POST /api/field/files`
+  (raw body with `X-File-Name`, up to 4 GB, not the 25 MB files store). The import is the `field.import` job (batches
+  of 5,000 rows per transaction, progress on `jobs.progress`).
+- Knocks are written to `fld_knocks` and to `imp_events` (batch `field`, kind `door`, `row_key field|<client id>|<voter>`),
+  so the imports timeline and Field card count them; `timeline.rs` labels them "From door knocking in Campaign HQ".
+- Follow-ups make to-dos (`ref_type 'field_voter'`). Events: `field.knock.new`, `field.voters.changed`,
+  `field.lists.changed`, plus `imports.events.changed`.
+- Permissions: owner, admin and staff manage everything; anyone else who isn't a viewer walks only lists given to them;
+  viewers get dashboard totals with names left out; the CSV needs `export_data`. Share links store only a hash of the
+  token (`fld_shares`), expire in 1 to 30 days and can be turned off.
+- Guesses to check: the Colorado EX-003 / EX-002 column names (`CO_VOTER_HEADERS`, `CO_HISTORY_HEADERS`).

@@ -14,6 +14,7 @@ hq-core = { path = "crates/core" }
 hq-devkit = { path = "crates/devkit" }
 hq-demo = { path = "crates/demo" }
 hq-team = { path = "crates/team" }
+hq-field = { path = "crates/field" }
 hq-actblue = { path = "crates/actblue" }
 hq-fundraising = { path = "crates/fundraising" }
 hq-imports = { path = "crates/imports" }

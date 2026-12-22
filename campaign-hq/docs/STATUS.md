@@ -84,6 +84,39 @@ is sent, and nothing here writes to VAN, NGP or any other tool. Code: `crates/im
 - Tests: 16 in `crates/imports` (a real headless Chromium for sign-in, a stand-in VAN), one in `crates/server`
   (the sample campaign), and `tests/e2e/imports.mjs` (run by `all.mjs`).
 
+## Field: door knocking from your own voter file (2026-12-22)
+
+For campaigns that can't pay for VAN. Colorado sells its statewide voter list (EX-003) and Master Voter History
+(EX-002) for about $50 each; import them here and run door knocking from Campaign HQ. Code: `crates/field`,
+`web/js/pages/field/`, sidebar **Field**.
+
+- **Voter file** (`/field/voters`): drop the state's file (streamed to disk, any size); a Colorado layout and a generic
+  layout for any state are guessed from the column names and shown on a mapping screen with examples. The Colorado
+  column names are **guesses** from the state's public descriptions (`voterfile.rs`); a wrong one is one column to
+  pick by hand, and the choice is remembered. A plain note on how a voter file may be used (election purposes only,
+  never commercial) is ticked once. A newer copy updates each voter by voter ID, keeps what changed, and marks voters
+  no longer on it (only in the counties or ZIP codes the file covers; never deleted). Vote history joins by voter ID.
+  Voters are matched to donors and inbox contacts by the imports matching, so a voter's page shows their gifts and a
+  donor's timeline shows their door knocks ("From door knocking in Campaign HQ").
+- **Target lists** (`/field/universe`): party, voted in N of the last M elections, age, town, ZIP, precinct, district,
+  streets, never knocked / not home last time / talked before, with a live count of voters and doors and the choice
+  in plain words. **Cut into walk lists** of about N doors (50 by default): streets kept together, odd numbers up one
+  side and even back down, everyone at one address is one door. No map service is used.
+- **Walk lists** (`/field/lists`): give one to someone on the team with a due date (they get a note); a staff-editable
+  door script; share links for volunteers without an account (signed, expiring, only that list, first names with a
+  last initial, can be turned off).
+- **On the phone** (`/field/canvass/:id`, `/field/mine`, `/walk/:token`): the list in walking order, tap a door, its
+  voters, what happened (Not home, Talked, Refused, Moved, Inaccessible, Come back later), support 1 to 5, issues,
+  notes, follow-ups (volunteer, yard sign, donate become to-dos), Next door. Works with no signal: results wait on
+  the phone ("3 waiting to sync") and send when back online; the server saves each one once.
+- **Dashboard** (`/field`): doors knocked, contact rate, people talked to, support, doors by day, progress per list
+  and per volunteer, a CSV of results (formula-safe, owner and admin). Viewers see the numbers only, never names.
+- Sample campaign: about 2,000 made-up voters in four made-up Colorado-style towns, four elections, three walk lists
+  and about 150 doors knocked over two weeks by three sample volunteers; some knocked voters are sample donors.
+- Tests: 6 in `crates/field/tests` (a 200,000-row import: about 10 s, a target count over it about 0.1 s; re-import
+  updates and removals; walking order; offline results sent twice saved once; who sees what; share links), unit tests,
+  one in `crates/server` (the sample, nothing about a real candidate), and `tests/e2e/field.mjs` (run by `all.mjs`).
+
 ## How it was tested
 
 | Part | How |

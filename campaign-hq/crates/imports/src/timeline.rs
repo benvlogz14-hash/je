@@ -128,7 +128,8 @@ pub fn build(c: &Connection, donor: Option<String>, contact: Option<String>, per
     // Imported lines for every imported person tied to this donor or contact (or the person asked for).
     let events = db::rows(
         c,
-        "SELECT e.id, e.kind, e.at, e.result, e.direction, e.amount_cents, e.by_name, e.detail, b.tool, b.source, b.filename, b.created_at AS batch_at
+        "SELECT e.id, e.kind, e.at, e.result, e.direction, e.amount_cents, e.by_name, e.detail, b.tool, b.source, b.filename, b.created_at AS batch_at,
+                e.batch_id
          FROM imp_events e JOIN imp_people pp ON pp.id = e.person_id LEFT JOIN imp_batches b ON b.id = e.batch_id
          WHERE (?1 != '' AND pp.donor_id = ?1) OR (?2 != '' AND pp.contact_id = ?2) OR (?3 != '' AND pp.id = ?3)
          ORDER BY e.at DESC LIMIT 500",
@@ -159,7 +160,12 @@ pub fn build(c: &Connection, donor: Option<String>, contact: Option<String>, per
         out.push(json!({
             "at": e["at"], "kind": kind, "icon": icon, "tone": tone, "title": title,
             "body": (!body.is_empty()).then(|| body.join(". ")),
-            "source": format!("From {}, {}", source_label(tool, src), short_date(e["batch_at"].as_str().unwrap_or(""))),
+            // Field results knocked in Campaign HQ itself (the Field module) carry the batch id "field".
+            "source": if e["batch_id"].as_str() == Some("field") {
+                format!("From door knocking in Campaign HQ, {}", short_date(e["at"].as_str().unwrap_or("")))
+            } else {
+                format!("From {}, {}", source_label(tool, src), short_date(e["batch_at"].as_str().unwrap_or("")))
+            },
         }));
     }
 

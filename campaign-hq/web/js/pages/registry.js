@@ -37,6 +37,23 @@ export const AREAS = [
     ],
   },
   {
+    // Field: the voter file, target lists, walk lists and door knocking on phones. Viewers see the dashboard's totals.
+    id: 'field', label: 'Field', short: 'Field', href: '/field', tone: 'sand', icon: 'door-open',
+    tabs: [
+      tab('dashboard', 'Dashboard', '/field', P('field', 'dashboard'), null, { simple: true }),
+      tab('mine', 'My lists', '/field/mine', P('field', 'mine'), 'use_team', {
+        details: [{ path: '/field/canvass/:id', file: P('field', 'canvass'), full: true }],
+      }),
+      tab('lists', 'Walk lists', '/field/lists', P('field', 'lists'), 'edit_fundraising', {
+        details: [{ path: '/field/lists/:id', file: P('field', 'list') }],
+      }),
+      tab('universe', 'Target lists', '/field/universe', P('field', 'universe'), 'edit_fundraising'),
+      tab('voters', 'Voter file', '/field/voters', P('field', 'voters'), 'edit_fundraising', {
+        details: [{ path: '/field/voters/:id', file: P('field', 'voter') }],
+      }),
+    ],
+  },
+  {
     id: 'finance', label: 'Finance', short: 'Finance', href: '/finance', tone: 'sage', icon: 'landmark',
     tabs: [
       tab('overview', 'Overview', '/finance', P('finance', 'overview'), 'view_money'),
@@ -119,6 +136,8 @@ export const STANDALONE = [
   { id: 'invite', path: '/invite/:token', file: P('auth', 'invite'), perm: null, public: true },
   { id: 'welcome', path: '/welcome', file: P('welcome', 'welcome'), perm: null, public: false },
   { id: 'simulator', path: '/simulator', file: P('simulator', 'simulator'), perm: null, public: false },
+  // A share link for an outside volunteer: one walk list, no account (the token is the key).
+  { id: 'walk', path: '/walk/:token', file: P('field', 'walk'), perm: null, public: true },
 ];
 
 /** The connection cards on Settings, Connections. */
