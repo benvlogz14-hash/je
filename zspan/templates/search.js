@@ -7,8 +7,9 @@ const SIDE_BRIEFS = 6; // live updates in the side column (js/ticker.js keeps th
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') : s; };
 const list = (x) => (Array.isArray(x) ? x : []);
 const { plain } = require('../lib/rich');
+const parts = require('../lib/parts');
 // The words of a story body or a live update: paragraphs, subheads, quotes and list items.
-const words = (body) => list(typeof body === 'string' ? [body] : body).map((p) => (typeof p === 'string' ? plain(p) : p && [p.p, p.h, p.quote, p.text, ...list(p.list)].filter((x) => typeof x === 'string').map(plain).join(' '))).filter(Boolean).join(' ');
+const words = (body) => list(typeof body === 'string' ? [body] : body).map((p) => (typeof p === 'string' ? plain(p) : p && [...parts.words(p), p.p, p.h, p.quote, p.text, ...list(p.list)].filter((x) => typeof x === 'string').map(plain).join(' '))).filter(Boolean).join(' ');
 
 module.exports = function (site, layout) {
   const es = i18n.current() === 'es';

@@ -116,7 +116,23 @@ window.zsIO = (function () {
     var data = await new Promise(function (done) { var r = new FileReader(); r.onload = function () { done(String(r.result)); }; r.readAsDataURL(blob); });
     return { path: 'assets/uploads/' + base.slice(0, 50) + '-' + Date.now().toString(36) + '.' + ext, base64: data.split(',')[1], url: data };
   }
+  // Any other file for the site: sounds and documents, as they are. Pages and programs are never taken.
+  async function file(f, sound) {
+    var ext = (/\.(\w+)$/.exec(f.name) || [])[1] || ''; ext = ext.toLowerCase();
+    if (sound ? !/^(mp3|m4a|aac|wav|ogg|oga|opus)$/.test(ext) : !/^(pdf|docx?|xlsx?|pptx?|csv|txt|zip|epub|mp3|m4a|wav|jpe?g|png|webp)$/.test(ext)) throw fail(sound ? 'That is not a sound the site can play. Use an MP3 or M4A.' : 'The site does not take that kind of file. PDF, Word, Excel, PowerPoint, CSV, text and ZIP are fine.', 'type');
+    if (f.size > 25e6) throw fail('That file is ' + Math.round(f.size / 1e6) + ' MB. The most is 25 MB.', 'type');
+    var data = await new Promise(function (done) { var r = new FileReader(); r.onload = function () { done(String(r.result)); }; r.readAsDataURL(f); });
+    return { path: 'assets/uploads/' + (slug(f.name.replace(/\.\w+$/, '')) || 'file').slice(0, 50) + '-' + Date.now().toString(36) + '.' + ext, base64: data.split(',')[1], url: data, size: f.size > 1e6 ? (f.size / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1e3)) + ' KB' };
+  }
+  // Pictures uploaded before, newest first: [{ path: '/assets/uploads/…', url }]
+  async function library() {
+    await start(); var l;
+    if (cfg.local) l = (await local('getMedia', { mediaFolder: 'assets/uploads' }).catch(function () { return []; })).map(function (x) { return { path: '/' + x.path, url: 'data:image/' + (/\.(\w+)$/.exec(x.path) || [0, 'webp'])[1].replace('jpg', 'jpeg') + ';base64,' + x.content }; });
+    else l = (await gh('/contents/assets/uploads?ref=' + encodeURIComponent(cfg.branch)).catch(function (e) { if (e.code === 'missing') return []; throw e; })).map(function (x) { return { path: '/' + x.path, url: '/' + x.path, raw: x.download_url }; });
+    var when = function (x) { var m = /-([a-z0-9]{8,9})\.\w+$/.exec(x.path) || [], d = /\/(\d{8})-(\d{6})-/.exec(x.path); return d ? Date.parse(d[1].replace(/(....)(..)(..)/, '$1-$2-$3')) : m[1] ? parseInt(m[1], 36) : 0; };
+    return l.filter(function (x) { return /\.(jpe?g|png|webp|gif|avif)$/i.test(x.path); }).sort(function (a, b) { return when(b) - when(a); });
+  }
   function slug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, ''); }
 
-  return { start: start, read: read, readJson: readJson, names: names, save: save, picture: picture, slug: slug, isLocal: function () { return !!(cfg && cfg.local); }, who: function () { return user().name || user().login || ''; } };
+  return { start: start, read: read, readJson: readJson, names: names, save: save, picture: picture, file: file, library: library, slug: slug, isLocal: function () { return !!(cfg && cfg.local); }, who: function () { return user().name || user().login || ''; }, id: function () { return String(user().login || user().name || '').toLowerCase(); } };
 })();

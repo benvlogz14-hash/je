@@ -514,7 +514,7 @@
     if (!m && boxes && /^#\/collections\//.test(hash)) { boxes = false; history.replaceState(null, '', '/admin/' + hash); }
     if (SETTINGS.test(hash)) { location.replace('/admin/access/'); return; }
     bar.innerHTML = !signedIn ? '' : m ? (m[1] ? '<a href="/admin/write/?story=' + m[1] + '">\u2039 Write on the page</a>' : '')
-      : /\/(entries\/|new)/.test(hash) ? '' : '<a href="/admin/access/">Website access</a><a href="/vault/?lock=1">Lock</a>';
+      : /\/(entries\/|new)/.test(hash) ? '' : '<a href="/admin/desk/">The desk</a><a href="/admin/access/">Website access</a><a href="/vault/?lock=1">Lock</a>';
     if (signedIn) try { var back = sessionStorage.getItem('zs-return'); if (back) { sessionStorage.removeItem('zs-return'); if (back.indexOf(location.origin + '/admin/') === 0) location.assign(back); } } catch (e) { /* fine */ }
   }
   window.addEventListener('hashchange', links);

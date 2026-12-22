@@ -91,5 +91,23 @@
       "One thing explained properly.",
       "Nothing else. Unsubscribe with one click."
     ]
+  },
+  "support": {
+    "on": false,
+    "title": "",
+    "text": "",
+    "funders": "",
+    "button": "",
+    "href": "",
+    "where": [
+      "stories",
+      "about"
+    ],
+    "es": {
+      "title": "",
+      "text": "",
+      "funders": "",
+      "button": ""
+    }
   }
 }

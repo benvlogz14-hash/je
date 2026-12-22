@@ -150,6 +150,12 @@ collections:
         widget: text
         hint: One or two sentences under the headline. What happened, and why it matters to the people reading.
       # Sizes picked in the live editor; listed so saving here keeps them.
+      # Set on the page itself: layout, template, search engines, approval
+      - { name: layout, widget: hidden, required: false }
+      - { name: template, widget: hidden, required: false }
+      - { name: review, widget: hidden, required: false }
+      - { name: seoTitle, widget: hidden, required: false }
+      - { name: seoDescription, widget: hidden, required: false }
       - { label: Headline size, name: titleSize, widget: hidden, required: false }
       - { label: Summary size, name: dekSize, widget: hidden, required: false }
       - label: Section
@@ -235,6 +241,7 @@ collections:
             summary: '{{fields.text}}'
             fields:
               - { label: Subhead, name: text, widget: string, hint: "A short heading inside the story, like: What happens next" }
+              - { name: level, widget: hidden, required: false }
               - { label: Text size, name: size, widget: select, required: false, options: *sizes, hint: Stories only. Easier on the page itself. }
           - label: Quote
             name: quote
@@ -255,6 +262,7 @@ collections:
                 label_singular: point
                 collapsed: false
                 field: { label: Point, name: item, widget: string }
+              - { name: numbered, widget: hidden, required: false }
               - { label: Text size, name: size, widget: select, required: false, options: *sizes, hint: Stories only. Easier on the page itself. }
           - label: Picture
             name: image
@@ -304,6 +312,25 @@ collections:
                 hint: A public post on TikTok, Instagram, X, Threads, Bluesky, Facebook or Reddit. It shows as a card that opens the post; nothing loads from that site.
               - { label: Caption, name: caption, widget: string, required: false, hint: Who posted it and why it matters. }
 
+          # The bigger parts. They are made and changed on the page itself (the live editor); here they can be moved and removed.
+          - { name: table, label: Table, widget: object, summary: 'Table', fields: [{ label: Caption, name: caption, widget: string, required: false }, { name: rows, widget: hidden, required: false }, { name: head, widget: hidden, required: false }] }
+          - { name: code, label: Code, widget: object, summary: 'Code', fields: [{ label: Code, name: text, widget: text, required: false }] }
+          - { name: pre, label: Preformatted, widget: object, summary: 'Preformatted', fields: [{ label: Text, name: text, widget: text, required: false }] }
+          - { name: verse, label: Poetry, widget: object, summary: 'Poetry', fields: [{ label: Lines, name: text, widget: text, required: false }] }
+          - { name: math, label: Math, widget: object, summary: 'Math', fields: [{ label: Formula, name: text, widget: string, required: false }, { label: Caption, name: caption, widget: string, required: false }] }
+          - { name: pullquote, label: Pullquote, widget: object, summary: 'Pullquote', fields: [{ label: Line, name: text, widget: text, required: false }, { label: Who said it, name: by, widget: string, required: false }] }
+          - { name: cells, label: Boxes, widget: object, summary: 'Boxes', fields: [{ name: look, widget: hidden, required: false }, { name: back, widget: hidden, required: false }, { name: open, widget: hidden, required: false }, { name: items, widget: hidden, required: false }] }
+          - { name: gallery, label: Pictures, widget: object, summary: 'Pictures', fields: [{ label: Caption, name: caption, widget: string, required: false }, { name: look, widget: hidden, required: false }, { name: items, widget: hidden, required: false }] }
+          - { name: cover, label: Cover, widget: object, summary: 'Cover', fields: [{ label: Big words, name: title, widget: string, required: false }, { label: Smaller words, name: text, widget: text, required: false }, { name: src, widget: hidden, required: false }, { name: alt, widget: hidden, required: false }] }
+          - { name: mediatext, label: Picture and text, widget: object, summary: 'Picture and text', fields: [{ label: Title, name: title, widget: string, required: false }, { label: Words, name: text, widget: text, required: false }, { name: src, widget: hidden, required: false }, { name: alt, widget: hidden, required: false }, { name: side, widget: hidden, required: false }] }
+          - { name: audio, label: Audio, widget: object, summary: 'Audio', fields: [{ label: Caption, name: caption, widget: string, required: false }, { name: items, widget: hidden, required: false }] }
+          - { name: file, label: File, widget: object, summary: 'File', fields: [{ label: Name readers see, name: name, widget: string, required: false }, { name: src, widget: hidden, required: false }, { name: size, widget: hidden, required: false }] }
+          - { name: icon, label: Icon, widget: object, summary: 'Icon', fields: [{ label: Title, name: title, widget: string, required: false }, { label: Words, name: text, widget: text, required: false }, { name: name, widget: hidden, required: false }] }
+          - { name: buttons, label: Buttons, widget: object, summary: 'Buttons', fields: [{ name: items, widget: hidden, required: false }] }
+          - { name: separator, label: Separator, widget: object, summary: 'Separator', fields: [{ name: look, widget: hidden, required: false }] }
+          - { name: spacer, label: Spacer, widget: object, summary: 'Spacer', fields: [{ name: size, widget: hidden, required: false }] }
+          - { name: more, label: More, widget: object, summary: 'More', fields: [{ label: Words on the button, name: label, widget: string, required: false }] }
+          - { name: pagebreak, label: Page break, widget: object, summary: 'Page break', fields: [{ name: note, widget: hidden, required: false }] }
       - label: Open questions (What we don't know yet)
         name: unknowns
         widget: list
@@ -670,6 +697,52 @@ collections:
         default: false
 
   # ---------------------------------------------------------------- Site settings
+  - name: people
+    label: People
+    label_singular: person
+    description: Everyone who makes the site. A name in a story's byline links to their page by itself when it is written the same way here.
+    folder: content/people
+    format: json
+    extension: json
+    create: true
+    delete: true
+    identifier_field: name
+    slug: '{{slug}}'
+    summary: '{{name}} · {{role}}'
+    preview_path: 'people/{{slug}}/'
+    editor:
+      preview: false
+    fields:
+      - { label: Name, name: name, widget: string, hint: Written exactly as in their bylines. }
+      - { label: Job title, name: role, widget: string, required: false, hint: "Like: Climate reporter" }
+      - { label: Headshot, name: photo, widget: image, required: false, choose_url: false, hint: A square picture of their face works best. Leave empty for the Photo here block. }
+      - { label: About them, name: bio, widget: text, required: false, hint: 'Two or three sentences: what they cover and what they did before. The first ones also show at the end of their stories.' }
+      - label: Sections they cover
+        name: sections
+        widget: relation
+        multiple: true
+        required: false
+        collection: settings
+        file: site
+        value_field: 'sections.*.id'
+        display_fields: ['sections.*.name']
+        search_fields: ['sections.*.name']
+        options_length: 50
+      - { label: Based in, name: location, widget: string, required: false, hint: City and state only. Never a home address. }
+      - { label: Work email, name: email, widget: string, required: false, pattern: ['^[^@\s]+@[^@\s]+\.[^@\s]+$', 'That does not look like an email address.'], hint: Optional. Everyone can see it. }
+      - label: Links
+        name: links
+        widget: list
+        label_singular: link
+        required: false
+        collapsed: false
+        summary: '{{fields.label}}'
+        fields:
+          - { label: What it says, name: label, widget: string, hint: "Like: Instagram" }
+          - { label: Address, name: url, widget: string, pattern: ['^https?://\S+$', 'Paste the full address. It starts with https://'] }
+      - { label: No longer here, name: former, widget: boolean, required: false, default: false, hint: Keeps their page and stories and lists them under Formerly. }
+      - { label: This is a sample, name: sample, widget: boolean, required: false, default: false, hint: Says so on the page and keeps it out of search engines. Off for real people. }
+
   - name: settings
     label: Site settings
     label_singular: setting
@@ -841,3 +914,37 @@ collections:
                 collapsed: false
                 field: { label: Point, name: point, widget: string }
                 hint: A short list on the sign-up page. Keep at least one.
+          - { label: Every story needs a second person, name: needsApproval, widget: boolean, required: false, default: false, hint: 'On: a story only goes out after someone other than the person who sent it approves it. Turn it on once two people can sign in.' }
+          - label: Support box
+            name: support
+            widget: object
+            required: false
+            collapsed: true
+            hint: A box that asks readers to help pay for the news. It shows only when it is on and the button has a link.
+            fields:
+              - { label: Show the box, name: 'on', widget: boolean, required: false, default: false }
+              - { label: Headline, name: title, widget: string, required: false, hint: "Empty says: Support, and the site's name." }
+              - { label: What it says, name: text, widget: text, required: false, hint: 'Only what is true. For example: Our reporting is free to read. If you can, help pay for it.' }
+              - { label: Who pays for the news, name: funders, widget: text, required: false, hint: 'For example: Funded by donations from [names]. Fill in real names. A line that still has [square brackets] is not shown.' }
+              - { label: Words on the button, name: button, widget: string, required: false, hint: "Empty says: Donate" }
+              - { label: Where the button goes, name: href, widget: string, required: false, pattern: ['^(https?://\S+|/\S*)$', 'Paste the full address. It starts with https://'], hint: Your donation page. }
+              - label: Where the box shows
+                name: where
+                widget: select
+                multiple: true
+                required: false
+                default: [stories, about]
+                options:
+                  - { label: At the end of every story, value: stories }
+                  - { label: On the About page, value: about }
+              - label: The same words in Spanish
+                name: es
+                widget: object
+                required: false
+                collapsed: true
+                hint: For the Spanish edition. Anything left empty shows in English there.
+                fields:
+                  - { label: Headline, name: title, widget: string, required: false }
+                  - { label: What it says, name: text, widget: text, required: false }
+                  - { label: Who pays for the news, name: funders, widget: text, required: false }
+                  - { label: Words on the button, name: button, widget: string, required: false }

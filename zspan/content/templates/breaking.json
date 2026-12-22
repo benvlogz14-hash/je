@@ -1,0 +1,32 @@
+{
+  "title": "Breaking news",
+  "about": "Short, with what we know so far",
+  "order": 2,
+  "dek": "What happened, where and when.",
+  "keyPoints": [
+    "What we know.",
+    "What officials have said."
+  ],
+  "unknowns": [
+    "What we have not confirmed yet."
+  ],
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "What happened, in two sentences. Say who confirmed it."
+    },
+    {
+      "type": "paragraph",
+      "text": "What people nearby should do, if anything."
+    },
+    {
+      "type": "quote",
+      "text": "The most useful thing an official or witness said.",
+      "by": "Name, role"
+    },
+    {
+      "type": "paragraph",
+      "text": "The background, in one paragraph."
+    }
+  ]
+}

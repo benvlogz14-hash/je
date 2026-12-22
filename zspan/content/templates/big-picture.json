@@ -1,0 +1,33 @@
+{
+  "title": "Big picture",
+  "about": "A photo across the whole page",
+  "order": 3,
+  "layout": "wide",
+  "dek": "One line that goes with the picture.",
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "Open with a scene: where you are, who is there, what it looks like."
+    },
+    {
+      "type": "pullquote",
+      "text": "The line you want people to remember."
+    },
+    {
+      "type": "subhead",
+      "text": "First part"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tell it."
+    },
+    {
+      "type": "subhead",
+      "text": "Second part"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tell it."
+    }
+  ]
+}

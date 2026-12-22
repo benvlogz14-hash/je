@@ -1,0 +1,16 @@
+/* The desk: every story and where it stands */
+body { background: #fff; }
+.d-in { max-width: 1080px; margin: 0 auto; padding: 26px 20px 80px; }
+.d-in h1 { margin: 0; font: italic 900 clamp(38px, 6vw, 64px)/1 'Archivo', sans-serif; letter-spacing: -.04em; }
+.d-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.d-new { min-height: 48px; padding: 0 20px; font-size: 16px; }
+.d-in h2 { display: flex; align-items: baseline; gap: 10px; margin: 38px 0 0; padding-top: 12px; border-top: 4px solid var(--ink); font-size: 23px; font-weight: 900; }
+.d-in h2 span { min-width: 28px; padding: 3px 8px; background: var(--ink); color: #fff; font-size: 14px; text-align: center; }
+.d-in h2.is-hot { border-color: var(--lav); border-top-width: 10px; } .d-in h2.is-hot span { background: var(--lav); }
+.d-list { margin: 0; padding: 0; list-style: none; }
+.d-list a { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 20px; padding: 13px 6px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.d-list a:hover { background: var(--grey); } .d-list b { flex: 1 1 360px; font-size: 17.5px; font-weight: 800; line-height: 1.3; } .d-list span { font-size: 14px; color: var(--ink-2); }
+.d-none { margin: 12px 0 0; color: var(--ink-2); }
+.d-find { width: 100%; min-height: 46px; margin-top: 14px; padding: 0 14px; border: 2px solid var(--ink); font-size: 16px; }
+.d-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+@media (max-width: 600px) { .d-list b { flex-basis: 100%; } }

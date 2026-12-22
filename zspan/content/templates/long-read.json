@@ -1,0 +1,41 @@
+{
+  "title": "Long read",
+  "about": "One calm column, bigger text",
+  "order": 4,
+  "layout": "focus",
+  "dek": "The story in one sentence.",
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "Begin with one person and one moment."
+    },
+    {
+      "type": "paragraph",
+      "text": "Then say what the story is about."
+    },
+    {
+      "type": "separator",
+      "look": "squares"
+    },
+    {
+      "type": "subhead",
+      "text": "Part one"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tell it."
+    },
+    {
+      "type": "pullquote",
+      "text": "A line from the story."
+    },
+    {
+      "type": "subhead",
+      "text": "Part two"
+    },
+    {
+      "type": "paragraph",
+      "text": "Tell it."
+    }
+  ]
+}

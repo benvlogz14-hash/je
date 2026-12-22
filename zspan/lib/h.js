@@ -56,11 +56,20 @@ const inEnglish = (x) => !!(x && x.inEnglish);
 const lang = (x) => (inEnglish(x) ? ' lang="en"' : '');
 const enTag = (x) => (inEnglish(x) ? `<span class="en-tag">${esc(t('In English'))}</span>` : '');
 
+// Save: keeps a story in the reader's own list, in this browser (js/saved.js, the Saved page). `small`: just the ribbon, on cards.
+function saveButton(site, a, small) {
+  const es = i18n.current() === 'es';
+  const story = { id: (es ? 'es:' : '') + a.slug, title: a.title, section: a.section ? sectionName(site, a.section) : '', image: a.image || '', author: a.author || '', published: a.published || '', updated: a.updated || '', url: url.story(a), lang: es && !inEnglish(a) ? 'es' : 'en', site: site.name };
+  const icon = '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2.4" stroke-linejoin="miter" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>';
+  const label = small ? ` aria-label="${esc(t('Save: {title}', { title: a.title }))}"` : '';
+  return `<button type="button" class="${small ? 'sav-mini' : 'btn btn-ghost st-btn sav-btn'}" data-save="${esc(JSON.stringify(story))}" aria-pressed="false"${label}>${icon}${small ? '' : `<span data-save-label>${t('Save')}</span>`}</button>`;
+}
+
 // The one story card used across the site. variant: 'lead' | 'std' | 'row' | 'text'
 function storyCard(site, a, variant = 'std', opt = {}) {
   const pic = variant === 'text' ? '' : `<a class="card-art" href="${url.story(a)}" tabindex="-1" aria-hidden="true">${art(a, { ratio: opt.ratio || (variant === 'row' ? '4x3' : '16x9'), eager: variant === 'lead' })}</a>`;
   const H = variant === 'lead' ? 'h2' : 'h3';
-  return `<article class="card card-${variant}">${pic}<div class="card-body">${kicker(site, a.section)}<${H} class="card-title"><a href="${url.story(a)}"${lang(a)}>${esc(a.title)}</a></${H}>${(variant === 'lead' || opt.dek) && a.dek ? `<p class="card-dek"${lang(a)}>${esc(a.dek)}</p>` : ''}<p class="card-meta">${enTag(a)}${readTime(a)}${time(a.updated || a.published)}</p></div></article>`;
+  return `<article class="card card-${variant}">${pic}<div class="card-body">${kicker(site, a.section)}<${H} class="card-title"><a href="${url.story(a)}"${lang(a)}>${esc(a.title)}</a></${H}>${(variant === 'lead' || opt.dek) && a.dek ? `<p class="card-dek"${lang(a)}>${esc(a.dek)}</p>` : ''}<p class="card-meta">${enTag(a)}${readTime(a)}${time(a.updated || a.published)}${variant === 'text' ? '' : saveButton(site, a, true)}</p></div></article>`;
 }
 
 // Video card with a play badge and the length. variant: 'std' | 'short' (9:16)
@@ -78,4 +87,4 @@ function briefItem(site, b) {
 
 const sectionHead = (title, href, more = t('See all')) => `<header class="sec-head"><h2>${esc(title)}</h2>${href ? `<a class="more" href="${esc(href)}">${esc(more)} <span aria-hidden="true">→</span></a>` : ''}</header>`;
 
-module.exports = { esc, url, href, fmtDate, fmtTime, time, dur, readTime, num, art, sectionName, kicker, storyCard, videoCard, briefItem, sectionHead, t, n: i18n.n, inEnglish, lang, enTag, brand: i18n.brand };
+module.exports = { esc, url, href, fmtDate, fmtTime, time, dur, readTime, num, art, sectionName, kicker, saveButton, storyCard, videoCard, briefItem, sectionHead, t, n: i18n.n, inEnglish, lang, enTag, brand: i18n.brand };

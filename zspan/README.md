@@ -132,6 +132,52 @@ For whoever looks after the code: Decap CMS 3.19.0 (MIT licence). The settings a
 `admin/editor.js` and `admin/editor.css`. When a template starts reading a new field, add it to config.yml. To try the editor
 without signing in, run `node build.js --serve`, then `npx decap-server` in the site folder, and open http://localhost:4173/admin/.
 
+## Writing on the page: the live editor, the desk and approval
+
+**The desk** (`/admin/desk/`) lists every story by where it stands: waiting for approval, changes asked for, scheduled,
+drafts, on the site, plus the templates. Press a story and it opens looking like it does on the site; type on it.
+
+- **Blocks** (the + button, or type `/` on an empty line): text, tables, galleries, slideshows, before and after pictures,
+  audio, files, columns, tabs, accordions, buttons, page breaks and links from other sites. Click one or drag it onto the
+  page. Click a part on the page to change it on the right. **Patterns** are ready-made groups, **Media** is every picture
+  uploaded so far, **Outline** is the whole story in order (drag to move).
+- Paste a YouTube, X, TikTok, Spotify... link on an empty line and it becomes the video, post or song. Copy cells from Excel
+  or Google Sheets and paste them into a table's first box. YouTube, Vimeo, Spotify, SoundCloud and Dailymotion play on the
+  page once a reader presses play; the others show as a card that links to the post.
+- **Settings > Status:** publish now or at a set time, or **Send for approval**. The person who sent it can't approve it.
+  Someone else approves it or sends it back with a note. If somebody changes a scheduled story after it was approved, it
+  needs approval again. **Every story needs a second person** (Website access > site settings) makes approval compulsory;
+  leave it off until two people can sign in. Notes are kept in the story's file, so keep the repository private.
+- **Settings > Template:** the layout (Standard, Big picture, Focus) and what the story starts from. Edit a template, create a
+  new one, or make one from a story.
+- **Settings > Search engines and sharing:** the title and description Google shows, with previews.
+
+**Switch on scheduled stories (once):** in Netlify open the site > **Build & deploy** > **Build hooks** > **Add build hook**
+(name it `schedule`, branch `main`). Copy its address into an environment variable called `BUILD_HOOK`, then deploy. Every five
+minutes `netlify/functions/publish-due.mjs` looks whether a story's time has come and builds the site again, so a story can be
+up to about seven minutes late. Without it, a scheduled story goes out with the next save after its time.
+
+**An honest word about approval:** the editor and the build both hold back a story that is waiting. Someone with write access
+to the GitHub repository could still change a file on GitHub itself, so only give access to people you trust.
+
+**Website access** (`/admin/access/`): the header, footer, menus, wording, pages and site settings are behind a second lock with
+six passwords and two tries, then 24 hours shut for everyone. Its codes, `SITE_SALT` and `SITE_HASH`, come from step 7 of
+`tools/vault-setup.html` and go in Netlify like the first three. New codes end a 24-hour lock-out.
+
+For whoever looks after the code: `lib/parts.js` draws the bigger blocks for the site and the editor both, `css/25-parts.css`
+and `js/parts.js` style and move them, `admin/write/blocks.js` lists what can be added and the fields of each. A new block needs
+all four and a line in `admin/config.yml`. Templates are in `content/templates/`.
+
+## For readers: saving, citing, people, colours, support
+
+- **Save** on any story, sorted into groups on `/saved/`. It stays in that browser; there are no accounts.
+- **Cite this story** at the end of every story: APA, MLA, Chicago, Harvard and BibTeX, each with Copy.
+- **People** (`content/people/`, the People list in the editor): photo, bio, links and all their stories. A byline links to the
+  person when the name is written the same way. The two sample people are made up: delete them before launch.
+- **Colours:** Lavender, Sunny, Breeze, Coral and Fall, plus dark mode, under the moon in the header.
+- **Support box** (Website access > site settings): off until it is switched on and the button has a link. Any line that still
+  has `[names]` in square brackets stays hidden.
+
 ## The editor's lock (the vault)
 
 Three things stand between the internet and publishing on zspan:

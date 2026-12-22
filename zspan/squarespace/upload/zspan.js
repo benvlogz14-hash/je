@@ -41,6 +41,9 @@
 })();
 
 /* ---- theme.js ---- */
+// Colour themes: hovering (or pressing the down arrow on) the switch opens a small menu with Dark mode on top and the
+// colours under it. The colour is kept in localStorage ("zspan-color") and put on <html data-color>; css/00-base.css
+// has the colours themselves. On phones the same choices are at the end of the full menu.
 // Dark mode: the switch in the header (a moon or a sun) and the Dark mode row at the end of the full menu.
 // The reader's choice is kept in localStorage ("zspan-theme": "dark" or "light"). With no choice the page follows the
 // phone's or computer's own setting: the CSS does that by itself (css/00-base.css). The small script at the top of
@@ -51,9 +54,21 @@
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var es = /^es\b/i.test(root.getAttribute('lang') || '');
   var T = es
-    ? { toDark: 'Cambiar a modo oscuro', toLight: 'Cambiar a modo claro', dark: 'Modo oscuro', device: 'Igual que mi dispositivo' }
-    : { toDark: 'Switch to dark mode', toLight: 'Switch to light mode', dark: 'Dark mode', device: 'Match my device' };
+    ? { toDark: 'Cambiar a modo oscuro', toLight: 'Cambiar a modo claro', dark: 'Modo oscuro', device: 'Igual que mi dispositivo', color: 'Color', names: ['Lavanda', 'Sol', 'Brisa', 'Coral', 'Otoño'] }
+    : { toDark: 'Switch to dark mode', toLight: 'Switch to light mode', dark: 'Dark mode', device: 'Match my device', color: 'Color', names: ['Lavender', 'Sunny', 'Breeze', 'Coral', 'Fall'] };
   var bound = false;
+  var COLOR = 'zspan-color';
+  var COLORS = [['', '#b5a4e2', '#5a3ec8'], ['sunny', '#edb92e', '#865c00'], ['breeze', '#8bb6e4', '#1f5cab'], ['coral', '#f2979b', '#b0304d'], ['fall', '#eda06a', '#a34410']];
+  function color() { var c = root.getAttribute('data-color') || ''; return COLORS.some(function (x) { return x[0] === c; }) ? c : ''; }
+  function paint(c) {
+    var hit = COLORS.filter(function (x) { return x[0] === c; })[0] || COLORS[0];
+    if (hit[0]) root.setAttribute('data-color', hit[0]); else root.removeAttribute('data-color');
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', hit[1]); });
+    sync();
+  }
+  function colorButtons(role) {
+    return COLORS.map(function (x, i) { return '<button class="tp-color" type="button" role="' + role + '" aria-checked="false" data-color-pick="' + x[0] + '"><i class="tp-dot" style="--a:' + x[1] + ';--b:' + x[2] + '" aria-hidden="true"></i><span>' + T.names[i] + '</span></button>'; }).join('');
+  }
 
   function saved() { try { var v = localStorage.getItem(KEY); return v === 'dark' || v === 'light' ? v : ''; } catch (e) { return ''; } }
   function save(v) { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} }
@@ -83,6 +98,7 @@
     });
     document.querySelectorAll('[data-theme-switch]').forEach(function (b) { b.setAttribute('aria-checked', String(dark)); });
     document.querySelectorAll('[data-theme-auto]').forEach(function (b) { b.setAttribute('aria-checked', String(!chosen)); });
+    document.querySelectorAll('[data-color-pick]').forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-color-pick') === color())); });
   }
 
   // The full menu (the three lines; on phones the only place for this): Dark mode, then Match my device.
@@ -93,20 +109,48 @@
     sec.className = 'dr-sec dr-open dr-theme';
     sec.setAttribute('data-theme-menu', '');
     sec.innerHTML = '<div class="dr-head"><button class="dr-theme-btn" type="button" role="switch" aria-checked="false" data-theme-switch><span></span><i class="dr-switch" aria-hidden="true"></i></button></div>' +
-      '<div class="dr-links"><button class="dr-auto" type="button" role="checkbox" aria-checked="true" data-theme-auto><i class="dr-check" aria-hidden="true"></i><span></span></button></div>';
+      '<div class="dr-links"><button class="dr-auto" type="button" role="checkbox" aria-checked="true" data-theme-auto><i class="dr-check" aria-hidden="true"></i><span></span></button></div><div class="dr-colors" role="radiogroup" aria-label="' + T.color + '">' + colorButtons('radio') + '</div>';
     sec.querySelector('[data-theme-switch] span').textContent = T.dark;
     sec.querySelector('[data-theme-auto] span').textContent = T.device;
     box.appendChild(sec);
   }
 
+  // The small menu under the moon
+  function pop() {
+    var box = document.querySelector('[data-theme-pick]');
+    if (!box || box.querySelector('.theme-pop')) return;
+    var btn = box.querySelector('[data-theme-toggle]'), p = document.createElement('div'), timer;
+    p.className = 'theme-pop'; p.id = 'theme-pop'; p.setAttribute('role', 'menu'); p.setAttribute('aria-label', T.dark + ', ' + T.color);
+    p.innerHTML = '<button class="tp-dark" type="button" role="menuitemcheckbox" aria-checked="false" data-theme-switch>' + T.dark + '<i class="dr-switch" aria-hidden="true"></i></button>' + colorButtons('menuitemradio');
+    box.appendChild(p);
+    btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-controls', 'theme-pop');
+    function open(on) { clearTimeout(timer); box.classList.toggle('is-open', on); btn.setAttribute('aria-expanded', String(on)); }
+    open(false);
+    box.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') open(true); });
+    box.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { clearTimeout(timer); timer = setTimeout(open, 220, false); } });
+    box.addEventListener('focusout', function (e) { if (!box.contains(e.relatedTarget) && !box.matches(':hover')) open(false); });
+    // Touch screens cannot hover: the first tap opens the menu, and Dark mode is its top row.
+    var touch = false;
+    btn.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; });
+    btn.addEventListener('click', function (e) { if (touch) { e.stopPropagation(); open(!box.classList.contains('is-open')); touch = false; } });
+    document.addEventListener('pointerdown', function (e) { if (!box.contains(e.target)) open(false); });
+    box.addEventListener('keydown', function (e) {
+      var list = [].slice.call(p.querySelectorAll('button')), i = list.indexOf(document.activeElement);
+      if (e.key === 'Escape') { open(false); btn.focus(); }
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(true); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus(); }
+    });
+  }
+
   function init() {
     menu();
+    pop();
     if (!bound) {
       bound = true;
       // One listener for every switch, so a page swapped in later (the one-page preview) needs nothing more.
       document.addEventListener('click', function (e) {
-        var t = e.target.closest && e.target.closest('[data-theme-toggle], [data-theme-switch], [data-theme-auto]');
+        var t = e.target.closest && e.target.closest('[data-theme-toggle], [data-theme-switch], [data-theme-auto], [data-color-pick]');
         if (!t) return;
+        if (t.hasAttribute('data-color-pick')) { var c = t.getAttribute('data-color-pick'); try { if (c) localStorage.setItem(COLOR, c); else localStorage.removeItem(COLOR); } catch (x) {} paint(c); return; }
         if (t.hasAttribute('data-theme-auto')) choose(saved() ? '' : mode()); // ticked: follow the device; unticked: keep this look
         else choose(mode() === 'dark' ? 'light' : 'dark');
       });
@@ -115,7 +159,7 @@
       if (mq && mq.addEventListener) mq.addEventListener('change', follow);
       else if (mq && mq.addListener) mq.addListener(follow);
       // The choice was changed in another tab.
-      window.addEventListener('storage', function (e) { if (e.key === KEY) apply(saved()); });
+      window.addEventListener('storage', function (e) { if (e.key === KEY) apply(saved()); if (e.key === COLOR) paint(e.newValue || ''); });
     }
     sync();
   }
@@ -145,6 +189,21 @@
   function href(p) { return lang === 'es' && /^\/(?!\/|es\/|assets\/|data\/|js\/)/.test(p) ? '/es' + p : p; }
   // The live data the scripts re-read: the Spanish pages have their own copy under /es/data/.
   function data(p) { return lang === 'es' ? String(p).replace(/^(\/?)data\//, '$1es/data/') : p; }
+
+  // Phones: the line of links at the bottom slides in while you read down the page, and out of the way at the top and
+  // when you scroll back up (the header's own tabs are there then).
+  (function () {
+    var bar = document.querySelector('.tabbar'), was = window.scrollY, turn = was;
+    if (!bar) return;
+    window.addEventListener('scroll', function () {
+      var y = window.scrollY, down = y > was;
+      if (Math.abs(y - was) < 2) return;
+      if (down !== bar.dir) { bar.dir = down; turn = was; }
+      if (y < 160) bar.classList.remove('is-in');
+      else if (Math.abs(y - turn) > 24) bar.classList.toggle('is-in', down);
+      was = y;
+    }, { passive: true });
+  })();
 
   var today = document.querySelector('[data-today]');
   if (today) { var day = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' }); today.textContent = day.charAt(0).toUpperCase() + day.slice(1); }
@@ -628,8 +687,39 @@
     }
   }
 
-  // Only these two players may be put on the page.
-  var PLAYER = /^https:\/\/(www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/)[\w-]+\?/;
+  // "Cite this story": opens a box with the story in every citation style (js/cite.js), each with its own Copy.
+  function citing(btn) {
+    if (btn.getAttribute('data-st-on')) return;
+    btn.setAttribute('data-st-on', '1');
+    var box = document.getElementById(btn.getAttribute('aria-controls'));
+    btn.addEventListener('click', function () {
+      var C = window.zspanCite;
+      if (!C || !box) return;
+      if (!box.firstChild) {
+        var story = JSON.parse(box.getAttribute('data-story'));
+        story.url = C.address(story.url);
+        C.STYLES.forEach(function (x) {
+          var made = C.make(x[0], story), row = document.createElement('div'), copy = document.createElement('button'), words = document.createElement(x[0] === 'bibtex' ? 'pre' : 'p'), name = document.createElement('h3');
+          row.className = 'ct-row'; name.textContent = t(x[1]); words.innerHTML = made.html; words.className = 'ct-text';
+          if (x[0] === 'bibtex') { words.tabIndex = 0; words.setAttribute('role', 'region'); words.setAttribute('aria-label', 'BibTeX'); }
+          copy.type = 'button'; copy.className = 'ct-copy'; copy.textContent = t('Copy'); copy.setAttribute('aria-label', t('Copy {style}').replace('{style}', t(x[1])));
+          var tell = document.createElement('span'); tell.className = 'st-sr'; tell.setAttribute('role', 'status');
+          copy.addEventListener('click', function () {
+            var done = function (ok) { copy.textContent = tell.textContent = ok ? t('Copied') : t('Not copied'); setTimeout(function () { copy.textContent = t('Copy'); tell.textContent = ''; }, 1800); };
+            C.copy(x[0] === 'bibtex' ? '<pre>' + made.html + '</pre>' : made.html, made.text).then(function () { done(true); }, function () { done(false); });
+          });
+          row.append(name, copy, words, tell); box.appendChild(row);
+        });
+        var note = document.createElement('p'); note.className = 'ct-note';
+        note.textContent = t("Today is the date you read it. Check the result against your school or publisher's guide."); box.appendChild(note);
+      }
+      box.hidden = !box.hidden;
+      btn.setAttribute('aria-expanded', String(!box.hidden));
+    });
+  }
+
+  // Only these players may be put on the page.
+  var PLAYER = /^https:\/\/((www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|open\.spotify\.com\/embed\/\w+\/)[\w-]+|w\.soundcloud\.com\/player\/|geo\.dailymotion\.com\/player\.html)\?/;
 
   function embed(fig) {
     if (fig.getAttribute('data-st-on')) return;
@@ -667,6 +757,7 @@
     if (!boxes.length && !videos.length) return; // not a story page
     for (var i = 0; i < boxes.length; i++) share(boxes[i]);
     for (var j = 0; j < videos.length; j++) embed(videos[j]);
+    document.querySelectorAll('[data-cite]').forEach(citing);
   }
 
   if (window.zspan && typeof window.zspan.onPage === 'function') window.zspan.onPage(init);
@@ -3518,4 +3609,400 @@
   if (window.zspan && window.zspan.onPage) window.zspan.onPage(init);
   else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+
+
+/* ---- cite.js ---- */
+// Citations for a story, worked out from its own headline, byline and dates. One copy of the rules, used by
+// "Cite this story" at the end of every story, by "Copy all citations" on the Saved page, and by the build for bylines.
+//   zspanCite.make('mla', story) -> { html, text }     zspanCite.authors('A and B') -> [{ name, org }]
+//   story: { title, author, published, updated, url, site, lang }. Dates are New York dates, as printed on the site.
+(function (root) {
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var STYLES = [['apa', 'APA 7'], ['mla', 'MLA 9'], ['chicago', 'Chicago 17'], ['note', 'Chicago footnote'], ['harvard', 'Harvard'], ['bibtex', 'BibTeX']];
+  var MONTHS = {
+    en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+  };
+  var MLA_MONTHS = { en: ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'], es: ['ene.', 'feb.', 'mar.', 'abr.', 'mayo', 'jun.', 'jul.', 'ago.', 'sept.', 'oct.', 'nov.', 'dic.'] };
+  var PARTICLES = /^(da|das|de|del|della|der|di|dos|du|el|la|las|le|los|ten|ter|van|von|bin|ibn|al)$/i;
+  var SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
+  var ORG = /(^|\s)(staff|newsroom|team|desk|editors|redacción|equipo|agency|agencia)(\s|$)|\snews$|^associated press$|^zspa[nñ](ol)?\.?$/i;
+
+  // "Ana Ruiz, Bo Lee and Cy Diaz" -> three names. "Jr." after a comma stays with its name.
+  function authors(value) {
+    var s = String(value || '').replace(/\s+/g, ' ').replace(/^\s*(by|por)\s+/i, '').trim();
+    if (!s) return [];
+    return s.replace(/,\s*(Jr|Sr|II|III|IV)\b\.?/g, ' $1').split(/\s*,\s*(?:(?:and|y|e|&)\s+)?|\s+(?:and|y|&)\s+/).map(function (n) { return n.trim(); }).filter(Boolean)
+      .map(function (n) { return { name: n, org: ORG.test(n) }; });
+  }
+  function parts(a) { // { first, last, suffix }
+    var w = a.name.split(' '), suffix = '';
+    if (w.length > 2 && SUFFIX.test(w[w.length - 1])) suffix = w.pop().replace(/^(jr|sr)\.?$/i, function (m, x) { return x.charAt(0).toUpperCase() + x.slice(1).toLowerCase() + '.'; });
+    if (w.length < 2) return { first: '', last: a.name, suffix: '' };
+    var i = w.length - 1;
+    while (i > 1 && PARTICLES.test(w[i - 1])) i--;
+    return { first: w.slice(0, i).join(' '), last: w.slice(i).join(' '), suffix: suffix };
+  }
+  var initials = function (first) { return first.split(/\s+/).filter(Boolean).map(function (n) { return n.split('-').filter(Boolean).map(function (x) { return x.charAt(0).toUpperCase() + '.'; }).join('-'); }).join(' '); };
+  var inverted = function (a) { if (a.org) return a.name; var p = parts(a); return p.first ? p.last + ', ' + p.first + (p.suffix ? ', ' + p.suffix : '') : p.last; };
+  var short = function (a, gap) { if (a.org) return a.name; var p = parts(a); return p.first ? p.last + ', ' + (gap ? initials(p.first) : initials(p.first).replace(/ /g, '')) + (p.suffix ? ', ' + p.suffix : '') : p.last; };
+
+  function day(iso) { // the New York date of a time
+    var d = iso instanceof Date ? iso : iso ? new Date(iso) : null;
+    if (!d || isNaN(d)) return null;
+    var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(d).forEach(function (x) { p[x.type] = Number(x.value); });
+    return { y: p.year, m: p.month - 1, d: p.day, iso: p.year + '-' + String(p.month).padStart(2, '0') + '-' + String(p.day).padStart(2, '0') };
+  }
+  // Headline capitals, for MLA and Chicago. Only words written all in small letters change, so U.S., iPhone and NASA stay.
+  var SMALL = /^(a|an|and|as|at|but|by|for|from|if|in|into|nor|of|off|on|onto|or|over|per|so|the|to|up|via|vs|with|yet)$/;
+  function capitals(title) {
+    var w = title.split(' ');
+    return w.map(function (x, i) {
+      var bare = x.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      if (!/^\p{Ll}[\p{Ll}'’-]*$/u.test(bare)) return x;
+      if (i && i < w.length - 1 && SMALL.test(bare) && !/[:.?!]$/.test(w[i - 1])) return x;
+      return x.replace(/(^|[^\p{L}'’])(\p{Ll})(\p{L}*)/gu, function (m, before, c, rest, at) { return at && SMALL.test(c + rest) ? m : before + c.toUpperCase() + rest; });
+    }).join(' ');
+  }
+  // _italics_ are written as [italic, words]; everything else is a plain string.
+  function out(list) {
+    return {
+      html: list.map(function (x) { return Array.isArray(x) ? '<i>' + esc(x[1]) + '</i>' : esc(x); }).join(''),
+      text: list.map(function (x) { return Array.isArray(x) ? x[1] : x; }).join('')
+    };
+  }
+  var it = function (s) { return ['i', s]; };
+  var endStop = function (s) { return /[.?!…]["”']?$/.test(s) ? '' : '.'; };
+
+  function make(style, story, now) {
+    var es = /^es/i.test(story.lang || ''), L = es ? 'es' : 'en', M = MONTHS[L], and = es ? 'y' : 'and';
+    var title = String(story.title || '').replace(/\s+/g, ' ').trim(), site = story.site || 'zspan', url = story.url || '';
+    var who = authors(story.author), pub = day(story.published) || day(story.updated), upd = day(story.updated), seen = day(now || new Date());
+    if (upd && pub && upd.iso <= pub.iso) upd = null;
+    var head = es ? title : capitals(title);
+    var inner = function (s) { return es ? s : s.replace(/“([^”]*)”/g, '‘$1’').replace(/"([^"]*)"/g, '‘$1’'); }; // quote marks inside quote marks
+    var dmy = function (d) { return es ? d.d + ' de ' + M[d.m] + ' de ' + d.y : d.d + ' ' + M[d.m] + ' ' + d.y; };
+    var mdy = function (d) { return es ? dmy(d) : M[d.m] + ' ' + d.d + ', ' + d.y; };
+    var list = function (names, sep, last) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + (names.length > 2 ? sep : '') + ' ' + last + ' ' + names[names.length - 1]; };
+    var n, x, d;
+
+    if (style === 'apa') { // the last update counts as the date
+      d = upd || pub;
+      n = who.map(function (a) { return short(a, true); });
+      if (n.length > 20) n = n.slice(0, 19).concat('… ' + n[n.length - 1]);
+      x = n.length > 1 ? n.slice(0, -1).join(', ') + (es ? ' y ' : ', & ') + n[n.length - 1] : n.join('');
+      var when = '(' + (d ? d.y + ', ' + (es ? d.d + ' de ' + M[d.m] : M[d.m] + ' ' + d.d) : es ? 's. f.' : 'n.d.') + ').';
+      var t0 = [it(title), endStop(title) + ' '];
+      return out((x ? [x + endStop(x) + ' ' + when + ' '].concat(t0) : t0.concat(when + ' ')).concat(who.length === 1 && who[0].name === site ? url : site + '. ' + url));
+    }
+    if (style === 'mla') {
+      who = who.filter(function (a) { return !(a.org && a.name.toLowerCase().indexOf('zspa') > -1); }); // a publisher's own staff is left out
+      x = !who.length ? '' : who.length === 1 ? inverted(who[0]) : who.length === 2 ? inverted(who[0]) + ', ' + and + ' ' + who[1].name : inverted(who[0]) + ', et al.';
+      d = upd || pub;
+      return out([(x ? x + endStop(x) + ' ' : '') + '“' + inner(head) + endStop(head) + '” ', it(site), (d ? ', ' + (upd ? (es ? 'actualizado el ' : 'updated ') : '') + d.d + ' ' + MLA_MONTHS[L][d.m] + ' ' + d.y : '') + ', ' + url.replace(/^https?:\/\//, '') + '. ' + (es ? 'Consultado el ' : 'Accessed ') + seen.d + ' ' + MLA_MONTHS[L][seen.m] + ' ' + seen.y + '.']);
+    }
+    if (style === 'chicago' || style === 'note') {
+      var note = style === 'note';
+      if (note) x = who.length > 3 ? who[0].name + ' et al.' : list(who.map(function (a) { return a.name; }), ',', and);
+      else { n = who.map(function (a, i) { return i ? a.name : inverted(a); }); if (n.length > 10) n = n.slice(0, 7).concat('et al.'); x = n.length > 10 || n[n.length - 1] === 'et al.' ? n.join(', ') : n.length === 2 ? n[0] + ', ' + and + ' ' + n[1] : list(n, ',', and); }
+      var access = (es ? 'consultado el ' : 'accessed ') + mdy(seen); // needed only when the story has no date
+      if (note) return out([(x ? x + ', ' : '') + '“' + inner(head) + (/[?!]$/.test(head) ? '' : ',') + '” ', it(site), (pub ? ', ' + mdy(pub) : '') + (upd ? (es ? ', última modificación ' : ', last modified ') + mdy(upd) : '') + (pub ? '' : ', ' + access) + ', ' + url + '.']);
+      return out([(x ? x + endStop(x) + ' ' : '') + '“' + inner(head) + endStop(head) + '” ', it(site), (pub ? ', ' + mdy(pub) : '') + '. ' + (upd ? (es ? 'Última modificación ' : 'Last modified ') + mdy(upd) + '. ' : '') + (pub ? '' : access.charAt(0).toUpperCase() + access.slice(1) + '. ') + url + '.']);
+    }
+    if (style === 'harvard') {
+      d = upd || pub;
+      n = who.map(function (a) { return short(a, false); });
+      x = n.length > 3 ? n[0] + ' et al.' : list(n, '', and);
+      var y = ' (' + (d ? d.y : es ? 's.f.' : 'no date') + ') ', q = '‘' + title.replace(/[“”"]/g, '"') + '’', tail = [', ' + (d ? d.d + (es ? ' de ' : ' ') + M[d.m] + '. ' : '').replace(/^$/, '') + (es ? 'Disponible en: ' : 'Available at: ') + url + ' (' + (es ? 'Consultado: ' : 'Accessed: ') + dmy(seen) + ').'];
+      return out((x ? [x + y + q + ', '] : [q + y.replace(/ $/, '') + ', ']).concat([it(site)], d ? tail : [tail[0].replace(/^, /, '. ')]));
+    }
+    // BibTeX: works in both BibTeX and BibLaTeX
+    var tex = function (s) { return String(s).replace(/\\/g, '\\textbackslash ').replace(/([&%$#_{}])/g, '\\$1').replace(/~/g, '\\textasciitilde ').replace(/\^/g, '\\textasciicircum '); };
+    var ascii = function (s) { return s.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase(); };
+    var word = (title.split(/\s+/).map(ascii).filter(function (w) { return w.length > 3; })[0]) || 'story', key = (who[0] ? ascii(who[0].org ? who[0].name : parts(who[0]).last) : ascii(site)) + (pub ? pub.y : '') + word;
+    var by = who.map(function (a) { return a.org ? '{' + tex(a.name) + '}' : (function (p) { return tex(p.last) + (p.suffix ? ', ' + p.suffix : '') + (p.first ? ', ' + tex(p.first) : ''); })(parts(a)); }).join(' and ');
+    d = upd || pub;
+    var rows = [['author', by && '{' + by + '}'], ['title', '{{' + tex(title) + '}}'], ['howpublished', '{' + tex(site) + '}'], ['year', d && '{' + d.y + '}'], ['month', d && ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][d.m]], ['day', d && '{' + d.d + '}'], ['url', '{' + url + '}'], ['note', '{' + (es ? 'Consultado: ' : 'Accessed: ') + seen.iso + '}']].filter(function (r) { return r[1]; });
+    var bib = '@misc{' + key + ',\n' + rows.map(function (r) { return '  ' + r[0] + ' = ' + r[1]; }).join(',\n') + '\n}';
+    return { html: esc(bib), text: bib };
+  }
+
+  // Copies words with their italics (for Word and Google Docs) and as plain text (for everything else).
+  function copy(html, text) {
+    var old = function () {
+      var box = document.createElement('div'); box.innerHTML = html; box.style.cssText = 'position:fixed;left:-9999px;white-space:pre-wrap'; document.body.appendChild(box);
+      var s = getSelection(), r = document.createRange(), ok = false; r.selectNodeContents(box); s.removeAllRanges(); s.addRange(r);
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      s.removeAllRanges(); box.remove(); return ok ? Promise.resolve() : Promise.reject(new Error('copy'));
+    };
+    if (!navigator.clipboard) return old();
+    if (window.ClipboardItem && navigator.clipboard.write) return navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]).catch(old);
+    return navigator.clipboard.writeText(text).catch(old);
+  }
+
+  // The story's public address. While the site's own address is still a stand-in (zspan.example), the one the reader is on.
+  function address(url) { return /^https?:\/\/[^/]+\.example(?=\/|$)/.test(url) && /^https?:$/.test(location.protocol) ? url.replace(/^https?:\/\/[^/]+/, location.origin) : url; }
+
+  var api = { make: make, address: address, authors: authors, STYLES: STYLES, copy: copy };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.zspanCite = api;
+})(typeof window !== 'undefined' ? window : this);
+
+
+/* ---- parts.js ---- */
+// The moving bits of a story's bigger parts (lib/parts.js): slides, tabs, comparing two pictures, a playlist, "Keep reading"
+// and pages. Without JavaScript everything is simply shown, one thing under another.
+(function () {
+  var t = function (s, v) { return window.zspan && window.zspan.t ? window.zspan.t(s, v) : s; };
+  var each = function (sel, fn) { [].forEach.call(document.querySelectorAll(sel), function (el) { if (el.getAttribute('data-pt-on')) return; el.setAttribute('data-pt-on', '1'); fn(el); }); };
+  var count = 0;
+
+  function slides(box) {
+    var row = box.querySelector('.pt-gal-in'), nav = box.querySelector('.pt-gal-nav'), n = row.children.length; if (n < 2) return;
+    var prev = nav.querySelector('[data-prev]'), next = nav.querySelector('[data-next]'), say = nav.querySelector('span');
+    nav.hidden = false;
+    var step = function () { return n > 1 ? row.children[1].offsetLeft - row.children[0].offsetLeft : row.clientWidth; };
+    var at = function () { return row.scrollLeft + row.clientWidth >= row.scrollWidth - 4 ? n - 1 : Math.round(row.scrollLeft / step()); };
+    var show = function () { var i = at(); say.textContent = (i + 1) + ' / ' + n; prev.disabled = row.scrollLeft < 4; next.disabled = i === n - 1; };
+    var go = function (d) { row.scrollTo({ left: Math.max(0, Math.round(row.scrollLeft / step()) + d) * step(), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+    prev.onclick = function () { go(-1); }; next.onclick = function () { go(1); };
+    row.addEventListener('keydown', function (e) { if (e.key === 'ArrowRight') { e.preventDefault(); go(1); } if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); } });
+    row.addEventListener('scroll', show, { passive: true }); show();
+  }
+  function tabs(box) {
+    var secs = [].slice.call(box.children), bar = document.createElement('div'), id = 'pt-tab-' + (++count) + '-';
+    bar.className = 'pt-tabbar'; bar.setAttribute('role', 'tablist');
+    var pick = function (i, focus) { secs.forEach(function (s, k) { s.hidden = k !== i; var b = bar.children[k]; b.setAttribute('aria-selected', String(k === i)); b.tabIndex = k === i ? 0 : -1; }); if (focus) bar.children[i].focus(); };
+    secs.forEach(function (s, i) {
+      var b = document.createElement('button'); b.type = 'button'; b.id = id + i; b.textContent = s.querySelector('h3').textContent; b.setAttribute('role', 'tab');
+      s.id = id + 'p' + i; b.setAttribute('aria-controls', s.id); s.setAttribute('role', 'tabpanel'); s.setAttribute('aria-labelledby', b.id); b.onclick = function () { pick(i); };
+      b.onkeydown = function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); pick((i + d + secs.length) % secs.length, true); } }; bar.appendChild(b);
+    });
+    box.insertBefore(bar, box.firstChild); box.classList.add('is-on'); pick(0);
+  }
+  function compare(box) { var c = box.querySelector('.pt-cmp'), r = c.querySelector('input'); r.oninput = function () { c.style.setProperty('--at', r.value + '%'); }; }
+  function playlist(box) {
+    var l = [].slice.call(box.querySelectorAll('audio'));
+    l.forEach(function (a, i) {
+      a.addEventListener('play', function () { l.forEach(function (x) { if (x !== a) x.pause(); x.parentNode.classList.toggle('is-now', x === a); }); });
+      a.addEventListener('ended', function () { if (l[i + 1]) l[i + 1].play(); });
+    });
+  }
+  // The parts after a mark, up to the next page or the end of the story. They stay where they are and are only hidden.
+  function rest(mark) { var l = [], n = mark; while ((n = n.nextElementSibling) && !n.hasAttribute('data-pt-page') && !n.classList.contains('pt-pages')) l.push(n); return l; }
+  var hide = function (l, on) { l.forEach(function (x) { x.classList.toggle('pt-off', on); }); };
+  function goTo(el) { if (el) { el.tabIndex = -1; el.focus({ preventScroll: true }); } }
+  function more(mark) { var b = mark.querySelector('button'), l = rest(mark); if (!b || !l.length) return; l.forEach(function (x) { x.classList.add('pt-more-off'); }); b.hidden = false; b.onclick = function () { l.forEach(function (x) { x.classList.remove('pt-more-off'); }); mark.remove(); goTo(l[0]); }; }
+  function pages(body) {
+    var marks = [].slice.call(body.children).filter(function (x) { return x.hasAttribute('data-pt-page'); }); if (!marks.length) return;
+    var first = []; for (var n = body.firstElementChild; n && n !== marks[0]; n = n.nextElementSibling) first.push(n);
+    var all = [first].concat(marks.map(rest)).filter(function (l) { return l.length; }), nav = document.createElement('nav'); marks.forEach(function (m) { m.remove(); }); if (all.length < 2) return;
+    nav.className = 'pt-pages'; nav.setAttribute('aria-label', t('Pages of this story'));
+    var next = document.createElement('button'); next.type = 'button'; next.textContent = t('Next page');
+    var show = function (i, move) { all.forEach(function (l, k) { hide(l, k !== i); if (k === i) nav.children[k].setAttribute('aria-current', 'page'); else nav.children[k].removeAttribute('aria-current'); }); next.hidden = i === all.length - 1; next.onclick = function () { show(i + 1, true); }; if (move) { goTo(all[i][0]); body.scrollIntoView({ block: 'start' }); window.scrollBy(0, -140); } };
+    all.forEach(function (l, k) { var b = document.createElement('button'); b.type = 'button'; b.textContent = k + 1; b.onclick = function () { show(k, true); }; nav.appendChild(b); });
+    nav.appendChild(next); body.appendChild(nav); show(0);
+  }
+  function init() { each('[data-pt-slides]', slides); each('[data-pt-tabs]', tabs); each('[data-pt-compare]', compare); each('[data-pt-playlist]', playlist); each('[data-pt-more]', more); each('.st-body, .pg-body', pages); }
+  if (window.zspan && typeof window.zspan.onPage === 'function') window.zspan.onPage(init);
+  else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+
+
+/* ---- saved.js ---- */
+// Saved stories: the Save buttons on stories and cards, the small menu that puts a story in the reader's own groups,
+// and the Saved page (/saved/). Everything stays in this browser (localStorage 'zspan-saved'); nothing is sent anywhere.
+//   { stories: { id: { id, title, section, image, author, published, updated, url, lang, site, at } }, groups: [{ id, name, ids }] }
+(function () {
+  var KEY = 'zspan-saved', bound = false, pop = null, undo = null, blocked = false, style = 'apa';
+  function t(s, v) { return window.zspan && window.zspan.t ? window.zspan.t(s, v) : String(s).replace(/\{(\w+)\}/g, function (m, k) { return v && v[k] != null ? v[k] : m; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function read() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
+    d = d && typeof d === 'object' ? d : {};
+    return { stories: d.stories && typeof d.stories === 'object' && !Array.isArray(d.stories) ? d.stories : {}, groups: (Array.isArray(d.groups) ? d.groups : []).filter(function (g) { return g && g.id && Array.isArray(g.ids); }) };
+  }
+  function write(d) {
+    try { localStorage.setItem(KEY, JSON.stringify(d)); blocked = false; } catch (e) { blocked = true; }
+    paint();
+    return !blocked;
+  }
+  function group(d, id) { return d.groups.filter(function (g) { return g.id === id; })[0]; }
+  function addGroup(d, name) { // returns the group, a new one or the one that already has the name
+    name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) return null;
+    var was = d.groups.filter(function (g) { return g.name.toLowerCase() === name.toLowerCase(); })[0];
+    if (was) return was;
+    var g = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name, ids: [] };
+    d.groups.push(g);
+    return g;
+  }
+  function drop(d, id) { delete d.stories[id]; d.groups.forEach(function (g) { g.ids = g.ids.filter(function (x) { return x !== id; }); }); }
+  function storyOf(btn) { try { return JSON.parse(btn.getAttribute('data-save')); } catch (e) { return null; } }
+
+  // Every Save button shows whether its story is saved.
+  function paint() {
+    var d = read();
+    document.querySelectorAll('[data-save]').forEach(function (b) {
+      var s = storyOf(b), on = !!(s && d.stories[s.id]), label = b.querySelector('[data-save-label]');
+      b.setAttribute('aria-pressed', String(on));
+      if (label) label.textContent = on ? t('Saved') : t('Save');
+    });
+    page();
+  }
+
+  // ---- The menu under a Save (or Groups) button
+  function close(back) {
+    if (!pop) return;
+    var from = pop.from; pop.el.remove(); pop = null;
+    from.removeAttribute('aria-expanded');
+    if (back) { var again = from.isConnected ? from : document.querySelector('[data-groups="' + from.getAttribute('data-groups') + '"]'); if (again) again.focus(); }
+  }
+  function place() {
+    var r = pop.from.getBoundingClientRect(), w = pop.el.offsetWidth, h = pop.el.offsetHeight, room = document.documentElement.clientWidth;
+    pop.el.style.left = Math.max(12, Math.min(r.left, room - w - 12)) + window.scrollX + 'px';
+    var up = r.bottom + 6 + h > window.innerHeight && r.top - h - 6 > 70;
+    pop.el.style.top = (up ? r.top - h - 6 : r.bottom + 6) + window.scrollY + 'px';
+  }
+  function open(from, id) {
+    close();
+    var el = document.createElement('div');
+    el.className = 'sav-pop'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', t('Your groups'));
+    document.body.appendChild(el);
+    pop = { el: el, from: from, id: id };
+    from.setAttribute('aria-expanded', 'true');
+    fill();
+    el.querySelector('input').focus({ preventScroll: true });
+  }
+  function fill() {
+    var d = read(), id = pop.id;
+    pop.el.innerHTML = '<p class="sav-pop-h" role="status">' + esc(blocked ? t('This browser is not letting us save. Private windows and strict settings can block it.') : t('Saved in this browser')) + '</p>'
+      + (blocked ? '' : (d.groups.length ? '<ul class="sav-pop-list" aria-label="' + esc(t('Your groups')) + '">' + d.groups.map(function (g) { return '<li><label><input type="checkbox" data-in="' + esc(g.id) + '"' + (g.ids.indexOf(id) > -1 ? ' checked' : '') + '><span>' + esc(g.name) + '</span></label></li>'; }).join('') + '</ul>' : ''))
+      + '<form class="sav-new"' + (blocked ? ' hidden' : '') + '><label for="sav-new-name">' + esc(t('New group')) + '</label><div><input id="sav-new-name" type="text" maxlength="60" autocomplete="off" placeholder="' + esc(t('Like: History paper')) + '"><button type="submit" class="btn">' + esc(t('Add')) + '</button></div></form>'
+      + '<div class="sav-pop-end"><a href="' + esc((window.zspan && window.zspan.href || String)('/saved/')) + '">' + esc(t('See all saved')) + '</a><button type="button" data-unsave>' + esc(blocked ? t('Close') : t('Remove from saved')) + '</button></div>';
+    place();
+  }
+
+  // ---- The Saved page
+  function current(d) { var id = decodeURIComponent(location.hash.slice(1)); return group(d, id) || null; }
+  function listed(d, g) {
+    var all = g ? g.ids.map(function (id) { return d.stories[id]; }).filter(Boolean) : Object.keys(d.stories).map(function (id) { return d.stories[id]; });
+    return all.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  }
+  // The story as a citation needs it: the full address, on the site the reader is on when the settings still hold a stand-in.
+  function full(s) {
+    var box = document.querySelector('[data-saved-page]');
+    return { title: s.title, author: s.author, published: s.published, updated: s.updated, lang: s.lang, site: s.site || (window.zspan ? window.zspan.brand : 'zspan'), url: window.zspanCite.address((box && box.getAttribute('data-site-url') || '') + s.url) };
+  }
+  function page() {
+    var box = document.querySelector('[data-saved-page]');
+    if (!box || !window.zspanCite) return;
+    var d = read(), g = current(d), items = listed(d, g), held = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : '';
+    var tab = function (id, name, n) { return '<a class="sav-tab" href="#' + esc(id) + '" data-k="tab-' + esc(id) + '"' + ((g ? g.id : 'all') === id ? ' aria-current="page"' : '') + '>' + esc(name) + ' <span>' + n + '</span></a>'; };
+    var day = function (iso) { var x = new Date(iso); return iso && !isNaN(x) ? x.toLocaleDateString(window.zspan ? window.zspan.locale : 'en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' }) : ''; };
+    box.innerHTML = (blocked ? '<p class="pg-draft" role="alert">' + esc(t('This browser is not letting us save. Private windows and strict settings can block it.')) + '</p>' : '')
+      + '<nav class="sav-tabs" aria-label="' + esc(t('Groups')) + '">' + tab('all', t('All saved'), Object.keys(d.stories).length) + d.groups.map(function (x) { return tab(x.id, x.name, x.ids.filter(function (i) { return d.stories[i]; }).length); }).join('') + '<button type="button" class="sav-tab sav-tab-new" data-act="new" data-k="new">+ ' + esc(t('New group')) + '</button></nav>'
+      + '<form class="sav-name" data-name hidden><label for="sav-name-in">' + esc(t('Name of the group')) + '</label><div><input id="sav-name-in" type="text" maxlength="60" autocomplete="off"><button class="btn" type="submit">' + esc(t('Save')) + '</button><button class="btn btn-ghost" type="button" data-act="noname">' + esc(t('Close')) + '</button></div></form>'
+      + '<p class="sav-note" role="status" data-note>' + (undo ? esc(undo.words) + ' <button type="button" data-act="undo" data-k="undo">' + esc(t('Undo')) + '</button>' : '') + '</p>'
+      + (g || items.length ? '<div class="sav-bar">' + (g ? '<h2>' + esc(g.name) + '</h2>' : '')
+        + (items.length ? '<span class="sav-bar-cite"><label class="sav-style"><span>' + esc(t('Citation style')) + '</span><select data-style data-k="style">' + window.zspanCite.STYLES.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === style ? ' selected' : '') + '>' + esc(t(x[1])) + '</option>'; }).join('') + '</select></label><button type="button" class="btn" data-act="cites" data-k="cites">' + esc(t('Copy all citations')) + '</button><button type="button" class="btn btn-ghost" data-act="links" data-k="links">' + esc(t('Copy links')) + '</button></span>' : '')
+        + (g ? '<span class="sav-bar-group"><button type="button" data-act="rename" data-k="rename">' + esc(t('Rename')) + '</button><button type="button" data-act="delete" data-k="delete">' + esc(t('Delete group')) + '</button></span>' : '') + '</div>' : '')
+      + (items.length ? '<ul class="sav-list">' + items.map(function (s) {
+        var url = /^\/(?!\/)/.test(s.url || '') ? s.url : '/', img = /^(https?:\/\/|\/(?!\/))/.test(s.image || '') ? s.image : '', mine = d.groups.filter(function (x) { return x.ids.indexOf(s.id) > -1; });
+        return '<li class="sav-item"><a class="sav-art" href="' + esc(url) + '" tabindex="-1" aria-hidden="true"><span class="art r-4x3">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '') + '</span></a><div class="sav-item-b"><p class="kicker">' + esc(s.section) + '</p><h3 class="card-title"><a href="' + esc(url) + '" lang="' + (s.lang === 'es' ? 'es' : 'en') + '">' + esc(s.title) + '</a></h3><p class="card-meta">' + [s.author, day(s.published || s.updated)].filter(Boolean).map(esc).join(' · ') + '</p>' + (mine.length && !g ? '<p class="sav-in">' + mine.map(function (x) { return '<a href="#' + esc(x.id) + '">' + esc(x.name) + '</a>'; }).join('') + '</p>' : '')
+          + '<p class="sav-acts"><button type="button" data-groups="' + esc(s.id) + '" data-k="g-' + esc(s.id) + '" aria-label="' + esc(t('Groups: {title}', { title: s.title })) + '">' + esc(t('Groups')) + '</button><button type="button" data-act="' + (g ? 'out' : 'remove') + '" data-id="' + esc(s.id) + '" data-k="r-' + esc(s.id) + '" aria-label="' + esc(t('Remove: {title}', { title: s.title })) + '">' + esc(g ? t('Remove from group') : t('Remove')) + '</button></p></div></li>';
+      }).join('') + '</ul>'
+        : '<div class="sav-none"><h2>' + esc(g ? t('Nothing in this group yet') : t('Nothing saved yet')) + '</h2><p>' + esc(g ? t('Open All saved and press Groups on a story to add it.') : t('Press Save on any story and it will be waiting here.')) + '</p><p><a class="btn" href="' + (g ? '#all' : esc((window.zspan ? window.zspan.href : String)('/'))) + '">' + esc(g ? t('All saved') : t('Go to the front page')) + '</a></p></div>');
+    if (held) { var again = [].filter.call(box.querySelectorAll('[data-k]'), function (x) { return x.getAttribute('data-k') === held; })[0] || box.querySelector('[data-k="undo"]') || box.querySelector('.sav-tab[aria-current]'); if (again) again.focus({ preventScroll: true }); }
+  }
+  // Something was removed: keep what there was, for Undo.
+  function change(words, fn) { var was = JSON.stringify(read()), d = read(); fn(d); undo = { words: words, was: was, hash: location.hash }; write(d); }
+  function said(btn, ok) { var was = btn.getAttribute('data-was') || btn.textContent; btn.setAttribute('data-was', was); btn.textContent = ok ? t('Copied') : t('Not copied'); setTimeout(function () { btn.textContent = was; }, 1800); }
+
+  function act(btn) {
+    var what = btn.getAttribute('data-act'), box = btn.closest('[data-saved-page]'), d = read(), g = current(d), id = btn.getAttribute('data-id'), form = box.querySelector('[data-name]');
+    if (what === 'new' || what === 'rename') {
+      form.hidden = false; form.setAttribute('data-name', what);
+      var input = form.querySelector('input'); input.value = what === 'rename' && g ? g.name : ''; input.focus(); input.select();
+    } else if (what === 'noname') { form.hidden = true; box.querySelector('[data-k="' + form.getAttribute('data-name') + '"]').focus(); }
+    else if (what === 'remove') change(t('Removed.'), function (x) { drop(x, id); });
+    else if (what === 'out') change(t('Removed.'), function (x) { var y = group(x, g.id); y.ids = y.ids.filter(function (z) { return z !== id; }); });
+    else if (what === 'delete') { change(t('Group deleted. Its stories are still saved.'), function (x) { x.groups = x.groups.filter(function (y) { return y.id !== g.id; }); }); history.replaceState(null, '', '#all'); page(); }
+    else if (what === 'undo' && undo) { var u = undo; undo = null; history.replaceState(null, '', u.hash || '#all'); write(JSON.parse(u.was)); }
+    else if (what === 'cites') {
+      // A reading list goes in alphabetical order; footnotes keep the order on the page.
+      var made = listed(d, g).map(function (s) { return window.zspanCite.make(style, full(s)); });
+      if (style !== 'note') made.sort(function (a, b) { var k = function (x) { return x.text.replace(/^[^\p{L}\p{N}@]+/u, '').replace(/^(the|an?|el|la|los|las|un|una) /i, ''); }; return k(a).localeCompare(k(b)); });
+      var html = made.map(function (m) { return style === 'bibtex' ? '<pre>' + m.html + '</pre>' : '<p>' + m.html + '</p>'; }).join(''), text = made.map(function (m) { return m.text; }).join('\n\n');
+      window.zspanCite.copy(html, text).then(function () { said(btn, true); }, function () { said(btn, false); });
+    } else if (what === 'links') {
+      var all = listed(d, g).map(full);
+      window.zspanCite.copy(all.map(function (s) { return '<p><a href="' + esc(s.url) + '">' + esc(s.title) + '</a></p>'; }).join(''), all.map(function (s) { return s.title + '\n' + s.url; }).join('\n\n')).then(function () { said(btn, true); }, function () { said(btn, false); });
+    }
+  }
+
+  function bind() {
+    bound = true;
+    document.addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target : null;
+      if (!el) return;
+      var b = el.closest('[data-save], [data-groups]');
+      if (b) {
+        e.preventDefault();
+        if (pop && pop.from === b) return close(true);
+        var s = b.hasAttribute('data-save') ? storyOf(b) : null, id = s ? s.id : b.getAttribute('data-groups');
+        if (s) { var d = read(); if (!d.stories[s.id]) { s.at = Date.now(); d.stories[s.id] = s; write(d); } }
+        return open(b, id);
+      }
+      if (pop && el.closest('[data-unsave]')) { var x = read(), gone = pop.id; if (!blocked) { if (pop.from.hasAttribute('data-groups')) { close(true); return change(t('Removed.'), function (y) { drop(y, gone); }); } drop(x, gone); write(x); } return close(true); }
+      if (pop && !pop.el.contains(el)) close();
+      var a = el.closest('[data-saved-page] [data-act]');
+      if (a) act(a);
+    });
+    document.addEventListener('change', function (e) {
+      var el = e.target;
+      if (el.hasAttribute && el.hasAttribute('data-style')) { style = el.value; try { localStorage.setItem('zspan-cite', style); } catch (x) { /* only this visit */ } return; }
+      if (!pop || !el.hasAttribute || !el.hasAttribute('data-in')) return;
+      var d = read(), g = group(d, el.getAttribute('data-in'));
+      if (!g) return;
+      g.ids = g.ids.filter(function (x) { return x !== pop.id; });
+      if (el.checked) g.ids.push(pop.id);
+      write(d);
+    });
+    document.addEventListener('submit', function (e) {
+      var f = e.target, input = f.querySelector && f.querySelector('input'), d = read();
+      if (pop && pop.el.contains(f)) {
+        e.preventDefault();
+        var g = addGroup(d, input.value);
+        if (!g) return input.focus();
+        if (g.ids.indexOf(pop.id) < 0) g.ids.push(pop.id);
+        write(d); fill(); pop.el.querySelector('#sav-new-name').focus({ preventScroll: true });
+      } else if (f.hasAttribute('data-name')) {
+        e.preventDefault();
+        var name = input.value.replace(/\s+/g, ' ').trim(), renaming = f.getAttribute('data-name') === 'rename', now = current(d);
+        if (!name) return input.focus();
+        if (d.groups.some(function (x) { return x.name.toLowerCase() === name.toLowerCase() && !(renaming && x === now); })) { f.parentNode.querySelector('[data-note]').textContent = t('You already have a group with that name.'); return input.focus(); }
+        undo = null;
+        if (renaming && now) now.name = name; else history.pushState(null, '', '#' + addGroup(d, name).id);
+        write(d);
+        var on = document.querySelector('.sav-tab[aria-current]'); if (on) on.focus();
+      }
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop) { e.stopPropagation(); close(true); } });
+    document.addEventListener('focusin', function (e) { if (pop && !pop.el.contains(e.target) && e.target !== pop.from) close(); });
+    window.addEventListener('resize', function () { if (pop) place(); });
+    window.addEventListener('hashchange', function () { if (document.querySelector('[data-saved-page]')) { undo = null; page(); } });
+    window.addEventListener('storage', function (e) { if (e.key === KEY) { undo = null; paint(); } });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) paint(); }); // the Back button
+  }
+
+  function init() {
+    close();
+    try { style = localStorage.getItem('zspan-cite') || style; } catch (e) { /* the first style */ }
+    if (!bound) bind();
+    if (window.zspanCite || !document.querySelector('[data-saved-page]')) paint();
+    else document.addEventListener('DOMContentLoaded', paint); // cite.js comes after this file
+  }
+  if (window.zspan && window.zspan.onPage) window.zspan.onPage(init); else init();
 })();

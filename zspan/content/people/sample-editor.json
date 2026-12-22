@@ -1,0 +1,8 @@
+{
+  "name": "Sample Editor",
+  "role": "Editor (sample)",
+  "bio": "This is a sample. Swap it for a real person, or delete it, in the editor under People.",
+  "sections": ["climate"],
+  "links": [],
+  "sample": true
+}

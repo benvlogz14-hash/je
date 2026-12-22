@@ -2,6 +2,7 @@
 const { esc, url, storyCard, t, href } = require('../lib/h');
 const i18n = require('../lib/i18n');
 const { FORMATS } = require('./story'); // the labels story pages put on anything that is not plain news
+const { support } = require('../lib/reader');
 const fs = require('fs');
 const path = require('path');
 // Pages other templates make, listed in the sitemap while their template is there (the search page keeps itself out).
@@ -23,7 +24,7 @@ function about(site, layout) {
   <div class="pg-cols">
   <aside class="pg-side">
     <nav class="pg-jump" aria-labelledby="pg-jump-h"><h2 class="pg-side-h" id="pg-jump-h">${t('On this page')}</h2><a class="more" href="#labels">${t('What the labels mean')}</a><a class="more" href="#standards">${t('Standards and corrections')}</a><a class="more" href="#contact">${t('Contact and tips')}</a></nav>
-    <nav class="pg-also" aria-labelledby="pg-also-h"><h2 class="pg-side-h" id="pg-also-h">${t('Related pages')}</h2><a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a><a href="${href('/newsletter/')}">${esc((site.newsletter || {}).name || t('Newsletter'))}</a><a href="${href('/feed.xml')}">${t('RSS feed')}</a></nav>
+    <nav class="pg-also" aria-labelledby="pg-also-h"><h2 class="pg-side-h" id="pg-also-h">${t('Related pages')}</h2>${(site.people || []).length ? `<a href="${href('/people/')}">${t('People')}</a>` : ''}<a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a><a href="${href('/newsletter/')}">${esc((site.newsletter || {}).name || t('Newsletter'))}</a><a href="${href('/feed.xml')}">${t('RSS feed')}</a></nav>
   </aside>
   <div class="pg-body">
     <p class="pg-draft" role="note"><b>${t('Draft')}</b> ${t('This page is placeholder text. The founders still need to replace it with the real details before launch.')}</p>
@@ -55,6 +56,7 @@ function about(site, layout) {
       <li>${t('News tips: to be added.')}</li>
       <li>${t('Corrections: to be added.')}</li>
     </ul>
+    ${support(site, 'about')}
   </div>
   </div>
 </div>`;
@@ -115,6 +117,7 @@ function sitemap(site) {
     ...events.map((e) => [url.event(e), firstDate(e.updated, e.started)]),
     ...site.articles.map((a) => [url.story(a), changed(a)]),
     ...(site.pages || []).filter((p) => p.slug !== 'about' && p.slug !== 'privacy').map((p) => [`/${p.slug}/`]),
+    ...((site.people || []).some((p) => !p.sample) ? [['/people/'], ...site.people.filter((p) => !p.sample).map((p) => [`/people/${p.slug}/`])] : []),
     ...topics.map((t) => [url.topic(t), changed((t.articles || [])[0])]),
     ...site.videos.map((v) => [url.video(v), v.published]),
   ];

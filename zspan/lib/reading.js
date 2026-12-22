@@ -19,6 +19,7 @@ const countWords = (text) => (String(text || '').match(WORD) || []).length;
 
 const strings = (x) => (Array.isArray(x) ? x.map((i) => (typeof i === 'string' ? i : i && (i.text || i.point)) || '') : []);
 
+const lib = require('./parts');
 const { plain } = require('./rich'); // the words without their formatting marks
 
 function storyText(a) {
@@ -28,6 +29,7 @@ function storyText(a) {
   for (const b of body) {
     if (typeof b === 'string') { parts.push(b); continue; }
     if (!b || typeof b !== 'object') continue;
+    if (lib.is(b)) { parts.push(...lib.words(b)); pictures += lib.pictures(b); continue; }
     parts.push(b.text, b.p, b.h, b.quote, b.by, b.caption, ...strings(b.list || b.items));
     if (b.image || b.type === 'image') pictures++;
   }

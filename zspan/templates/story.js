@@ -4,7 +4,9 @@
 // any correction, its topics, and "More coverage". A side column carries live updates and one ad slot.
 const h = require('../lib/h');
 const i18n = require('../lib/i18n');
+const reader = require('../lib/reader');
 const R = require('../lib/rich'); // **bold**, *italic*, [words](link) and text sizes
+const parts = require('../lib/parts'); // tables, galleries, tabs, audio...
 const words = (s, size) => R.sized(R.rich(s, h.href), size);
 const { esc, url, time, dur, art, kicker, sectionName, storyCard, briefItem, sectionHead, fmtDate, t } = h;
 
@@ -78,14 +80,24 @@ function vimeoId(v) {
 }
 
 // A video from YouTube or Vimeo. It is a plain link until the reader presses play; js/story.js then puts the player in its place.
+// Links to other players: { name, open, src, tall }
+function foreign(link) {
+  const u = new URL(link), host = u.hostname.replace(/^www\./, ''); let m;
+  if (host === 'open.spotify.com' && (m = /^\/(?:intl-\w+\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(u.pathname))) return { name: 'Spotify', open: link, src: `https://open.spotify.com/embed/${m[1]}/${m[2]}?utm_source=oembed`, tall: m[1] === 'track' || m[1] === 'episode' ? 152 : 352 };
+  if (/(^|\.)soundcloud\.com$/.test(host) && u.pathname.split('/').filter(Boolean).length > 1) return { name: 'SoundCloud', open: link, src: `https://w.soundcloud.com/player/?url=${encodeURIComponent(link)}&auto_play=true&visual=false`, tall: 166 };
+  if ((host === 'dailymotion.com' && (m = /^\/video\/([a-z0-9]+)/i.exec(u.pathname))) || (host === 'dai.ly' && (m = /^\/([a-z0-9]+)/i.exec(u.pathname)))) return { name: 'Dailymotion', open: link, src: `https://geo.dailymotion.com/player.html?video=${m[1]}` };
+  if (host === 'youtube.com' && (m = /^[\w-]{10,60}$/.exec(u.searchParams.get('list') || ''))) return { name: 'YouTube', open: link, src: `https://www.youtube-nocookie.com/embed/videoseries?list=${m[0]}&autoplay=1` };
+  return null;
+}
 function player(kind, id, b) {
-  const p = kind === 'vimeo'
+  if (!kind) return '';
+  const p = kind.src ? kind : kind === 'vimeo'
     ? { name: 'Vimeo', open: `https://vimeo.com/${id}`, src: `https://player.vimeo.com/video/${id}?autoplay=1&dnt=1` }
     : { name: 'YouTube', open: `https://www.youtube.com/watch?v=${id}`, src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0` };
   const cap = has(b.caption) ? String(b.caption) : '';
   const poster = typeof b.poster === 'string' && /^\/(?!\/)/.test(b.poster.trim()) ? b.poster.trim() : ''; // a picture of our own, never one fetched from the video site
   return `<figure class="st-embed st-embed-video" data-st-embed data-src="${esc(p.src)}" data-title="${esc(cap || t('{name} video', { name: p.name }))}">
-<div class="st-embed-frame">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ''}<a class="st-embed-go" href="${esc(p.open)}" ${newTab} data-st-embed-go aria-label="${esc(cap ? t('Play the {name} video: {caption}', { name: p.name, caption: cap }) : t('Play the {name} video', { name: p.name }))}"><span class="play" aria-hidden="true"></span><span class="st-embed-name">${p.name}</span><span class="st-embed-hint">${t('Press play to load the video')}</span></a></div>
+<div class="st-embed-frame${p.tall ? ` st-embed-sound st-embed-${p.tall}` : ''}">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ''}<a class="st-embed-go" href="${esc(p.open)}" ${newTab} data-st-embed-go aria-label="${esc(cap ? t('Play the {name} video: {caption}', { name: p.name, caption: cap }) : t('Play the {name} video', { name: p.name }))}"><span class="play" aria-hidden="true"></span><span class="st-embed-name">${p.name}</span><span class="st-embed-hint">${p.tall ? t('Press play to load it') : t('Press play to load the video')}</span></a></div>
 <figcaption>${cap ? `<span class="st-embed-cap">${esc(cap)}</span>` : ''}<span class="st-embed-note">${t('Nothing loads from {name} until you press play. After that, {name} may set cookies.', { name: p.name })}</span><a class="st-embed-open" href="${esc(p.open)}" ${newTab}>${t('Open on {name}', { name: p.name })}${opens()}</a></figcaption>
 </figure>`;
 }
@@ -123,8 +135,9 @@ function ownVideo(site, v) {
 function block(site, b) {
   if (typeof b === 'string') return b.trim() ? `<p>${words(b)}</p>` : '';
   if (!b || typeof b !== 'object') return '';
+  if (parts.is(b)) return parts.draw(b, { t, href: h.href });
   if (has(b.p)) return `<p>${words(b.p, b.size)}</p>`;
-  if (has(b.h)) return `<h2>${words(b.h, b.size)}</h2>`;
+  if (has(b.h)) return b.level === 3 ? `<h3>${words(b.h, b.size)}</h3>` : `<h2>${words(b.h, b.size)}</h2>`;
   if (has(b.quote)) return `<figure class="st-quote"><blockquote><p>${words(b.quote, b.size)}</p></blockquote>${has(b.by) ? `<figcaption>${esc(b.by)}</figcaption>` : ''}</figure>`;
   if (has(b.youtube)) { const id = youtubeId(b.youtube); return id ? player('youtube', id, b) : ''; }
   if (has(b.vimeo)) { const id = vimeoId(b.vimeo); return id ? player('vimeo', id, b) : ''; }
@@ -134,7 +147,7 @@ function block(site, b) {
     const yt = /(^|\.)(youtube(-nocookie)?\.com|youtu\.be)$/.test(hostOf(link)) ? youtubeId(link) : '';
     if (yt) return player('youtube', yt, b);
     const vm = vimeoId(link);
-    return vm ? player('vimeo', vm, b) : postCard(link, b);
+    return vm ? player('vimeo', vm, b) : player(foreign(link), '', b) || postCard(link, b);
   }
   if (has(b.video)) {
     const v = list(site.videos).find((x) => x.id === b.video);
@@ -142,7 +155,7 @@ function block(site, b) {
   }
   if (Array.isArray(b.list)) {
     const items = texts(b.list);
-    return items.length ? `<ul>${items.map((i) => `<li>${words(i, b.size)}</li>`).join('')}</ul>` : '';
+    return items.length ? `<${b.numbered ? 'ol' : 'ul'}>${items.map((i) => `<li>${words(i, b.size)}</li>`).join('')}</${b.numbered ? 'ol' : 'ul'}>` : '';
   }
   if (has(b.image)) {
     const cap = [has(b.caption) ? `<span>${esc(b.caption)}</span>` : '', has(b.credit) ? `<span class="st-credit">${esc(b.credit)}</span>` : ''].filter(Boolean).join(' ');
@@ -198,6 +211,7 @@ function page(site, a, layout) {
       <button type="button" class="btn btn-ghost st-btn" data-st-copy>${icon.link}<span data-st-copy-label>${t('Copy link')}</span></button>
       <a class="btn btn-ghost st-btn" href="https://x.com/intent/tweet?url=${q(link)}&amp;text=${q(a.title || '')}" ${newTab}>X${opens()}</a>
       <a class="btn btn-ghost st-btn" href="https://wa.me/?text=${q(`${a.title || ''} ${link}`)}" ${newTab}>WhatsApp${opens()}</a>
+      ${h.saveButton(site, a)}
       <span class="st-sr" role="status" aria-live="polite" data-st-copy-status></span>
     </div>`;
 
@@ -244,8 +258,10 @@ function page(site, a, layout) {
   ].filter(Boolean);
   const rail = boxes.length ? `<aside class="st-rail" aria-label="${esc(t('More news'))}">\n      ${boxes.join('\n      ')}\n    </aside>` : '';
 
-  const html = `<div class="wrap st">
-  <div class="st-grid${rail ? '' : ' st-solo'}">
+  // How the page is laid out ("layout" in the story file): standard, wide (the picture across the whole page), focus (one calm column).
+  const look = ['wide', 'focus'].includes(a.layout) ? a.layout : '';
+  const html = `<div class="wrap st${look ? ` st-${look}` : ''}">
+  <div class="st-grid${rail && !look ? '' : ' st-solo'}">
     <article class="st-main"${h.lang(a)}>
       <header class="st-head">
         <p class="st-kick">${kicker(site, a.section)}${ev && url.event ? `<a class="st-live" href="${url.event(ev)}"><i aria-hidden="true"></i>${t('Live updates|event')}<span class="st-sr">: ${esc(ev.shortTitle || ev.title || '')}</span></a>` : ''}</p>
@@ -254,7 +270,7 @@ function page(site, a, layout) {
         ` : ''}${format ? `<p class="st-format"><b>${esc(format.label)}</b> <span>${esc(format.says)}</span></p>` : ''}
         ${has(a.dek) ? `<p class="st-dek">${R.sized(esc(a.dek), a.dekSize)}</p>` : ''}
         <div class="st-meta">
-          <p class="st-by">${has(a.author) ? `<span class="st-author">${esc(t('By {name}', { name: a.author }))}</span>` : ''}${published || read || fixed ? `<span class="st-times">${published ? `<span>${t('Published')} ${time(published)}</span>` : ''}${updated ? `<span>${t('Updated')} ${time(updated)}</span>` : ''}${read}${fixed}</span>` : ''}</p>
+          <p class="st-by">${has(a.author) ? `<span class="st-author">${reader.byline(site, a)}</span>` : ''}${published || read || fixed ? `<span class="st-times">${published ? `<span>${t('Published')} ${time(published)}</span>` : ''}${updated ? `<span>${t('Updated')} ${time(updated)}</span>` : ''}${read}${fixed}</span>` : ''}</p>
           ${share}
         </div>
       </header>
@@ -263,11 +279,12 @@ function page(site, a, layout) {
       ${body ? `<div class="st-body">\n${body}\n      </div>` : ''}
       ${after.html}
       ${topics.length ? `<nav class="st-tags" aria-label="${esc(t('Topics in this story'))}"><span class="st-tags-label">${t('Topics')}</span>${topics.map((t) => `<a href="${esc(t.href)}">${esc(t.name)}</a>`).join('')}</nav>` : ''}
+      ${reader.end(site, a)}
     </article>
     ${more.length ? `<section class="st-more" aria-labelledby="st-more-h"><h2 class="st-more-h" id="st-more-h">${moreLabel}</h2>${more.length >= 3
       ? `<div class="st-more-grid${more.length === 3 ? ' st-more-3' : ''}">${more.map((x) => storyCard(site, x, 'std')).join('')}</div>`
       : `<div class="st-more-list">${more.map((x) => storyCard(site, x, 'text', { dek: true })).join('')}</div>`}</section>` : ''}
-    ${rail}
+    ${look ? '' : rail}
   </div>
 </div>`;
 
@@ -288,7 +305,7 @@ function page(site, a, layout) {
   if (topics.length) ld.keywords = topics.map((t) => t.name).join(', ');
   if (Number(a.readMins) > 0) ld.timeRequired = `PT${Math.round(a.readMins)}M`;
   if (Number(a.words) > 0) ld.wordCount = a.words;
-  if (has(a.author)) ld.author = { '@type': /\b(staff|newsroom|team|desk|redacci\u00f3n|equipo)\b/i.test(a.author) || a.author === site.name ? 'Organization' : 'Person', name: a.author };
+  if (has(a.author)) ld.author = reader.ld(site, a);
   if (after.fixes.length) ld.correction = after.fixes.map((c) => ({ '@type': 'CorrectionComment', text: c.text, ...(c.date ? { datePublished: c.date } : {}) }));
   const head = [
     `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
@@ -300,7 +317,7 @@ function page(site, a, layout) {
 
   return {
     path: `story/${a.slug}/index.html`,
-    html: layout(site, { title: a.title, description: has(a.dek) ? a.dek : '', path: url.story(a), body: html, active: a.section || '', type: 'article', image: has(a.image) ? a.image : '', scripts: ['story.js'], head }),
+    html: layout(site, { title: has(a.seoTitle) ? a.seoTitle : a.title, description: has(a.seoDescription) ? a.seoDescription : has(a.dek) ? a.dek : '', path: url.story(a), body: html, active: a.section || '', type: 'article', image: has(a.image) ? a.image : '', scripts: ['cite.js', 'story.js', ...(blocks.some(parts.is) ? ['parts.js'] : [])], head }),
   };
 }
 

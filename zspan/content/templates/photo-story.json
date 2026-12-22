@@ -1,0 +1,27 @@
+{
+  "title": "Photo story",
+  "about": "Pictures first, few words",
+  "order": 5,
+  "layout": "wide",
+  "dek": "Where and when these were taken.",
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "One paragraph to set the scene."
+    },
+    {
+      "type": "gallery",
+      "look": "slideshow",
+      "items": []
+    },
+    {
+      "type": "paragraph",
+      "text": "What the next pictures show."
+    },
+    {
+      "type": "gallery",
+      "look": "tiled",
+      "items": []
+    }
+  ]
+}

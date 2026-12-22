@@ -31,18 +31,24 @@ function readList(name) {
   return items;
 }
 const shortHash = (text) => require('crypto').createHash('sha1').update(String(text)).digest('hex').slice(0, 8);
-const TAKEN = new Set(['admin', 'assets', 'corrections', 'data', 'es', 'js', 'latest', 'live', 'live-updates', 'netlify', 'newsletter', 'search', 'section', 'story', 'topic', 'vault', 'video', '404', 'index']);
+const TAKEN = new Set(['admin', 'assets', 'corrections', 'data', 'es', 'js', 'latest', 'live', 'live-updates', 'netlify', 'newsletter', 'people', 'saved', 'search', 'section', 'story', 'support', 'topic', 'vault', 'video', '404', 'index']);
+const parts = require('./lib/parts'); // tables, galleries, tabs and the other bigger parts of a story
 const isDraft = (x) => x && (x.draft === true || x.hidden === true);
+// A story also stays off the site while it waits for someone to approve it, and until its time comes when it is
+// scheduled (its "published" time is still ahead). netlify/functions/publish-due.mjs builds the site again at that time.
+const now = Date.now(), due = [];
+const later = (x) => { const at = x && x.published ? new Date(x.published).getTime() : NaN; if (!(at > now) || isDraft(x)) return false; due.push(at); return true; };
+const waiting = (x) => { const r = x && x.review; return !!r && (r.state === 'waiting' || r.state === 'changes' || (r.state === 'approved' && !!r.byId && r.byId === r.okById)); }; // nobody approves their own story
 
 // The browser editor writes story and live-entry bodies as typed blocks ({ type: 'paragraph', text }).
 // Templates read the short form (a string is a paragraph, { h }, { quote, by }, ...), so turn one into the other.
 function block(b) {
-  if (typeof b === 'string' || !b || !b.type) return b;
+  if (typeof b === 'string' || !b || !b.type || parts.is(b)) return b;
   switch (b.type) {
     case 'paragraph': return b.size && b.text ? { p: b.text, size: b.size } : b.text || '';
-    case 'subhead': return { h: b.text || '', ...(b.size ? { size: b.size } : {}), ...(b.anchor ? { anchor: b.anchor } : {}) };
+    case 'subhead': return { h: b.text || '', ...(b.level === 3 ? { level: 3 } : {}), ...(b.size ? { size: b.size } : {}), ...(b.anchor ? { anchor: b.anchor } : {}) };
     case 'quote': return { quote: b.text || '', by: b.by || '', ...(b.size ? { size: b.size } : {}) };
-    case 'list': return { list: (b.items || []).map((i) => (typeof i === 'string' ? i : i && i.text) || '').filter(Boolean), ...(b.size ? { size: b.size } : {}) };
+    case 'list': return { list: (b.items || []).map((i) => (typeof i === 'string' ? i : i && i.text) || '').filter(Boolean), ...(b.numbered ? { numbered: true } : {}), ...(b.size ? { size: b.size } : {}) };
     case 'button': return { button: b.label || '', href: b.href || '' };
     case 'video': return { video: b.id || b.video || '' };
     case 'youtube': return { youtube: b.id || '', caption: b.caption || '', poster: b.poster || '' };
@@ -62,7 +68,7 @@ const texts = (list) => (Array.isArray(list) ? list.map((i) => (typeof i === 'st
 // Never taken from a Spanish file: the fields below (what a thing is, when, where it links, which picture or video).
 const KEEP_ENGLISH = new Set(['slug', 'id', 'url', 'href', 'link', 'section', 'tags', 'format', 'featured', 'event', 'story', 'stories', 'videoId',
   'published', 'updated', 'started', 'time', 'date', 'status', 'kind', 'breaking', 'draft', 'hidden', 'duration', 'on', 'sample', 'loop',
-  'src', 'hlsUrl', 'youtubeId', 'vimeoId', 'embedUrl', 'captions', 'image', 'imageCredit', 'poster', 'posterCredit']);
+  'src', 'hlsUrl', 'youtubeId', 'vimeoId', 'embedUrl', 'captions', 'image', 'imageCredit', 'poster', 'posterCredit', 'photo', 'email', 'former', 'where']);
 // Lists matched by name (in the English order) rather than by position.
 const MATCH = { sections: ['id'], trending: ['topic', 'href'], entries: ['id', 'time'], schedule: ['time'] };
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -119,14 +125,18 @@ function load(lang = 'en') {
     if (!es) return en;
     const f = path.join(contentDir, 'es', rel);
     if (!fs.existsSync(f)) { if (mark && en) en.inEnglish = true; return en; }
-    try { return over(en, JSON.parse(fs.readFileSync(f, 'utf8'))); } catch (e) { console.warn(`content/es/${rel}: could not be read (${e.message}), so the English is shown.`); if (mark && en) en.inEnglish = true; return en; }
+    try {
+      const own = JSON.parse(fs.readFileSync(f, 'utf8')), both = over(en, own);
+      if (own.title && both) for (const k of ['seoTitle', 'seoDescription']) if (!own[k]) delete both[k]; // never the English words for search engines on a Spanish story
+      return both;
+    } catch (e) { console.warn(`content/es/${rel}: could not be read (${e.message}), so the English is shown.`); if (mark && en) en.inEnglish = true; return en; }
   };
   const local = es ? i18n.localize : (p) => p; // links to our own pages stay inside /es/ in Spanish
   const site = spanish('site.json', read('content/site.json'));
   site.lang = lang;
   const dir = inContent('content/articles');
   site.articles = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => spanish('articles/' + f, { slug: f.replace(/\.json$/, ''), ...read('content/articles/' + f) }, true))
-    .filter((a) => !isDraft(a))
+    .filter((a) => !isDraft(a) && !waiting(a) && !later(a))
     .map((a) => ({ ...a, body: blocks(a.body), keyPoints: texts(a.keyPoints), unknowns: texts(a.unknowns), tags: texts(a.tags) || [],
       ...(es && Array.isArray(a.sources) ? { sources: a.sources.map((s) => (isObj(s) && s.url ? { ...s, url: local(s.url) } : s)) } : {}) }))
     .sort((a, b) => new Date(b.updated || b.published) - new Date(a.updated || a.published));
@@ -162,6 +172,11 @@ function load(lang = 'en') {
     .map((f) => ({ ...spanish('pages/' + f, JSON.parse(fs.readFileSync(path.join(pgDir, f), 'utf8')), true), slug: f.replace(/\.json$/, '') }))
     .filter((p) => { if (TAKEN.has(p.slug)) console.warn(`content/pages/${p.slug}.json: /${p.slug}/ is one of the site's own pages, so this one is left out.`); return p.title && !isDraft(p) && !TAKEN.has(p.slug); })
     .map((p) => ({ ...p, body: blocks(p.body) }));
+  // The people on the site: content/people/<name>.json (templates/people.js; bylines link to them, lib/reader.js).
+  const ppDir = inContent('content/people');
+  site.people = (fs.existsSync(ppDir) ? fs.readdirSync(ppDir) : []).filter((f) => /^[a-z0-9][a-z0-9-]*\.json$/.test(f))
+    .map((f) => { const p = JSON.parse(fs.readFileSync(path.join(ppDir, f), 'utf8')); return { ...spanish('people/' + f, p, true), byline: p.byline || p.name, sections: texts(p.sections) || [], slug: f.replace(/\.json$/, '') }; })
+    .filter((p) => p.name && !isDraft(p)).sort((a, b) => (a.order || 99) - (b.order || 99) || a.name.localeCompare(b.name));
   site.buildId = Date.now().toString(36);
   // Topics come from each story's tags; a few catch-all tags are not topics.
   const notTopics = new Set(['sample', 'placeholder', 'lead']);
@@ -238,6 +253,10 @@ function build() {
   i18n.use('en');
   // What the website editor works from: every phrase in both languages, and the site's own pages.
   if (fs.existsSync(path.join(root, 'admin'))) write('admin/site/words.json', JSON.stringify({ words: [...i18n.used].map(([k, v]) => [k, v.en || '', v.es || '']), taken: [...TAKEN] }));
+  // The desk (/admin/desk/): where every story stands. It is behind the same lock as the rest of /admin/.
+  if (fs.existsSync(path.join(root, 'admin'))) write('admin/desk/stories.json', JSON.stringify(fs.readdirSync(path.join(root, 'content/articles')).filter((f) => f.endsWith('.json')).map((f) => { const a = JSON.parse(fs.readFileSync(path.join(root, 'content/articles', f), 'utf8')), r = a.review || {}; return { id: f.slice(0, -5), title: a.title, author: a.author, section: a.section, published: a.published, updated: a.updated, draft: a.draft === true, review: { state: r.state, by: r.by, byId: r.byId, at: r.at, okBy: r.okBy } }; })));
+  write('data/schedule.json', JSON.stringify({ times: [...new Set(due)].sort().map((t) => new Date(t).toISOString()) }));
+  if (fs.existsSync(path.join(root, 'admin'))) write('admin/write/parts.js', `window.zsParts = (function () { var module = { exports: {} }, require = function () { return window.zsRich; };\n${fs.readFileSync(path.join(root, 'lib/parts.js'), 'utf8')}\nreturn module.exports; })();\n`);
   if (fs.existsSync(path.join(root, 'admin'))) write('admin/write/rich.js', `window.zsRich = (function () { var module = { exports: {} };\n${fs.readFileSync(path.join(root, 'lib/rich.js'), 'utf8')}\nreturn module.exports; })();\n`);
   if (i18n.missing.size) console.warn(`zspañol: ${i18n.missing.size} interface phrase(s) have no Spanish yet (add them to lib/i18n.js): ${[...i18n.missing].map((s) => JSON.stringify(s)).join(', ')}`);
   console.log(`Built ${pages.length} pages into ${path.relative(root, out) || '.'}/`);
@@ -271,7 +290,7 @@ function serve(port = 4173) {
     fs.createReadStream(f).pipe(res);
   }).listen(port, () => console.log(`zspan is at http://localhost:${port}`));
   let timer;
-  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'content/pages', 'content/es', 'content/es/pages', 'content/es/articles', 'content/es/events', 'content/es/briefs', 'content/es/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
+  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'content/pages', 'content/people', 'content/es', 'content/es/people', 'content/es/pages', 'content/es/articles', 'content/es/events', 'content/es/briefs', 'content/es/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
 }
 
 if (require.main === module) { build(); if (process.argv.includes('--serve')) serve(Number(process.env.PORT) || 4173); }

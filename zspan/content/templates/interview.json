@@ -1,0 +1,34 @@
+{
+  "title": "Interview",
+  "about": "Questions and answers",
+  "order": 6,
+  "layout": "focus",
+  "dek": "Who they are and why we talked to them.",
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "Two sentences on who this is. Say when and how you spoke, and that answers were shortened if they were."
+    },
+    {
+      "type": "paragraph",
+      "text": "**zspan: The first question?**"
+    },
+    {
+      "type": "paragraph",
+      "text": "The answer, in their words."
+    },
+    {
+      "type": "paragraph",
+      "text": "**zspan: The next question?**"
+    },
+    {
+      "type": "paragraph",
+      "text": "The answer, in their words."
+    },
+    {
+      "type": "pullquote",
+      "text": "The best thing they said.",
+      "by": "Name"
+    }
+  ]
+}

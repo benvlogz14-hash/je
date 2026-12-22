@@ -28,6 +28,7 @@ ${sec(t('Videos and posts from other sites'), [
   ])}
 ${sec(t('What your browser remembers'), [
     t('A few small choices, such as whether you muted Shorts or dismissed a breaking news bar, are kept in your own browser. They never leave your device and you can clear them at any time.'),
+    t('The stories you save, and the groups you put them in, are kept the same way: only in this browser. We cannot see them.'),
     t('One exception: if you pick English or Spanish with the EN or ES button, a small cookie (nf_lang) remembers that choice for a year, so the front page opens in that language. It holds only the language and is read only by our website host (Netlify).'),
   ])}
 ${sec(t('Your choices'), [

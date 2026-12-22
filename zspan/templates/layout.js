@@ -32,7 +32,7 @@ module.exports = function layout(site, { title, description, path = '/', body, a
 <a class="nav-link" href="${url.videos()}"${cur(active === 'video' || active === 'live')}>${t('More')}</a><button class="nav-caret" type="button" aria-expanded="false" aria-controls="panel-more" aria-label="${esc(t('Open the More menu'))}"></button>
 <div class="nav-panel" id="panel-more"><div class="wrap nav-panel-in np-more">
 <div class="np-topics"><span class="np-label">${t('Watch')}</span><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a></div>
-<div class="np-topics"><span class="np-label">${t('Follow')}</span><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a><a href="${href('/search/')}">${t('Search')}</a></div>
+<div class="np-topics"><span class="np-label">${t('Follow')}</span><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a><a href="${href('/search/')}">${t('Search')}</a><a href="${href('/saved/')}">${t('Saved stories')}</a></div>
 <div class="np-topics"><span class="np-label">${esc(site.name)}</span><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a>${mine('menu')}</div>
 </div></div>
 </li>`;
@@ -50,7 +50,7 @@ module.exports = function layout(site, { title, description, path = '/', body, a
     const topics = site.sectionTopics(s.id).slice(0, 6);
     return `<div class="dr-sec"><div class="dr-head"><a href="${url.section(s.id)}">${esc(s.name)}</a>${topics.length ? `<button class="dr-toggle" type="button" aria-expanded="false" aria-label="${esc(t('Show {name} topics', { name: s.name }))}"></button>` : ''}</div>${topics.length ? `<div class="dr-links">${topics.map((tp) => `<a href="${url.topic(tp)}">${esc(tp.name)}</a>`).join('')}</div>` : ''}</div>`;
   }).join('') + `<div class="dr-sec dr-open"><div class="dr-head"><a href="${url.videos()}">${t('Watch')}</a></div><div class="dr-links"><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a></div></div>
-<div class="dr-sec dr-open"><div class="dr-head"><a href="${href('/about/')}">${esc(site.name)}</a></div><div class="dr-links"><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a>${mine('menu')}<a href="${href('/search/')}">${t('Search')}</a></div></div>
+<div class="dr-sec dr-open"><div class="dr-head"><a href="${href('/about/')}">${esc(site.name)}</a></div><div class="dr-links"><a href="${href('/saved/')}">${t('Saved stories')}</a><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a>${mine('menu')}<a href="${href('/search/')}">${t('Search')}</a></div></div>
 <div class="dr-sec dr-lang-sec"><div class="dr-head"><a class="dr-lang" href="${esc(other)}" ${otherAttrs}>${es ? 'English' : 'Español'}</a></div></div>`;
 
   const nav = site.sections.map((s) => `<a href="${url.section(s.id)}">${esc(s.name)}</a>`).join('');
@@ -94,7 +94,7 @@ ${alternates}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: dark)">
-<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#e0b341',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#edb92e',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
 <script src="/js/theme.js?v=${site.buildId}" defer></script>
 <link rel="preload" href="/assets/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css?v=${site.buildId}">
@@ -146,7 +146,7 @@ ${body}
     <nav class="foot-nav" aria-label="${esc(t('Footer'))}">
       <div><h3>${t('Sections')}</h3>${nav}</div>
       <div><h3>${t('Watch and follow')}</h3><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a></div>
-      <div><h3>${esc(i18n.brand())}</h3><a href="${href('/newsletter/')}">${t('Newsletter')}</a><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards')}</a><a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a>${mine('footer')}<a href="${href('/feed.xml')}">RSS</a></div>
+      <div><h3>${esc(i18n.brand())}</h3><a href="${href('/newsletter/')}">${t('Newsletter')}</a><a href="${href('/saved/')}">${t('Saved stories')}</a><a href="${href('/about/')}">${t('About')}</a>${(site.people || []).length ? `<a href="${href('/people/')}">${t('People')}</a>` : ''}<a href="${href('/about/#standards')}">${t('Standards')}</a><a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a>${mine('footer')}<a href="${href('/feed.xml')}">RSS</a></div>
     </nav>
   </div>
   <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. ${t('All rights reserved.')}</div>
@@ -154,6 +154,7 @@ ${body}
 ${tabbar}
 <script src="/js/site.js?v=${site.buildId}" defer></script>
 <script src="/js/ticker.js?v=${site.buildId}" defer></script>
+<script src="/js/saved.js?v=${site.buildId}" defer></script>
 ${scripts.map((s) => `<script src="/js/${s}?v=${site.buildId}" defer></script>`).join('\n')}
 </body>
 </html>`;

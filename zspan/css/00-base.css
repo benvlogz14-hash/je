@@ -113,7 +113,7 @@
 /* Colour themes: the reader picks one from the menu under the moon (js/theme.js puts data-color on <html>).
    Each one changes only the logo purple, the darker purple of the ticker band, and in dark mode the big bands.
    White type is as easy to read on each of them as it is on the lavender. No data-color: lavender. */
-:root[data-color="sunny"] { --lav: #e0b341; --band: #7a5600; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
+:root[data-color="sunny"] { --lav: #edb92e; --band: #865c00; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
 :root[data-color="breeze"] { --lav: #8bb6e4; --band: #1f5cab; --t-stage: #17345a; --t-frame: #1e242d; } /* blue */
 :root[data-color="coral"] { --lav: #f2979b; --band: #b0304d; --t-stage: #57222d; --t-frame: #2d2023; } /* pink red */
 :root[data-color="fall"] { --lav: #eda06a; --band: #a34410; --t-stage: #54290f; --t-frame: #2d231d; } /* orange */

@@ -1,0 +1,64 @@
+{
+  "title": "Explainer",
+  "about": "What it is, how it works, what it means",
+  "order": 1,
+  "dek": "The question this answers, and why it matters now.",
+  "keyPoints": [
+    "What is happening, in one sentence.",
+    "Who it affects.",
+    "What comes next."
+  ],
+  "body": [
+    {
+      "type": "paragraph",
+      "text": "Start with what changed and when."
+    },
+    {
+      "type": "subhead",
+      "text": "How it works"
+    },
+    {
+      "type": "paragraph",
+      "text": "Explain it like you would to a friend."
+    },
+    {
+      "type": "subhead",
+      "text": "What it means for you"
+    },
+    {
+      "type": "list",
+      "items": [
+        "If you rent…",
+        "If you are a student…",
+        "If you vote here…"
+      ]
+    },
+    {
+      "type": "subhead",
+      "text": "What people are saying"
+    },
+    {
+      "type": "cells",
+      "look": "columns",
+      "back": "grey",
+      "items": [
+        {
+          "title": "Supporters say",
+          "text": "Their case, in their own words."
+        },
+        {
+          "title": "Critics say",
+          "text": "Their case, in their own words."
+        }
+      ]
+    },
+    {
+      "type": "subhead",
+      "text": "What happens next"
+    },
+    {
+      "type": "paragraph",
+      "text": "The next date to watch."
+    }
+  ]
+}

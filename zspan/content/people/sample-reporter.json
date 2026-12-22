@@ -1,0 +1,9 @@
+{
+  "name": "Sample Reporter",
+  "role": "Reporter (sample)",
+  "bio": "This is a sample. A real reporter's page says what they cover, how long they have covered it and where they worked before, in two or three sentences.",
+  "sections": ["politics", "us"],
+  "location": "City, State",
+  "links": [],
+  "sample": true
+}

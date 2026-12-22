@@ -56,8 +56,39 @@
     }
   }
 
-  // Only these two players may be put on the page.
-  var PLAYER = /^https:\/\/(www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/)[\w-]+\?/;
+  // "Cite this story": opens a box with the story in every citation style (js/cite.js), each with its own Copy.
+  function citing(btn) {
+    if (btn.getAttribute('data-st-on')) return;
+    btn.setAttribute('data-st-on', '1');
+    var box = document.getElementById(btn.getAttribute('aria-controls'));
+    btn.addEventListener('click', function () {
+      var C = window.zspanCite;
+      if (!C || !box) return;
+      if (!box.firstChild) {
+        var story = JSON.parse(box.getAttribute('data-story'));
+        story.url = C.address(story.url);
+        C.STYLES.forEach(function (x) {
+          var made = C.make(x[0], story), row = document.createElement('div'), copy = document.createElement('button'), words = document.createElement(x[0] === 'bibtex' ? 'pre' : 'p'), name = document.createElement('h3');
+          row.className = 'ct-row'; name.textContent = t(x[1]); words.innerHTML = made.html; words.className = 'ct-text';
+          if (x[0] === 'bibtex') { words.tabIndex = 0; words.setAttribute('role', 'region'); words.setAttribute('aria-label', 'BibTeX'); }
+          copy.type = 'button'; copy.className = 'ct-copy'; copy.textContent = t('Copy'); copy.setAttribute('aria-label', t('Copy {style}').replace('{style}', t(x[1])));
+          var tell = document.createElement('span'); tell.className = 'st-sr'; tell.setAttribute('role', 'status');
+          copy.addEventListener('click', function () {
+            var done = function (ok) { copy.textContent = tell.textContent = ok ? t('Copied') : t('Not copied'); setTimeout(function () { copy.textContent = t('Copy'); tell.textContent = ''; }, 1800); };
+            C.copy(x[0] === 'bibtex' ? '<pre>' + made.html + '</pre>' : made.html, made.text).then(function () { done(true); }, function () { done(false); });
+          });
+          row.append(name, copy, words, tell); box.appendChild(row);
+        });
+        var note = document.createElement('p'); note.className = 'ct-note';
+        note.textContent = t("Today is the date you read it. Check the result against your school or publisher's guide."); box.appendChild(note);
+      }
+      box.hidden = !box.hidden;
+      btn.setAttribute('aria-expanded', String(!box.hidden));
+    });
+  }
+
+  // Only these players may be put on the page.
+  var PLAYER = /^https:\/\/((www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|open\.spotify\.com\/embed\/\w+\/)[\w-]+|w\.soundcloud\.com\/player\/|geo\.dailymotion\.com\/player\.html)\?/;
 
   function embed(fig) {
     if (fig.getAttribute('data-st-on')) return;
@@ -95,6 +126,7 @@
     if (!boxes.length && !videos.length) return; // not a story page
     for (var i = 0; i < boxes.length; i++) share(boxes[i]);
     for (var j = 0; j < videos.length; j++) embed(videos[j]);
+    document.querySelectorAll('[data-cite]').forEach(citing);
   }
 
   if (window.zspan && typeof window.zspan.onPage === 'function') window.zspan.onPage(init);

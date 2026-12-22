@@ -1,16 +1,18 @@
 // The live editor: a story (or, from the website editor, a page) opens looking like it does on the site, and you type on it.
-//   /admin/write/?story=<name>    /admin/write/?new=1    /admin/site/page/?page=<name>    /admin/site/page/?new=1
+//   /admin/write/?story=<name>    /admin/write/?new=1    /admin/write/?template=<name>
+//     /admin/site/page/?page=<name>    /admin/site/page/?new=1
 // The page is drawn in a frame with the site's own /site.css. What you type is turned back into the same parts the boxes
 // editor uses (paragraph, subhead, quote, list, image, video, ...), and everything else in the file is kept as it was.
 (function () {
-  var IO = window.zsIO, R = window.zsRich;
+  var IO = window.zsIO, R = window.zsRich, PARTS = window.zsParts, B = window.zsBlocks;
   var q = new URLSearchParams(location.search);
   var PAGE = location.pathname.indexOf('/admin/site/') === 0; // pages are part of website access (the second lock)
   var SIZES = ['s', '', 'l', 'xl', 'xxl'], SIZE_NAME = { s: 'Small', '': 'Normal', l: 'Large', xl: 'Bigger', xxl: 'Biggest' };
   var SCALE = { s: 0.84, l: 1.2, xl: 1.5, xxl: 2 }, HEAD_SCALE = { s: 0.84, l: 1.15, xl: 1.32, xxl: 1.55 };
-  var SLOT = ['image', 'video', 'youtube', 'vimeo', 'embed', 'button'];
+  var TEMPLATE = !PAGE && q.has('template'); // what new stories can start from
+  var panel = null, people = [];
 
-  var name = q.get(PAGE ? 'page' : 'story') || '', fresh = !name;
+  var name = q.get(PAGE ? 'page' : TEMPLATE ? 'template' : 'story') || '', fresh = !name;
   if (name && !/^[\w-]+$/.test(name)) { name = ''; fresh = true; }
   var lang = 'en', file = { en: null, es: null }, sha = { en: null, es: null }, site = null, videos = [], esSite = null;
   var pics = {}, orig = { en: '', es: '' }, dirty = { en: false, es: false }, busy = false, frame, doc, body, hist = [], at = -1, timer, last = null;
@@ -21,7 +23,7 @@
   var all = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
   var iso = function () { return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'); };
-  var dir = PAGE ? 'pages' : 'articles', what = PAGE ? 'page' : 'story';
+  var dir = PAGE ? 'pages' : TEMPLATE ? 'templates' : 'articles', what = PAGE ? 'page' : TEMPLATE ? 'template' : 'story';
   var pathOf = function (l, n) { return 'content/' + (l === 'es' ? 'es/' : '') + dir + '/' + (n || name) + '.json'; };
   var keep = function () { return 'zs-write:' + what + ':' + (name || 'new'); };
   var pic = function (p) { return pics[p] ? pics[p].url : p; };
@@ -108,21 +110,29 @@
 
   function partHtml(b) {
     var s = b.size ? ' data-size="' + esc(b.size) + '"' : '', rest = Object.assign({}, b);
-    ['type', 'text', 'by', 'items', 'size'].forEach(function (k) { delete rest[k]; });
+    ['type', 'text', 'by', 'items', 'size', 'numbered', 'level'].forEach(function (k) { delete rest[k]; });
     var more = Object.keys(rest).length ? " data-rest='" + esc(JSON.stringify(rest)) + "'" : '';
     if (b.type === 'paragraph') return '<p' + s + more + '>' + html(b.text) + '</p>';
-    if (b.type === 'subhead') return '<h2' + s + more + '>' + html(b.text) + '</h2>';
-    if (b.type === 'list') return '<ul' + s + more + '>' + (items(b.items).map(function (i) { return '<li>' + html(i) + '</li>'; }).join('') || '<li><br></li>') + '</ul>';
+    if (b.type === 'subhead') { var ht = b.level === 3 ? 'h3' : 'h2'; return '<' + ht + s + more + '>' + html(b.text) + '</' + ht + '>'; }
+    if (b.type === 'list') { var lt = b.numbered ? 'ol' : 'ul'; return '<' + lt + s + more + '>' + (items(b.items).map(function (i) { return '<li>' + html(i) + '</li>'; }).join('') || '<li><br></li>') + '</' + lt + '>'; }
     if (b.type === 'quote') return '<figure class="st-quote"' + s + more + '><blockquote><p>' + html(b.text) + '</p></blockquote><figcaption data-ph="Who said it">' + (b.by ? esc(b.by) : '<br>') + '</figcaption></figure>';
     return '<figure class="zs-slot" contenteditable="false" tabindex="0" data-part="' + esc(JSON.stringify(b)) + '">' + slotHtml(b) + '</figure>';
   }
   function slotHtml(b) {
     var cap = function (x) { return x ? '<figcaption>' + x + '</figcaption>' : ''; }, label = function (k, t, c) { return '<div class="zs-card"><b>' + esc(k) + '</b><strong>' + esc(t) + '</strong>' + (c ? '<span>' + esc(c) + '</span>' : '') + '</div>'; };
+    var fill = function (title, link) { return '<div class="zs-empty"><b>' + title + '</b>' + (link ? '<span class="zs-link"><input data-link placeholder="' + esc(link) + '" aria-label="' + title + ': paste the link"><button type="button" data-fill="link">Add</button></span>' : '<span><button type="button" data-fill="up">Upload</button>' + (/sound|File/.test(title) ? '' : '<button type="button" data-fill="lib">Media library</button>') + '<button type="button" data-fill="url">Paste a link</button></span><small>or drop it here</small>') + '</div>'; };
+    if (b.type === 'image' && !(b.src || b.image)) return fill('Picture');
+    if (b.type === 'youtube' && !b.id) return fill('YouTube video', 'Paste the link from YouTube');
+    if (b.type === 'vimeo' && !b.id) return fill('Vimeo video', 'Paste the link from Vimeo');
+    if (b.type === 'embed' && !b.url) return fill('Link from another site', b.hint || 'https://…');
+    if (b.type === 'gallery' && !(b.items || []).length) return fill('Pictures'); if (b.type === 'audio' && !(b.items || []).length) return fill('A sound file'); if (b.type === 'file' && !b.src) return fill('File');
+    if ((b.type === 'cover' || b.type === 'mediatext') && !b.src) return PARTS.draw(b, { edit: true, pic: pic }) + fill('Picture');
+    if (PARTS.is(b)) return PARTS.draw(b, { edit: true, pic: pic });
     if (b.type === 'image') return '<img src="' + esc(pic(b.src || b.image || '')) + '" alt="">' + cap([b.caption && '<span>' + esc(b.caption) + '</span>', b.credit && '<span class="st-credit">' + esc(b.credit) + '</span>'].filter(Boolean).join(' '));
     if (b.type === 'video') { var v = videos.find(function (x) { return x.id === (b.id || b.video); }); return (v && v.poster ? '<img src="' + esc(v.poster) + '" alt="">' : '') + label('zspan video', v ? v.title : 'This video is no longer on the site'); }
     if (b.type === 'youtube') return (/^[\w-]{11}$/.test(b.id || '') && !/^SAMPLE/.test(b.id) ? '<img src="https://i.ytimg.com/vi/' + b.id + '/hqdefault.jpg" alt="" onerror="this.remove()">' : '') + label('YouTube video', b.caption || b.id || '');
     if (b.type === 'vimeo') return label('Vimeo video', b.caption || b.id || '');
-    if (b.type === 'embed') return label('Post from another site', b.caption || b.url || '', b.caption ? b.url : '');
+    if (b.type === 'embed') { var on = [['spotify', 'Spotify'], ['soundcloud', 'SoundCloud'], ['dailymotion', 'Dailymotion'], ['x.com', 'X'], ['twitter', 'X'], ['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['threads', 'Threads'], ['bsky', 'Bluesky'], ['facebook', 'Facebook'], ['reddit', 'Reddit'], ['flickr', 'Flickr'], ['youtube', 'YouTube playlist']].find(function (x) { return ((/^https?:\/\/([^/]+)/.exec(b.url || '') || [])[1] || '').indexOf(x[0]) > -1; }); return label(on ? on[1] : 'Post from another site', b.caption || b.url || '', b.caption ? b.url : ''); }
     if (b.type === 'button') return '<p class="pg-links"><span class="btn">' + esc(b.label || 'Button') + '</span></p>';
     return label('Part of the page', b.type || '');
   }
@@ -133,10 +143,10 @@
       if (el.hasAttribute('data-part')) { out.push(JSON.parse(el.getAttribute('data-part'))); return; }
       var rest = {}; try { rest = JSON.parse(el.getAttribute('data-rest') || '{}'); } catch (e) { /* none */ }
       var size = el.getAttribute('data-size'), add = function (o) { if (size) o.size = size; for (var k in rest) if (!(k in o)) o[k] = rest[k]; out.push(o); };
-      if (el.tagName === 'UL' || el.tagName === 'OL') { var li = all('li', el).map(textOf).filter(Boolean); if (li.length) add({ type: 'list', items: li }); return; }
+      if (el.tagName === 'UL' || el.tagName === 'OL') { var li = all('li', el).map(textOf).filter(Boolean); if (li.length) add(el.tagName === 'OL' ? { type: 'list', items: li, numbered: true } : { type: 'list', items: li }); return; }
       if (el.classList.contains('st-quote')) { var t = textOf($('blockquote', el)), by = plainOf($('figcaption', el)); if (t) add(by ? { type: 'quote', text: t, by: by } : { type: 'quote', text: t }); return; }
       var s = textOf(el);
-      if (s) add({ type: el.tagName === 'H2' ? 'subhead' : 'paragraph', text: s });
+      if (s) add(el.tagName === 'H3' ? { type: 'subhead', text: s, level: 3 } : { type: el.tagName === 'H2' ? 'subhead' : 'paragraph', text: s });
     });
     return out;
   }
@@ -153,7 +163,7 @@
     } else {
       set('dek', plainOf($('[data-f=dek]', doc)));
       set('dekSize', $('[data-f=dek]', doc).getAttribute('data-size') || '');
-      set('author', plainOf($('[data-f=author]', doc)));
+      if (!TEMPLATE) set('author', plainOf($('[data-f=author]', doc)));
       ['keyPoints', 'unknowns'].forEach(function (k) { var ul = $('[data-l=' + k + ']', doc), l = ul ? all('li', ul).map(textOf).filter(Boolean) : []; if (l.length) d[k] = l; else if (k in d) d[k] = []; });
     }
     var now = readBody(), was = (file[lang].body || []);
@@ -169,7 +179,7 @@
     + '[data-ph]:empty::before,[data-ph].is-empty::before{content:attr(data-ph);color:var(--ink-3);opacity:.75;pointer-events:none;float:left;height:0}.pg-hero [data-ph].is-empty::before{color:inherit}'
     + '.st-body,.pg-body{min-height:40vh;padding-bottom:20vh}.is-on{box-shadow:-14px 0 0 -11px var(--lav)}'
     + '.st-key ul,.st-after ul{min-height:1.4em}'
-    + '.zs-slot{position:relative;margin:1.7em 0;outline:2px solid transparent;outline-offset:4px;cursor:pointer!important}.zs-slot:hover{outline-color:var(--line)}.zs-slot:focus,.zs-slot.is-on{outline-color:var(--lav);box-shadow:none}.zs-slot img{display:block;width:100%;max-height:560px;object-fit:contain;background:var(--grey)}.zs-slot figcaption{margin-top:8px;font-size:13.5px;line-height:1.4;color:var(--ink-2)}.zs-slot::after{content:"Click to change";position:absolute;top:8px;right:8px;padding:5px 9px;background:#14121a;color:#fff;font:700 12px/1.2 Archivo,sans-serif;opacity:0}.zs-slot:hover::after,.zs-slot:focus::after{opacity:1}'
+    + '.zs-slot{position:relative;margin:1.7em 0;outline:2px solid transparent;outline-offset:4px;cursor:pointer!important}.zs-slot:hover{outline-color:var(--line)}.zs-slot:focus,.zs-slot.is-on{outline-color:var(--lav);box-shadow:none}.zs-slot img{display:block;width:100%;max-height:560px;object-fit:contain;background:var(--grey)}.zs-slot figcaption{margin-top:8px;font-size:13.5px;line-height:1.4;color:var(--ink-2)}.zs-slot:has(.zs-empty)::after{display:none}.zs-slot>*:not(.zs-empty){pointer-events:none}.zs-slot [class^=pt-]{margin:0}.pt-empty,.zs-empty{display:flex;flex-direction:column;align-items:center;gap:12px;padding:30px 18px;background:var(--grey);border:2px dashed var(--ink-3);text-align:center;font:700 14px/1.3 Archivo,sans-serif}.zs-empty b{font-size:18px;font-weight:900}.zs-empty span{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.zs-empty button{min-height:40px;padding:0 14px;border:2px solid var(--ink);background:var(--bg,#fff);color:var(--ink);font:800 14px/1 Archivo,sans-serif;cursor:pointer}.zs-empty button:first-child,.zs-link button{background:var(--ink)!important;color:var(--on-ink)!important}.zs-empty small{color:var(--ink-3)}.zs-link{width:100%;max-width:480px}.zs-empty input{flex:1;min-width:0;min-height:40px;padding:0 10px;border:2px solid var(--ink);background:var(--bg,#fff);color:var(--ink);font:500 15px/1 Archivo,sans-serif}.pt-mark{display:block;padding:8px;border:2px dashed var(--ink-3);text-align:center;font:800 13px/1.3 Archivo,sans-serif}.pt-hint{color:var(--ink-3)}.pt-space{background:repeating-linear-gradient(135deg,var(--grey) 0 8px,transparent 8px 16px)}.zs-slot>.pt-space{margin:0!important}.zs-slot::after{content:"Click to change";position:absolute;top:8px;right:8px;padding:5px 9px;background:#14121a;color:#fff;font:700 12px/1.2 Archivo,sans-serif;opacity:0}.zs-slot:hover::after,.zs-slot:focus::after{opacity:1}'
     + '.zs-card{display:flex;flex-direction:column;gap:5px;padding:18px 20px;background:var(--grey);border-left:4px solid var(--lav);font-size:15px;line-height:1.35;overflow-wrap:anywhere}.zs-card b{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.zs-card strong{font-size:19px;font-weight:800}'
     + '.zs-add{display:inline-flex;align-items:center;min-height:38px;margin-top:18px;padding:0 14px;border:1px dashed var(--ink-3);background:none;color:var(--ink-2);font:700 14px/1 Archivo,sans-serif;cursor:pointer}.zs-add:hover{border-color:var(--ink);color:var(--ink)}'
     + '.zs-pic{display:grid;place-items:center;width:100%;min-height:200px;border:0;background:var(--grey);color:var(--ink-2);font:800 17px/1.3 Archivo,sans-serif;cursor:pointer}.zs-lead{cursor:pointer}.zs-lead:hover{outline:2px solid var(--lav);outline-offset:4px}'
@@ -203,14 +213,14 @@
       var lead = twin('image');
       var ul = function (k, ph) { return '<ul data-l="' + k + '" contenteditable="true" role="textbox" aria-label="' + ph + '">' + (items(d[k]).map(function (i) { return '<li>' + html(i) + '</li>'; }).join('')) + '</ul>'; };
       var kp = items(d.keyPoints).length, un = items(d.unknowns).length, es = lang === 'es';
-      page.innerHTML = '<div class="wrap st"><div class="st-grid st-solo"><article class="st-main"><header class="st-head"><p class="st-kick"><button type="button" class="zs-sec kicker" data-section title="Change the section">' + esc(sec ? sec.name : 'Pick a section') + ' ▾</button></p>'
-        + field('h1', 'st-title', 'title', d.title, 'Headline', d.titleSize) + field('p', 'st-dek', 'dek', d.dek, 'One or two sentences: what happened and why it matters', d.dekSize)
-        + '<div class="st-meta"><div class="st-by">' + field('span', 'st-author', 'author', d.author, 'Who wrote it') + '<span class="st-times"><span data-reading></span></span></div></div></header>'
-        + (lead ? '<figure class="st-lead zs-lead" data-lead tabindex="0" role="button" aria-label="Main picture. Press to change it"><img src="' + esc(pic(lead)) + '" alt="" style="width:100%;max-height:560px;object-fit:cover">' + ((d.imageCaption || twin('imageCredit')) ? '<figcaption>' + (d.imageCaption ? '<span>' + esc(d.imageCaption) + '</span> ' : '') + (twin('imageCredit') ? '<span class="st-credit">' + esc(twin('imageCredit')) + '</span>' : '') + '</figcaption>' : '') + '</figure>' : '<div class="st-lead"><button type="button" class="zs-pic" data-lead>+ Add the main picture</button></div>')
+      page.innerHTML = '<div class="wrap st' + (twin('layout') ? ' st-' + esc(twin('layout')) : '') + '"><div class="st-grid st-solo"><article class="st-main"><header class="st-head"><p class="st-kick">' + (TEMPLATE ? '<span class="kicker">Template</span>' : '<button type="button" class="zs-sec kicker" data-section title="Change the section">' + esc(sec ? sec.name : 'Pick a section') + ' ▾</button>') + '</p>'
+        + field('h1', 'st-title', 'title', d.title, TEMPLATE ? 'Name of the template' : 'Headline', d.titleSize) + field('p', 'st-dek', 'dek', d.dek, 'One or two sentences: what happened and why it matters', d.dekSize)
+        + '<div class="st-meta"><div class="st-by">' + (TEMPLATE ? '' : field('span', 'st-author', 'author', d.author, 'Who wrote it')) + '<span class="st-times"><span data-reading></span></span></div></div></header>'
+        + (TEMPLATE ? '' : lead ? '<figure class="st-lead zs-lead" data-lead tabindex="0" role="button" aria-label="Main picture. Press to change it"><img src="' + esc(pic(lead)) + '" alt="" style="width:100%;max-height:560px;object-fit:cover">' + ((d.imageCaption || twin('imageCredit')) ? '<figcaption>' + (d.imageCaption ? '<span>' + esc(d.imageCaption) + '</span> ' : '') + (twin('imageCredit') ? '<span class="st-credit">' + esc(twin('imageCredit')) + '</span>' : '') + '</figcaption>' : '') + '</figure>' : '<div class="st-lead"><button type="button" class="zs-pic" data-lead>+ Add the main picture</button></div>')
         + (kp ? '<section class="st-key"><h2>' + (es ? 'Lo que hay que saber' : 'What to know') + '</h2>' + ul('keyPoints', 'What to know') + '</section>' : '<button type="button" class="zs-add" data-addlist="keyPoints">+ What to know (the short version)</button>')
         + '<div class="st-body" data-body contenteditable="true" role="textbox" aria-multiline="true" aria-label="The story">' + parts + '</div>'
         + (un ? '<section class="st-after st-unknowns"><h2>' + (es ? 'Lo que aún no sabemos' : "What we don't know yet") + '</h2>' + ul('unknowns', "What we don't know yet") + '</section>' : '<button type="button" class="zs-add" data-addlist="unknowns">+ What we don\'t know yet</button>')
-        + '<p class="zs-foot">Sources, topics, times, corrections, the front page spot and live coverage are under <b>Settings</b>.</p></article></div></div>';
+        + '<p class="zs-foot">Type <b>/</b> on an empty line to add a table, a gallery, a video or anything else.</p></article></div></div>';
     }
     body = $('[data-body]', doc);
     tidy(); sizes(); counts(); tools();
@@ -233,7 +243,7 @@
     var d = collect();
     [d.dek].concat(items(d.keyPoints), items(d.unknowns)).forEach(function (s) { words += n(s || ''); });
     var pictures = d.image ? 1 : 0;
-    d.body.map(typed).forEach(function (b) { if (!b) return; [b.text, b.by, b.caption].concat(items(b.items)).forEach(function (s) { words += n(s || ''); }); if (b.type === 'image') pictures++; });
+    d.body.map(typed).forEach(function (b) { if (!b) return; (PARTS.is(b) ? PARTS.words(b) : [b.text, b.by, b.caption].concat(items(b.items))).forEach(function (s) { words += n(s || ''); }); pictures += PARTS.is(b) ? PARTS.pictures(b) : b.type === 'image' ? 1 : 0; });
     var mins = Math.max(1, Math.round((words / (lang === 'es' ? 218 : 238)) + pictures / 6)); // the same sums as lib/reading.js
     var t = words + (words === 1 ? ' word' : ' words') + (PAGE ? '' : ' · ' + mins + ' min read'), r = $('[data-reading]', doc);
     $('.w-count').textContent = t; if (r) r.textContent = t;
@@ -243,14 +253,14 @@
   // Keeps the text made of proper parts whatever the browser did to it (loose text, boxes, copied styles).
   function tidy() {
     all('span:not([data-reading]), font, div', body).forEach(function (el) { if (el.closest('[data-part]')) return; if (el.tagName === 'DIV' && el.parentNode === body) return; while (el.firstChild) el.parentNode.insertBefore(el.firstChild, el); el.remove(); });
-    all('p[style], h2[style], li[style], b[style], strong[style], a[style]', body).forEach(function (el) { if (!el.closest('[data-size], [data-part]')) el.removeAttribute('style'); });
+    all('p[style], h2[style], h3[style], li[style], b[style], strong[style], a[style]', body).forEach(function (el) { if (!el.closest('[data-size], [data-part]')) el.removeAttribute('style'); });
     var c = body.firstChild, p = null, next;
     while (c) {
       next = c.nextSibling;
-      var block = c.nodeType === 1 && /^(P|H2|UL|FIGURE)$/.test(c.tagName);
+      var block = c.nodeType === 1 && /^(P|H2|H3|UL|OL|FIGURE)$/.test(c.tagName);
       if (c.nodeType === 3 && !c.nodeValue.trim()) c.remove();
       else if (block) p = null;
-      else if (c.nodeType === 1 && /^(DIV|H1|H3|H4|H5|H6|BLOCKQUOTE|OL)$/.test(c.tagName)) { p = null; var e = doc.createElement(c.tagName === 'OL' ? 'ul' : /^H/.test(c.tagName) ? 'h2' : 'p'); while (c.firstChild) e.appendChild(c.firstChild); c.replaceWith(e); }
+      else if (c.nodeType === 1 && /^(DIV|H1|H4|H5|H6|BLOCKQUOTE)$/.test(c.tagName)) { p = null; var e = doc.createElement(c.tagName === 'H1' ? 'h2' : /^H/.test(c.tagName) ? 'h3' : 'p'); while (c.firstChild) e.appendChild(c.firstChild); c.replaceWith(e); }
       else { if (!p) { p = doc.createElement('p'); body.insertBefore(p, c); } p.appendChild(c); }
       c = next;
     }
@@ -301,14 +311,11 @@
     if (at + by < 0 || at + by >= hist.length) return;
     at += by;
     var h = hist[at], y = doc.defaultView.scrollY;
-    draw(Object.assign(JSON.parse(h.s)));
+    file[lang] = JSON.parse(h.s); draw(JSON.parse(h.s));
     doc.defaultView.scrollTo(0, y);
-    // Undo covers the picture and section too: they are part of the file.
-    file[lang] = Object.assign(file[lang], pick(JSON.parse(h.s)));
     var w = h.w; if (w) caret(w.i >= 0 ? body.children[w.i] : w.f ? $('[data-f=' + w.f + ']', doc) : w.l ? $('[data-l=' + w.l + ']', doc) : null, w.o);
-    dirty[lang] = h.s !== orig[lang]; state(); stash(); tools();
+    dirty[lang] = h.s !== orig[lang] || fresh; state(); stash(); tools(); panel.refresh();
   }
-  var pick = function (d) { var o = {}; ['image', 'imageAlt', 'imageCredit', 'imageCaption', 'section', 'look'].forEach(function (k) { if (k in d) o[k] = d[k]; }); return o; };
 
   // Work that is not saved is kept in this browser.
   function stash() {
@@ -321,18 +328,17 @@
 
   // ---------------------------------------------------------------- the bars
   function chrome() {
-    document.getElementById('app').innerHTML = '<header class="w-top"><a class="w-mark" href="/admin/" title="All stories">zspan.</a><button class="b" data-do="back">‹ ' + (PAGE ? 'Website' : 'Stories') + '</button><span class="w-state" role="status"></span><span class="w-gap"></span>'
-      + '<button class="b w-wide" data-do="undo" title="Undo (Ctrl+Z)">Undo</button><button class="b w-wide" data-do="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>'
+    document.getElementById('app').innerHTML = '<header class="w-top"><a class="w-mark" href="/admin/desk/" title="All stories">zspan.</a><button class="b" data-do="back">‹ ' + (PAGE ? 'Website' : 'Stories') + '</button><button class="b line" data-do="blocks" aria-pressed="false" title="Add a block"><b style="font-size:20px;line-height:1">+</b><span class="w-wide">Blocks</span></button><span class="w-state" role="status"></span><span class="w-gap"></span>'
+      + '<button class="b w-wide" data-do="undo" title="Undo (Ctrl+Z)">Undo</button><button class="b w-wide" data-do="redo" title="Redo (Ctrl+Shift+Z)">Redo</button><button class="b w-wide" data-do="outline" aria-pressed="false" title="Everything in order">Outline</button>'
       + '<span class="w-seg w-wide" role="group" aria-label="Preview size"><button data-w="" aria-pressed="true">Computer</button><button data-w="phone" aria-pressed="false">Phone</button></span>'
-      + '<span class="w-seg" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true" title="English">EN</button><button data-lang="es" aria-pressed="false" title="Spanish">ES</button></span>'
-      + '<button class="b" data-do="settings">Settings</button><button class="b line" data-do="draft" hidden>Save draft</button><button class="b solid" data-do="save">Save</button></header>'
+      + (TEMPLATE ? '' : '<span class="w-seg" role="group" aria-label="Language"><button data-lang="en" aria-pressed="true" title="English">EN</button><button data-lang="es" aria-pressed="false" title="Spanish">ES</button></span>')
+      + '<button class="b" data-do="settings" aria-pressed="false">Settings</button><button class="b line" data-do="draft" hidden>Save draft</button><button class="b solid" data-do="save">Save</button></header>'
       + '<div class="w-bar" hidden></div>'
-      + '<div class="w-tools" role="toolbar" aria-label="Writing tools"><select data-kind aria-label="Kind of text"><option value="p">Paragraph</option><option value="h2">Subhead</option><option value="quote">Quote</option><option value="ul">List</option></select><i class="sep"></i>'
+      + '<div class="w-tools" role="toolbar" aria-label="Writing tools"><select data-kind aria-label="Kind of text"><option value="p">Paragraph</option><option value="h2">Heading</option><option value="h3">Small heading</option><option value="quote">Quote</option><option value="ul">List</option><option value="ol">Numbered list</option></select><i class="sep"></i>'
       + '<button class="b" data-do="smaller" title="Smaller text" style="font-size:13px">A−</button><span class="w-size">Normal</span><button class="b" data-do="bigger" title="Bigger text" style="font-size:18px">A+</button><i class="sep"></i>'
       + '<button class="b" data-do="bold" title="Bold (Ctrl+B)"><b>B</b></button><button class="b" data-do="italic" title="Italic (Ctrl+I)"><em style="font-family:Georgia,serif">I</em></button><button class="b" data-do="link" title="Link (Ctrl+K)">Link</button><i class="sep"></i>'
-      + '<button class="b" data-do="up" title="Move up" aria-label="Move up">↑</button><button class="b" data-do="down" title="Move down" aria-label="Move down">↓</button><button class="b" data-do="remove" title="Remove this part">Remove</button><i class="sep"></i>'
-      + '<button class="b line" data-do="add">+ Add</button><span class="w-count"></span></div>'
-      + '<main class="w-stage"><iframe title="The page you are editing"></iframe></main>';
+      + '<button class="b" data-do="up" title="Move up" aria-label="Move up">↑</button><button class="b" data-do="down" title="Move down" aria-label="Move down">↓</button><button class="b" data-do="remove" title="Remove this part">Remove</button><span class="w-count"></span></div>'
+      + '<div class="w-main"><aside class="w-side w-left" aria-label="Add" hidden></aside><main class="w-stage"><iframe title="The page you are editing"></iframe></main><aside class="w-side w-right" aria-label="Settings" hidden></aside></div>';
     frame = $('iframe');
     all('[data-do]').forEach(function (b) { b.onmousedown = function (e) { if (b.closest('.w-tools')) e.preventDefault(); }; b.onclick = function () { act(b.getAttribute('data-do')); }; });
     all('[data-w]').forEach(function (b) { b.onclick = function () { all('[data-w]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); }); $('.w-stage').classList.toggle('is-phone', b.getAttribute('data-w') === 'phone'); setTimeout(sizes, 60); }; });
@@ -343,11 +349,22 @@
     document.addEventListener('keydown', keys);
   }
   var leaving = false;
+  // Where a story stands: new, draft, waiting (for approval), changes (asked for), scheduled or live.
+  function status() {
+    var en = file.en || {}, r = en.review || {}, ahead = !PAGE && en.published && new Date(en.published) > new Date();
+    if (fresh) return 'new'; if (r.state === 'waiting' || r.state === 'changes') return r.state;
+    if (en.draft === true) return 'draft'; return ahead ? 'scheduled' : 'live';
+  }
+  var ID = function () { return IO.id() || 'this-computer'; }, ME = function () { return IO.who() || 'Someone on this computer'; };
+  var mine = function () { return ((file.en.review || {}).byId || '') === ID(); };
+  var main = { go: 'Publish' };
   function state(text) {
-    var off = fresh || !file.en || file.en.draft === true, any = dirty.en || dirty.es;
-    $('.w-state').textContent = text || (any ? 'Not saved yet' : fresh ? 'New ' + what : off ? 'Saved · not on the site' : 'On the site');
-    var s = $('[data-do=save]'), d = $('[data-do=draft]');
-    s.textContent = off ? 'Publish' : 'Save'; d.hidden = !off; s.disabled = busy || (!any && !off); d.disabled = busy || !any;
+    var st = status(), any = dirty.en || dirty.es, ahead = !PAGE && file.en && file.en.published && new Date(file.en.published) > new Date();
+    $('.w-state').textContent = text || (any ? 'Not saved yet' : TEMPLATE ? 'Template' : { 'new': 'New ' + what, draft: 'Saved · not on the site', changes: 'Changes asked for', waiting: 'Waiting for approval', scheduled: 'Scheduled', live: 'On the site' }[st]);
+    var s = $('[data-do=save]'), d = $('[data-do=draft]'), off = !TEMPLATE && (st === 'new' || st === 'draft' || st === 'changes'), ask = off && !PAGE && site.needsApproval;
+    main.go = TEMPLATE || st === 'live' || st === 'scheduled' ? 'keep' : st === 'waiting' ? (mine() ? 'draft' : 'approve') : ask ? 'send' : 'go';
+    s.textContent = TEMPLATE ? 'Save template' : { keep: 'Save', draft: 'Save', approve: 'Approve', send: 'Send for approval', go: ahead ? 'Schedule' : 'Publish' }[main.go];
+    d.hidden = !off && !(st === 'waiting' && !mine()); d.textContent = st === 'waiting' ? 'Save' : 'Save draft'; s.disabled = busy || (!any && (main.go === 'keep' || main.go === 'draft')); d.disabled = busy || !any;
     $('[data-do=undo]').disabled = at < 1; $('[data-do=redo]').disabled = at >= hist.length - 1;
   }
   function tools() {
@@ -355,7 +372,7 @@
     all('.is-on', doc).forEach(function (x) { if (x !== el) x.classList.remove('is-on'); }); if (inBody) el.classList.add('is-on');
     if (el) last = el;
     var kind = $('[data-kind]'); kind.disabled = !inBody || slot;
-    if (inBody && !slot) kind.value = el.tagName === 'H2' ? 'h2' : el.tagName === 'UL' ? 'ul' : el.classList.contains('st-quote') ? 'quote' : 'p';
+    if (inBody && !slot) kind.value = /^(H2|H3|UL|OL)$/.test(el.tagName) ? el.tagName.toLowerCase() : el.classList.contains('st-quote') ? 'quote' : 'p';
     var can = el && !slot && (inBody || f === 'title' || f === 'dek'), size = el && el.getAttribute('data-size') || '';
     $('.w-size').textContent = can ? SIZE_NAME[size] : 'Text size';
     $('[data-do=smaller]').disabled = !can || size === 's'; $('[data-do=bigger]').disabled = !can || size === 'xxl';
@@ -363,6 +380,7 @@
     ['bold', 'italic', 'link'].forEach(function (k) { $('[data-do=' + k + ']').disabled = !words; });
     ['bold', 'italic'].forEach(function (k) { $('[data-do=' + k + ']').setAttribute('aria-pressed', words && k !== 'link' ? String(isOn(k)) : 'false'); });
     $('[data-do=up]').disabled = !inBody || !el.previousElementSibling; $('[data-do=down]').disabled = !inBody || !el.nextElementSibling; $('[data-do=remove]').disabled = !inBody;
+    if (panel) panel.moved();
   }
   function isOn(k) { var n = doc.getSelection().anchorNode, e = n && (n.nodeType === 1 ? n : n.parentElement); return !!(e && e.closest(k === 'bold' ? 'b, strong' : 'i, em')); }
 
@@ -370,11 +388,11 @@
   function act(k) {
     if (k === 'undo') return travel(-1);
     if (k === 'redo') return travel(1);
-    if (k === 'back') return leave(PAGE ? '/admin/site/' : '/admin/#/collections/stories');
-    if (k === 'settings') return PAGE ? pageSettings() : settings();
-    if (k === 'save') return save(false);
-    if (k === 'draft') return save(true);
-    if (k === 'add') return addMenu(spot() || last);
+    if (k === 'back') return leave(PAGE ? '/admin/site/' : '/admin/desk/');
+    if (k === 'settings') return panel.right();
+    if (k === 'blocks' || k === 'outline') return panel.left(k);
+    if (k === 'save') return go2(main.go);
+    if (k === 'draft') return go2('draft');
     var el = spot() || last; if (!el || !el.isConnected) return;
     if (k === 'bold' || k === 'italic') { doc.execCommand(k); changed(true); return tools(); }
     if (k === 'link') return link();
@@ -389,11 +407,11 @@
     if (k === 'remove') { var n = el.nextElementSibling || el.previousElementSibling; el.remove(); tidy(); n = n && n.isConnected ? n : body.firstElementChild; caret(n, 0); changed(true); return tools(); }
     caret(el, -1); el.scrollIntoView({ block: 'nearest' }); changed(true); tools();
   }
-  function make(kind, inner) { var t = doc.createElement('template'); t.innerHTML = kind === 'quote' ? '<figure class="st-quote"><blockquote><p>' + inner + '</p></blockquote><figcaption data-ph="Who said it"><br></figcaption></figure>' : kind === 'ul' ? '<ul><li>' + inner + '</li></ul>' : '<' + kind + '>' + inner + '</' + kind + '>'; return doc.importNode(t.content.firstChild, true); }
+  function make(kind, inner) { var t = doc.createElement('template'); t.innerHTML = kind === 'quote' ? '<figure class="st-quote"><blockquote><p>' + inner + '</p></blockquote><figcaption data-ph="Who said it"><br></figcaption></figure>' : kind === 'ul' || kind === 'ol' ? '<' + kind + '><li>' + inner + '</li></' + kind + '>' : '<' + kind + '>' + inner + '</' + kind + '>'; return doc.importNode(t.content.firstChild, true); }
   function turn(kind) {
     var el = spot() || last; if (!el || el.parentNode !== body || el.hasAttribute('data-part')) return;
-    var w = where(), bits = el.tagName === 'UL' ? all('li', el).map(function (l) { return l.innerHTML; }) : [el.classList.contains('st-quote') ? $('blockquote p', el).innerHTML : el.innerHTML], made;
-    if (kind === 'ul') made = [make('ul', bits[0])]; else made = bits.map(function (b) { return make(kind, b); });
+    var w = where(), bits = /^[UO]L$/.test(el.tagName) ? all('li', el).map(function (l) { return l.innerHTML; }) : [el.classList.contains('st-quote') ? $('blockquote p', el).innerHTML : el.innerHTML], made;
+    if (kind === 'ul' || kind === 'ol') made = [make(kind, bits.join('</li><li>'))]; else made = bits.map(function (b) { return make(kind, b); });
     made.forEach(function (m) { body.insertBefore(m, el); if (el.getAttribute('data-size')) m.setAttribute('data-size', el.getAttribute('data-size')); });
     el.remove(); tidy(); sizes(); caret(made[0], w ? w.o : -1); changed(true); tools();
   }
@@ -412,101 +430,76 @@
   }
 
   // Puts a part after the one the cursor is in (or in its place when that one is an empty paragraph).
-  function place(node, by) {
+  function place(node, by, before) {
     var el = by && by.isConnected && by.parentNode === body ? by : body.lastElementChild;
-    if (!el) body.appendChild(node); else el.after(node);
-    if (el && el.tagName === 'P' && !plainOf(el)) el.remove();
-    tidy(); sizes(); caret(node, node.hasAttribute('data-part') ? null : 0); node.scrollIntoView({ block: 'nearest' }); changed(true); tools();
+    if (!el) body.appendChild(node); else if (before) el.before(node); else el.after(node);
+    if (el && el !== node && el.tagName === 'P' && !plainOf(el)) el.remove();
+    settle(node);
   }
-  function addMenu(by) {
-    var opts = [['p', 'Paragraph', 'Plain text'], ['h2', 'Subhead', 'A heading inside the text'], ['quote', 'Quote', 'Big, with who said it'], ['ul', 'List', 'Short points'], ['image', 'Picture', 'From your computer or phone'], ['video', 'zspan video', 'One of our own'], ['youtube', 'YouTube', 'Paste the link'], ['vimeo', 'Vimeo', 'Paste the link'], ['embed', 'Social post', 'X, TikTok, Instagram…']];
-    if (PAGE) opts.push(['button', 'Button', 'With a link']);
-    var w = win('<h2>Add to the ' + what + '</h2><div class="w-pick">' + opts.map(function (o) { return '<button data-add="' + o[0] + '"><b>' + o[1] + '</b><span>' + o[2] + '</span></button>'; }).join('') + '</div><div class="w-row"><button class="b" data-close>Cancel</button></div>');
-    all('[data-add]', w).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-add'); w.close(); if (SLOT.indexOf(k) < 0) place(make(k, '<br>'), by); else slot({ type: k }, null, by); }; });
-  }
-  function slotNode(b) { var t = doc.createElement('template'); t.innerHTML = partHtml(b); return doc.importNode(t.content.firstChild, true); }
+  function settle(node) { tidy(); sizes(); caret(node, node.hasAttribute('data-part') ? null : 0); node.scrollIntoView({ block: 'nearest' }); changed(true); tools(); }
+  function addMenu(by) { panel.left('blocks', by, ''); }
+  function slotNodeOf(b) { var t = doc.createElement('template'); t.innerHTML = partHtml(b); return doc.importNode(t.content.firstChild, true); }
 
-  // The window for a picture, a video, a post or a button. node: the one on the page (null: a new one, put after `by`).
-  function slot(b, node, by) {
-    b = clone(b);
-    var t = b.type, title = { image: 'Picture', video: 'zspan video', youtube: 'YouTube video', vimeo: 'Vimeo video', embed: 'Social post', button: 'Button' }[t] || 'Part of the page';
-    if (SLOT.indexOf(t) < 0) return toast('This part can only be changed under Settings.');
-    var f = function (k, label, hint, v) { return '<label>' + label + (hint ? ' <small>' + hint + '</small>' : '') + '<input data-k="' + k + '" value="' + esc(v == null ? b[k] : v) + '"></label>'; }, words = lang === 'es';
-    var fields = t === 'image' ? '<img data-show alt=""' + (b.src ? ' src="' + esc(pic(b.src)) + '"' : ' hidden') + '>' + (words ? '' : '<label>' + (b.src ? 'Use a different picture' : 'Choose a picture') + '<input type="file" accept="image/*" data-file></label>') + f('alt', 'What it shows', '(for people who can\'t see it)') + f('caption', 'Caption', '(optional)') + (words ? '' : f('credit', 'Credit', '(who took it)'))
-      : t === 'video' ? '<label>Which video<select data-k="id">' + videos.map(function (v) { return '<option value="' + esc(v.id) + '"' + (v.id === b.id ? ' selected' : '') + '>' + esc(v.title) + '</option>'; }).join('') + '</select></label>'
-      : t === 'youtube' || t === 'vimeo' ? f('id', 'Link', '(paste it from ' + title.split(' ')[0] + ')') + f('caption', 'Caption', '(optional)')
-      : t === 'embed' ? f('url', 'Link to the post') + f('caption', 'What it says', '(shown before the post is opened)') : f('label', 'Words on the button') + f('href', 'Where it goes', '(https://… or /about/)');
-    var w = win('<h2>' + title + '</h2>' + (t === 'video' && !videos.length ? '<p>There are no zspan videos yet. Add one under Videos first.</p>' : fields) + '<p class="w-err" hidden></p><div class="w-row"><button class="b solid" data-ok>' + (node ? 'Done' : 'Add') + '</button>' + (node ? '<button class="b red" data-del>Remove</button>' : '') + '<button class="b" data-close>Cancel</button></div>');
-    var err = function (m) { var e = $('.w-err', w); e.hidden = false; e.textContent = m; };
-    var fi = $('[data-file]', w); if (fi) fi.onchange = async function () { try { var p = await upload(fi.files[0]); b.src = p; var im = $('[data-show]', w); im.hidden = false; im.src = pic(p); } catch (e) { err(e.message); } };
-    $('[data-ok]', w).onclick = function () {
-      all('[data-k]', w).forEach(function (i) { var v = i.value.trim(), k = i.getAttribute('data-k'); if (v || k in b) b[k] = v; });
-      if (t === 'image' && !b.src) return err('Choose a picture first.');
-      if (t === 'video' && !b.id) return w.close();
-      if (t === 'youtube') { var y = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{6,40})/.exec(b.id || ''); if (y) b.id = y[1]; if (!/^[\w-]{6,40}$/.test(b.id || '')) return err('Paste the link to the YouTube video.'); }
-      if (t === 'vimeo') { var m = /vimeo\.com\/(?:.*\/)?(\d{4,14})/.exec(b.id || ''); if (m) b.id = m[1]; if (!/^\d{4,14}$/.test(b.id || '')) return err('Paste the link to the Vimeo video.'); }
-      if (t === 'embed' && !/^https?:\/\/\S+$/.test(b.url || '')) return err('Paste the full link. It starts with https://');
-      if (t === 'button' && (!b.label || !/^(https?:\/\/\S+|mailto:\S+|\/(?!\/)\S*|#\S+)$/.test(b.href || ''))) return err('A button needs words, and an address that starts with https:// or /');
-      w.close(); var n = slotNode(b);
-      if (node && node.isConnected) { node.replaceWith(n); n.focus(); changed(true); tools(); } else place(n, by);
-    };
-    if (node) $('[data-del]', w).onclick = function () { w.close(); node.remove(); tidy(); changed(true); tools(); };
+  // Makes a pasted link into what the site needs. Returns what is wrong with it, or ''.
+  function fix(b) {
+    if (b.type === 'youtube') { var y = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{6,40})/.exec(b.id || ''); if (y) b.id = y[1]; return /^[\w-]{6,40}$/.test(b.id || '') ? '' : 'Paste the link to the YouTube video.'; }
+    if (b.type === 'vimeo') { var m = /vimeo\.com\/(?:.*\/)?(\d{4,14})/.exec(b.id || ''); if (m) b.id = m[1]; return /^\d{4,14}$/.test(b.id || '') ? '' : 'Paste the link to the Vimeo video.'; }
+    if (b.type === 'embed') { b.url = (b.url || '').trim(); return /^https?:\/\/\S+$/.test(b.url) ? '' : 'Paste the full link. It starts with https://'; }
+    return '';
   }
-  async function upload(f) { if (!f) throw new Error('Choose a picture first.'); var p = await IO.picture(f); pics['/' + p.path] = p; return '/' + p.path; }
+  // Parts with nothing in them yet are not saved.
+  function blank(b) { return !!b && typeof b === 'object' && ((/^(image|file)$/.test(b.type) && !b.src) || (/^(youtube|vimeo|video)$/.test(b.type) && !b.id) || (b.type === 'embed' && !b.url) || (/^(gallery|audio)$/.test(b.type) && !(b.items || []).length) || (/^(code|pre|verse|math|pullquote)$/.test(b.type) && !b.text)); }
+  async function upload(f, kind) { if (!f) throw new Error('Choose a file first.'); var p = kind === 'sound' || kind === 'file' ? await IO.file(f, kind === 'sound') : await IO.picture(f); p.name = f.name; pics['/' + p.path] = p; return '/' + p.path; }
 
-  // The main picture. The picture and its credit are the same in both languages; the words about it are not.
-  function leadPicture() {
-    var d = collect(), es = lang === 'es', src = twin('image');
-    if (es && !src) return toast('Add the picture in English first. Spanish uses the same one.');
-    var w = win('<h2>Main picture</h2><img data-show alt=""' + (src ? ' src="' + esc(pic(src)) + '"' : ' hidden') + '>' + (es ? '<p style="margin-top:10px">The picture itself is changed in English.</p>' : '<label>' + (src ? 'Use a different picture' : 'Choose a picture') + '<input type="file" accept="image/*" data-file></label>')
-      + '<label>What it shows <small>(for people who can\'t see it)</small><input data-k="imageAlt" value="' + esc(d.imageAlt) + '"></label><label>Caption <small>(optional)</small><input data-k="imageCaption" value="' + esc(d.imageCaption) + '"></label>' + (es ? '' : '<label>Credit <small>(who took it)</small><input data-k="imageCredit" value="' + esc(d.imageCredit) + '"></label>')
-      + '<p class="w-err" hidden></p><div class="w-row"><button class="b solid" data-ok>Done</button>' + (src && !es ? '<button class="b red" data-del>Remove picture</button>' : '') + '<button class="b" data-close>Cancel</button></div>');
-    var fi = $('[data-file]', w); if (fi) fi.onchange = async function () { try { src = await upload(fi.files[0]); var im = $('[data-show]', w); im.hidden = false; im.src = pic(src); } catch (e) { var x = $('.w-err', w); x.hidden = false; x.textContent = e.message; } };
-    var put = function (set) { d = Object.assign(collect(), set); Object.keys(set).forEach(function (k) { if (set[k] === '' ) delete d[k]; if (set[k] === '') delete file[lang][k]; else file[lang][k] = set[k]; }); w.close(); redraw(d); };
-    $('[data-ok]', w).onclick = function () { var set = {}; all('[data-k]', w).forEach(function (i) { set[i.getAttribute('data-k')] = i.value.trim(); }); if (es) set.image = src; else set.image = src || ''; put(set); };
-    if ($('[data-del]', w)) $('[data-del]', w).onclick = function () { put({ image: '', imageAlt: '', imageCaption: '', imageCredit: '' }); };
-  }
+  function leadPicture() { panel.select('story'); var d = $('[data-sect=pic]'); d.open = true; d.scrollIntoView({ block: 'start' }); }
   // Redraw after a change made in a window; the file on record is only its starting point, so mark it changed.
   function redraw(d) { var y = doc.defaultView.scrollY; draw(d); doc.defaultView.scrollTo(0, y); changed(true); state(); }
   function pickSection() {
     if (lang === 'es') return toast('The section is set in English.');
-    var w = win('<h2>Section</h2><div class="w-pick">' + site.sections.map(function (s) { return '<button data-s="' + esc(s.id) + '"><b>' + esc(s.name) + '</b></button>'; }).join('') + '</div><div class="w-row"><button class="b" data-close>Cancel</button></div>');
-    all('[data-s]', w).forEach(function (b) { b.onclick = function () { file.en.section = b.getAttribute('data-s'); w.close(); redraw(Object.assign(collect())); }; });
+    panel.select('story'); var d = $('[data-sect=cat]'); d.open = true; d.scrollIntoView({ block: 'start' });
   }
 
   // ---------------------------------------------------------------- typing, keys, paste, drop
   function listen() {
-    doc.addEventListener('input', function (e) { if (e.isComposing) return; tidy(); if (!body.contains(e.target) || e.target === body) sizes(); changed(); tools(); });
+    doc.addEventListener('input', function (e) { if (e.isComposing || e.target.tagName === 'INPUT') return; tidy(); if (!body.contains(e.target) || e.target === body) sizes(); changed(); tools(); });
     doc.addEventListener('compositionend', function () { tidy(); changed(); });
     doc.addEventListener('selectionchange', tools);
     doc.addEventListener('keydown', keys);
     doc.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : e.target.parentElement, a = t.closest('a'); if (a) e.preventDefault();
-      var s = t.closest('[data-part]'); if (s) { s.focus(); return slot(JSON.parse(s.getAttribute('data-part')), s); }
+      var s = t.closest('[data-part]');
+      if (s) { var fb = t.closest('[data-fill]'); if (t.tagName === 'INPUT') return; if (fb) return panel.fill(s, fb.getAttribute('data-fill'), (s.querySelector('[data-link]') || {}).value); s.focus(); return panel.select('block'); }
       if (t.closest('[data-lead]')) return leadPicture();
       if (t.closest('[data-section]')) return pickSection();
       var add = t.closest('[data-addlist]');
       if (add) { var k = add.getAttribute('data-addlist'), d = collect(); d[k] = [' ']; draw(d); all('li', $('[data-l=' + k + ']', doc)).forEach(function (l) { l.innerHTML = '<br>'; }); caret($('[data-l=' + k + ']', doc), 0); }
     });
-    doc.addEventListener('focusin', function (e) { var s = e.target.closest && e.target.closest('[data-part]'); if (s) { last = s; var r = doc.createRange(); r.selectNode(s); doc.getSelection().removeAllRanges(); all('.is-on', doc).forEach(function (x) { x.classList.remove('is-on'); }); s.classList.add('is-on'); tools(); } });
+    doc.addEventListener('focusin', function (e) { var s = e.target.closest && e.target.closest('[data-part]'); if (s && e.target !== s) { last = s; return; } if (s) { last = s; var r = doc.createRange(); r.selectNode(s); doc.getSelection().removeAllRanges(); all('.is-on', doc).forEach(function (x) { x.classList.remove('is-on'); }); s.classList.add('is-on'); tools(); } });
     doc.addEventListener('paste', paste);
-    doc.addEventListener('dragover', function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') > -1) e.preventDefault(); });
+    doc.addEventListener('dragover', function (e) { if (panel.over(e)) return; if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') > -1) e.preventDefault(); });
     doc.addEventListener('drop', function (e) {
+      if (panel.dropped(e)) return;
       var f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return; e.preventDefault();
       var t = e.target.closest ? e.target : e.target.parentElement;
+      var sp = t.closest('[data-part]'); if (sp && sp.querySelector('[data-fill=up]')) return panel.fill(sp, 'files', e.dataTransfer.files);
       if (t.closest('[data-lead]') && !PAGE) return upload(f).then(function (p) { file[lang].image = p; redraw(Object.assign(collect(), { image: p })); }, function (x) { sorry(x.message); });
       var by = t; while (by && by.parentNode !== body) by = by.parentNode; addPicture(f, by);
     });
   }
-  function addPicture(f, by) { if (lang === 'es') return toast('Add pictures in English. Spanish uses the same ones.'); upload(f).then(function (p) { place(slotNode({ type: 'image', src: p }), by || spot() || last); toast('Click the picture to add its caption and credit.'); }, function (e) { sorry(e.message); }); }
+  function addPicture(f, by) { if (lang === 'es') return toast('Add pictures in English. Spanish uses the same ones.'); upload(f).then(function (p) { place(slotNodeOf({ type: 'image', src: p }), by || spot() || last); toast('Click the picture to add its caption and credit.'); }, function (e) { sorry(e.message); }); }
   function paste(e) {
-    var c = e.clipboardData; if (!c) return;
+    var c = e.clipboardData; if (!c || e.target.tagName === 'INPUT') return;
     var f = Array.prototype.find.call(c.files || [], function (x) { return /^image\//.test(x.type); });
     var target = (e.target.nodeType === 1 ? e.target : e.target.parentElement);
     e.preventDefault();
     if (f && !c.getData('text/plain') && body.contains(target)) return addPicture(f);
     var inBody = body.contains(target), text = c.getData('text/plain'), rich = target.closest('[contenteditable=true]');
     if (!rich) return doc.execCommand('insertText', false, text.replace(/\s+/g, ' ').trim());
+    var alone = text.trim(), here = inBody && spot(); // a link pasted on an empty line becomes the video, song or post itself
+    if (here && here.tagName === 'P' && !plainOf(here) && /^https:\/\/[^\s]+$/.test(alone)) {
+      var mk = /youtube\.com\/(watch|shorts|live)|youtu\.be\//.test(alone) ? { type: 'youtube', id: alone } : /\/\/(www\.|player\.)?vimeo\.com\/.*\d{6}/.test(alone) ? { type: 'vimeo', id: alone } : /\/\/([\w-]+\.)*(x|twitter|tiktok|instagram|threads|bsky|spotify|soundcloud|dailymotion|flickr|facebook|reddit)\.(com|net|app)\/.+\/.+|youtube\.com\/playlist/.test(alone) ? { type: 'embed', url: alone } : null;
+      if (mk && !fix(mk)) return place(slotNodeOf(mk), here);
+    }
     // Only the words, bold, italics, links, subheads and lists come along, never fonts and colours from the other place.
     var out = [], h = c.getData('text/html');
     if (h) {
@@ -519,9 +512,9 @@
         Array.prototype.slice.call(n.childNodes).forEach(function (x) {
           if (x.nodeType === 1 && (x.matches(BLOCK) || x.querySelector(BLOCK) || /^(UL|OL|BR)$/.test(x.tagName))) {
             if (loose) { var l = clean(loose); if (l) out.push(['p', l]); loose = null; }
-            if (/^(UL|OL)$/.test(x.tagName)) { var li = all('li', x).map(clean).filter(Boolean); if (li.length) out.push(['ul', li.join('</li><li>')]); }
+            if (/^(UL|OL)$/.test(x.tagName)) { var li = all('li', x).map(clean).filter(Boolean); if (li.length) out.push([x.tagName.toLowerCase(), li.join('</li><li>')]); }
             else if (x.querySelector(BLOCK)) walk(x);
-            else { var s = clean(x); if (s) out.push([/^H\d$/.test(x.tagName) ? 'h2' : 'p', s]); }
+            else { var s = clean(x); if (s) out.push([/^H[12]$/.test(x.tagName) ? 'h2' : /^H\d$/.test(x.tagName) ? 'h3' : 'p', s]); }
           } else { loose = loose || d.createElement('p'); loose.appendChild(x.cloneNode(true)); }
         });
         if (loose) { var l2 = clean(loose); if (l2) out.push(['p', l2]); }
@@ -531,7 +524,7 @@
     if (!out.length) out = text.split(/\s*\n\s*/).filter(function (s) { return s.trim(); }).map(function (s) { return ['p', esc(s.trim())]; });
     if (!out.length) return;
     var el = spot();
-    if (!inBody || (out.length === 1 && out[0][0] !== 'ul') || (el && (el.tagName === 'UL' || el.classList.contains('st-quote')))) doc.execCommand('insertHTML', false, out.map(function (o) { return o[1].replace(/<\/?li>/g, ' '); }).join(' '));
+    if (!inBody || (out.length === 1 && !/^[uo]l$/.test(out[0][0])) || (el && (/^[UO]L$/.test(el.tagName) || el.classList.contains('st-quote')))) doc.execCommand('insertHTML', false, out.map(function (o) { return o[1].replace(/<\/?li>/g, ' '); }).join(' '));
     else {
       var by = el || body.lastElementChild, first = by && by.tagName === 'P' && !plainOf(by), node;
       out.forEach(function (o) { node = make(o[0], o[1]); by.after(node); if (first) { by.remove(); first = false; } by = node; });
@@ -542,7 +535,8 @@
   function keys(e) {
     var mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), t = e.target.nodeType === 1 ? e.target : null;
     if ($('.w-back')) return;
-    if (mod && k === 's') { e.preventDefault(); return $('[data-do=save]').disabled ? null : save(fresh || file.en.draft === true); }
+    if (mod && k === 's') { e.preventDefault(); return $('[data-do=save]').disabled && $('[data-do=draft]').disabled ? null : go2(TEMPLATE || status() === 'live' || status() === 'scheduled' ? 'keep' : 'draft'); }
+    if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { if (e.key === 'Enter' && t.hasAttribute('data-link')) { e.preventDefault(); panel.fill(t.closest('[data-part]'), 'link', t.value); } return; }
     if (mod && k === 'z') { e.preventDefault(); return travel(e.shiftKey ? 1 : -1); }
     if (mod && k === 'y') { e.preventDefault(); return travel(1); }
     if (!t || t.ownerDocument !== doc) return;
@@ -551,7 +545,7 @@
     if (mod && k === 'u') return e.preventDefault();
     var s = t.closest('[data-part]');
     if (s && !mod) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return slot(JSON.parse(s.getAttribute('data-part')), s); }
+      if (e.key === 'Enter' || e.key === ' ') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); return panel.select('block'); }
       if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); last = s; var n = s.nextElementSibling || s.previousElementSibling; s.remove(); tidy(); caret(n && n.isConnected ? n : body.lastElementChild, 0); changed(true); return tools(); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var g = e.key === 'ArrowDown' ? s.nextElementSibling : s.previousElementSibling; if (g) caret(g, e.key === 'ArrowDown' ? 0 : -1); return; }
       return;
@@ -570,11 +564,11 @@
       return place(make('p', '<br>'), el);
     }
     if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); return doc.execCommand('insertParagraph'); }
-    if (e.key === 'Enter' && el && el.tagName === 'H2' && w && w.o >= el.textContent.length) { e.preventDefault(); return place(make('p', '<br>'), el); }
+    if (e.key === 'Enter' && el && /^H[23]$/.test(el.tagName) && w && w.o >= el.textContent.length) { e.preventDefault(); return place(make('p', '<br>'), el); }
     if (e.key === 'Enter' && el && el.getAttribute('data-size')) setTimeout(function () { var n = spot(); if (n && n !== el && !plainOf(n)) { n.removeAttribute('data-size'); n.removeAttribute('style'); n.innerHTML = '<br>'; caret(n, 0); changed(); tools(); } }, 0); // the next paragraph is normal again
     if (e.key === 'Backspace' && w && w.o === 0) {
       var p = el.previousElementSibling;
-      if (el.tagName === 'H2' || el.classList.contains('st-quote')) { e.preventDefault(); return turn('p'); }
+      if (/^H[23]$/.test(el.tagName) || el.classList.contains('st-quote')) { e.preventDefault(); return turn('p'); }
       if (p && p.hasAttribute('data-part')) { e.preventDefault(); if (empty && el.nextElementSibling) el.remove(); return p.focus(); } // first press picks the picture, the next removes it
       if (p && p.classList.contains('st-quote') && !empty) { e.preventDefault(); return caret($('blockquote p', p), -1); }
     }
@@ -585,28 +579,55 @@
   function take() { clearTimeout(timer); var d = collect(); if (JSON.stringify(d) !== orig[lang]) dirty[lang] = true; file[lang] = d; }
   var dump = function (d) { return JSON.stringify(d, null, 2) + '\n'; };
 
-  async function save(asDraft, force) {
+  // how: draft (keep it off the site) · go (publish, or schedule when its time is ahead) · keep (save as it stands) ·
+  // send / withdraw / approve / changes (approval) · hold (take it off the site or the schedule) · note
+  function go2(how) {
+    if (how === 'hold' && status() === 'live') {
+      var w = win('<h2>Take it off the site?</h2><p>The story becomes a draft again. Links to it stop working until it is published again.</p><div class="w-row"><button class="b solid" data-ok>Take it off</button><button class="b" data-close>Leave it up</button></div>');
+      $('[data-ok]', w).onclick = function () { w.close(); save('hold'); }; return;
+    }
+    return save(how);
+  }
+  async function save(how, force) {
     if (busy) return false;
     take();
-    var en = file.en, first = fresh, was = clone(file.en);
-    if (!en.title) { swapIf('en'); sorry(PAGE ? 'Give the page a title first.' : 'Write a headline first.'); return false; }
-    if (!asDraft && !en.body.length && !PAGE) { sorry('The story has no text yet. Save it as a draft for now, or write something first.'); return false; }
-    if (!asDraft && !PAGE && en.image && !en.imageAlt) toast('Tip: click the main picture and say what it shows, for people who can\'t see it.');
+    var en = file.en, first = fresh, was = clone(file.en), st = status(), asDraft = how === 'draft' || (how === 'note' && first), out2 = /^(go|send|approve)$/.test(how), rv = en.review || {}, say = '';
+    if (!en.title) { swapIf('en'); sorry(PAGE || TEMPLATE ? 'Give the ' + what + ' a title first.' : 'Write a headline first.'); return false; }
+    if (out2 && !PAGE && !(en.body || []).filter(function (b) { return !blank(b); }).length) { sorry('The story has no text yet. Save it as a draft for now, or write something first.'); return false; }
+    if (how === 'approve' && mine()) { sorry('Someone else has to approve a story you sent.'); return false; }
+    if (how === 'go' && st !== 'live' && st !== 'scheduled' && site.needsApproval && !PAGE && !TEMPLATE) how = 'send';
+    if (out2 && !PAGE && en.image && !en.imageAlt) toast('Tip: say what the main picture shows, for people who can\'t see it.');
     busy = true; state('Saving…');
     try {
       var target = name;
       if (first) {
-        var base = IO.slug(PAGE && en.address ? en.address : en.title) || what, taken = await IO.names('content/' + dir), stay = PAGE ? await reserved() : [];
+        var base = IO.slug((PAGE || !TEMPLATE) && en.address ? en.address : en.title) || what, taken = await IO.names('content/' + dir), stay = PAGE ? await reserved() : [];
         target = base; for (var i = 2; taken.indexOf(target) > -1 || stay.indexOf(target) > -1; i++) target = base + '-' + i;
-        if (!PAGE) en.published = iso();
       }
       delete en.address;
-      if (asDraft) en.draft = true;
-      else if (en.draft) { en.draft = false; if (!PAGE && !first && !en.updated) en.published = iso(); } // it goes out now, not when it was started
-      if (!PAGE && !asDraft && !first && was.draft !== true && $('[data-upd]') && $('[data-upd]').checked) en.updated = iso();
+      if (!TEMPLATE) {
+        var ahead = !PAGE && en.published && new Date(en.published) > new Date(), whenSaid = ahead ? new Date(en.published).toLocaleString([], { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+        var sig = function () { return JSON.stringify([en.title, en.dek, en.body, en.keyPoints, en.image, file.es && file.es.body]); };
+        if (asDraft) { en.draft = true; say = 'Draft saved. It is not on the site.'; if (st === 'waiting') say = 'Saved. It is still waiting for approval.'; }
+        if (how === 'send') { en.draft = true; en.review = { state: 'waiting', by: ME(), byId: ID(), at: iso(), notes: rv.notes || [] }; say = 'Sent for approval. It is on the desk for the others to read' + (ahead ? ', and goes out ' + whenSaid + ' once approved.' : '.'); }
+        if (how === 'withdraw') { en.draft = true; en.review = { notes: rv.notes || [] }; say = 'Taken back. It is a draft again.'; }
+        if (how === 'changes') { en.draft = true; en.review = Object.assign({}, rv, { state: 'changes', okBy: ME(), okById: ID() }); say = 'Sent back with your note.'; }
+        if (how === 'hold') { en.draft = true; if (rv.state) en.review = { notes: rv.notes || [] }; say = 'It is off the site and a draft again.'; }
+        if (how === 'approve') en.review = Object.assign({}, rv, { state: 'approved', okBy: ME(), okById: ID(), okAt: iso() });
+        if (how === 'go' || how === 'approve') {
+          en.draft = false; if (!PAGE && !ahead && st !== 'live' && !en.updated) en.published = iso(); // it goes out now, not when it was started
+          say = ahead ? 'Scheduled. It goes out ' + whenSaid + '.' : '';
+        }
+        // Changed after it was approved, before it went out: somebody has to look again (unless the person who approved it changed it).
+        if (how !== 'approve' && st === 'scheduled' && !en.draft && rv.state === 'approved' && rv.okById !== ID() && dirty.en | dirty.es && stamped !== sig()) { en.draft = true; en.review = { state: 'waiting', by: ME(), byId: ID(), at: iso(), notes: rv.notes || [] }; say = 'You changed it after it was approved, so it needs approval again.'; }
+        if (how === 'note' && !first) say = 'Note saved.';
+        if (!PAGE && how === 'keep' && st === 'live' && $('[data-upd]') && $('[data-upd]').checked) en.updated = iso();
+      } else say = 'Template saved.';
+      if (JSON.stringify(en) !== JSON.stringify(was)) dirty.en = true;
+      var strip = function (d) { return Array.isArray(d.body) && d.body.some(blank) ? Object.assign({}, d, { body: d.body.filter(function (b) { return !blank(b); }) }) : d; };
       var files = [];
-      if (dirty.en || first || was.draft !== en.draft) files.push({ path: pathOf('en', target), text: dump(en), sha: force ? undefined : sha.en });
-      if (file.es && dirty.es) files.push({ path: pathOf('es', target), text: dump(file.es), sha: force ? undefined : sha.es });
+      if (dirty.en || first) files.push({ path: pathOf('en', target), text: dump(strip(en)), sha: force ? undefined : sha.en });
+      if (file.es && dirty.es) files.push({ path: pathOf('es', target), text: dump(strip(file.es)), sha: force ? undefined : sha.es });
       if (!files.length) { busy = false; state(); return true; }
       var used = files.map(function (f) { return f.text; }).join('');
       Object.keys(pics).forEach(function (p) { if (!pics[p].saved && used.indexOf(p) > -1) files.push({ path: pics[p].path, base64: pics[p].base64 }); });
@@ -618,34 +639,35 @@
       dirty = { en: false, es: false };
       history.replaceState(null, '', location.pathname + '?' + what + '=' + encodeURIComponent(name));
       orig[lang] = JSON.stringify(collect()); hist = [{ s: orig[lang], w: where() }]; at = 0;
-      busy = false; state(); updBox();
+      busy = false; stamped = mark(); state(); updBox(); panel.refresh();
       var url = (lang === 'es' ? '/es' : '') + (PAGE ? '/' : '/story/') + name + '/';
-      toast(asDraft ? 'Draft saved. It is not on the site.' : 'Saved. It is on the site in about a minute. <a href="' + url + '" target="_blank" rel="noopener">See it</a>', 9000);
+      toast(say || 'Saved. It is on the site in about a minute. <a href="' + url + '" target="_blank" rel="noopener">See it</a>', 9000);
       return true;
     } catch (e) {
       file.en = was; dirty.en = dirty.en || first; busy = false; state(); stash();
       if (e.code === 'changed') {
         var w = win('<h2>Someone else changed this</h2><p>This ' + what + ' was saved somewhere else after you opened it. Yours is safe here. Which one should be on the site?</p><div class="w-row"><button class="b solid" data-mine>Keep mine</button><button class="b line" data-theirs>Open theirs</button><button class="b" data-close>Go back</button></div>');
-        $('[data-mine]', w).onclick = function () { w.close(); save(asDraft, true); };
+        $('[data-mine]', w).onclick = function () { w.close(); save(how, true); };
         $('[data-theirs]', w).onclick = function () { localStorage.removeItem(keep()); leaving = true; location.reload(); };
       } else if (e.code === 'signin') sorry(e.message + ' What you wrote is kept in this browser and will be offered when you come back.', '<a class="b solid" href="/admin/">Sign in</a>');
       else sorry(e.message + ' Nothing on the site changed, and what you wrote is still here.');
       return false;
     }
   }
+  var stamped = '', mark = function () { var en = file.en; return JSON.stringify([en.title, en.dek, en.body, en.keyPoints, en.image, file.es && file.es.body]); };
   async function reserved() { try { return (await fetch('/admin/site/words.json', { cache: 'no-store' }).then(function (r) { return r.json(); })).taken; } catch (e) { return []; } }
   // "Show as updated": only for a story that is already on the site.
   function updBox() {
     var old = $('.w-upd'); if (old) old.remove();
-    if (PAGE || fresh || file.en.draft === true) return;
+    if (PAGE || TEMPLATE || status() !== 'live') return;
     var l = document.createElement('label'); l.className = 'b w-upd w-wide'; l.title = 'Readers see "Updated" with the time you save'; l.innerHTML = '<input type="checkbox" data-upd> Mark as updated'; $('[data-do=draft]').before(l);
   }
   function leave(to) {
     take(); state();
     if (!dirty.en && !dirty.es) { leaving = true; location.href = to; return; }
-    var off = fresh || file.en.draft === true;
+    var off = !TEMPLATE && (fresh || file.en.draft === true);
     var w = win('<h2>Save first?</h2><p>You have changes that are not saved.</p><div class="w-row"><button class="b solid" data-y>' + (off ? 'Save draft' : 'Save') + ' and go</button><button class="b line" data-n>Leave without saving</button><button class="b" data-close>Keep writing</button></div>');
-    $('[data-y]', w).onclick = async function () { w.close(); if (await save(off)) { leaving = true; location.href = typeof to === 'function' ? to() : to; } };
+    $('[data-y]', w).onclick = async function () { w.close(); if (await save(off ? 'draft' : 'keep')) { leaving = true; location.href = typeof to === 'function' ? to() : to; } };
     $('[data-n]', w).onclick = function () { localStorage.removeItem(keep()); leaving = true; location.href = typeof to === 'function' ? to() : to; };
   }
   // Settings: the boxes editor, for everything the page does not show (times, sources, topics, live coverage, ...).
@@ -654,22 +676,6 @@
     if (fresh) { take(); if (!file.en.title) return toast('Write a headline first, then open Settings.', 4000); dirty.en = true; }
     if (dirty.en || dirty.es) leave(to); else { take(); if (dirty.en || dirty.es) leave(to); else { leaving = true; location.href = to(); } }
   }
-  function pageSettings() {
-    take(); var d = file.en, builtIn = name === 'about' || name === 'privacy';
-    var w = win('<h2>Page settings</h2>' + (fresh ? '<label>Web address <small>(empty: made from the title)</small><input data-k="address" value="' + esc(d.address) + '" placeholder="join-us"></label>' : '<p>Address: <b>/' + esc(name) + '/</b></p>')
-      + '<label>Look<select data-k="look"><option value="lavender">Lavender block at the top</option><option value="plain"' + (d.look === 'plain' ? ' selected' : '') + '>Plain, white</option></select></label>'
-      + '<label>One line for search engines and shared links<input data-k="description" value="' + esc(d.description) + '"></label>'
-      + (builtIn ? '' : '<label class="tick"><input type="checkbox" data-c="menu"' + (d.menu ? ' checked' : '') + '>Link to it in the menu</label><label class="tick"><input type="checkbox" data-c="footer"' + (d.footer ? ' checked' : '') + '>Link to it at the bottom of every page</label>')
-      + '<label class="tick"><input type="checkbox" data-c="note"' + (d.note ? ' checked' : '') + '>Show a Draft note to readers at the top</label>'
-      + (!fresh && !builtIn ? '<label class="tick"><input type="checkbox" data-c="draft"' + (d.draft ? ' checked' : '') + '>Keep it off the site</label>' : '')
-      + '<div class="w-row"><button class="b solid" data-ok>Done</button><button class="b" data-close>Cancel</button></div>');
-    $('[data-ok]', w).onclick = function () {
-      all('[data-k]', w).forEach(function (i) { var v = i.value.trim(), k = i.getAttribute('data-k'); if (v) d[k] = v; else delete d[k]; });
-      all('[data-c]', w).forEach(function (i) { var k = i.getAttribute('data-c'); if (k === 'note') { if (i.checked) d.note = d.note || 'This page is still being written.'; else delete d.note; } else if (i.checked) d[k] = true; else delete d[k]; });
-      dirty.en = true; w.close(); redraw(lang === 'en' ? d : file.es);
-    };
-  }
-
   // ---------------------------------------------------------------- English and Spanish
   function swapIf(l) { if (lang !== l) swap(l); }
   async function swap(to) {
@@ -679,7 +685,7 @@
       if (!file.en.title) return toast('Write it in English first.');
       var w = win('<h2>No Spanish version yet</h2><p>Until there is one, zspañol shows the English. Start with a copy of the English and write over it?</p><div class="w-row"><button class="b solid" data-ok>Start the Spanish version</button><button class="b" data-close>Not now</button></div>');
       $('[data-ok]', w).onclick = function () {
-        var d = file.en, es = {}; ['title', 'titleSize', 'intro', 'note', 'description', 'dek', 'dekSize', 'image', 'imageAlt', 'imageCaption', 'author', 'keyPoints', 'body', 'unknowns', 'sources', 'method', 'correction'].forEach(function (k) { if (d[k] !== undefined) es[k] = clone(d[k]); });
+        var d = file.en, es = {}; ['title', 'titleSize', 'intro', 'note', 'description', 'dek', 'dekSize', 'image', 'imageAlt', 'imageCaption', 'author', 'keyPoints', 'body', 'unknowns', 'sources', 'method', 'correction', 'seoTitle', 'seoDescription'].forEach(function (k) { if (d[k] !== undefined) es[k] = clone(d[k]); });
         file.es = es; dirty.es = true; w.close(); go(to);
       };
       return;
@@ -715,7 +721,7 @@
       var got = await Promise.all([IO.readJson('content/site.json'), PAGE ? null : IO.names('content/videos')].concat(fresh ? [] : [IO.readJson(pathOf('en')), IO.readJson(pathOf('es'))]));
       site = (got[0] || { data: {} }).data; site.sections = site.sections || [];
       videos = (await Promise.all((got[1] || []).slice(0, 60).map(function (n) { return IO.readJson('content/videos/' + n + '.json').then(function (f) { return f && Object.assign({ id: n }, f.data); }, function () { return null; }); }))).filter(function (v) { return v && v.title; });
-      if (fresh) { file.en = PAGE ? { title: '', body: [], menu: true } : { title: '', dek: '', section: (site.sections[0] || {}).id || '', author: IO.who() || 'zspan staff', published: iso(), body: [] }; }
+      if (fresh) { file.en = PAGE ? { title: '', body: [], menu: true } : TEMPLATE ? { title: '', dek: '', body: [] } : { title: '', dek: '', section: (site.sections[0] || {}).id || '', author: IO.who() || 'zspan staff', published: iso(), draft: true, body: [] }; }
       else {
         if (got[2]) { file.en = got[2].data; sha.en = got[2].sha; if (got[3]) { file.es = got[3].data; sha.es = got[3].sha; } }
         else if (PAGE && (name === 'about' || name === 'privacy')) { file.en = await builtIn('en'); file.es = await builtIn('es'); }
@@ -727,17 +733,35 @@
       return stop(e.message, '/admin/', 'Go back');
     }
     chrome();
-    await shell(); draw(file.en); orig.en = JSON.stringify(collect()); hist = [{ s: orig.en, w: null }]; at = 0;
+    if (!PAGE) IO.names('content/people').then(function (n) { return Promise.all(n.map(function (x) { return IO.readJson('content/people/' + x + '.json').then(function (f) { return f && f.data.name; }, function () { return ''; }); })); }).then(function (l) { people.push.apply(people, l.filter(Boolean)); }, function () { /* none yet */ });
+    panel = window.zsPanel({
+      PAGE: PAGE, TEMPLATE: TEMPLATE, esc: esc, $: $, all: all, win: win, toast: toast, sorry: sorry, videos: videos, people: people, file: file, site: site, pics: pics, pic: pic, upload: upload, fix: fix, collect: collect, changed: changed, status: status, mine: mine, go: go2, state: state,
+      get lang() { return lang; }, get doc() { return doc; }, get body() { return body; }, get last() { return last; }, get name() { return name; }, get fresh() { return fresh; },
+      place: place, many: function (l, by) { var n; l.forEach(function (b) { n = slotNodeOf(b); place(n, by && by.isConnected ? by : null); by = n; }); }, slotHtml: slotHtml, slotNode: slotNodeOf, make: make, caret: caret,
+      move: function (el, at, before) { if (before) at.before(el); else at.after(el); settle(el); }, remove: function (el) { last = el; el.focus && el.focus(); var n = el.nextElementSibling || el.previousElementSibling; el.remove(); tidy(); caret(n && n.isConnected ? n : body.lastElementChild, 0); changed(true); tools(); panel.refresh(); },
+      spotBody: function () { var e = last && last.isConnected ? last : null; return e && e.parentNode === body ? e : null; }, back: function (n) { n = n || (last && last.isConnected ? last : body.lastElementChild); frame.contentWindow.focus(); caret(n, -1); },
+      size: function (el, v) { if (v) el.setAttribute('data-size', v); else { el.removeAttribute('data-size'); [el].concat(all('p', el)).forEach(function (x) { x.style.fontSize = ''; x.style.lineHeight = ''; }); } sizes(); changed(true); tools(); },
+      press: function (k, on) { var b = $('[data-do=' + k + ']'); if (b) b.setAttribute('aria-pressed', on); },
+      set: function (k, v) { if (v === '' && k !== 'imageAlt') delete file[lang][k]; else file[lang][k] = v; if (k === 'note') { var n = $('[data-f=note]', doc); if (n) n.textContent = v; } changed(); },
+      setEn: function (k, v) { if (v === '' || (Array.isArray(v) && !v.length)) delete file.en[k]; else file.en[k] = v; if (lang !== 'en') { dirty.en = true; state(); } else changed(); },
+      setText: function (f, v) { var el = $('[data-f=' + f + ']', doc); if (el) { el.textContent = v.replace(/\n+/g, ' '); changed(); } },
+      note: function (t) { var rv = file.en.review = file.en.review || {}; (rv.notes = rv.notes || []).push({ by: ME(), at: iso(), text: t }); dirty.en = true; },
+      redraw: function (d) { redraw(d || collect()); }, topics: function () { var m = {}; (site.topicNames || []).forEach(function (t) { m[t.slug] = t.name; }); (site.trending || []).forEach(function (t) { m[t.topic] = m[t.topic] || t.label; }); (file.en.tags || []).forEach(function (t) { m[t] = m[t] || String(t).replace(/-/g, ' ').replace(/^./, function (c) { return c.toUpperCase(); }); }); return Object.keys(m).map(function (k) { return [k, m[k]]; }); },
+      boxes: settings, leave: leave, first: function () { caret($('[data-f=title]', doc), 0); }
+    });
+    await shell(); draw(file.en); orig.en = JSON.stringify(collect()); stamped = mark(); hist = [{ s: orig.en, w: null }]; at = 0;
     firstBoth = PAGE && !sha.en && !fresh; // About or Privacy for the first time: both languages are saved, so Spanish keeps its own words
     state(); updBox();
     if (fresh) caret($('[data-f=title]', doc), 0);
+    if (matchMedia('(min-width: 1200px)').matches) panel.right('story');
     var old = null; try { old = JSON.parse(localStorage.getItem(keep()) || 'null'); } catch (e) { /* none */ }
     if (old && old.data && (old.data.en || old.data.es)) {
       var bar = $('.w-bar'), when = new Date(old.at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }); bar.hidden = false;
       bar.innerHTML = '<span>You have unsaved work here from ' + esc(when) + '.</span><button class="b" data-r>Bring it back</button><button class="b" data-x>Throw it away</button>';
       $('[data-x]', bar).onclick = function () { localStorage.removeItem(keep()); bar.hidden = true; };
-      $('[data-r]', bar).onclick = function () { bar.hidden = true; pics = old.pics || {}; if (old.data.en) { file.en = old.data.en; dirty.en = true; } if (old.data.es) { file.es = old.data.es; dirty.es = true; } sha = old.sha || sha; lang = 'x'; go(old.lang || 'en'); };
+      $('[data-r]', bar).onclick = function () { bar.hidden = true; Object.assign(pics, old.pics || {}); if (old.data.en) { file.en = old.data.en; dirty.en = true; } if (old.data.es) { file.es = old.data.es; dirty.es = true; } sha = old.sha || sha; lang = 'x'; go(old.lang || 'en'); };
     }
+    if (fresh && !PAGE && !TEMPLATE && !(old && old.data)) panel.start();
   }
   var firstBoth = false;
   var saveNow = save;
