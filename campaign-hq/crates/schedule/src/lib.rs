@@ -15,6 +15,7 @@
 
 use hq_core::prelude::*;
 
+pub mod connector;
 pub mod google;
 pub mod ical;
 pub mod jobs;
@@ -42,6 +43,7 @@ pub fn module() -> ModuleDef {
         .jobs(jobs::register)
         .start(|state| {
             Box::pin(async move {
+                state.services.add_connector(std::sync::Arc::new(connector::GoogleCalendar));
                 model::seed_types(&state).await?;
                 rules::seed(&state).await?;
                 series::fill_all(&state).await?;

@@ -928,6 +928,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "hq-connections"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "hq-actblue",
+ "hq-ai",
+ "hq-channels",
+ "hq-core",
+ "hq-devkit",
+ "hq-imports",
+ "hq-mail",
+ "hq-schedule",
+ "hq-team",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
 name = "hq-core"
 version = "0.1.0"
 dependencies = [
@@ -1218,6 +1243,7 @@ dependencies = [
  "hq-brief",
  "hq-broadcasts",
  "hq-channels",
+ "hq-connections",
  "hq-core",
  "hq-demo",
  "hq-devkit",

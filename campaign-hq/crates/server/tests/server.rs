@@ -169,7 +169,8 @@ async fn every_module_is_mounted_behind_sign_in() {
             "mail",
             "brief",
             "ai",
-            "home"
+            "home",
+            "connections"
         ]
     );
     // One read-only address per module: refused without sign-in, answered for the owner.
@@ -190,6 +191,7 @@ async fn every_module_is_mounted_behind_sign_in() {
         ("brief", "/api/brief"),
         ("ai", "/api/ai/status"),
         ("home", "/api/home/overview"),
+        ("connections", "/api/connections/health"),
     ];
     let owner = people
         .iter()

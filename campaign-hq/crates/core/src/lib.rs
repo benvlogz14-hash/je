@@ -8,6 +8,7 @@ pub mod audience;
 pub mod audit;
 pub mod auth;
 pub mod campaign;
+pub mod connectors;
 pub mod contacts;
 pub mod db;
 pub mod error;

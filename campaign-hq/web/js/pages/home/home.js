@@ -20,6 +20,7 @@ import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from '.
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard } from '/js/pages/brief/card.js';
 import { FieldCard } from '/js/pages/imports/field.js';
+import { ConnectionsHealth } from '/js/pages/settings/connections-health.js';
 
 installShellHooks();
 
@@ -58,6 +59,7 @@ export default function HomePage() {
   return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} class=${simple ? 'home home--simple' : 'home'}
       actions=${html`<${SendButton} board=${board} />${!simple && html`<${Button} icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}`}>
     <${BigBanners} board=${board} />
+    ${!simple && html`<${ConnectionsHealth} />`}
     ${simple ? html`<${SimpleHome} d=${data} reload=${reload} board=${board} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} board=${board} />`}
   <//>`;
 }

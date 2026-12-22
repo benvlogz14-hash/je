@@ -9,6 +9,7 @@
 //!
 //! Other parts of Campaign HQ use [`facts_for`] (the morning brief, for the person's own brief only).
 
+pub mod connector;
 pub mod gmail;
 pub mod imap;
 mod routes;
@@ -87,6 +88,7 @@ pub fn module() -> ModuleDef {
         .jobs(jobs)
         .start(|state| {
             Box::pin(async move {
+                state.services.add_connector(std::sync::Arc::new(connector::Email));
                 // The practice mailbox: dev mode only, when asked for (the browser tests connect to it).
                 if state.cfg.dev && std::env::var("HQ_MAIL_STANDIN").map(|v| v == "1").unwrap_or(false) && imap::practice().is_none() {
                     let mb = std::sync::Arc::new(std::sync::Mutex::new(sample::practice_mailbox()));

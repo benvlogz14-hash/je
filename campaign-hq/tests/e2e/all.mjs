@@ -84,6 +84,8 @@ const MODULE_SCRIPTS = [
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
   // Finance, Compliance (rule sets, checks, letters, the report drafts) on the full server with the sample campaign.
   { script: 'compliance', bin: 'campaign-hq', args: ['--dev', '--demo'] },
+  // Settings, Connections (the hub, the key-only connectors against the local stand-in, the Home health banner).
+  { script: 'connections', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_CONNECTIONS_STANDIN: '1' } },
 ];
 
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];

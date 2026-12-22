@@ -11,6 +11,7 @@
 use hq_core::prelude::*;
 
 pub mod api;
+pub mod connector;
 pub mod csvfile;
 pub mod ingest;
 pub mod jobs;
@@ -60,6 +61,7 @@ pub fn module() -> ModuleDef {
         .jobs(jobs::register)
         .start(|state| {
             Box::pin(async move {
+                state.services.add_connector(std::sync::Arc::new(connector::ActBlue));
                 // Old webhook deliveries that were processed fine are not kept forever (the gifts themselves are).
                 let cutoff = time::fmt(time::now_utc() - chrono::Duration::days(90));
                 state

@@ -27,6 +27,7 @@ hq-growth = { path = "crates/growth" }
 hq-schedule = { path = "crates/schedule" }
 hq-mail = { path = "crates/mail" }
 hq-brief = { path = "crates/brief" }
+hq-connections = { path = "crates/connections" }
 hq-ai = { path = "crates/ai" }
 hq-home = { path = "crates/home" }
 

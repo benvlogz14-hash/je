@@ -1,119 +1,239 @@
-// Settings, Connections (/settings/connections): one card per outside service in the CONNECTIONS registry, each
-// with where it stands right now and a link to its own page (/settings/connections/<id>), which connection.js loads.
-// Owners and admins only (manage_connections).
+// Settings, Connections (/settings/connections): every outside service on one page, grouped, from
+// GET /api/connections (each module registers its own connector in the core registry). Each card says what it
+// unlocks, where it stands (a status light), when it last synced and what went wrong in plain words, and has
+// Connect / Change / Test / Disconnect plus the steps to get a key. Services with their own screen (ActBlue,
+// Instagram and Facebook, Google Calendar, Claude, VAN, imports, email, the voter file) open it; key-only services
+// (OpenFEC, Mobilize, Action Network, Slack, Twilio) are connected in a sheet here. Keys never come back from the
+// server: only "saved, ends in 4f2a". Owners and admins only (manage_connections).
 
-import { html } from '/js/lib/html.js';
-import { Page, Grid, Card, Badge, EmptyState, Skeleton } from '/js/ui/index.js';
-import { useApi } from '/js/lib/api.js';
+import { html, useState, useEffect } from '/js/lib/html.js';
+import {
+  Page, Section, Grid, Card, Badge, Button, EmptyState, Skeleton, Sheet, Field, Input, Toggle, Callout, toast, confirm,
+} from '/js/ui/index.js';
+import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
-import { CONNECTIONS } from '/js/pages/registry.js';
+import { relTime, dateTime } from '/js/lib/format.js';
 
-const ABOUT = {
-  actblue: 'Every gift, donor and monthly pledge, brought in from the campaign\'s ActBlue account.',
-  meta: 'Instagram and Facebook messages and comments, answered from the Inbox and the automations.',
-  google: 'The candidate\'s Google Calendar, kept in step with the Schedule both ways.',
-  ai: 'Claude drafts replies from your approved answers and writes summaries, within a monthly budget.',
-  imports: 'Exports from NGP, VAN, Switchboard and Scale to Win: door knocks, calls, texts and gifts on each person\'s timeline.',
-  van: 'Optional: VAN\'s own connection, with a key from your VAN administrator. Read only.',
-  signin: 'For a tool with no export: sign in once and Campaign HQ reads its table every day. Not for VAN or NGP.',
-  email: 'Your own email, read only and private to you. Each person connects their own on Inbox, Email.',
+const LIGHT = {
+  connected: { tone: 'good', label: 'Connected' },
+  attention: { tone: 'warn', label: 'Needs attention' },
+  off: { tone: 'neutral', label: 'Not connected' },
+  soon: { tone: 'info', label: 'Coming soon' },
 };
-
-// Where each connection stands, read from the module that owns it. Returns { tone, label } or null while loading.
-const STATUS = {
-  actblue: {
-    path: '/api/actblue/connection',
-    read: (d) => {
-      const api = !!(d && d.api && d.api.connected);
-      const hook = !!(d && d.webhook && d.webhook.configured);
-      if (api && hook) return { tone: 'good', label: 'Connected both ways' };
-      if (api || hook) return { tone: 'warn', label: 'Half connected' };
-      return { tone: 'neutral', label: 'Not connected' };
-    },
-  },
-  meta: {
-    path: '/api/channels',
-    read: (d) => {
-      const list = Array.isArray(d) ? d : (d && (d.items || d.channels)) || [];
-      const real = list.filter((c) => c.kind !== 'simulator' && (c.status || 'connected') === 'connected');
-      if (real.length) return { tone: 'good', label: `${real.length} connected` };
-      if (list.some((c) => c.kind === 'simulator')) return { tone: 'info', label: 'Phone simulator only' };
-      return { tone: 'neutral', label: 'Not connected' };
-    },
-  },
-  google: {
-    path: '/api/schedule/google',
-    read: (d) => {
-      const s = d && (d.status || (d.connection && d.connection.status));
-      if (s === 'needs_reconnect') return { tone: 'warn', label: 'Needs reconnecting' };
-      if (s === 'connected' || (d && d.connected)) return { tone: 'good', label: 'Connected' };
-      return { tone: 'neutral', label: 'Not connected' };
-    },
-  },
-  imports: {
-    path: '/api/imports/folder',
-    read: (d) => (d && d.on ? { tone: 'good', label: 'Picking up exports' } : { tone: 'neutral', label: 'Drop files any time' }),
-  },
-  van: {
-    path: '/api/imports/van',
-    read: (d) => {
-      if (!d || !d.has_key) return { tone: 'neutral', label: 'Not connected' };
-      if (d.last_test && d.last_test.ok) return { tone: 'good', label: 'Connected' };
-      return { tone: 'warn', label: d.last_test ? 'Needs a look' : 'Not tested' };
-    },
-  },
-  signin: {
-    path: '/api/imports/signin',
-    read: (d) => {
-      const items = (d && d.items) || [];
-      if (!items.length) return { tone: 'neutral', label: 'No sources' };
-      const bad = items.filter((x) => x.status !== 'ready').length;
-      return bad ? { tone: 'warn', label: `${bad} need${bad === 1 ? 's' : ''} a look` } : { tone: 'good', label: `${items.length} ready` };
-    },
-  },
-  email: {
-    path: '/api/mail/account',
-    read: (d) => {
-      if (!d || !d.connected) return { tone: 'neutral', label: 'Not connected' };
-      if (d.account && d.account.status === 'error') return { tone: 'warn', label: 'Needs a look' };
-      return { tone: 'good', label: d.account && d.account.sample ? 'Sample mailbox' : 'Connected' };
-    },
-  },
-  ai: {
-    path: '/api/ai/status',
-    read: (d) => {
-      if (d && d.over_budget) return { tone: 'warn', label: 'Over this month\'s budget' };
-      if (d && (d.connected || d.ready)) return { tone: 'good', label: 'Connected' };
-      return { tone: 'neutral', label: 'Not connected' };
-    },
-  },
-};
-
-function StatusBadge({ id }) {
-  const s = STATUS[id];
-  const r = useApi(s ? s.path : null, { skip: !s, quiet: true });
-  if (!s) return null;
-  if (r.error) return html`<${Badge} tone="neutral">Open to check<//>`;
-  if (!r.data) return html`<${Skeleton} w=${90} h=${22} />`;
-  const st = s.read(r.data);
-  return html`<${Badge} tone=${st.tone} dot>${st.label}<//>`;
-}
 
 export default function ConnectionsPage() {
-  useCss('/css/pages/settings.css');
+  useCss('/css/pages/connections.css');
   const session = useSession();
-  if (!session.can('manage_connections')) {
+  const allowed = session.can('manage_connections');
+  const r = useApi(allowed ? '/api/connections' : null, { skip: !allowed, live: ['connections.changed'] });
+  const [busy, setBusy] = useState(false);
+
+  // Open the card named in the address (#conn-openfec), once the cards are there.
+  useEffect(() => {
+    if (!r.data || !location.hash.startsWith('#conn-')) return;
+    const el = document.getElementById(location.hash.slice(1));
+    if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('is-focus'); setTimeout(() => el.classList.remove('is-focus'), 2400); }
+  }, [!!r.data]);
+
+  if (!allowed) {
     return html`<${Page} title="Connections">
-      <${EmptyState} icon="lock" title="Only an owner or admin can change connections">Ask one of them if something needs connecting.<//>
+      <${EmptyState} icon="lock" title="Only an owner or admin can change connections">Ask one of them if something needs connecting. Your own email is connected on Inbox, Email.<//>
     <//>`;
   }
-  return html`<${Page} title="Connections" subtitle="The outside services Campaign HQ works with. Open one to connect it or change it.">
-    <${Grid} min=${300} gap=${4}>
-      ${CONNECTIONS.map((c) => html`<${Card} key=${c.id} tone=${c.tone} icon=${c.icon} title=${c.label}
-        href=${`/settings/connections/${c.id}`} footer=${html`<${StatusBadge} id=${c.id} />`}>
-        <p>${ABOUT[c.id] || ''}</p>
+  if (!r.data) {
+    if (r.error) {
+      return html`<${Page} title="Connections"><${EmptyState} icon="circle-alert" title="Connections could not load"
+        action=${html`<${Button} onClick=${r.reload}>Try again<//>`}>${r.error.message}<//><//>`;
+    }
+    return html`<${Page} title="Connections"><${Grid} min=${300}>${[1, 2, 3, 4, 5, 6].map((i) => html`<${Skeleton} key=${i} h=${220} round />`)}<//><//>`;
+  }
+  const d = r.data;
+  const checkAll = async () => {
+    setBusy(true);
+    try {
+      const res = await api.post('/api/connections/check', {}, { quiet: true });
+      toast(res.checked ? `Checked ${res.checked} connection${res.checked === 1 ? '' : 's'}. Nothing was sent.` : 'Nothing to check yet.', { tone: 'good' });
+      r.reload();
+    } catch (e) { toast(e.message, { tone: 'bad' }); } finally { setBusy(false); }
+  };
+  const c = d.counts || {};
+  return html`<${Page} title="Connections"
+      subtitle="Link the campaign's outside services and keys here. Keys are kept locked on this computer and never shown again."
+      actions=${html`<${Button} icon="refresh-cw" loading=${busy} onClick=${checkAll}>Check all now<//>`}>
+    <div class="conn-page">
+      <p class="conn-counts" aria-label="How the connections stand">
+        <${Badge} tone="good" dot>${c.connected || 0} connected<//>
+        ${c.attention ? html`<${Badge} tone="warn" dot>${c.attention} need${c.attention === 1 ? 's' : ''} attention<//>` : null}
+        <${Badge} tone="neutral" dot>${c.off || 0} not connected<//>
+        <span class="conn-counts__note">Campaign HQ checks each connected service once a day. The check only reads; it never sends anything.</span>
+      </p>
+      ${d.groups.map((g) => html`<${Section} key=${g.id} title=${g.label}>
+        <${Grid} min=${300} gap=${4}>
+          ${g.items.map((it) => html`<${ConnCard} key=${it.id} it=${it} alerts=${d.alerts} reload=${r.reload} />`)}
+          ${g.soon.map((it) => html`<${SoonCard} key=${it.id} it=${it} />`)}
+        <//>
       <//>`)}
-    <//>
+    </div>
   <//>`;
+}
+
+function ConnCard({ it, alerts, reload }) {
+  const [sheet, setSheet] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const light = LIGHT[it.level] || LIGHT.off;
+  const on = it.level !== 'off';
+  const real = on && !it.sample;
+
+  const test = async () => {
+    if (it.test_sends) {
+      const ok = await confirm({
+        title: 'Post a test message in Slack?',
+        body: 'Campaign HQ will post "Campaign HQ is connected" in the channel this webhook belongs to. Everyone in that channel will see it.',
+        confirmLabel: 'Post it',
+      });
+      if (!ok) return;
+    }
+    setTesting(true);
+    try {
+      const res = await api.post(`/api/connections/${it.id}/test`, { confirm: !!it.test_sends }, { quiet: true });
+      toast(res.message, { tone: res.ok ? 'good' : 'bad' });
+    } catch (e) { toast(e.message, { tone: 'bad' }); } finally { setTesting(false); reload(); }
+  };
+  const disconnect = async () => {
+    const ok = await confirm({
+      title: `Disconnect ${it.name}?`,
+      body: 'Campaign HQ forgets the saved key. Nothing changes in the outside service. You can connect again any time.',
+      confirmLabel: 'Disconnect', danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/api/connections/${it.id}`, null, { quiet: true });
+      toast(`${it.name} is disconnected.`, { tone: 'good' });
+    } catch (e) { toast(e.message, { tone: 'bad' }); }
+    reload();
+  };
+
+  let buttons;
+  if (it.keyed) {
+    buttons = html`
+      <${Button} variant=${on ? 'secondary' : 'primary'} icon=${on ? 'key-round' : 'plug'} onClick=${() => setSheet(true)}>${on ? 'Change' : 'Connect'}<//>
+      ${on && html`<${Button} variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}
+      ${on && html`<${Button} variant="ghost" onClick=${disconnect}>Disconnect<//>`}`;
+  } else {
+    buttons = html`
+      <${Button} variant=${real ? 'secondary' : 'primary'} icon=${real ? 'arrow-right' : 'plug'} href=${it.page}>${real ? (it.per_person ? 'Open yours' : 'Open') : it.per_person ? 'Connect yours' : 'Connect'}<//>
+      ${it.can_test && real && html`<${Button} variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}`;
+  }
+
+  return html`<div id=${`conn-${it.id}`} class="conn-slot">
+    <${Card} tone=${it.tone} icon=${it.icon} title=${it.name} class="conn-card"
+      action=${html`<${Badge} tone=${light.tone} dot>${light.label}<//>`}
+      footer=${html`<div class="conn-actions">${buttons}</div>`}>
+      <p class="conn-about">${it.about}</p>
+      <div class="conn-state">
+        ${(it.sample || it.summary !== light.label) && html`<p class="conn-summary">
+          ${it.sample && html`<${Badge} tone="info">Sample<//> `}
+          ${it.summary}
+        </p>`}
+        ${it.last_sync_at && html`<p class="conn-meta" title=${dateTime(it.last_sync_at)}>Last synced ${relTime(it.last_sync_at)}</p>`}
+        ${it.last_checked_at && html`<p class="conn-meta" title=${dateTime(it.last_checked_at)}>Last checked ${relTime(it.last_checked_at)}</p>`}
+        ${(it.masks || []).map((m) => html`<p key=${m.label} class="conn-meta"><span class="conn-meta__k">${m.label}:</span> ${m.mask}</p>`)}
+      </div>
+      ${it.last_error && html`<${Callout} tone="warn" title="What went wrong">${it.last_error}<//>`}
+      ${it.keyed && html`<p class="conn-note">${it.use_today} Not tested with a real account yet.</p>`}
+      ${it.id === 'slack' && it.level !== 'off' && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
+      ${it.id === 'mobilize' && it.level !== 'off' && html`<${MobilizeEvents} />`}
+      <${Steps} it=${it} />
+    <//>
+    ${it.keyed && html`<${KeySheet} it=${it} open=${sheet} onClose=${() => setSheet(false)} reload=${reload} />`}
+  </div>`;
+}
+
+function Steps({ it }) {
+  if (!it.steps || !it.steps.length) return null;
+  return html`<details class="conn-steps">
+    <summary>${it.keyed ? 'How to get this key' : 'How to connect'}</summary>
+    <ol>${it.steps.map((s, i) => html`<li key=${i}>${s}</li>`)}</ol>
+    ${it.link && html`<a class="conn-link" href=${it.link} target="_blank" rel="noopener noreferrer">${it.link_label || 'Official page'}</a>`}
+  </details>`;
+}
+
+function SoonCard({ it }) {
+  return html`<div id=${`conn-${it.id}`} class="conn-slot">
+    <${Card} icon=${it.icon} title=${it.name} class="conn-card conn-card--soon"
+      action=${html`<${Badge} tone="info" dot>Coming soon<//>`}
+      footer=${html`<div class="conn-actions"><${Button} variant="secondary" icon="file-up" href=${it.page}>Import files<//></div>`}>
+      <p class="conn-about">${it.about}</p>
+      <p class="conn-note">Today: ${it.today}</p>
+    <//>
+  </div>`;
+}
+
+function KeySheet({ it, open, onClose, reload }) {
+  const saved = it.level !== 'off' && !it.sample;
+  const [vals, setVals] = useState({});
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setVals({}); setErr(''); } }, [open]);
+  const plainSaved = Object.fromEntries((it.masks || []).map((m) => [m.label, m.mask]));
+
+  const submit = async (e) => {
+    if (e) e.preventDefault();
+    setBusy(true);
+    setErr('');
+    try {
+      const res = await api.put(`/api/connections/${it.id}`, { values: vals }, { quiet: true });
+      toast(res.message || `${it.name} is connected.`, { tone: 'good' });
+      onClose();
+      reload();
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+
+  return html`<${Sheet} open=${open} onClose=${onClose} title=${saved ? `Change ${it.name}` : `Connect ${it.name}`}
+      subtitle=${it.test_sends ? 'Saving does not post anything. Use Test afterwards to post a hello message.' : 'Campaign HQ tries the key first and only saves it if it works. Nothing is sent.'}
+      footer=${html`<${Button} variant="ghost" onClick=${onClose}>Cancel<//><${Button} loading=${busy} onClick=${submit}>${it.test_sends ? 'Save' : 'Test and save'}<//>`}>
+    <form class="conn-form" onSubmit=${submit}>
+      ${(it.fields || []).map((f, i) => html`<${Field} key=${f.id} label=${f.label}
+          hint=${saved && f.secret ? `${plainSaved[f.label] || 'Saved'}. Leave empty to keep it.` : f.hint}>
+        <${Input} type=${f.secret ? 'password' : 'text'} value=${vals[f.id] ?? (saved && !f.secret ? plainSaved[f.label] || '' : '')}
+          placeholder=${saved && f.secret ? 'Leave empty to keep the saved one' : f.placeholder} autofocus=${i === 0}
+          autocomplete="off" spellcheck=${false} onInput=${(v) => setVals((o) => ({ ...o, [f.id]: v }))} onEnter=${() => submit()} />
+      <//>`)}
+      ${err && html`<${Callout} tone="bad" title="That did not work">${err}<//>`}
+    </form>
+    <${Steps} it=${it} />
+  <//>`;
+}
+
+function SlackAlerts({ alerts, reload }) {
+  const [a, setA] = useState(alerts || {});
+  useEffect(() => setA(alerts || {}), [JSON.stringify(alerts || {})]);
+  const set = async (k, v) => {
+    const next = { ...a, [k]: v };
+    setA(next);
+    try { await api.put('/api/connections/slack/alerts', next, { quiet: true }); toast(v ? 'Alert switched on.' : 'Alert switched off.', { tone: 'good' }); } catch (e) { toast(e.message, { tone: 'bad' }); setA(a); }
+    reload();
+  };
+  return html`<div class="conn-alerts">
+    <p class="conn-alerts__title">Post in Slack when</p>
+    <${Toggle} label="A big gift comes in" hint="The amount only, never the donor's name." checked=${!!a.big_gifts} onChange=${(v) => set('big_gifts', v)} />
+    <${Toggle} label="Something waits in Approvals" hint="A link to Approvals, not what it says." checked=${!!a.approvals} onChange=${(v) => set('approvals', v)} />
+    <${Toggle} label="A connection needs attention" hint="From the daily check." checked=${!!a.problems} onChange=${(v) => set('problems', v)} />
+  </div>`;
+}
+
+function MobilizeEvents() {
+  const r = useApi('/api/connections/mobilize/events', { quiet: true, live: ['connections.changed'] });
+  if (r.error) return html`<p class="conn-note">Upcoming events could not be read: ${r.error.message}</p>`;
+  if (!r.data) return html`<${Skeleton} h=${48} />`;
+  const items = r.data.items || [];
+  return html`<div class="conn-events">
+    <p class="conn-alerts__title">Upcoming on Mobilize (read only)</p>
+    ${items.length ? html`<ul>${items.map((e) => html`<li key=${e.id}>
+      <span class="conn-events__when">${e.start_at ? dateTime(e.start_at) : 'No date'}</span>
+      ${e.url ? html`<a href=${e.url} target="_blank" rel="noopener noreferrer">${e.title}</a>` : html`<span>${e.title}</span>`}
+      ${e.place && html`<span class="conn-meta">${e.place}</span>`}
+    </li>`)}</ul>` : html`<p class="conn-note">No upcoming events.</p>`}
+  </div>`;
 }

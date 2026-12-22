@@ -284,3 +284,22 @@ Still to do: the Colorado TRACER import layout (the page has the card to ask cpf
 marked "Check this" (the 2027 to 2028 federal limits, Colorado's figures after 2027 and the State Senate party limit,
 where the SOS's two documents disagree); amendments and the other FEC forms; an LLC's members can't be entered yet, so
 an LLC gift is flagged but not split among them.
+
+## Settings, Connections: link everything on one page (2026-12-22)
+
+Settings, Connections now lists every outside service in groups (Money, Messaging, Calendar and email, Voters and
+field, Data in, AI, Team, Compliance). Each card says what it unlocks, shows a status light (Connected, Needs
+attention, Not connected, Coming soon), when it last synced or was checked, what went wrong in plain words, any saved
+key only as "saved, ends in 4f2a", the steps to get the key with the official link, and Connect / Change / Test /
+Disconnect. ActBlue, Instagram and Facebook, Google Calendar, Claude, VAN, imports and email open their own screens.
+New, connected right on the page with a key and Test (all read only): **OpenFEC** (for Compliance), **Mobilize**
+(upcoming events listed on its card), **Action Network** (people count), **Slack** (posts only the alerts you switch
+on; its Test asks before posting "Campaign HQ is connected") and **Twilio** (account check, nothing sent). Daisychain,
+Switchboard, Scale to Win, CallHub, Zoom and Pingdex show as Coming soon, with what they would do and Import files for
+today. Once a day Campaign HQ checks each connected service (reading only) and, when one starts failing, rings the
+bell for owners and admins; a banner on Home lists what needs attention and links to the card. The sample campaign
+shows ActBlue connected and Google Calendar needing its sign-in (marked Sample, no real keys).
+
+Still to do: none of the five new connectors has been tried with a real account (they were built from the services'
+public documentation and tested against a local stand-in); Mobilize events are listed on the card, not put on the
+Schedule; Compliance does not use the OpenFEC key yet; Twilio texting needs 10DLC registration and is not built.

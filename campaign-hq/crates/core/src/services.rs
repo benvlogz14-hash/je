@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::connectors::Connector;
 use crate::error::{invalid, Result};
 use crate::messaging::{InboundEvent, OutMessage, SendOutcome};
 use crate::state::AppState;
@@ -87,6 +88,7 @@ pub struct Services {
     inbound: RwLock<Vec<(i32, Arc<dyn InboundHandler>)>>,
     flows: RwLock<Option<Arc<dyn FlowStarter>>>,
     ai: RwLock<Option<Arc<dyn Ai>>>,
+    connectors: RwLock<Vec<Arc<dyn Connector>>>,
 }
 
 impl Services {
@@ -140,5 +142,27 @@ impl Services {
 
     pub fn ai(&self) -> Option<Arc<dyn Ai>> {
         self.ai.read().unwrap().clone()
+    }
+
+    /// Adds a card to Settings, Connections (see [`crate::connectors`]). A second one with the same id replaces it.
+    pub fn add_connector(&self, c: Arc<dyn Connector>) {
+        let id = c.info().id;
+        let mut v = self.connectors.write().unwrap();
+        v.retain(|x| x.info().id != id);
+        v.push(c);
+    }
+
+    /// Every registered connector, in group then card order.
+    pub fn connectors(&self) -> Vec<Arc<dyn Connector>> {
+        let mut v = self.connectors.read().unwrap().clone();
+        v.sort_by_key(|c| {
+            let i = c.info();
+            (crate::connectors::group_rank(i.group), i.order, i.name)
+        });
+        v
+    }
+
+    pub fn connector(&self, id: &str) -> Option<Arc<dyn Connector>> {
+        self.connectors.read().unwrap().iter().find(|c| c.info().id == id).cloned()
     }
 }

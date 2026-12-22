@@ -12,6 +12,7 @@
 //! * `review`: "Getting approved" on the Meta card: the App Review steps, addresses and texts to paste.
 
 pub mod api;
+pub mod connector;
 pub mod graph;
 pub mod hooks;
 pub mod ingest;
@@ -34,6 +35,7 @@ pub fn module() -> ModuleDef {
         .start(|state| {
             Box::pin(async move {
                 sender::register(&state);
+                state.services.add_connector(std::sync::Arc::new(connector::Meta));
                 sim::ensure(&state).await?;
                 // Raw webhook copies are kept 30 days (also daily, by `channels.cleanup`).
                 let cutoff = time::fmt(time::now_utc() - chrono::Duration::days(privacy::WEBHOOK_KEEP_DAYS));

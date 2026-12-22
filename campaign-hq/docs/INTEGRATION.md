@@ -337,3 +337,39 @@ nothing.
 - The Limits page's 48-hour window was off by a day at the end; it now closes on the 3rd day before the election.
 - Sample campaign (`crates/demo/src/finance.rs`): six made-up ledger gifts that trip the checks, and Colorado rules with
   the office left as "Another office" and a typed $225 limit, so no office is claimed for the candidate.
+
+## Settings, Connections: one hub for every outside service (2026-12-22)
+
+Module `hq-connections` (`crates/connections`), last in `modules()`; its sample statuses run at the end of
+`seed_demo` (`hq_connections::sample::seed`). Page `web/js/pages/settings/connections.js` (replaces the old grid; the
+detail pages under `/settings/connections/:id` are unchanged), the Home banner `connections-health.js` on the full
+Home, styles `web/css/pages/connections.css`.
+
+- **Registering a connector** (any module): implement `hq_core::connectors::Connector` (`info()` with id, group,
+  name, one line, icon, tone, the page that connects it, the steps and the official link; `status(state, user)` where
+  it stands right now, from your own tables, with `connectors::mask(secret)` for any saved key; optionally
+  `can_check()` + `check(state)`: a read-only call to the outside service, run by Test and once a day) and call
+  `state.services.add_connector(Arc::new(MyConnector))` in your start hook. Groups: money, messaging, calendar,
+  voters, data, ai, team, compliance. ActBlue, channels (Instagram and Facebook), schedule (Google Calendar), ai
+  (Claude), mail (each person's own, `per_person`) and imports (files, watched folder, sign-in and sync, VAN) do this
+  in their own `connector.rs`. The voter-file card lives in `hq-connections` (`builtin.rs`) and only reads
+  `fld_voters` / `fld_imports`, so Field's crate was not touched.
+- **Key-only connectors** (`keyed.rs`): OpenFEC, Mobilize, Action Network, Slack (incoming webhook) and Twilio.
+  Keys in secrets as `connections.<id>.<field>`; setting `connections.<id>` keeps when, by whom, non-secret values
+  (Mobilize's organization ID) and the last test. Connect tests the key first and saves nothing on failure. Endpoints
+  overridable with `HQ_URL_OPENFEC`, `HQ_URL_MOBILIZE_API`, `HQ_URL_ACTION_NETWORK`, `HQ_URL_SLACK_HOOKS`,
+  `HQ_URL_TWILIO_API`; `HQ_CONNECTIONS_TIMEOUT_MS` (default 15 s). Compliance can read the OpenFEC key with
+  `state.secrets.get("connections.openfec.api_key")` when it starts using FEC data. None tested with real accounts.
+- **Slack** only posts what a person switched on (`connections.slack.alerts`: big gifts at or above
+  `actblue.big_gift_cents`, approvals waiting, connection problems; amounts and links only, never names), through the
+  `connections.slack.post` job. Its Test posts "Campaign HQ is connected" only with `{confirm: true}`.
+- **API** (`manage_connections`): `GET /api/connections` (groups with cards and coming-soon cards), `GET/PUT/DELETE
+  /api/connections/{id}` (PUT `{values}` for key-only ones), `POST /api/connections/{id}/test`, `POST
+  /api/connections/check`, `GET/PUT /api/connections/slack/alerts`, `GET /api/connections/mobilize/events`.
+  `GET /api/connections/health` answers everyone (empty for anyone who can't manage connections) so Home can ask.
+- **Daily check**: job `connections.check` every hour runs each connected service's `check` once a day, keeps the
+  result in `connections.checks` (a failure in the last 36 hours turns a card to Needs attention) and rings the bell
+  (`/settings/connections#conn-<id>`) the first time one starts failing. Live topic `connections.changed` (id only).
+- **Stand-in** (`standin.rs`): all five services on 127.0.0.1, started by the tests and by `--dev` with
+  `HQ_CONNECTIONS_STANDIN=1` (all.mjs's `connections` entry). Keys with `bad` are refused, `slow` never answer,
+  `flaky` work once.

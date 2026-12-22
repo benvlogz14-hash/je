@@ -30,6 +30,7 @@ hq-mail.workspace = true
 hq-brief.workspace = true
 hq-ai.workspace = true
 hq-home.workspace = true
+hq-connections.workspace = true
 hq-demo.workspace = true
 axum.workspace = true
 tokio.workspace = true

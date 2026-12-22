@@ -18,6 +18,7 @@
 
 use hq_core::prelude::*;
 
+pub mod connector;
 pub mod detect;
 pub mod folder;
 pub mod ingest;
@@ -130,6 +131,7 @@ pub fn module() -> ModuleDef {
         .jobs(register_jobs)
         .start(|state| {
             Box::pin(async move {
+                connector::register(&state);
                 signin::schedule_all(&state).await?;
                 folder::schedule_reminder(&state).await?;
                 Ok(())

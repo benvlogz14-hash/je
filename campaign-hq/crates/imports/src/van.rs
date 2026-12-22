@@ -17,7 +17,7 @@ use hq_core::prelude::*;
 use crate::routes::{create_batch, finish_import, load_batch};
 use crate::{need_connections, need_import, table};
 
-const SECRET: &str = "van.api_key";
+pub(crate) const SECRET: &str = "van.api_key";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct VanSettings {
@@ -64,7 +64,7 @@ pub fn explain(status: u16, body: &str) -> String {
     }
 }
 
-async fn call(state: &AppState, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value> {
+pub(crate) async fn call(state: &AppState, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value> {
     let (user, pass) = creds(state).await?;
     let mut req = state.http.request(method, format!("{}{path}", base())).basic_auth(user, Some(pass)).header("Accept", "application/json");
     if let Some(b) = body {

@@ -1,0 +1,229 @@
+// End-to-end check for Settings, Connections, against the full server with the sample campaign and the local
+// stand-in for OpenFEC, Mobilize, Action Network, Slack and Twilio (all.mjs starts one):
+//
+//   export CARGO_TARGET_DIR=$PWD/target/overnight
+//   cargo build --release --bin campaign-hq
+//   HQ_PORT=4840 HQ_CONNECTIONS_STANDIN=1 $CARGO_TARGET_DIR/release/campaign-hq --dev --demo          (in campaign-hq/)
+//   HQ_E2E_URL=http://localhost:4840 node tests/e2e/connections.mjs
+//
+// The owner opens the hub (every group, the sample statuses, the coming-soon cards), sees the Home banner for the
+// sample Google sign-in, connects OpenFEC with a stand-in key (a refused key first: plain words, nothing saved),
+// sees "saved, ends in ..." and never the key, presses Test (the stand-in now refuses that key), sees the card and
+// the Home banner say it needs attention, disconnects it and sees OpenFEC leave the banner. Slack's Test asks first.
+// A viewer and staff get no hub and no banner. 1440 and 390 px: no console errors, no sideways scrolling.
+// Screenshots go to tests/e2e/shots/connections/ (and HQ_E2E_SHOT_DIR, as conn-*.png).
+
+import { mkdir, copyFile } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node-tools/node_modules/playwright')); }
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SHOTS = join(HERE, 'shots', 'connections');
+const EXTRA = process.env.HQ_E2E_SHOT_DIR || '';
+const BASE = (process.env.HQ_E2E_URL || 'http://localhost:4840').replace(/\/$/, '');
+const PATH = '/settings/connections';
+const KEY = 'flakykeyE2E' + Date.now().toString(36) + 'Ab12';
+
+const failures = [];
+const fail = (msg) => { failures.push(msg); console.log(`  FAIL ${msg}`); };
+const ok = (msg) => console.log(`  ok   ${msg}`);
+const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
+
+let browser;
+
+function watch(page, who) {
+  page.on('console', (m) => {
+    if (m.type() !== 'error' && m.type() !== 'warning') return;
+    const t = m.text();
+    if (/Failed to load resource/.test(t)) return;
+    if (m.type() === 'warning' && !/icon/i.test(t)) return;
+    fail(`console ${m.type()} on ${page.url()} (${who}): ${t}`);
+  });
+  page.on('pageerror', (e) => fail(`page error on ${page.url()} (${who}): ${e.message}`));
+  page.on('response', (r) => {
+    const u = new URL(r.url());
+    if (r.status() >= 400 && u.pathname.startsWith('/api/') && !page.__expect4xx) fail(`HTTP ${r.status()} for ${r.request().method()} ${u.pathname} (${who})`);
+  });
+}
+
+async function settle(page, ms = 500) {
+  await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(ms);
+}
+
+async function open(role, width = 1440, path = PATH) {
+  const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  watch(page, `${role} ${width}px`);
+  await page.goto(`${BASE}/dev/login?as=${role}&next=${encodeURIComponent(path)}`);
+  await settle(page);
+  if (!page.url().includes(path)) { await page.goto(`${BASE}${path}`); await settle(page); }
+  return page;
+}
+
+async function go(page, path) {
+  await page.goto(`${BASE}${path}`);
+  await settle(page);
+}
+
+async function waitText(page, text, msg, timeout = 15000, where = 'main') {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    const t = await page.locator(where).innerText().catch(() => '');
+    if (t.includes(text)) { ok(msg); return true; }
+    await page.waitForTimeout(250);
+  }
+  const seen = await page.locator(where).innerText().catch(() => '');
+  fail(`${msg} (no "${text}"; saw: ${seen.replace(/\s+/g, ' ').slice(0, 300)})`);
+  return false;
+}
+
+async function noSideways(page, what) {
+  const w = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+  check(w[0] <= w[1] + 1, `${what}: no sideways scroll (${w[0]} <= ${w[1]})`);
+}
+
+async function save(name, take) {
+  await mkdir(SHOTS, { recursive: true });
+  const file = join(SHOTS, `${name}.png`);
+  await take(file);
+  if (EXTRA) { await mkdir(EXTRA, { recursive: true }); await copyFile(file, join(EXTRA, `conn-${name}.png`)); }
+}
+
+const card = (page, id) => page.locator(`#conn-${id}`);
+const sheet = (page) => page.locator('[role="dialog"]').last();
+
+async function main() {
+  browser = await chromium.launch();
+  try {
+    // ---- the hub
+    console.log('owner at 1440 px');
+    const page = await open('owner', 1440);
+    await waitText(page, 'Compliance', 'the hub shows its groups');
+    const text = await page.locator('main').innerText();
+    for (const g of ['Money', 'Messaging', 'Calendar and email', 'Voters and field', 'Data in', 'AI', 'Team', 'Compliance']) check(text.includes(g), `group ${g}`);
+    for (const n of ['ActBlue', 'OpenFEC', 'Mobilize', 'Action Network', 'Slack', 'Twilio', 'Colorado voter file', 'Google Calendar', 'Daisychain', 'Pingdex', 'Zoom']) check(text.includes(n), `card ${n}`);
+    check((await card(page, 'actblue').innerText()).includes('Sample'), 'ActBlue shows its sample status');
+    check((await card(page, 'google').innerText()).includes('Needs attention'), 'Google Calendar needs its sign-in (sample)');
+    check((await card(page, 'daisychain').innerText()).includes('Coming soon'), 'Daisychain is coming soon');
+    check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC starts not connected');
+    await page.locator('#conn-openfec summary').click();
+    await waitText(page, 'api.data.gov', 'OpenFEC shows how to get the key');
+    await noSideways(page, 'hub 1440');
+    await save('hub-1440', (f) => page.screenshot({ path: f, fullPage: true }));
+
+    // ---- a refused key: plain words, nothing saved
+    await card(page, 'openfec').getByRole('button', { name: 'Connect' }).click();
+    await page.waitForTimeout(400);
+    page.__expect4xx = true;
+    await sheet(page).locator('input').first().fill('badkeyE2E0123456789');
+    await sheet(page).getByRole('button', { name: 'Test and save' }).click();
+    await waitText(page, 'did not accept', 'a refused key says so in plain words', 10000, '[role="dialog"]');
+    page.__expect4xx = false;
+    // ---- a working key
+    await sheet(page).locator('input').first().fill(KEY);
+    await sheet(page).getByRole('button', { name: 'Test and save' }).click();
+    await page.waitForTimeout(800);
+    await settle(page);
+    const c1 = await card(page, 'openfec').innerText();
+    check(c1.includes('Connected') && !c1.includes('Not connected'), 'OpenFEC is connected');
+    check(c1.includes(`saved, ends in ${KEY.slice(-4)}`), 'the key shows only as its last four');
+    const html = await page.content();
+    check(!html.includes(KEY), 'the key is nowhere on the page');
+    const got = await page.evaluate(async () => (await fetch('/api/connections', { headers: { 'X-HQ-Request': '1' } })).text());
+    check(!got.includes(KEY), 'the key is not in the answer from the server');
+    await save('openfec-connected', (f) => card(page, 'openfec').screenshot({ path: f }));
+
+    // ---- Test: the stand-in now refuses that key
+    await card(page, 'openfec').getByRole('button', { name: 'Test' }).click();
+    await page.waitForTimeout(1200);
+    await settle(page);
+    check((await card(page, 'openfec').innerText()).includes('Needs attention'), 'after a failed Test OpenFEC needs attention');
+    check((await card(page, 'openfec').innerText()).includes('did not accept'), 'and says why');
+
+    // ---- Slack asks before posting
+    await card(page, 'slack').getByRole('button', { name: 'Connect' }).click();
+    await page.waitForTimeout(400);
+    await sheet(page).locator('input').first().fill('https://hooks.slack.com/services/TE2E/BE2E/e2etestwebhook');
+    await sheet(page).getByRole('button', { name: 'Save' }).click();
+    await page.waitForTimeout(800);
+    await settle(page);
+    await card(page, 'slack').getByRole('button', { name: 'Test' }).click();
+    await waitText(page, 'Post a test message in Slack?', 'Slack asks before posting', 5000, 'body');
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(400);
+    check((await card(page, 'slack').innerText()).includes('Post in Slack when'), 'Slack shows its alert switches');
+
+    // ---- Home banner shows OpenFEC and Google
+    await go(page, '/');
+    await waitText(page, 'connections need attention', 'Home banner shows the problems');
+    const home = await page.locator('main').innerText();
+    check(home.includes('OpenFEC') && home.includes('Google Calendar'), 'the banner names OpenFEC and Google Calendar');
+    await noSideways(page, 'home 1440');
+    await save('home-banner-1440', (f) => page.locator('.conn-health').screenshot({ path: f }));
+
+    // ---- Disconnect OpenFEC: it leaves the banner
+    await go(page, `${PATH}#conn-openfec`);
+    await card(page, 'openfec').getByRole('button', { name: 'Disconnect' }).click();
+    await page.waitForTimeout(300);
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect' }).click();
+    await page.waitForTimeout(800);
+    await settle(page);
+    check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC is disconnected');
+    await card(page, 'slack').getByRole('button', { name: 'Disconnect' }).click();
+    await page.waitForTimeout(300);
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect' }).click();
+    await page.waitForTimeout(800);
+    await go(page, '/');
+    await waitText(page, 'Google Calendar', 'the banner still has the sample Google sign-in', 15000, '.conn-health');
+    const left = await page.locator('.conn-health').innerText().catch(() => '');
+    check(!left.includes('OpenFEC'), `OpenFEC left the banner (${left.replace(/\s+/g, ' ').slice(0, 160)})`);
+    await page.context().close();
+
+    // ---- phone width
+    console.log('owner at 390 px');
+    const phone = await open('owner', 390);
+    await waitText(phone, 'Compliance', 'the hub at phone width');
+    await noSideways(phone, 'hub 390');
+    await save('hub-390', (f) => phone.screenshot({ path: f, fullPage: false }));
+    await card(phone, 'mobilize').scrollIntoViewIfNeeded();
+    await card(phone, 'mobilize').getByRole('button', { name: 'Connect' }).click();
+    await phone.waitForTimeout(500);
+    await save('sheet-390', (f) => phone.screenshot({ path: f }));
+    await noSideways(phone, 'connect sheet 390');
+    await phone.keyboard.press('Escape');
+    await go(phone, '/');
+    await waitText(phone, 'attention', 'Home banner at phone width', 15000, '.conn-health');
+    await noSideways(phone, 'home 390');
+    await save('home-390', (f) => phone.screenshot({ path: f, fullPage: false }));
+    await phone.context().close();
+
+    // ---- other people: no hub, no banner
+    for (const [role, width] of [['staff', 1440], ['viewer', 390]]) {
+      console.log(`${role} at ${width} px`);
+      const p = await open(role, width, '/');
+      await settle(p, 900);
+      const t = await p.locator('main').innerText();
+      check(!(await p.locator('.conn-health').count()) && !t.includes('Open Connections'), `${role}: no connections banner on Home`);
+      const r = await p.evaluate(async () => (await fetch('/api/connections/health', { headers: { 'X-HQ-Request': '1' } })).json());
+      check(Array.isArray(r.items) && r.items.length === 0, `${role}: the health list is empty`);
+      p.__expect4xx = true;
+      const s = await p.evaluate(async () => (await fetch('/api/connections', { headers: { 'X-HQ-Request': '1' } })).status);
+      check(s === 403, `${role}: the hub's list is refused (${s})`);
+      p.__expect4xx = false;
+      await noSideways(p, `${role} home ${width}`);
+      await p.context().close();
+    }
+  } finally {
+    await browser.close();
+  }
+  console.log(failures.length ? `\n${failures.length} failed` : '\nAll connections checks passed');
+  process.exit(failures.length ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

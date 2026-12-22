@@ -17,6 +17,7 @@ use hq_core::prelude::*;
 
 pub mod answers;
 pub mod client;
+pub mod connector;
 pub mod drafts;
 pub mod inbound;
 pub mod prices;
@@ -29,6 +30,7 @@ pub fn module() -> ModuleDef {
     ModuleDef::new("ai", routes::routes).jobs(register).start(|state| {
         Box::pin(async move {
             state.services.set_ai(Arc::new(client::ClaudeAi));
+            state.services.add_connector(Arc::new(connector::Claude));
             state.services.add_inbound(inbound::PRIORITY, Arc::new(inbound::DmAssistant));
             Ok(())
         })
