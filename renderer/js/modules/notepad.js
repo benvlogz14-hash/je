@@ -107,7 +107,7 @@ export function NotepadDock() {
 }
 
 function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
-  const [n, setN] = useState(note); const [colors, setColors] = useState(false); const [saved, setSaved] = useState('');
+  const [n, setN] = useState(note); const [colors, setColors] = useState(false); const [fmt, setFmt] = useState(() => { try { return localStorage.getItem('eu.stickyFmt') === '1'; } catch { return false; } }); const [saved, setSaved] = useState('');
   const timer = useRef(null); const box = useRef(null); const pending = useRef({});
   useEffect(() => { if (!Object.keys(pending.current).length) setN(note); }, [note.updatedAt]);
   useEffect(() => { if (focus) box.current?.querySelector('.sticky-body')?.focus(); }, []);
@@ -134,6 +134,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
       <button title="New sticky note" onClick=${onNew}>+</button>
       <span class="grow sticky-name">${at.fold ? n.title || (n.body || '').split('\n')[0] || 'Note' : ''}</span>
       <span class="sticky-saved">${saved}</span>
+      <button class=${'sticky-fmt-btn' + (fmt ? ' on' : '')} title="Formatting: bullet points, numbered lists, to-dos" onClick=${() => { const v = !fmt; setFmt(v); try { localStorage.setItem('eu.stickyFmt', v ? '1' : '0'); } catch { /* private */ } }}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/><path d="M5 5h6M8 5v6.5"/><path d="M10.5 13.5 13.8 3" opacity=".9"/></svg></button>
       <button title="Colour and texture" onClick=${() => setColors(!colors)}>●</button>
       <button title="Open in Notes" onClick=${() => navigate(`/notes?note=${note.id}`)}>↗</button>
       <button title=${at.fold ? 'Unfold' : 'Fold'} onClick=${() => place({ fold: !at.fold })}>${at.fold ? '▾' : '–'}</button>
@@ -142,7 +143,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
     </div>
     ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
     ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title (optional)" onInput=${(e) => save({ title: e.target.value })} />
-      <div class="sticky-fmt">${[['bullet', '• List', 'Bullet points'], ['num', '1. List', 'Numbered list'], ['check', '☐ To-do', 'Checklist (double-click a line to tick it)']].map(([k, label, tip]) => html`<button title=${tip} onPointerDown=${(e) => e.preventDefault()} onClick=${(e) => { const t = e.currentTarget.parentNode.nextElementSibling; listLines(t, k, (v) => save({ body: v })); }}>${label}</button>`)}</div>
+      ${fmt ? html`<div class="sticky-fmt">${[['bullet', '•', 'Bullet points'], ['num', '1.', 'Numbered list'], ['check', '☐', 'Checklist (double-click a line to tick it)']].map(([k, label, tip]) => html`<button title=${tip} onPointerDown=${(e) => e.preventDefault()} onClick=${(e) => { const t = e.currentTarget.parentNode.nextElementSibling; listLines(t, k, (v) => save({ body: v })); }}>${label}</button>`)}</div>` : null}
       <textarea class="sticky-body" value=${n.body || ''} placeholder="Take a note…" onInput=${(e) => save({ body: e.target.value })} onKeyDown=${(e) => listKey(e, (v) => save({ body: v }))} onDblClick=${(e) => tickLine(e, (v) => save({ body: v }))} />`}
   </div>`;
 }
