@@ -98,7 +98,7 @@ export default function WelcomePage() {
         <span class="home-tour__example">Example screens, not your numbers</span>
         <div class="home-tour__laptop">
           <div class="home-tour__screen">
-            <div class="home-tour__glassbar"><${Icon} name=${STEPS[on].icon} size=${13} /> ${['Fundraising', 'Inbox', 'Automations', 'Schedule'][on]}</div>
+            <div class="home-tour__glassbar"><${Icon} name=${STEPS[on].icon} size=${13} /> ${['Fundraising', 'Inbox', 'Automations', 'Calendar'][on]}</div>
             ${STEPS.map((s, i) => html`<div key=${s.id} class=${`home-tour__slide${i === on ? ' is-on' : i < on ? ' is-past' : ''}`}>
               ${LAPTOP[s.id]()}
             </div>`)}

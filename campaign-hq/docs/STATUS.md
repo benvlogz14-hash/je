@@ -10,8 +10,8 @@ Screenshots of the finished screens are in `docs/design/final/` (1440 px and 390
 ## In one paragraph
 
 All of Campaign HQ is built and runs as one program: Home, Fundraising (the ActBlue mirror), Finance, the Inbox,
-Automations (visual flows, growth tools, broadcasts, sequences, people, insights, approved answers for Claude),
-Schedule (with Google Calendar), Team (chat, tasks, approvals, activity) and Settings. Every page opens without errors
+People, Lists, Pathways, texting and mass email, Analytics, Automations (visual flows, growth tools, broadcasts, sequences, people, insights, approved answers for Claude),
+Calendar (with Google Calendar), Team (chat, tasks, approvals, activity) and Settings. Every page opens without errors
 for every role, the money and message stories join up end to end on the sample campaign, and there are 437 Rust tests,
 22 browser scripts and a crawl of every page for every role, all passing on the last full run. What is left is mostly
 connecting the founders' real accounts and checking the parts that only a real account can prove.
@@ -39,7 +39,18 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   links and QR codes, starter questions and the menu, a bio page; broadcasts that wait for an approval and only send
   inside Meta's rules; sequences; Insights with money traced from a message to a gift; and the approved answers Claude
   replies from.
-- **Schedule:** today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
+- **Analytics:** money, donors, channels, link tags, gift sizes, reach, doors, calls, DMs, texts and emails on one page, for
+  a week, month, quarter or year, each compared with the same stretch before. Home has the same switch.
+- **People, Lists, Pathways** (`crates/outreach`): every contact in one place (donors, Instagram and Facebook, imports,
+  typed in), notes and tags that can be searched and sorted, organizations with their people; lists that keep themselves
+  up to date or are picked by hand; pathway boards with stages, drag and drop, an assignee, notes, and a list that fills
+  the first stage by itself.
+- **Texts and mass messages:** one-to-one texting, mass texts and picture texts (all at once, or person to person with a
+  press each), mass email with opened and clicked counts, a phone preview, tests to yourself, scheduling, an approval
+  when that is switched on, texting hours, STOP and unsubscribe, and a mobile or landline check. Twilio sends the texts
+  and SendGrid the mass email. With the sample data on it is practice only: nothing leaves the computer.
+- **Emails:** each person's own addresses (up to 10) in one list, answered from the address they were written to.
+- **Calendar** (was Schedule): today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
   move and stretch by dragging, requests that the candidate approves, a day sheet with briefings, and Google Calendar
   kept the same both ways (plus read-only calendar links). Repeating events (weekdays, chosen days, every N weeks,
   "2nd Tuesday", until a date or N times; change just one day, the days after, or all), routines whose checklists

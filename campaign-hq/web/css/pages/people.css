@@ -51,6 +51,7 @@
 .pp-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); align-items: end; }
 form.pp-two { grid-template-columns: 1fr auto; margin-top: var(--s-4); }
 .pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.pp-code { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--fill); font-size: var(--fs-footnote); overflow-wrap: anywhere; }
 .pp-row > .hq-search { flex: 1; }
 .pp-split { display: flex; gap: 4px; }
 .pp-split > div { min-width: 74px; flex-basis: 0; padding: 10px 12px; border-radius: var(--r-sm); background: var(--slate-soft); color: var(--slate-ink); }

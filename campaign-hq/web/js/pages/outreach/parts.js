@@ -1,7 +1,7 @@
 // Shared by Texts and Mass messages: what is connected, and the state words.
 
-import { html } from '/js/lib/html.js';
-import { Callout, Button, Badge, Icon } from '/js/ui/index.js';
+import { html, useState } from '/js/lib/html.js';
+import { Callout, Button, IconButton, Badge, Icon, Sheet, Field, CopyButton } from '/js/ui/index.js';
 import { useSession } from '/js/lib/store.js';
 
 export function SetupStrip({ setup: x, channel }) {
@@ -19,3 +19,15 @@ export function SetupStrip({ setup: x, channel }) {
 
 export const STATUS = { draft: ['slate', 'Draft'], waiting: ['butter', 'Waiting for a yes'], scheduled: ['sky', 'Scheduled'], sending: ['peach', 'Sending'], paused: ['rose', 'Paused'], sent: ['mint', 'Sent'], cancelled: ['slate', 'Stopped'] };
 export const StatusBadge = ({ b }) => { const [tone, label] = STATUS[b.status] || ['slate', b.status]; return html`<${Badge} tone=${tone} dot>${label}<//>`; };
+
+/** For whoever sets it up: the addresses Twilio and SendGrid need, so replies and results come back here. */
+export function SetupButton({ setup: x }) {
+  const s = useSession();
+  const [open, setOpen] = useState(false);
+  if (!x || !s.can('manage_connections')) return null;
+  const one = (label, url, hint) => html`<div><strong>${label}</strong><p>${hint}</p>${url ? html`<div class="pp-row"><code class="pp-code">${url}</code><${CopyButton} text=${url} /></div>` : html`<p class="pp-empty">This shows once Campaign HQ is online with its own web address.</p>`}</div>`;
+  return html`<${IconButton} icon="settings-2" label="Texting and email setup" onClick=${() => setOpen(true)} />
+    <${Sheet} open=${open} onClose=${() => setOpen(false)} title="Texting and email setup" footer=${html`<${Button} href="/settings/connections/sendgrid">SendGrid<//><${Button} href="/settings/connections/twilio" variant="primary">Twilio<//>`}>
+      <div class="pp-form">${one('Replies to your texts', x.online && x.inbound_url, 'In Twilio, open your number and paste this under "A message comes in".')}
+        ${one('Opened and clicked emails', x.online && x.sendgrid_url, 'In SendGrid, open Mail Settings, Event Webhook, and paste this.')}</div><//>`;
+}

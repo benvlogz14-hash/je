@@ -9,7 +9,7 @@ import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, Link } from '/js/lib/router.js';
 import { phone as fmtPhone, relTime, dateTime, num } from '/js/lib/format.js';
 import { PickPerson } from '../people/shared.js';
-import { SetupStrip } from './parts.js';
+import { SetupStrip, SetupButton } from './parts.js';
 
 export default function TextsPage() {
   useCss('/css/pages/people.css');
@@ -23,7 +23,7 @@ export default function TextsPage() {
   const setup = useApi('/api/outreach/setup');
   const items = (r.data && r.data.items) || [];
   const id = q.person || (!small && items[0] && items[0].id) || null;
-  return html`<${Page} title="Texts" subtitle="One to one, from the campaign's number" wide class="pp" actions=${s.can('reply_inbox') && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setPick(true)}>New text<//>`}>
+  return html`<${Page} title="Texts" subtitle="One to one, from the campaign's number" wide class="pp" actions=${html`<${SetupButton} setup=${setup.data} />${s.can('reply_inbox') && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setPick(true)}>New text<//>`}`}>
     <${SetupStrip} setup=${setup.data} channel="sms" />
     <div class=${`tx${id ? ' has-open' : ''}`}>
       <aside class="tx-list"><div class="tx-tools"><${SearchInput} value=${find} onInput=${setFind} placeholder="Search" />
