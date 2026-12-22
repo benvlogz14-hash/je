@@ -360,7 +360,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
 
     // Requests waiting for a yes (one per teammate), plus a couple already decided.
     let reqs = [
-        ("Shoreline Rotary lunch", 9, (12, 0), "Shoreline Rotary", "Pat Morgan", staff.clone(), "Speak for 10 minutes about the session ahead.", "requested"),
+        ("Shoreline Rotary lunch", 9, (12, 0), "Shoreline Rotary", "Pat Monroe", staff.clone(), "Speak for 10 minutes about the session ahead.", "requested"),
         ("Guilford garden club talk", 16, (14, 0), "Guilford Garden Club", "Lee Fontaine", field.clone(), "Talk about protecting the marshes.", "requested"),
         ("Student newspaper interview", 4, (15, 30), "Riverside High student paper", "Sam Ortiz", digital.clone(), "Twenty minutes over video.", "requested"),
         ("Chamber of commerce breakfast", -12, (7, 30), "Shoreline Business Circle", "Dana Wells", staff.clone(), "Short remarks and questions.", "confirmed"),

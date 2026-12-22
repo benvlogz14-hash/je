@@ -666,11 +666,11 @@ async fn campaign_and_appearance_settings() {
         .as_role(Role::Candidate)
         .patch(
             "/api/settings/appearance",
-            json!({ "theme": "dark", "text_size": "large", "simple_view": false }),
+            json!({ "theme": "gray", "text_size": "large", "simple_view": false }),
         )
         .await;
     assert_eq!(s, 200);
-    assert_eq!(b["theme"], "dark");
+    assert_eq!(b["theme"], "gray");
     assert_eq!(b["simple_view"], false);
     let (s, _) = app
         .as_role(Role::Candidate)

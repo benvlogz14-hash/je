@@ -109,10 +109,10 @@ export default function SetupPage() {
           </div>`}
         ${step === 1 && html`
           <div><h1 class="team-auth__title">The campaign</h1><p class="team-auth__lede">These show at the top of every page. You can change them later in Settings.</p></div>
-          <${Field} label="Campaign name" hint="Like Jane Doe for State Senate"><${Input} value=${c.name} onInput=${setK('name')} autofocus maxLength="200" /><//>
+          <${Field} label="Campaign name" hint="Like Alex Rivera for City Council"><${Input} value=${c.name} onInput=${setK('name')} autofocus maxLength="200" /><//>
           <div class="team-auth__row">
             <${Field} label="Candidate's full name"><${Input} value=${c.candidate_name} onInput=${setK('candidate_name')} maxLength="200" /><//>
-            <${Field} label="Office" optional hint="Like State Senate"><${Input} value=${c.office} onInput=${setK('office')} maxLength="200" /><//>
+            <${Field} label="Office" optional hint="Like City Council or U.S. House"><${Input} value=${c.office} onInput=${setK('office')} maxLength="200" /><//>
           </div>
           <div class="team-auth__row">
             <${Field} label="State" optional><${Select} value=${c.state} onChange=${setK('state')} placeholder="Pick a state" options=${STATES.map(([v, l]) => ({ value: v, label: l }))} /><//>
@@ -128,7 +128,7 @@ export default function SetupPage() {
             <${Field} label="Committee name" optional hint="The name on your filings"><${Input} value=${c.committee_name} onInput=${setK('committee_name')} maxLength="200" /><//>
             <${Field} label="Fundraising goal" optional><${MoneyInput} cents=${c.goal_cents} onChange=${setK('goal_cents')} /><//>
           </div>
-          <${Field} label="Paid for by line" optional hint="Like Paid for by Friends of Jane Doe"><${Input} value=${c.paid_for_by} onInput=${setK('paid_for_by')} maxLength="200" /><//>
+          <${Field} label="Paid for by line" optional hint="Like Paid for by Friends of Alex Rivera"><${Input} value=${c.paid_for_by} onInput=${setK('paid_for_by')} maxLength="200" /><//>
           <${Field} label="Your main ActBlue donate page" optional hint="Starts with https://secure.actblue.com/donate/"><${Input} type="url" value=${c.donate_url} onInput=${setK('donate_url')} maxLength="200" /><//>`}
         ${error && html`<p class="team-auth__error" role="alert"><${Icon} name="circle-alert" size=${18} />${error}</p>`}
         <div class="team-auth__actions">

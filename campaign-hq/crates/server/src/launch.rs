@@ -21,6 +21,9 @@ use hq_core::prelude::*;
 /// double-click mode when it is opened with no arguments.
 pub const BUILD_CANDIDATE: Option<&str> = option_env!("HQ_BUILD_CANDIDATE");
 
+/// The name of the person a demo build is signed in as (`HQ_BUILD_OWNER` when it was compiled).
+pub const BUILD_OWNER: Option<&str> = option_env!("HQ_BUILD_OWNER");
+
 /// Marks the sign-in links the launcher makes: only those work through `/auth/launch/<token>`.
 pub const LAUNCHER: &str = "launcher";
 

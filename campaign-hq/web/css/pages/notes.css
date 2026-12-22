@@ -139,6 +139,8 @@
 .sticky .note-ed__view.is-editable:hover { background: color-mix(in srgb, var(--room-ink) 6%, transparent); }
 .sticky .note-save { color: var(--ink-on-soft-2); }
 
+@media screen { html[data-theme="gray"] .sticky__strip { background: color-mix(in srgb, var(--room-solid) 26%, var(--room-soft)); } }
+
 /* ---------------------------------------------------------------- Popped-out window */
 .note-pop-body { margin: 0; background: var(--bg); font-family: var(--font); color: var(--ink); }
 .note-pop { display: flex; flex-direction: column; gap: 10px; padding: 10px; min-height: 100vh; box-sizing: border-box; background: var(--room-softer); }

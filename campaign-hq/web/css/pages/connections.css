@@ -32,5 +32,8 @@
 .conn-events a { color: var(--ink); font-weight: 600; }
 .conn-events__when { font-size: var(--fs-footnote); color: var(--ink-2); }
 
-.conn-health { margin-bottom: var(--s-4); }
-.conn-health ul { margin: var(--s-1) 0 0; padding-left: var(--s-5); }
+.conn-health ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--s-4); }
+@media (max-width: 639px) {
+  .conn-health { flex-wrap: wrap; }
+  .conn-health .hq-banner__action { flex: 1 0 100%; padding-left: 30px; }
+}

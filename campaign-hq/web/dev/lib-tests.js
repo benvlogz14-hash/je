@@ -678,7 +678,7 @@ await test('store: createStore and useStore', async () => {
 const BOOT_OK = {
   user: { id: 'usr_1', name: 'Ryan Rosario', email: 'r@example.org', role: 'staff', tone: 'mint', simple_view: false },
   campaign: { name: 'Lee for Senate', timezone: 'America/Chicago', sample_data: true },
-  appearance: { theme: 'dark', text_size: 2 },
+  appearance: { theme: 'gray', text_size: 2 },
   version: '0.1.0', people_online: [{ id: 'usr_2', name: 'Ben' }],
 };
 async function boot(at, reply) {
@@ -700,7 +700,7 @@ await test('store: loadSession signed in fills the session and the appearance', 
   ok(v.can(null), 'no permission needed');
   eq(F.getTimeZone(), 'America/Chicago', 'campaign zone set for formatting');
   const root = document.documentElement;
-  eq(root.getAttribute('data-theme'), 'dark'); eq(root.getAttribute('data-text-size'), '2');
+  eq(root.getAttribute('data-theme'), 'gray'); eq(root.getAttribute('data-text-size'), '2');
   eq(root.style.getPropertyValue('--text-scale'), '1.18'); ok(!root.hasAttribute('data-simple'));
   // Server-sent perms win over the role.
   const s2 = await boot('/finance', { ...BOOT_OK, perms: ['view_money', 'ManageSettings'] });
@@ -760,11 +760,11 @@ await test('store: the session refreshes on settings.changed and presence.change
   F.setTimeZone('America/New_York');
 });
 
-await test('store: appearance auto follows the system; permsForRole matches the table', () => {
+await test('store: an old auto or dark choice is the pastel look; permsForRole matches the table', () => {
   applyAppearance({ theme: 'auto', textSize: 'large' });
-  const sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  eq(document.documentElement.getAttribute('data-theme'), sys);
-  eq(document.documentElement.getAttribute('data-theme-pref'), 'auto');
+  eq(document.documentElement.getAttribute('data-theme'), 'light');
+  applyAppearance({ theme: 'dark', textSize: 'large' });
+  eq(document.documentElement.getAttribute('data-theme'), 'light');
   eq(document.documentElement.getAttribute('data-text-size'), '1');
   eq(JSON.parse(localStorage.getItem('hq.appearance')).textSize, 1, 'cached for the next load');
   applyAppearance({ theme: 'light', textSize: 9 });

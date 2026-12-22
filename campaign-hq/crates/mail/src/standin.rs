@@ -31,6 +31,8 @@ pub struct Mailbox {
     pub mails: Vec<StandinMail>,
     /// Every command line received (passwords included: tests only).
     pub log: Vec<String>,
+    /// Hang up instead of answering a search (a connection that drops at a bad moment).
+    pub drop_on_search: bool,
 }
 
 pub type Shared = Arc<Mutex<Mailbox>>;
@@ -161,6 +163,9 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
             }
             "UID" if authed => {
                 let (sub, rest) = args.split_once(' ').unwrap_or((args, ""));
+                if sub.eq_ignore_ascii_case("SEARCH") && mb.lock().unwrap().drop_on_search {
+                    return Ok(());
+                }
                 let m = mb.lock().unwrap().mails.clone();
                 let mut sorted = m.clone();
                 sorted.sort_by_key(|x| x.uid);

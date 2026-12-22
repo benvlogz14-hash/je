@@ -1,0 +1,159 @@
+/* Notes, Stickies and popped-out stickies. Every colour, radius and space comes from the tokens; a note's colour is
+   its data-tone, so it is a small room of its own. */
+
+/* ---------------------------------------------------------------- The note body (shared) */
+.note-body { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-callout); line-height: 1.45; overflow-wrap: anywhere; color: var(--ink); }
+.note-body--empty { margin: 0; color: var(--ink-3); font-size: var(--fs-subhead); }
+.note-line { min-height: 1.45em; white-space: pre-wrap; }
+.note-line--gap { min-height: 0.7em; }
+.note-line--bullet { display: flex; gap: 8px; align-items: baseline; }
+.note-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-line); transform: translateY(-2px); }
+.note-line--box { display: flex; gap: 9px; align-items: flex-start; }
+.note-line--box .note-line__text { padding-top: 1px; transition: color var(--dur-2) var(--ease-out); }
+.note-line--box.is-done .note-line__text { color: var(--ink-3); text-decoration: line-through; }
+.note-box {
+  flex: none; width: 20px; height: 20px; margin-top: 2px; padding: 0; border-radius: 7px; cursor: pointer;
+  border: 2px solid var(--accent-line); background: var(--surface); color: transparent;
+  display: inline-grid; place-items: center;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform 160ms var(--ease-out);
+}
+.note-box:hover:not(:disabled) { background: var(--accent-softer); }
+.note-box:active:not(:disabled) { transform: scale(0.86); }
+.note-box.is-done { background: var(--accent-line); color: var(--ink-on-line); }
+.note-box:disabled { cursor: default; opacity: 0.85; }
+.note-box:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.note-link { color: var(--link); text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+.note-more { color: var(--ink-3); }
+
+/* ---------------------------------------------------------------- The editor (shared) */
+.note-ed { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.note-ed__title {
+  width: 100%; min-width: 0; border: 0; background: transparent; padding: 4px 0; font: inherit; color: var(--ink);
+  font-family: var(--font-rounded); font-size: var(--fs-title2, 1.5rem); font-weight: 740; letter-spacing: -0.02em;
+  border-radius: var(--r-xs);
+}
+.note-ed__title:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.note-ed__title::placeholder { color: var(--ink-3); }
+.note-ed__view { min-height: 140px; border-radius: var(--r-md); padding: var(--s-2); margin: 0 calc(var(--s-2) * -1); position: relative; }
+.note-ed__view.is-editable { cursor: text; }
+.note-ed__view.is-editable:hover { background: var(--fill); }
+.note-ed__view:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.note-ed__tap { display: block; color: var(--ink-3); font-size: var(--fs-footnote); margin-top: 4px; }
+.note-ed__write { display: flex; flex-direction: column; gap: 6px; }
+.note-ed__tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.note-ed__hint { font-size: var(--fs-footnote); color: var(--ink-3); margin-left: 6px; }
+.note-ed__area {
+  width: 100%; min-height: 180px; resize: vertical; padding: var(--s-3); border-radius: var(--r-md);
+  border: 1px solid var(--separator); background: var(--surface); color: var(--ink);
+  font: inherit; font-size: var(--fs-callout); line-height: 1.45;
+}
+.note-ed__area:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.note-ed__foot { display: flex; align-items: center; gap: var(--s-2); }
+.note-save { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-footnote); color: var(--ink-2); font-weight: 600; }
+.note-save.is-saved { color: var(--good-ink); }
+.note-save.is-bad { color: var(--bad-ink); }
+.note-save.is-saving .hq-icon { animation: note-spin 1s linear infinite; }
+.note-save__at { color: var(--ink-3); font-weight: 500; }
+@keyframes note-spin { to { transform: rotate(360deg); } }
+.note-conflict {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); padding: var(--s-3);
+  border-radius: var(--r-md); background: var(--bad-soft); color: var(--bad-ink); font-size: var(--fs-subhead); font-weight: 600;
+}
+.note-conflict span { flex: 1; min-width: 180px; }
+
+.note-ed--compact { gap: 4px; }
+.note-ed--compact .note-ed__title { font-size: var(--fs-headline); padding: 2px 0; }
+.note-ed--compact .note-ed__view { min-height: 60px; padding: 4px; margin: 0 -4px; }
+.note-ed--compact .note-ed__area { min-height: 90px; padding: 8px; font-size: var(--fs-subhead); }
+.note-ed--compact .note-body { font-size: var(--fs-subhead); }
+.note-ed--compact .note-ed__hint { display: none; }
+
+/* ---------------------------------------------------------------- Notes page */
+.notes-layout { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
+.notes-list { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.notes-list__bar { display: flex; flex-direction: column; gap: var(--s-2); }
+.notes-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.notes-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.note-card { border-radius: var(--r-lg); background: var(--room-softer); box-shadow: var(--shadow-1); transition: box-shadow var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
+.note-card:hover { box-shadow: var(--shadow-2); }
+.note-card.is-active { box-shadow: 0 0 0 2px var(--accent-line), var(--shadow-2); }
+.note-card__btn { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; padding: var(--s-3) var(--s-4); background: none; border: 0; font: inherit; color: inherit; cursor: pointer; border-radius: inherit; }
+.note-card__btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.note-card__top { display: flex; align-items: center; gap: 6px; color: var(--accent-ink); }
+.note-card__title { flex: 1; min-width: 0; font-size: var(--fs-callout); font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-card__body { font-size: var(--fs-subhead); color: var(--ink-2); max-height: 6.4em; overflow: hidden; pointer-events: none; }
+.note-card__body .note-box { width: 16px; height: 16px; border-radius: 5px; }
+.note-card__meta { display: flex; flex-wrap: wrap; gap: 4px var(--s-3); font-size: var(--fs-footnote); color: var(--ink-2); }
+.note-card__meta > span { display: inline-flex; align-items: center; gap: 4px; }
+
+.notes-panel { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-2); padding: var(--s-5) var(--s-6); display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; border-top: 6px solid var(--room-solid); }
+.notes-panel--empty { border-top: 0; min-height: 360px; display: grid; place-items: center; }
+.notes-panel__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2) var(--s-3); }
+.notes-panel__who { flex: 1; min-width: 200px; display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-footnote); color: var(--ink-2); font-weight: 600; }
+.notes-panel__whotext { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.notes-panel__share { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); font-weight: 550; }
+.notes-panel__acts { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.notes-panel__foot { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--hairline); }
+.notes-tags { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: var(--fs-subhead); }
+.notes-tags__input { flex: 1; min-width: 0; border: 0; border-radius: var(--r-sm); background: var(--fill); padding: 8px 10px; font: inherit; color: var(--ink); }
+.notes-tags__input:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.notes-sharedwith, .notes-muted { margin: 0; font-size: var(--fs-footnote); color: var(--ink-2); }
+
+.notes-share { display: flex; flex-direction: column; gap: var(--s-4); }
+.notes-share__people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.notes-share__row { display: flex; align-items: center; gap: var(--s-3); padding: 8px 0; border-top: 1px solid var(--hairline); flex-wrap: wrap; }
+.notes-share__row:first-child { border-top: 0; }
+.notes-share__name { flex: 1; min-width: 120px; font-weight: 600; }
+.notes-share__role { color: var(--ink-3); font-weight: 500; }
+
+@media (max-width: 1099px) {
+  .notes-layout { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+}
+@media (max-width: 899px) {
+  .notes-layout { grid-template-columns: minmax(0, 1fr); }
+  .notes-panel { padding: var(--s-4); }
+}
+
+/* ---------------------------------------------------------------- Stickies board */
+.stickies-board { position: relative; width: 100%; min-height: 520px; border-radius: var(--r-xl); background: var(--surface-2); }
+.sticky-wrap { position: absolute; transition: box-shadow var(--dur-1) var(--ease-out); }
+.sticky-wrap.is-dragging { transition: none; }
+.sticky-wrap.is-dragging .sticky { box-shadow: var(--shadow-pop); transform: rotate(-1.2deg) scale(1.02); }
+.stickies-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 236px), 1fr)); gap: var(--s-3); }
+
+.sticky {
+  display: flex; flex-direction: column; height: 236px; border-radius: var(--r-lg); background: var(--room-soft); color: var(--room-ink);
+  box-shadow: var(--shadow-2); overflow: hidden; transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.stickies-grid .sticky { height: auto; min-height: 180px; }
+.sticky__strip { display: flex; align-items: center; gap: 4px; min-height: 38px; padding: 2px 4px 2px 8px; background: color-mix(in srgb, var(--room-solid) 55%, var(--room-soft)); }
+.sticky__strip.is-grip { cursor: grab; touch-action: none; user-select: none; }
+.sticky__strip.is-grip:active { cursor: grabbing; }
+.sticky__strip:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.sticky__grip { color: var(--room-ink); opacity: 0.7; }
+.sticky__who { flex: 1; min-width: 0; font-size: var(--fs-footnote); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sticky__acts { display: inline-flex; gap: 2px; }
+.sticky__body { flex: 1; min-height: 0; overflow: auto; padding: 6px 12px 10px; }
+.sticky .note-ed__title { color: var(--room-ink); }
+.sticky .note-body { color: var(--room-ink); }
+.sticky .note-ed__view.is-editable:hover { background: color-mix(in srgb, var(--room-ink) 6%, transparent); }
+.sticky .note-save { color: var(--ink-on-soft-2); }
+
+@media screen { html[data-theme="gray"] .sticky__strip { background: color-mix(in srgb, var(--room-solid) 26%, var(--room-soft)); } }
+
+/* ---------------------------------------------------------------- Popped-out window */
+.note-pop-body { margin: 0; background: var(--bg); font-family: var(--font); color: var(--ink); }
+.note-pop { display: flex; flex-direction: column; gap: 10px; padding: 10px; min-height: 100vh; box-sizing: border-box; background: var(--room-softer); }
+.note-pop__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-subhead); color: var(--room-ink); }
+.note-pop__head strong { display: inline-flex; align-items: center; gap: 6px; }
+.note-pop__close { border: 0; background: var(--fill); color: var(--ink); border-radius: var(--r-pill); padding: 6px 12px; font: inherit; font-size: var(--fs-footnote); font-weight: 650; cursor: pointer; }
+.note-pop__close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.note-pop__warn { margin: 0; padding: 8px 10px; border-radius: var(--r-md); background: var(--warn-soft, var(--fill)); color: var(--warn-ink, var(--ink)); font-size: var(--fs-footnote); }
+.note-pop__muted { margin: 0; color: var(--ink-2); font-size: var(--fs-subhead); }
+.sticky--pop { height: auto; min-height: 160px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sticky, .sticky-wrap, .note-card, .note-box { transition: none; }
+  .sticky-wrap.is-dragging .sticky { transform: none; }
+  .note-save.is-saving .hq-icon { animation: none; }
+}

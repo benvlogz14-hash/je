@@ -48,6 +48,7 @@
   --warn: #efa831; --warn-soft: #feebc0; --warn-ink: #693b03;
   --bad: #d93539;  --bad-soft: #fee2e1;  --bad-ink: #8d1a1e;
   --info: #5eb4ef; --info-soft: #cfe9fe; --info-ink: #003c5d;
+  --ink-on-bad: #ffffff; /* the number on a red count */
 
   /* ---- Charts: a fixed order, checked for colour-blind separation between neighbours ---- */
   --series-1: #5eb4ef; /* sky */
@@ -181,6 +182,77 @@ html {
   --glass-highlight: inset 0 1px 0 0 color-mix(in srgb, #ffffff 80%, transparent);
   --glass-shadow: 0 0 0 0.5px color-mix(in srgb, var(--room-ink) 9%, transparent), 0 10px 30px -12px color-mix(in srgb, var(--room-ink) 26%, transparent);
   --scrim: color-mix(in srgb, var(--room-ink) 30%, transparent);
+}
+
+/* ---- Grayscale (Settings, Appearance): the same rooms in off-black, grays and off-white. Screens only, so anything
+        printed stays black on white. Every tone keeps its place but loses its hue; marks and charts are whites and
+        light grays, told apart by lightness and by their labels. ---- */
+@media screen {
+html[data-theme="gray"] {
+  color-scheme: dark;
+
+  --mint-softer: #1b1b1d;     --mint-soft: #48484b;     --mint-solid: #f6f6f7;     --mint-ink: #f5f5f7;
+  --sky-softer: #1b1b1d;      --sky-soft: #48484b;      --sky-solid: #ededef;      --sky-ink: #f5f5f7;
+  --peach-softer: #1b1b1d;    --peach-soft: #424245;    --peach-solid: #dcdcdf;    --peach-ink: #f5f5f7;
+  --lavender-softer: #1b1b1d; --lavender-soft: #424245; --lavender-solid: #cfcfd3; --lavender-ink: #f5f5f7;
+  --butter-softer: #1b1b1d;   --butter-soft: #48484b;   --butter-solid: #e4e4e6;   --butter-ink: #f5f5f7;
+  --rose-softer: #1b1b1d;     --rose-soft: #424245;     --rose-solid: #c6c6ca;     --rose-ink: #f5f5f7;
+  --sage-softer: #1b1b1d;     --sage-soft: #3f3f42;     --sage-solid: #d6d6d9;     --sage-ink: #f5f5f7;
+  --sand-softer: #1b1b1d;     --sand-soft: #3f3f42;     --sand-solid: #cacace;     --sand-ink: #f5f5f7;
+  --slate-softer: #1b1b1d;    --slate-soft: #3c3c3f;    --slate-solid: #b0b0b5;    --slate-ink: #ececee;
+
+  --ink: #f5f5f7;
+  --ink-2: #c2c2c7;
+  --ink-3: #acacb2;
+
+  --good: #ededef; --good-soft: #48484b; --good-ink: #ffffff;
+  --warn: #d4d4d8; --warn-soft: #424245; --warn-ink: #f5f5f7;
+  --bad: #ffffff;  --bad-soft: #58585c;  --bad-ink: #ffffff;
+  --info: #dcdcdf; --info-soft: #3f3f42; --info-ink: #f5f5f7;
+  --ink-on-bad: #151516;
+
+  /* Neighbours alternate light and dark. */
+  --series-1: #f6f6f7; --series-2: #8c8c92; --series-3: #cfcfd3; --series-4: #737378;
+  --series-5: #e2e2e5; --series-6: #9e9ea4; --series-7: #b8b8bd; --series-8: #818187;
+  --series-other: #5f5f64;
+}
+html[data-theme="gray"], html[data-theme="gray"] [data-room], html[data-theme="gray"] [data-tone]:not([data-tone="accent"]) {
+  --bg: #151516;
+  --bg-grouped: #151516;
+  --surface: #29292b;
+  --surface-2: #1f1f21;
+  --surface-3: #38383b;
+  --hairline: rgb(255 255 255 / 0.1);
+  --separator: rgb(255 255 255 / 0.16);
+  --fill: rgb(255 255 255 / 0.09);
+  --fill-hover: rgb(255 255 255 / 0.14);
+  --fill-press: rgb(255 255 255 / 0.2);
+  --ink-on-accent: #151516;
+  --ink-on-line: #151516;
+  --accent-line: var(--room-solid);
+  --ink-on-soft-2: #dedee1;
+  --focus: #ffffff;
+  --grid: rgb(255 255 255 / 0.1);
+  --axis: rgb(255 255 255 / 0.28);
+  --shadow-1: 0 0 0 0.5px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 0 0 0.5px rgb(255 255 255 / 0.1), 0 10px 24px -10px rgb(0 0 0 / 0.6);
+  --shadow-pop: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 26px 60px -18px rgb(0 0 0 / 0.75);
+  --glass-bg: rgb(50 50 53 / 0.78);
+  --glass-bg-strong: rgb(44 44 47 / 0.92);
+  --glass-sat: 1;
+  --glass-border: rgb(255 255 255 / 0.1);
+  --glass-highlight: inset 0 1px 0 0 rgb(255 255 255 / 0.08);
+  --glass-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 10px 30px -12px rgb(0 0 0 / 0.7);
+  --scrim: rgb(0 0 0 / 0.6);
+}
+/* The drawn phone shows what a supporter sees: a white screen, in black and gray ink. */
+html[data-theme="gray"] .hq-phone__screen {
+  --room-softer: #f4f4f5; --room-soft: #e4e4e7; --room-solid: #4a4a4e; --room-ink: #1d1d1f;
+  --ink: #1d1d1f; --ink-2: #55555c; --ink-3: #63636b; --surface: #ffffff; --surface-2: #f4f4f5;
+  --accent: #4a4a4e; --accent-ink: #1d1d1f; --accent-soft: #e4e4e7; --accent-softer: #f4f4f5; --accent-line: #4a4a4e;
+  --ink-on-accent: #ffffff; --ink-on-line: #ffffff; --ink-on-soft-2: #3a3a3d;
+  --hairline: rgb(0 0 0 / 0.09); --separator: rgb(0 0 0 / 0.14); --fill: rgb(0 0 0 / 0.07); --fill-hover: rgb(0 0 0 / 0.11);
+}
 }
 
 /* ---- People who ask for less see-through or less motion ---- */

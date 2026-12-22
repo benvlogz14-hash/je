@@ -10,7 +10,7 @@ import { loadSession, useSession } from './lib/store.js';
 import { useConnection } from './lib/live.js';
 import { resolve, allowed, visibleAreas } from './pages/registry.js';
 import { installShellHooks } from './pages/home/shell-hooks.js';
-import { appLoc, installDemoLinks } from './lib/demo.js';
+import { appLoc, installDemoLinks, onDemoView } from './lib/demo.js';
 
 const AppShell = UI.AppShell;
 const Toaster = UI.Toaster;
@@ -129,6 +129,7 @@ function App() {
   const [booted, setBooted] = useState(false);
 
   useEffect(() => { loadSession().finally(() => setBooted(true)); }, []);
+  useEffect(() => onDemoView(() => { setBooted(false); navigate('/'); loadSession().finally(() => { shellHooksOn = false; setBooted(true); }); }), []); // demo
 
   const resolved = resolve(route.path);
   useEffect(() => { setTitle(resolved, session); }, [route.path, session.campaign]);

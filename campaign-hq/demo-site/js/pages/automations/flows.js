@@ -176,13 +176,15 @@ function firstMessage(t) {
 
 function TemplatePhone({ t }) {
   const n = firstMessage(t);
-  const lookups = { campaign: { name: 'Jane Doe for State Senate', candidate: 'Jane Doe' } };
+  const c = useSession().campaign || {};
+  const name = c.name || 'Your campaign';
+  const lookups = { campaign: { name, candidate: c.candidate_name || 'the candidate' } };
   const d = (n && n.data) || {};
   const text = n && n.type === 'ask' ? d.prompt : ((d.parts || []).find((p) => p.kind === 'text') || {}).text;
   const trig = (t.triggers || [])[0];
   const word = trig && trig.config && (trig.config.keywords || [])[0];
   return html`<div class="fl-tphone" aria-hidden="true">
-    <${PhoneFrame} app="instagram" title="Jane Doe for State Senate" avatar=${false}>
+    <${PhoneFrame} app="instagram" title=${name} avatar=${false}>
       ${word && html`<${ChatBubble} side="in" text=${String(word).toUpperCase()} />`}
       ${text && html`<${ChatBubble} side="out" by="flow" text=${previewText(text, lookups)}
         buttons=${(d.buttons || []).slice(0, 3).map((b) => ({ title: b.title }))} quickReplies=${(d.quick_replies || []).map((q) => ({ title: q.title }))} />`}

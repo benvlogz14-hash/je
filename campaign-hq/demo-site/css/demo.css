@@ -1,6 +1,8 @@
 /* Demo only: room for the "Demo with sample data" pill next to a page's own top-bar buttons. */
 .hq-topbar__actions { flex: none; }
 .hq-topbar__actions > * { flex: none; }
-@media (max-width: 639px) { .demo-pill-more { display: none; } }
+@media (max-width: 639px) { .demo-pill-more, .demo-switch { display: none; } }
+@media (min-width: 640px) { .demo-switch-phone { display: none; } }
+@media (min-width: 1200px) { .demo-switch { flex: none; } }
 /* The bank balance on Finance broke over two lines on laptops ("$112,50" then "3"): keep it on one line. */
 @media (min-width: 640px) { .fin-stats__key .hq-stat__value { white-space: nowrap; font-size: min(67.84px, 3.7vw); } }

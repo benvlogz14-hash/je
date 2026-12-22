@@ -88,15 +88,16 @@
 .set-theme:hover { background: var(--fill-hover); }
 .set-theme.is-on { border-color: var(--accent-line); background: var(--accent-softer); }
 .set-theme:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.set-theme__pic { width: 100%; max-width: 150px; aspect-ratio: 4 / 3; border-radius: var(--r-sm); border: 1px solid var(--hairline); overflow: hidden; display: grid; grid-template-rows: 1fr 2fr; }
-.set-theme__pic--light { background: #f7f7f9; }
-.set-theme__pic--dark { background: #1c1c1f; }
-.set-theme__pic--auto { background: linear-gradient(90deg, #f7f7f9 50%, #1c1c1f 50%); }
-.set-theme__bar { margin: 10% 10% 0; border-radius: 6px; background: currentColor; opacity: 0.18; }
-.set-theme__pic--light .set-theme__bar, .set-theme__pic--light .set-theme__card { color: #1d1d1f; }
-.set-theme__pic--dark .set-theme__bar, .set-theme__pic--dark .set-theme__card { color: #ffffff; }
-.set-theme__pic--auto .set-theme__bar { color: #808080; }
-.set-theme__card { margin: 8% 10% 10%; border-radius: 8px; background: currentColor; opacity: 0.12; }
+.set-theme__pic { width: 100%; max-width: 170px; aspect-ratio: 16 / 9; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--hairline); display: grid; grid-template-columns: 1fr 2fr 2fr; grid-template-rows: 1fr 1fr; gap: 6px; }
+.set-theme__pic i { border-radius: 6px; }
+.set-theme__pic i:first-child { grid-row: 1 / -1; }
+.set-theme__pic i:nth-child(2) { grid-column: 2 / -1; }
+.set-theme__pic--pastel { background: #ebf6ff; }
+.set-theme__pic--pastel i:nth-child(1) { background: #cfe9fe; } .set-theme__pic--pastel i:nth-child(2) { background: #5eb4ef; }
+.set-theme__pic--pastel i:nth-child(3) { background: #c2f2dc; } .set-theme__pic--pastel i:nth-child(4) { background: #ffdec9; }
+.set-theme__pic--gray { background: #151516; }
+.set-theme__pic--gray i:nth-child(1) { background: #48484b; } .set-theme__pic--gray i:nth-child(2) { background: #ededef; }
+.set-theme__pic--gray i:nth-child(3) { background: #39393c; } .set-theme__pic--gray i:nth-child(4) { background: #a9a9ae; }
 .set-theme__label { font-weight: 600; font-size: var(--fs-subhead); }
 .set-sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--s-2); }
 .set-size {

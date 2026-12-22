@@ -37,7 +37,7 @@
 }
 /* The big number sizes itself to its card, so "$28,639" never breaks over two lines. Used on every money page. */
 .fr-fit { container-type: inline-size; }
-.fr-fit .hq-stat__value { white-space: nowrap; font-size: clamp(1.75rem, 14cqi, 4.25rem); }
+.fr-fit .hq-stat__value { white-space: nowrap; font-size: clamp(1.375rem, 11cqi, 2.375rem); }
 
 /* Goals */
 .fr-goals { display: flex; flex-direction: column; gap: var(--s-5); }

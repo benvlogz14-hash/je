@@ -201,7 +201,7 @@ async fn search_is_safe_and_grouped() {
     assert!(keys.contains(&"tasks"), "{body}");
     let (_, body) = owner.get("/api/home/search?q=yard").await;
     assert!(body["groups"].as_array().unwrap().iter().any(|g| g["key"] == "flows" || g["key"] == "people"));
-    let (_, body) = owner.get("/api/home/search?q=dark%20mode").await;
+    let (_, body) = owner.get("/api/home/search?q=text%20size").await;
     assert!(body.to_string().contains("Appearance"));
 }
 

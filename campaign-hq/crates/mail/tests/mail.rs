@@ -10,11 +10,34 @@ async fn app() -> TestApp {
 }
 
 async fn practice() -> std::net::SocketAddr {
-    if let Some(a) = hq_mail::imap::practice() {
-        return a;
-    }
+    // One mailbox for every test here, on a thread of its own: each test has its own runtime, and a server started on
+    // one of them would stop when that test ends.
+    static ADDR: std::sync::OnceLock<std::net::SocketAddr> = std::sync::OnceLock::new();
+    *ADDR.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
+                let mb = std::sync::Arc::new(std::sync::Mutex::new(sample::practice_mailbox()));
+                tx.send(standin::imap(mb).await.unwrap()).unwrap();
+                std::future::pending::<()>().await;
+            });
+        });
+        rx.recv().unwrap()
+    })
+}
+
+#[tokio::test]
+async fn a_connection_that_drops_is_an_error_not_an_empty_inbox() {
+    practice().await; // the first mailbox stays the practice one
     let mb = std::sync::Arc::new(std::sync::Mutex::new(sample::practice_mailbox()));
-    standin::imap(mb).await.unwrap()
+    let addr = standin::imap(mb.clone()).await.unwrap();
+    let server = hq_mail::imap::Server { host: addr.ip().to_string(), port: addr.port(), tls: false };
+    let since = (time::now_utc() - chrono::Duration::days(30)).date_naive();
+    let read = || hq_mail::imap::fetch(&server, sample::PRACTICE_USER, sample::PRACTICE_PASSWORD, since, None, 50, 100_000);
+    assert!(!read().await.unwrap().present.is_empty());
+    // Taken for an empty inbox, this would delete the emails kept here.
+    mb.lock().unwrap().drop_on_search = true;
+    assert!(read().await.is_err());
 }
 
 #[tokio::test]

@@ -18,13 +18,13 @@ All imports are absolute from the web root (`/js/...`, `/css/...`), so a file wo
 **The look is "Pastel rooms"** (picked by the founders on 2026-12-20, see `design-lab/DECISION.md`). Every area of the app is a
 softly coloured room: the shell puts `data-room="<tone>"` on `<html>` for the area you are in, and the page wall, the key card,
 selected rows, chips, primary buttons, switches and chart marks all take that tone (they cross-fade when you change area).
-**Light only:** dark mode was taken out on 2026-12-21 at the founders' request (the dark tokens, the theme switch and the
-Light or dark setting are gone; `applyAppearance` always sets `data-theme="light"`). The glass keeps a plain top line
+**Two looks:** Pastel (`data-theme="light"`, the default) and Grayscale (`data-theme="gray"`: the same rooms in off-black,
+grays and off-white, at the end of `tokens.css`, screens only so prints stay light). `applyAppearance` treats any other
+saved theme as Pastel. Text on a mark uses `--ink-on-accent`, `--ink-on-line` or `--ink-on-bad`, never plain white. The glass keeps a plain top line
 instead of an inner glow, and chosen items in a `Segmented` or tab row glide to their new place.
 Cards stay white so numbers read cleanly. `data-tone="<tone>"` on any element makes it a small room of its own (a card about
 another area, a toned badge). The kit gallery at **`/dev/kit.html`** (served only with `--dev`) shows every component and chart in every state,
-in any room; `node tests/e2e/kit.mjs` checks it. Its Light and Dark switch is left over from before light only: both now
-show the light theme.
+in any room; `node tests/e2e/kit.mjs` checks it. Its switch shows Pastel or Grayscale.
 
 ## How to build a page
 

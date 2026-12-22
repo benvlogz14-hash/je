@@ -1,5 +1,5 @@
 // The UI kit's end-to-end check. Serves campaign-hq/web on port 4724 (no Rust needed), then opens the kit gallery and
-// the app shell at 1440, 834 and 390 px wide, in light and dark. Fails on any console error, on any export named in
+// the app shell at 1440, 834 and 390 px wide, in pastel and grayscale. Fails on any console error, on any export named in
 // docs/UI-KIT.md that the kit does not have, and on a few basic looks (touch targets, glass top bar, being-built panel).
 // Screenshots go to tests/e2e/shots/kit/.
 //
@@ -123,7 +123,7 @@ async function main() {
 
     // ---- the gallery ----
     for (const [w, h, tag] of sizes) {
-      for (const theme of ['light', 'dark']) {
+      for (const theme of ['light', 'gray']) {
         console.log(`Gallery at ${w} px, ${theme}`);
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme, serviceWorkers: 'block', hasTouch: tag === 'phone' });
         const page = await ctx.newPage();
@@ -187,7 +187,7 @@ async function main() {
 
     // ---- the shell ----
     for (const [w, h, tag] of sizes) {
-      for (const theme of ['light', 'dark']) {
+      for (const theme of ['light', 'gray']) {
         console.log(`Shell at ${w} px, ${theme}`);
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme, serviceWorkers: 'block', hasTouch: tag === 'phone' });
         const page = await ctx.newPage();

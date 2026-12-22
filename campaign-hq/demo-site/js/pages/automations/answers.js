@@ -114,6 +114,7 @@ function Switchboard({ status, list, canEdit, canKey, reload }) {
 // Approved answers.
 
 function AnswerList({ canEdit, onOpen, onNew }) {
+  const session = useSession();
   const [q, setQ] = useState('');
   const [tag, setTag] = useState('');
   const [state, setState] = useState('all');
@@ -142,7 +143,7 @@ function AnswerList({ canEdit, onOpen, onNew }) {
         ? html`<${EmptyState} icon="search" title="No answers match" action=${html`<${Button} onClick=${() => { setQ(''); setTag(''); setState('all'); }}>Clear filters<//>`}>Try other words or another tag.<//>`
         : html`<${EmptyState} icon="message-circle" title="No approved answers yet"
             action=${canEdit && html`<${Button} variant="primary" icon="plus" onClick=${onNew}>Write the first answer<//>`}>
-            Start with what supporters ask most: where the office is, how to get a yard sign, how to volunteer, where Jane stands on the big issues.<//>`)
+            Start with what supporters ask most: where the office is, how to get a yard sign, how to volunteer, where ${(session.campaign && session.campaign.candidate_first_name) || 'the candidate'} stands on the big issues.<//>`)
       : html`<${List} inset>
         ${data.items.map((a) => html`<li key=${a.id} class="hq-list__item">
           <div class="hq-row ai-item">

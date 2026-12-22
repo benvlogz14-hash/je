@@ -12,7 +12,7 @@ use crate::{store, text};
 type S = (i64, &'static str, &'static str, &'static str, &'static str, &'static str, bool, bool);
 
 const MAILS: &[S] = &[
-    (1, "Morgan Ellery", "morgan.ellery@example.org", "Forum on Thursday: run of show",
+    (1, "Avery Ellery", "avery.ellery@example.org", "Forum on Thursday: run of show",
      "Hi {first},\n\nHere is the run of show for Thursday's community forum at the Maple Street Community Center:\n\n- 6:00 doors open\n- 6:30 welcome from the neighborhood association\n- 6:40 each speaker has 5 minutes\n- 7:20 questions from the audience\n- 8:00 wrap up\n\nParking is behind the building. Could you confirm you can be there by 6:15?\n\nThanks,\nMorgan\nMaple Street Neighborhood Association", "forum", true, true),
     (3, "Priya Natarajan", "priya.n@example.com", "Interview request: transit story",
      "Hello {first},\n\nI'm a reporter with the Front Range Ledger (a made-up paper for this sample). I'm writing about bus service on the west side and would love 15 minutes with you by phone this week. Wednesday or Thursday afternoon works best for me; my deadline is Friday at noon.\n\nBest,\nPriya Natarajan\nFront Range Ledger", "press", true, true),
@@ -60,7 +60,7 @@ const MAILS: &[S] = &[
      "Hi {first}, my neighbors would love to meet you. Could we do a small house party in mid-January? I can host up to 25 people.\n\nBea", "bea", false, true),
     (190, "Front Range Ledger", "newsletter@example.com", "Weekend newsletter",
      "This weekend: the winter market, a free concert in the park, and road work on 6th Avenue. More at https://example.com/news", "newsletter2", false, false),
-    (210, "Kai Morgan", "kai.morgan@example.org", "Students want to help",
+    (210, "Kai Brandt", "kai.brandt@example.org", "Students want to help",
      "Hello! Our college Democrats club has about 15 students who want to volunteer over winter break. Who should I talk to?\n\nKai", "kai", false, false),
 ];
 
@@ -183,10 +183,10 @@ pub fn practice_mailbox() -> Mailbox {
             seen: false,
             at: now - 3600,
             raw: standin::email(
-                "Morgan Ellery <morgan.ellery@example.org>",
+                "Avery Ellery <avery.ellery@example.org>",
                 me,
                 "Forum on Thursday: run of show",
-                "Hi,\n\nDoors open at 6:00 and the forum starts at 6:30 at the Maple Street Community Center. Could you be there by 6:15?\n\nMorgan",
+                "Hi,\n\nDoors open at 6:00 and the forum starts at 6:30 at the Maple Street Community Center. Could you be there by 6:15?\n\nAvery",
                 "practice-forum@example.org",
                 None,
                 now - 3600,
@@ -213,7 +213,7 @@ pub fn practice_mailbox() -> Mailbox {
             raw: b"From: Westside Food Bank <volunteer@example.org>\r\nTo: practice@example.org\r\nSubject: Thank you for volunteering\r\nMessage-ID: <practice-food@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><style>p{color:red}</style><script>alert('no')</script></head><body><p>Thank you for helping on <b>Saturday</b>!</p><p>See the photos at <a href=\"https://example.org/photos\">our page</a>.</p></body></html>\r\n".to_vec(),
         },
     ];
-    Mailbox { user: PRACTICE_USER.into(), password: PRACTICE_PASSWORD.into(), validity: 7, mails, log: Vec::new() }
+    Mailbox { user: PRACTICE_USER.into(), password: PRACTICE_PASSWORD.into(), validity: 7, mails, log: Vec::new(), drop_on_search: false }
 }
 
 /// The texts in the sample mailbox (for the tests that check no real person is named).

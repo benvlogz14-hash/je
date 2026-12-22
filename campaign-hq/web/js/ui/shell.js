@@ -20,7 +20,7 @@ import { api } from '/js/lib/api.js';
 import { createStore, useStore } from '/js/lib/store.js';
 import { phoneTabs, visibleAreas } from '/js/pages/registry.js';
 import { cx, Icon, ShellCtx, usePhone, useMedia, toneOf, nextIndex } from './base.js';
-import { IconButton, Menu, Popover, SearchInput, Segmented, Toggle, Button } from './controls.js';
+import { IconButton, Menu, Popover, SearchInput, Toggle, Button } from './controls.js';
 import { Avatar, AvatarStack, List, ListRow } from './data.js';
 import { Sheet } from './overlays.js';
 import { EmptyState } from './surfaces.js';
@@ -28,7 +28,10 @@ import { Page } from './layout.js';
 
 // ---------------------------------------------------------------- Hooks for other builders
 
-const hooks = createStore({ bell: null, search: null, counts: {} });
+const hooks = createStore({ bell: null, search: null, chat: null, counts: {} });
+
+/** Put a chat button in the top bar: a component (or null). */
+export function setShellChat(chat) { hooks.set({ chat: chat || null }); }
 
 /** Fill the bell: { count, render({ close }) }. Pass null for the default. Returns a function that puts the default back. */
 export function setShellBell(bell) {
@@ -210,6 +213,7 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
             ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${phone ? 'Offline' : 'Reconnecting'}</span>`}
             ${!phone && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
             <${IconButton} icon="search" label="Search" onClick=${() => setSearchOpen(true)} class="hq-topbar__btn" />
+            ${h.chat && !phone && html`<${h.chat} />`}
             <${Bell} hook=${h.bell} />
           </div>
         </header>
@@ -252,7 +256,10 @@ async function signOut() {
   location.assign('/login');
 }
 
-function saveTheme(session, theme) {
+/** Grayscale: the same app in blacks, grays and whites. Saved for this person. */
+export const isGray = (session) => !!(session.appearance && session.appearance.theme === 'gray');
+export function setGray(session, on) {
+  const theme = on ? 'gray' : 'light';
   if (session.setAppearance) session.setAppearance({ theme });
   api.patch('/api/settings/appearance', { theme }, { quiet: true }).catch(() => {});
 }
@@ -265,13 +272,9 @@ async function toggleSimple(session) {
 /** The signed-in person at the bottom of the sidebar, with their menu. */
 function PersonMenu({ session, rail }) {
   const user = session.user || {};
-  const theme = (session.appearance && session.appearance.theme) || 'auto';
   const items = [
     { label: 'Simple view', hint: 'Fewer pages, larger text', icon: 'eye', checked: !!session.simple, onClick: () => toggleSimple(session) },
-    'divider',
-    { label: 'Light', icon: 'sun', checked: theme === 'light', onClick: () => saveTheme(session, 'light') },
-    { label: 'Dark', icon: 'moon', checked: theme === 'dark', onClick: () => saveTheme(session, 'dark') },
-    { label: 'Match this device', icon: 'monitor', checked: theme === 'auto', onClick: () => saveTheme(session, 'auto') },
+    { label: 'Grayscale', hint: 'Black, gray and white', icon: 'contrast', checked: isGray(session), onClick: () => setGray(session, !isGray(session)) },
     'divider',
     { label: 'Appearance settings', icon: 'settings', href: '/settings/appearance' },
     { label: 'Sign out', icon: 'log-out', danger: true, onClick: signOut },
@@ -286,15 +289,12 @@ function PersonMenu({ session, rail }) {
 
 /** The person's own settings as a grouped list (phones: in More and behind the avatar). */
 function YouList({ session }) {
-  const theme = (session.appearance && session.appearance.theme) || 'auto';
   return html`<div class="hq-you">
     <div class="hq-you__group">
       <${Toggle} label="Simple view" hint="Fewer pages and larger text" checked=${!!session.simple} onChange=${() => toggleSimple(session)} />
     </div>
     <div class="hq-you__group">
-      <p class="hq-you__label" id="hq-you-theme">Appearance</p>
-      <${Segmented} full label="Appearance" value=${theme} onChange=${(v) => saveTheme(session, v)}
-        options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'auto', label: 'Device', icon: 'monitor' }]} />
+      <${Toggle} label="Grayscale" hint="Black, gray and white" checked=${isGray(session)} onChange=${(on) => setGray(session, on)} />
     </div>
     <${Button} variant="danger" full icon="log-out" onClick=${signOut}>Sign out<//>
   </div>`;

@@ -42,6 +42,19 @@ pub async fn set_candidate(state: &AppState, name: &str) -> Result<Candidate> {
     Ok(cand)
 }
 
+/// The setting holding the name of the sample owner (the person a demo is signed in as).
+const OWNER_SETTING: &str = "demo.owner";
+
+/// Gives the sample owner another name for a demo made for someone (empty: the made-up name stays).
+pub async fn set_owner(state: &AppState, name: &str) -> Result<()> {
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(80).collect();
+    if name.is_empty() {
+        state.settings.delete(OWNER_SETTING).await
+    } else {
+        state.settings.set(OWNER_SETTING, &name, None).await
+    }
+}
+
 /// Who the sample campaign is for (Jane Doe unless `set_candidate` named someone else).
 pub async fn candidate(state: &AppState) -> Result<Candidate> {
     let name: Option<String> = state.settings.get(CANDIDATE_SETTING).await?;
@@ -415,6 +428,19 @@ async fn ensure_people(state: &AppState, cand: &Candidate) -> Result<People> {
                 c.execute(
                     "UPDATE users SET name = ?1 WHERE id = ?2 AND email = 'candidate@example.org'",
                     params![name, id],
+                )?;
+                Ok(())
+            })
+            .await?;
+    }
+    // So does the sample owner, unless the person already changed the name themselves.
+    if let Some(name) = state.settings.get::<String>(OWNER_SETTING).await? {
+        state
+            .db
+            .call(move |c| {
+                c.execute(
+                    "UPDATE users SET name = ?1, title = 'Campaign team' WHERE email = 'owner@example.org' AND name = ?2",
+                    params![name, hq_core::app::SAMPLE_PEOPLE[0].1],
                 )?;
                 Ok(())
             })

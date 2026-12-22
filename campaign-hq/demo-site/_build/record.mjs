@@ -1,5 +1,5 @@
-// Walks the real Campaign HQ (signed in as the owner) and records every GET /api/... JSON reply, keyed by path+query.
-//   node record.mjs <base> <owner link> <out.json> <web dir>
+// Walks the real Campaign HQ (signed in as the owner, or as the candidate) and records every GET /api/... JSON reply, keyed by path+query.
+//   node record.mjs <base> <sign-in link: owner or candidate> <out.json>
 import { createRequire } from 'node:module';
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -7,7 +7,7 @@ const require = createRequire('/opt/node22/lib/node_modules/');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('/opt/node-tools/node_modules/playwright')); }
 
-const [BASE, LINK, OUT, WEB] = process.argv.slice(2);
+const [BASE, LINK, OUT] = process.argv.slice(2);
 const rec = {};
 const keyOf = (u) => u.pathname + u.search;
 
@@ -22,7 +22,7 @@ await ctx.route('**/api/**', (r) => {
   return r.fallback();
 });
 const page = await ctx.newPage();
-page.on('response', async (r) => {
+ctx.on('response', async (r) => {
   try {
     const u = new URL(r.url());
     if (!u.pathname.startsWith('/api/') || r.request().method() !== 'GET') return;
@@ -36,7 +36,7 @@ page.on('response', async (r) => {
 });
 
 await page.goto(LINK);
-await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/')), page.click('button[type=submit]')]);
+if (LINK.includes('/auth/link/')) await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/')), page.click('button[type=submit]')]);
 console.log('signed in');
 blockWrites = true;
 const ROUTES = await page.evaluate(async () => (await import('/js/pages/registry.js')).ROUTES);
@@ -51,7 +51,7 @@ async function get(path) {
   if (v.body !== undefined) rec[path] = v;
   return v.status < 400 ? v.body : null;
 }
-const items = (b) => (b && (b.items || b.conversations || b.contacts || b.sheets || b.donors || b.tools || b.tasks || b.rooms || b.answers || b.flows || b.broadcasts || b.sequences || b.refcodes || b.codes || (Array.isArray(b) ? b : null))) || [];
+const items = (b) => (b && (b.items || b.conversations || b.contacts || b.sheets || b.donors || b.tools || b.tasks || b.rooms || b.answers || b.flows || b.broadcasts || b.sequences || b.refcodes || b.codes || b.lists || b.voters || b.threads || b.notes || b.briefs || b.issues || b.batches || b.connectors || b.routines || (Array.isArray(b) ? b : null))) || [];
 const ids = (b, n = 6, ...keys) => items(b).slice(0, n).map((it) => { for (const k of keys.length ? keys : ['id']) if (it && it[k] != null) return it[k]; return null; }).filter((x) => x != null);
 
 const donors = await get('/api/fundraising/donors?limit=5');
@@ -60,6 +60,8 @@ const convs = await get('/api/inbox/conversations?limit=5');
 const contacts = await get('/api/inbox/contacts?limit=5');
 const flows = await get('/api/flows');
 const bcs = await get('/api/broadcasts');
+const walks = await get('/api/field/lists');
+const voters = await get('/api/field/voters');
 
 const fill = {
   '/fundraising/donors/:id': ids(donors, 4),
@@ -68,11 +70,14 @@ const fill = {
   '/automations/people/:id': ids(contacts, 4),
   '/automations/flows/:id': ids(flows, 20),
   '/automations/broadcasts/:id': ids(bcs, 6),
-  '/settings/connections/:id': ['actblue', 'meta', 'google', 'ai'],
+  '/settings/connections/:id': ['actblue', 'meta', 'google', 'ai', ...ids(await get('/api/connections'), 40)],
+  '/field/lists/:id': ids(walks, 4),
+  '/field/canvass/:id': ids(walks, 4),
+  '/field/voters/:id': ids(voters, 6),
 };
 console.log('ids', JSON.stringify(fill));
 
-const SKIP = new Set(['/login', '/setup', '/invite/:token']);
+const SKIP = new Set(['/login', '/setup', '/invite/:token', '/walk/:token']);
 const routes = (ROUTES || []).map((r) => r.path).filter((p) => !SKIP.has(p));
 const visits = [];
 for (const p of routes) {
@@ -80,12 +85,12 @@ for (const p of routes) {
   else visits.push(p);
 }
 
-async function settle(ms = 900) {
+async function settle(page, ms = 900) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(ms);
 }
 
-async function clickAll(selector, limit = 12, deep = false) {
+async function clickAll(page, selector, limit = 12, deep = false) {
   const n = await page.locator(selector).count();
   for (let i = 0; i < Math.min(n, limit); i++) {
     const el = page.locator(selector).nth(i);
@@ -93,26 +98,31 @@ async function clickAll(selector, limit = 12, deep = false) {
       if (!(await el.isVisible())) continue;
       const before = new URL(page.url()).pathname;
       await el.click({ timeout: 1500 });
-      await settle(400);
-      if (new URL(page.url()).pathname !== before) { await page.goBack().catch(() => {}); await settle(300); }
-      if (deep) await clickAll(selector, 8, false);
+      await settle(page, 400);
+      if (new URL(page.url()).pathname !== before) { await page.goBack().catch(() => {}); await settle(page, 300); }
+      if (deep) await clickAll(page, selector, 8, false);
     } catch {}
   }
 }
 
-for (const width of [1440, 390]) {
-  await page.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
-  for (const v of visits) {
+// Every page at laptop and phone width, a few browser tabs at a time.
+const jobs = [1440, 390].flatMap((width) => visits.map((v) => [width, v]));
+await Promise.all(Array.from({ length: 4 }, async () => {
+  const tab = await ctx.newPage();
+  while (jobs.length) {
+    const [width, v] = jobs.shift();
     try {
-      await page.goto(BASE + v, { waitUntil: 'domcontentloaded' });
-      await settle();
+      await tab.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
+      await tab.goto(BASE + v, { waitUntil: 'domcontentloaded' });
+      await settle(tab);
       // In-page tabs and segmented choices (no writes): they ask for other views of the same data.
-      await clickAll('main [role=tab]', 12, width > 500);
-      await clickAll('main [role=radio]', 10, width > 500);
+      await clickAll(tab, 'main [role=tab]', 12, width > 500);
+      await clickAll(tab, 'main [role=radio]', 10, width > 500);
       console.log(width, v, Object.keys(rec).length);
     } catch (e) { console.log('problem', v, e.message); }
   }
-}
+  await tab.close();
+}));
 
 // Detail endpoints the pages open in sheets.
 const more = async (list, fn) => { for (const x of list) await get(fn(x)); };
@@ -135,7 +145,7 @@ for (const f of ids(flows, 20)) { await get(`/api/flows/${f}`); }
 const seqs = await get('/api/broadcasts/sequences');
 await more(ids(seqs, 10), (s) => `/api/broadcasts/sequences/${s}/subscribers`);
 await more(ids(sheets, 10), (s) => `/api/fundraising/calltime/sheets/${encodeURIComponent(s)}`);
-for (const q of ['jane', 'marcus', 'lee', 'rally', 'school', 'volunteer', 'a', 'do']) await get(`/api/home/search?q=${q}`);
+for (const q of ['jacque', 'jane', 'marcus', 'lee', 'rally', 'school', 'volunteer', 'a', 'do']) await get(`/api/home/search?q=${q}`);
 await get('/api/home/bell?limit=30');
 const sim = await get('/api/channels/simulator');
 for (const u of (sim && sim.supporters) || []) await get(`/api/channels/simulator/thread?supporter=${u.id}`);

@@ -13,6 +13,7 @@
 //
 // Without hooks the bell says there is nothing new, and search finds pages of the app.
 
+import { demoView, setDemoView } from '../lib/demo.js';
 import { html, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from '../lib/html.js';
 import { Link, navigate } from '../lib/router.js';
 import { initials } from '../lib/format.js';
@@ -20,7 +21,7 @@ import { api } from '../lib/api.js';
 import { createStore, useStore } from '../lib/store.js';
 import { phoneTabs, visibleAreas } from '../pages/registry.js';
 import { cx, Icon, ShellCtx, usePhone, useMedia, toneOf, nextIndex } from './base.js';
-import { IconButton, Menu, Popover, SearchInput, Segmented, Toggle, Button } from './controls.js';
+import { IconButton, Menu, Popover, SearchInput, Toggle, Button } from './controls.js';
 import { Avatar, AvatarStack, List, ListRow } from './data.js';
 import { Sheet } from './overlays.js';
 import { EmptyState } from './surfaces.js';
@@ -28,7 +29,10 @@ import { Page } from './layout.js';
 
 // ---------------------------------------------------------------- Hooks for other builders
 
-const hooks = createStore({ bell: null, search: null, counts: {} });
+const hooks = createStore({ bell: null, search: null, chat: null, counts: {} });
+
+/** Put a chat button in the top bar: a component (or null). */
+export function setShellChat(chat) { hooks.set({ chat: chat || null }); }
 
 /** Fill the bell: { count, render({ close }) }. Pass null for the default. Returns a function that puts the default back. */
 export function setShellBell(bell) {
@@ -50,8 +54,8 @@ export function setShellSearch(search) {
 
 // ---------------------------------------------------------------- Navigation items
 
-const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', home: 'Home' };
-const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone' };
+const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', notes: 'Notes', home: 'Home' };
+const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone', notes: 'sticky-note' };
 const SIMPLE_ORDER = ['home', 'calendar', 'approvals', 'chat', 'calltime', 'day'];
 
 function navItems(areas, simple) {
@@ -210,6 +214,7 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
             ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${phone ? 'Offline' : 'Reconnecting'}</span>`}
             ${!phone && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
             <${IconButton} icon="search" label="Search" onClick=${() => setSearchOpen(true)} class="hq-topbar__btn" />
+            ${h.chat && !phone && html`<${h.chat} />`}
             <${Bell} hook=${h.bell} />
           </div>
         </header>
@@ -252,7 +257,10 @@ async function signOut() {
   // Demo: there is no account to sign out of.
 }
 
-function saveTheme(session, theme) {
+/** Grayscale: the same app in blacks, grays and whites. Saved for this person. */
+export const isGray = (session) => !!(session.appearance && session.appearance.theme === 'gray');
+export function setGray(session, on) {
+  const theme = on ? 'gray' : 'light';
   if (session.setAppearance) session.setAppearance({ theme });
   api.patch('/api/settings/appearance', { theme }, { quiet: true }).catch(() => {});
 }
@@ -265,13 +273,9 @@ async function toggleSimple(session) {
 /** The signed-in person at the bottom of the sidebar, with their menu. */
 function PersonMenu({ session, rail }) {
   const user = session.user || {};
-  const theme = (session.appearance && session.appearance.theme) || 'auto';
   const items = [
     { label: 'Simple view', hint: 'Fewer pages, larger text', icon: 'eye', checked: !!session.simple, onClick: () => toggleSimple(session) },
-    'divider',
-    { label: 'Light', icon: 'sun', checked: theme === 'light', onClick: () => saveTheme(session, 'light') },
-    { label: 'Dark', icon: 'moon', checked: theme === 'dark', onClick: () => saveTheme(session, 'dark') },
-    { label: 'Match this device', icon: 'monitor', checked: theme === 'auto', onClick: () => saveTheme(session, 'auto') },
+    { label: 'Grayscale', hint: 'Black, gray and white', icon: 'contrast', checked: isGray(session), onClick: () => setGray(session, !isGray(session)) },
     'divider',
     { label: 'Appearance settings', icon: 'settings', href: '/settings/appearance' },
     { label: 'Sign out', icon: 'log-out', danger: true, onClick: signOut },
@@ -286,28 +290,30 @@ function PersonMenu({ session, rail }) {
 
 /** The person's own settings as a grouped list (phones: in More and behind the avatar). */
 function YouList({ session }) {
-  const theme = (session.appearance && session.appearance.theme) || 'auto';
   return html`<div class="hq-you">
     <div class="hq-you__group">
       <${Toggle} label="Simple view" hint="Fewer pages and larger text" checked=${!!session.simple} onChange=${() => toggleSimple(session)} />
     </div>
     <div class="hq-you__group">
-      <p class="hq-you__label" id="hq-you-theme">Appearance</p>
-      <${Segmented} full label="Appearance" value=${theme} onChange=${(v) => saveTheme(session, v)}
-        options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'auto', label: 'Device', icon: 'monitor' }]} />
+      <${Toggle} label="Grayscale" hint="Black, gray and white" checked=${isGray(session)} onChange=${(on) => setGray(session, on)} />
     </div>
     <${Button} variant="danger" full icon="log-out" onClick=${signOut}>Sign out<//>
   </div>`;
 }
 
+// Demo: whose screen this is.
+const switchDemo = () => setDemoView(demoView() === 'candidate' ? 'team' : 'candidate');
+const switchLabel = () => (demoView() === 'candidate' ? "See the team's screen" : "See Jacque's screen");
+
 /** The "Sample data" pill: shown while the campaign runs on made-up sample data. */
 export function SampleDataPill() {
-  return html`<${Popover} label="About sample data" align="end"
+  return html`<${Button} size="sm" class="demo-switch" icon="arrow-left-right" onClick=${switchDemo}>${switchLabel()}<//><${Popover} label="About sample data" align="end"
     trigger=${html`<button type="button" class="hq-pill hq-pill--sample"><${Icon} name="flask-conical" size=${14} />Demo<span class="demo-pill-more">with sample data</span></button>`}>
     <div class="hq-pop-note">
       <p class="hq-pop-note__title">This is a clickable demo</p>
-      <p>It shows the real Campaign HQ screens with a made-up campaign, Jane Doe for State Senate. The names, gifts and messages are sample data.</p>
+      <p>It shows the real Campaign HQ screens with a sample campaign, Jacque Howard Campaign. The names, gifts and messages are made up.</p>
       <p>Nothing is connected and nothing is sent. You can click anything; changes aren't saved.</p>
+      <${Button} size="sm" class="demo-switch-phone" icon="arrow-left-right" onClick=${switchDemo}>${switchLabel()}<//>
     </div>
   <//>`;
 }

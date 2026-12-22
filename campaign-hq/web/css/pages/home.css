@@ -1,19 +1,38 @@
 /* Home, the bell panel and the welcome tour. Every colour, radius and space comes from the tokens. */
 
 /* ---------------------------------------------------------------- Home */
-.home-top { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--s-4); margin-bottom: var(--s-4); }
-.home-hero { min-height: 100%; justify-content: space-between; }
-.home-hero .hq-stat__value { font-size: clamp(3rem, 2rem + 3.4vw, 5.25rem); }
-.home-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); margin-bottom: var(--s-4); }
-.home-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
-.home-main, .home-side { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
-.home-skel .home-top, .home-skel .home-stats { margin-bottom: var(--s-4); }
+.home .hq-page__body { margin-top: var(--s-4); gap: var(--s-4); }
+.home .hq-page__title { font-size: var(--fs-title1); line-height: var(--lh-title1); }
+.home .hq-page__subtitle { margin-top: 2px; font-size: var(--fs-subhead); }
+/* The numbers: one slim row, so the day's work starts near the top. */
+.home-stats { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+.home-stats .hq-stat { padding: 12px 12px 10px; gap: 2px; border-radius: var(--r-lg); }
+.home-stats .hq-stat__top > .hq-tile, .home-stats .hq-stat__chev { display: none; }
+.home-stats .hq-stat__label { font-size: var(--fs-footnote); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-stats .hq-stat__value { font-size: 1.375rem; margin-top: 2px; }
+.home-stats .hq-stat__foot { min-height: 22px; }
+.home-stats .hq-stat__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-stats .hq-stat__meta { flex-wrap: nowrap; }
+/* Shortcuts to the things a team does all day. */
+.home-quick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.home-quick__item { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-subhead); font-weight: 620; text-decoration: none; white-space: nowrap; transition: background var(--dur-1) var(--ease-out); }
+.home-quick__item:hover { background: var(--surface-3); }
+.home-quick__item:active { background: color-mix(in srgb, var(--accent-soft) 80%, var(--accent)); }
+/* The desk: the work on the left, the team's chat open on the right and staying put while the page moves. */
+.home-desk { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 420px); gap: var(--s-4); align-items: start; }
+.home-desk.is-solo { grid-template-columns: minmax(0, 1fr); }
+.home-chat { position: sticky; top: calc(var(--topbar-h) + var(--edge) * 2); height: calc(100dvh - 245px); min-height: 380px; } /* short enough that the message box shows before any scrolling */
+.home-chat > .team-dock { height: 100%; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: var(--s-4); align-items: start; }
+.home-stack { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.home-main { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.home-skel .home-stats { margin-bottom: var(--s-4); }
 
 .home-callout { margin-bottom: var(--s-4); }
 .home-callout__act { margin-top: var(--s-3); }
 
 .home-goal__wrap { display: flex; align-items: center; gap: var(--s-5); flex-wrap: wrap; }
-.home-goal__pct { font-family: var(--font-rounded); font-size: 1.75rem; font-weight: 760; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.home-goal__pct { font-family: var(--font-rounded); font-size: 1.375rem; font-weight: 760; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .home-goal__of { font-size: var(--fs-footnote); color: var(--ink-2); }
 .home-goal__facts { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 10px; margin: 0; }
 .home-goal__facts div { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px solid var(--hairline); }
@@ -64,7 +83,7 @@
 
 .home-inbox__sum { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: var(--s-4); flex-wrap: wrap; }
 .home-inbox__sum div { display: flex; align-items: baseline; gap: 8px; }
-.home-inbox__n { font-family: var(--font-rounded); font-size: 2.25rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
+.home-inbox__n { font-family: var(--font-rounded); font-size: 1.5rem; font-weight: 760; letter-spacing: -0.03em; line-height: 1; }
 .home-inbox__sum span { color: var(--ink-2); font-size: var(--fs-subhead); }
 
 /* The candidate's simple view: one column of large things. */
@@ -73,11 +92,14 @@
 .home-needs--big .home-need__text strong { font-size: var(--fs-title3); }
 .home-needs--big .home-need__text > span { font-size: var(--fs-callout); }
 
-@media (max-width: 1240px) {
-  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1100px) and (max-width: 1360px) {
+  .home-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-stats .home-hero { grid-column: span 2; }
 }
 @media (max-width: 1099px) {
-  .home-top, .home-cols { grid-template-columns: minmax(0, 1fr); }
+  .home-desk { grid-template-columns: minmax(0, 1fr); }
+  /* The chat comes first when there is only one column, but stays short. */
+  .home-chat { position: static; height: 400px; order: -1; }
   .home-split { grid-template-columns: minmax(0, 1fr); gap: var(--s-6); }
   .home-donut { padding: var(--s-5) 0 0; border-left: 0; border-top: 1px solid var(--hairline); }
   .home-donut .hq-donut { flex-direction: row; align-items: center; }
@@ -89,10 +111,10 @@
   .home-chart .hq-card__titles { flex-basis: 100%; }
   .home-chart .hq-card__action { flex-basis: 100%; }
   .home-chart .hq-card__action > * { flex: 1; }
-  .home-stats { gap: var(--s-3); }
-  .home-stats .hq-stat { padding: 14px 14px 12px; }
-  .home-stats .hq-stat__spark { display: none; }
-  .home-stats .hq-stat__value { font-size: 1.5rem; }
+  .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+  .home-stats .home-hero { grid-column: 1 / -1; }
+  .home-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad); }
+  .home-quick__item { min-height: 44px; }
   .home-donut .hq-donut { flex-direction: column; align-items: stretch; }
   .home-table { padding: 0 var(--s-3) var(--s-2); }
   .home-facts { gap: var(--s-2) var(--s-5); }
@@ -102,7 +124,7 @@
 }
 
 /* ---------------------------------------------------------------- The board: to-dos, announcements, big news */
-.home-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4); margin-bottom: var(--s-4); align-items: start; }
+.home-board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-4); align-items: start; }
 .home-todos, .home-anns__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .home-todo__row { display: flex; align-items: flex-start; gap: var(--s-3); padding: 10px 0; border-top: 1px solid var(--hairline); }
 .home-todo__row:first-child { border-top: 0; padding-top: 2px; }
@@ -358,3 +380,12 @@ html[data-reduce-motion] .home-tour__step > *, html[data-reduce-motion] .home-to
   background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink-2); font-size: var(--fs-footnote); font-weight: 650;
 }
 @media (max-width: 760px) { .home-tour__example { top: auto; bottom: -26px; right: 50%; transform: translateX(50%); white-space: nowrap; } }
+
+@media screen { html[data-theme="gray"] .home-tour__msg.is-out { color: var(--ink-on-accent); } }
+
+/* The candidate's simple view: one calm column beside the chat. */
+.home-desk > .home-simple { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1500px) { .home-desk > .home-simple { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+/* The heads-up banner on Home is one slim line. */
+.home .hq-banner { padding: 8px 8px 8px 14px; }

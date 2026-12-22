@@ -55,6 +55,8 @@ pub struct Options {
     pub web_dir: Option<PathBuf>,
     /// The candidate the sample campaign is about (`--demo-candidate`, `HQ_DEMO_CANDIDATE`); none = Jane Doe.
     pub demo_candidate: Option<String>,
+    /// The name of the sample owner, the person a demo is signed in as (`--demo-owner`).
+    pub demo_owner: Option<String>,
     /// Double-click mode (`--open`, or no arguments in a demo build): see [`launch`].
     pub launch: bool,
 }
@@ -73,6 +75,7 @@ Usage: campaign-hq [--data <folder>] [--port <number>] [--public-url <https://..
                         one-time sign-in links for the sample team (HQ_DEMO=1). For trying it out only
   --demo-candidate <name>  Make the sample campaign about this candidate instead of Jane Doe: their name, a
                         neutral office line and no made-up district, record or positions (HQ_DEMO_CANDIDATE)
+  --demo-owner <name>   Name the sample owner, the person the demo is signed in as (HQ_DEMO_OWNER)
   --open                Double-click mode: the sample campaign in a private folder in your app data (filled the
                         first time only), on this computer only, and the browser opens signed in as the owner.
                         Opening it again while it runs just opens the browser again
@@ -110,6 +113,7 @@ pub fn parse_args(
             .unwrap_or(false),
         web_dir: get("HQ_WEB_DIR").map(PathBuf::from),
         demo_candidate: get("HQ_DEMO_CANDIDATE"),
+        demo_owner: get("HQ_DEMO_OWNER"),
         launch: false,
     };
     let data_given = get("HQ_DATA").is_some() || args.iter().any(|a| a == "--data" || a.starts_with("--data="));
@@ -145,6 +149,10 @@ pub fn parse_args(
                 let v = value("--demo-candidate")?;
                 o.demo_candidate = Some(v.trim().to_string()).filter(|s| !s.is_empty());
             }
+            "--demo-owner" => {
+                let v = value("--demo-owner")?;
+                o.demo_owner = Some(v.trim().to_string()).filter(|s| !s.is_empty());
+            }
             "--open" => o.launch = true,
             "--help" | "-h" => return Err(HELP.to_string()),
             other => {
@@ -170,6 +178,9 @@ pub fn parse_args(
         }
         if !port_given {
             o.port = 0;
+        }
+        if o.demo_owner.is_none() {
+            o.demo_owner = launch::BUILD_OWNER.map(str::to_string).filter(|s| !s.trim().is_empty());
         }
         if o.demo_candidate.is_none() {
             o.demo_candidate = launch::BUILD_CANDIDATE.map(str::to_string).filter(|s| !s.trim().is_empty());
@@ -241,18 +252,32 @@ pub async fn build(o: &Options) -> Result<(AppState, axum::Router)> {
     Ok((state, router))
 }
 
+/// The version of the sample data in double-click mode. Raise it when a release adds sample data, so a copy filled by an
+/// older program gets it too (1: before Field, email, the brief, notes, routines and compliance).
+const LAUNCH_SAMPLE: i64 = 2;
+
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
 pub async fn run(o: Options) -> Result<()> {
     let (state, router) = build(&o).await?;
     let mut demo_people = None;
     if o.demo {
         // Double-click mode fills the sample campaign the first time only, so what the person changed stays.
+        // A newer program with more sample data than the one that filled it makes the sample again (what a person added
+        // themselves stays), unless they had cleared the sample.
         let seeded: bool = o.launch && state.settings.get_or("demo.launch_seeded", false).await?;
-        if !seeded {
+        let made_by: i64 = state.settings.get_or("demo.launch_sample", 1i64).await?;
+        let refresh = seeded && made_by < LAUNCH_SAMPLE && state.settings.get_or("campaign.sample_data", false).await?;
+        if refresh {
+            tracing::info!("the sample data was made by an older version: making it again");
+            hq_demo::clear(&state).await?;
+        }
+        if !seeded || refresh {
             hq_demo::set_candidate(&state, o.demo_candidate.as_deref().unwrap_or("")).await?;
+            hq_demo::set_owner(&state, o.demo_owner.as_deref().unwrap_or("")).await?;
             demo_people = Some(seed_demo(&state).await?);
             if o.launch {
                 state.settings.set("demo.launch_seeded", &true, None).await?;
+                state.settings.set("demo.launch_sample", &LAUNCH_SAMPLE, None).await?;
             }
         }
     }

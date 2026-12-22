@@ -34,6 +34,25 @@ export const AREAS = [
         simple: true, details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
       }),
       tab('data', 'ActBlue data', '/fundraising/data', P('fundraising', 'data'), 'edit_fundraising'),
+      tab('field', 'Field and imports', '/fundraising/field', P('imports', 'field'), 'view_money'),
+    ],
+  },
+  {
+    // Field: the voter file, target lists, walk lists and door knocking on phones. Viewers see the dashboard's totals.
+    id: 'field', label: 'Field', short: 'Field', href: '/field', tone: 'sand', icon: 'door-open',
+    tabs: [
+      // Not in the candidate's simple view (seven places at most): the morning brief carries the door counts.
+      tab('dashboard', 'Dashboard', '/field', P('field', 'dashboard'), null),
+      tab('mine', 'My lists', '/field/mine', P('field', 'mine'), 'use_team', {
+        details: [{ path: '/field/canvass/:id', file: P('field', 'canvass'), full: true }],
+      }),
+      tab('lists', 'Walk lists', '/field/lists', P('field', 'lists'), 'edit_fundraising', {
+        details: [{ path: '/field/lists/:id', file: P('field', 'list') }],
+      }),
+      tab('universe', 'Target lists', '/field/universe', P('field', 'universe'), 'edit_fundraising'),
+      tab('voters', 'Voter file', '/field/voters', P('field', 'voters'), 'edit_fundraising', {
+        details: [{ path: '/field/voters/:id', file: P('field', 'voter') }],
+      }),
     ],
   },
   {
@@ -44,6 +63,7 @@ export const AREAS = [
       tab('budget', 'Budget', '/finance/budget', P('finance', 'budget'), 'view_money'),
       tab('reports', 'Reports', '/finance/reports', P('finance', 'reports'), 'view_money'),
       tab('limits', 'Limits and rules', '/finance/limits', P('finance', 'limits'), 'view_money'),
+      tab('compliance', 'Compliance', '/finance/compliance', P('finance', 'compliance'), 'view_money'),
       tab('forecast', 'Forecast', '/finance/forecast', P('finance', 'forecast'), 'view_money'),
     ],
   },
@@ -53,6 +73,8 @@ export const AREAS = [
       tab('inbox', 'Inbox', '/inbox', P('inbox', 'inbox'), 'view_inbox', {
         details: [{ path: '/inbox/:contactId', file: P('inbox', 'conversation') }],
       }),
+      // Your own email, private to you (crates/mail). Listed before ':contactId' wins because fixed segments sort first.
+      tab('email', 'Email', '/inbox/email', P('mail', 'inbox'), 'use_team', { simple: true }),
     ],
   },
   {
@@ -78,7 +100,10 @@ export const AREAS = [
     tabs: [
       tab('calendar', 'Calendar', '/schedule', P('schedule', 'calendar'), null, { simple: true }),
       tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
-      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null, { simple: true }),
+      tab('routines', 'Routines', '/schedule/routines', P('schedule', 'routines'), null),
+      tab('automations', 'Automations', '/schedule/automations', P('schedule', 'automations'), 'edit_schedule'),
+      // Not a place of its own in the simple view (seven at most): Schedule's Today has "Today's day sheet".
+      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null),
     ],
   },
   {
@@ -86,6 +111,10 @@ export const AREAS = [
     tabs: [
       tab('chat', 'Chat', '/team', P('team', 'chat'), 'use_team', { simple: true }),
       tab('tasks', 'Tasks', '/team/tasks', P('team', 'tasks'), 'use_team'),
+      // Notes are open to everyone signed in (a viewer reads the notes shared with them), so a viewer's Team area is
+      // just Notes and Stickies.
+      tab('notes', 'Notes', '/team/notes', P('team', 'notes'), null, { simple: true }),
+      tab('stickies', 'Stickies', '/team/stickies', P('team', 'stickies'), null),
       tab('approvals', 'Approvals', '/team/approvals', P('team', 'approvals'), 'use_team', { simple: true }),
       tab('activity', 'Activity', '/team/activity', P('team', 'activity'), 'use_team'),
     ],
@@ -111,6 +140,8 @@ export const STANDALONE = [
   { id: 'invite', path: '/invite/:token', file: P('auth', 'invite'), perm: null, public: true },
   { id: 'welcome', path: '/welcome', file: P('welcome', 'welcome'), perm: null, public: false },
   { id: 'simulator', path: '/simulator', file: P('simulator', 'simulator'), perm: null, public: false },
+  // A share link for an outside volunteer: one walk list, no account (the token is the key).
+  { id: 'walk', path: '/walk/:token', file: P('field', 'walk'), perm: null, public: true },
 ];
 
 /** The connection cards on Settings, Connections. */
@@ -119,6 +150,10 @@ export const CONNECTIONS = [
   { id: 'meta', label: 'Instagram and Facebook', tone: 'peach', icon: 'instagram', file: ROOT + 'js/pages/settings/connections/meta.js' },
   { id: 'google', label: 'Google Calendar', tone: 'rose', icon: 'calendar-days', file: ROOT + 'js/pages/settings/connections/google.js' },
   { id: 'ai', label: 'Claude', tone: 'lavender', icon: 'bot', file: ROOT + 'js/pages/settings/connections/ai.js' },
+  { id: 'imports', label: 'Import files', tone: 'sky', icon: 'file-up', file: ROOT + 'js/pages/imports/conn-imports.js' },
+  { id: 'van', label: 'VAN (official connection)', tone: 'butter', icon: 'key-round', file: ROOT + 'js/pages/imports/conn-van.js' },
+  { id: 'signin', label: 'Sign-in and sync', tone: 'slate', icon: 'log-in', file: ROOT + 'js/pages/imports/conn-signin.js' },
+  { id: 'email', label: 'Email', tone: 'peach', icon: 'mail', file: ROOT + 'js/pages/mail/conn-email.js' },
 ];
 
 /** The phone tab bar, in order. "More" opens the rest of the areas. */

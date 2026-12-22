@@ -67,6 +67,7 @@ fn strings(v: &Value, path: &str, out: &mut Vec<(String, String)>) {
 async fn the_whole_sample_for_another_candidate_names_no_office_and_no_jane() {
     let t = app(hq_server::modules()).await;
     hq_demo::set_candidate(&t.state, "Jacque Howard").await.expect("candidate");
+    hq_demo::set_owner(&t.state, "Juven").await.expect("owner");
     hq_server::seed_demo(&t.state).await.expect("seed");
 
     let campaign = hq_core::campaign::Campaign::load(&t.state).await.unwrap();
@@ -78,6 +79,12 @@ async fn the_whole_sample_for_another_candidate_names_no_office_and_no_jane() {
         rows.map(|r| r.unwrap()).collect()
     };
     assert!(forms.contains(&"jacque-howard-campaign".to_string()), "{forms:?}");
+
+    // The owner has the chosen name, and nothing calls them (or anyone else) by the made-up one.
+    let owner: String = t.conn().query_row("SELECT name FROM users WHERE email = 'owner@example.org'", [], |r| r.get(0)).unwrap();
+    assert_eq!(owner, "Juven");
+    let morgans: Vec<_> = every_text(&t.conn()).into_iter().filter(|(_, _, v)| v.contains("Morgan")).collect();
+    assert!(morgans.is_empty(), "{morgans:#?}");
 
     // Every table.
     let found: Vec<String> = every_text(&t.conn())

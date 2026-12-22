@@ -7,7 +7,7 @@
 //     needs_setup: bool,                          // true when nobody has an account yet
 //     campaign: { name, candidate_name, timezone, sample_data, ... },
 //     perms: ["view_money", ...],                 // optional; worked out from the role when absent
-//     appearance: { theme: "light" | "dark" | "auto", text_size: -1..3 },
+//     appearance: { theme: "light" | "gray", text_size: -1..3 },
 //     sample_data: bool, version: "1.2.0", people_online: [{ id, name, tone }] }
 
 import { useState, useEffect, useRef } from './html.js';
@@ -85,8 +85,7 @@ function normPerms(perms, role) {
 const TEXT_SCALE = { '-1': 0.92, 0: 1, 1: 1.08, 2: 1.18, 3: 1.3 };
 const TEXT_NAMES = { small: -1, default: 0, normal: 0, large: 1, larger: 2, largest: 3 };
 const CACHE_KEY = 'hq.appearance';
-let mql = null;
-let applied = { theme: 'auto', textSize: 0, simple: false };
+let applied = { theme: 'light', textSize: 0, simple: false };
 
 function textStep(v) {
   if (typeof v === 'string' && v in TEXT_NAMES) return TEXT_NAMES[v];
@@ -94,27 +93,16 @@ function textStep(v) {
   return Number.isFinite(n) ? Math.max(-1, Math.min(3, n)) : 0;
 }
 
-function systemDark() {
-  if (!mql && typeof matchMedia === 'function') {
-    mql = matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => { if (applied.theme === 'auto') applyAppearance(applied); };
-    if (mql.addEventListener) mql.addEventListener('change', onChange); else if (mql.addListener) mql.addListener(onChange);
-  }
-  return !!(mql && mql.matches);
-}
-
 /**
- * Put the appearance on <html>: data-theme="light|dark" (auto follows the system; the choice itself is in
- * data-theme-pref), data-simple when the candidate's simple view is on, data-text-size="-1..3" and --text-scale.
+ * Put the appearance on <html>: data-theme="light|gray" (gray is the Grayscale look; anything else saved earlier means
+ * the pastel one), data-simple when the candidate's simple view is on, data-text-size="-1..3" and --text-scale.
  */
-export function applyAppearance({ theme = 'auto', textSize = 0, simple = false } = {}) {
-  const pref = ['light', 'dark', 'auto'].includes(theme) ? theme : 'auto';
+export function applyAppearance({ theme = 'light', textSize = 0, simple = false } = {}) {
+  const pref = theme === 'gray' ? 'gray' : 'light';
   const step = textStep(textSize);
   applied = { theme: pref, textSize: step, simple: !!simple };
   const root = document.documentElement;
-  const resolved = pref === 'auto' ? (systemDark() ? 'dark' : 'light') : pref;
-  root.setAttribute('data-theme', 'light');
-  root.setAttribute('data-theme-pref', pref);
+  root.setAttribute('data-theme', pref);
   root.setAttribute('data-text-size', String(step));
   root.style.setProperty('--text-scale', String(TEXT_SCALE[step]));
   if (simple) root.setAttribute('data-simple', ''); else root.removeAttribute('data-simple');
@@ -153,7 +141,7 @@ function fromBootstrap(b) {
   };
 }
 
-const PUBLIC = /^\/(login|setup|invite)(\/|$)/;
+const PUBLIC = /^\/(login|setup|invite|walk)(\/|$)/;
 let liveHooked = false;
 let refreshTimer = null;
 

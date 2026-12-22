@@ -15,6 +15,7 @@ fn opts(dir: &std::path::Path) -> Options {
         demo: false,
         web_dir: None,
         demo_candidate: None,
+        demo_owner: None,
         launch: false,
     }
 }

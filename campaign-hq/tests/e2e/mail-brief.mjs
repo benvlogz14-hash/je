@@ -130,7 +130,7 @@ async function main() {
     const ok404 = await owner.evaluate(async () => (await fetch('/api/mail/shared/xyz', { headers: { 'X-HQ-Request': '1' } })).status);
     check(ok404 === 404, 'owner: an unknown shared id gives not found');
     owner.__expect4xx = false;
-    await waitFor(owner, '.home-side .hq-card:has-text("Field")', 'owner: Home shows the Field card');
+    await waitFor(owner, '.home-main .hq-card:has-text("Field")', 'owner: Home shows the Field card');
     await shot(owner, 'home-owner');
 
     // ------------------------------------------------------------------ connecting the practice mailbox

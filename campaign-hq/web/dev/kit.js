@@ -50,7 +50,7 @@ function Gallery() {
 
   return html`<div class="kg-bar">
       <span class="kg-bar__title">Kit gallery</span>
-      <${Segmented} size="sm" label="Theme" value=${theme} onChange=${setT} options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }]} />
+      <${Segmented} size="sm" label="Theme" value=${theme} onChange=${setT} options=${[{ value: 'light', label: 'Pastel', icon: 'sun' }, { value: 'gray', label: 'Grayscale', icon: 'contrast' }]} />
       <${Toggle} label="Simple view" checked=${simple} onChange=${setS} />
     </div>
     <main class="kg">

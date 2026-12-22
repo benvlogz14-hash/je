@@ -9,7 +9,8 @@ import { navigate } from '/js/lib/router.js';
 import { sessionView } from '/js/lib/store.js';
 import { relTime } from '/js/lib/format.js';
 import { loadCss } from '/js/lib/css.js';
-import { setShellBell, setShellSearch, Button, Icon, EmptyState, Skeleton, cx } from '/js/ui/index.js';
+import { setShellBell, setShellSearch, setShellChat, Button, Icon, EmptyState, Skeleton, cx } from '/js/ui/index.js';
+import { ChatButton } from '/js/pages/team/chat-dock.js';
 import { visibleAreas } from '/js/pages/registry.js';
 
 const KIND = {
@@ -133,6 +134,7 @@ export function installShellHooks() {
   loadCss('/css/pages/bell.css').catch(() => {});
   setShellSearch({ placeholder: 'Search people, donors, events and pages', search });
   publishBell();
+  setShellChat(ChatButton);
   onLive(['notify.new'], () => refreshBell());
   onReconnect(() => refreshBell());
   refreshBell();

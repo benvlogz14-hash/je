@@ -1,0 +1,30 @@
+/* The morning brief card on Home. Every colour, radius and space comes from the tokens. */
+.brief-card { margin-bottom: var(--s-4); }
+.brief-sub { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.brief-text { display: flex; flex-direction: column; gap: var(--s-2); }
+.brief-hello { font-family: var(--font-rounded); font-size: var(--fs-title3); font-weight: 720; letter-spacing: -0.02em; margin: 0 0 var(--s-1); }
+.brief-hello--big { font-size: var(--fs-title2); }
+.brief-h { display: flex; align-items: center; gap: 8px; font-size: var(--fs-callout); font-weight: 700; margin: var(--s-3) 0 0; }
+.brief-list { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
+.brief-list li, .brief-p { font-size: var(--fs-body); line-height: 1.45; overflow-wrap: anywhere; }
+.brief-card--big .brief-list li, .brief-card--big .brief-p { font-size: var(--fs-callout); }
+.brief-p { margin: 0; }
+.brief-muted { color: var(--ink-2); font-size: var(--fs-subhead); margin: 0 0 var(--s-2); }
+.brief-mini { font-size: var(--fs-subhead); font-weight: 680; margin: var(--s-2) 0 var(--s-2); }
+.brief-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-4); }
+.brief-facts { margin-top: var(--s-3); padding: var(--s-3) var(--s-4); background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--hairline); }
+.brief-facts__sec { margin-top: var(--s-2); }
+.brief-facts__sec strong { font-size: var(--fs-subhead); }
+.brief-facts__sec ul { margin: 4px 0 0; padding-left: 1.2em; font-size: var(--fs-subhead); color: var(--ink-2); overflow-wrap: anywhere; }
+.brief-settings { display: flex; flex-direction: column; gap: var(--s-4); }
+.brief-slim { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-4); margin-bottom: var(--s-4);
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); font-size: var(--fs-subhead); }
+.brief-slim span { flex: 1; min-width: 160px; }
+/* Across the whole width at the top of Home; on wide screens the parts sit in two columns. */
+.home-simple > .brief-card, .home-simple > .brief-slim { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .brief-text { display: block; columns: 2 320px; column-gap: var(--s-7); }
+  .brief-hello { column-span: all; }
+  .brief-h { break-after: avoid; }
+  .brief-list li { break-inside: avoid; margin-bottom: 4px; }
+}

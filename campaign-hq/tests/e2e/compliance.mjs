@@ -26,7 +26,7 @@ const SHOTS = join(HERE, 'shots', 'compliance');
 const EXTRA = process.env.HQ_E2E_SHOT_DIR || '';
 const BASE = (process.env.HQ_E2E_URL || 'http://localhost:4830').replace(/\/$/, '');
 const PATH = '/finance/compliance';
-const NAMES = ['Morgan Ellis', 'Riley Brooks', 'Casey Lindqvist'];
+const NAMES = ['Jordan Ellis', 'Riley Brooks', 'Casey Lindqvist'];
 
 const failures = [];
 const fail = (msg) => { failures.push(msg); console.log(`  FAIL ${msg}`); };
@@ -190,7 +190,7 @@ async function main() {
     await save('report', (f) => reportCard.screenshot({ path: f }));
     const csv = await download(page, () => reportCard.getByRole('link', { name: 'Contributions spreadsheet' }).or(reportCard.getByRole('button', { name: 'Contributions spreadsheet' })).first().click());
     const ct = csv.body.toString();
-    check(ct.startsWith('Contribution Date,Amount,') && /Morgan Ellis|Ellis/.test(ct), `the Colorado contributions spreadsheet downloads (${csv.name})`);
+    check(ct.startsWith('Contribution Date,Amount,') && /Jordan Ellis|Ellis/.test(ct), `the Colorado contributions spreadsheet downloads (${csv.name})`);
     check(!/(^|,)[=+@-][A-Za-z(]/m.test(ct), 'no cell starts with a formula character');
 
     // The federal draft .fec

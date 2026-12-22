@@ -9,7 +9,8 @@ import { navigate } from '../../lib/router.js';
 import { sessionView } from '../../lib/store.js';
 import { relTime } from '../../lib/format.js';
 import { loadCss } from '../../lib/css.js';
-import { setShellBell, setShellSearch, Button, Icon, EmptyState, Skeleton, cx } from '../../ui/index.js';
+import { setShellBell, setShellSearch, setShellChat, Button, Icon, EmptyState, Skeleton, cx } from '../../ui/index.js';
+import { ChatButton } from '../team/chat-dock.js';
 import { visibleAreas } from '../registry.js';
 
 const KIND = {
@@ -18,6 +19,7 @@ const KIND = {
   automation: { icon: 'workflow', tone: 'lavender' },
   schedule: { icon: 'calendar-days', tone: 'rose' },
   team: { icon: 'users', tone: 'butter' },
+  announcement: { icon: 'megaphone', tone: 'sky' },
   approval: { icon: 'square-check', tone: 'butter' },
   problem: { icon: 'circle-alert', tone: 'bad' },
   system: { icon: 'info', tone: 'slate' },
@@ -132,6 +134,7 @@ export function installShellHooks() {
   loadCss('/css/pages/bell.css').catch(() => {});
   setShellSearch({ placeholder: 'Search people, donors, events and pages', search });
   publishBell();
+  setShellChat(ChatButton);
   onLive(['notify.new'], () => refreshBell());
   onReconnect(() => refreshBell());
   refreshBell();

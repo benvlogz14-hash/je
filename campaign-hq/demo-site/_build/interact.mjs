@@ -50,7 +50,7 @@ await p.screenshot({ path: SH + '/i-sim.png' });
 // Search and bell.
 await go('/');
 await p.locator('button[aria-label="Search"]').first().click();
-await p.keyboard.type('jane'); await p.waitForTimeout(1200);
+await p.keyboard.type('marcus'); await p.waitForTimeout(1200);
 await p.screenshot({ path: SH + '/i-search.png' });
 await p.keyboard.press('Escape');
 await p.locator('button[aria-label^="Alerts"]').first().click(); await p.waitForTimeout(900);
@@ -59,6 +59,14 @@ await p.keyboard.press('Escape');
 // The pill's note.
 await p.locator('.hq-pill--sample').first().click(); await p.waitForTimeout(500);
 await p.screenshot({ path: SH + '/i-pill.png' });
+// The candidate's own screen and back, from the button in the top bar.
+await go('/');
+await p.locator('.demo-switch').first().click(); await p.waitForTimeout(2000);
+console.log('candidate home:', (await p.locator('h1').first().innerText().catch(() => '')), '| brief:', await p.locator('text=/Good (morning|afternoon|evening)/').count());
+await p.screenshot({ path: SH + '/i-candidate.png' });
+await go('/inbox/email'); await p.screenshot({ path: SH + '/i-candidate-email.png' });
+await p.locator('.demo-switch').first().click(); await p.waitForTimeout(2000);
+console.log('team home:', (await p.locator('h1').first().innerText().catch(() => '')));
 // Back button.
 await go('/finance'); await go('/team'); await p.goBack(); await p.waitForTimeout(800);
 console.log('back to', await p.evaluate(() => location.hash), (await p.locator('h1').first().innerText().catch(() => '')));

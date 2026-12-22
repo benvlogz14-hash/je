@@ -11,4 +11,4 @@ export {
 export { List, ListRow, Table, LoadMore, Badge, Tag, Avatar, AvatarStack, Progress, ProgressRing, GoalBar, KeyValue, Timeline } from './data.js';
 export { Sheet, Drawer, Tooltip, toast, confirm, prompt, Toaster } from './overlays.js';
 export { PhoneFrame, ChatBubble } from './messaging.js';
-export { AppShell, BeingBuilt, SampleDataPill, setShellBell, setShellSearch, setShellCounts } from './shell.js';
+export { AppShell, BeingBuilt, SampleDataPill, setShellBell, setShellSearch, setShellCounts, setShellChat, isGray, setGray } from './shell.js';

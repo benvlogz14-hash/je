@@ -13,6 +13,8 @@ import { useCss } from '../../lib/css.js';
 import { useRoute, navigate } from '../../lib/router.js';
 import { money, moneyExact, num, date, dateLong, plural, phone as fmtPhone } from '../../lib/format.js';
 import { LIVE, Ago, LoadError, STATUS, headBits } from './shared.js';
+import { AddToSchedule } from '../schedule/repeat.js';
+import { PersonTimeline } from '../imports/timeline.js';
 
 export default function DonorPage() {
   const phone = usePhone();
@@ -67,7 +69,8 @@ export default function DonorPage() {
         <${Card} title="Calls and promises">
           ${calls.length === 0 && pledges.length === 0 ? html`<p class="fr-muted">No calls yet.</p>` : html`<${List} inset=${false}>
             ${pledges.map((p) => html`<${ListRow} key=${p.id} title=${`Promised ${money(p.amount_cents)}`} subtitle=${`${date(p.pledged_at)}${p.due_date ? `, due ${date(p.due_date)}` : ''}${p.notes ? `, ${p.notes}` : ''}`}
-              trailing=${html`<${Badge} tone=${p.status === 'fulfilled' ? 'good' : p.status === 'open' ? 'mint' : 'slate'}>${{ open: 'Waiting for the gift', fulfilled: 'Kept', lapsed: 'Written off', cancelled: 'Cancelled' }[p.status]}<//>`} />`)}
+              trailing=${html`<span class="fr-row"><${Badge} tone=${p.status === 'fulfilled' ? 'good' : p.status === 'open' ? 'mint' : 'slate'}>${{ open: 'Waiting for the gift', fulfilled: 'Kept', lapsed: 'Written off', cancelled: 'Cancelled' }[p.status]}<//>
+                ${p.status === 'open' ? html`<${AddToSchedule} kind="pledge" id=${p.id} label="Schedule a call" defaultDate=${p.due_date || ''} />` : null}</span>`} />`)}
             ${calls.map((k) => html`<${ListRow} key=${k.id} title=${(STATUS[k.status] || {}).label || k.status} href=${`/fundraising/calltime/${k.sheet_id}`}
               subtitle=${`${k.sheet_name}${k.called_at ? `, ${date(k.called_at)}` : ''}${k.notes ? `, ${k.notes}` : ''}`} chevron />`)}
           <//>`}
@@ -76,6 +79,9 @@ export default function DonorPage() {
           ${refcodes.length === 0 ? html`<p class="fr-muted">No link tags.</p>` : html`<${List} inset=${false}>${refcodes.map((r) => html`<${ListRow} key=${r.code || 'none'}
             title=${r.code ? r.label || r.code : 'No link tag'} subtitle=${plural(r.gifts, 'gift')} value=${money(r.raised_cents)} />`)}<//>`}
         <//>
+      <//>
+      <${Section} title="Timeline" subtitle="Every gift, call, door knock, text and note, newest first, with where each came from">
+        <${PersonTimeline} donorId=${d.id} />
       <//>
       <p class="fr-small">${c.limits.label}. Gifts over ${money(c.limits.itemize_cents)} in a cycle are reported with the donor's name.</p>
     </div>

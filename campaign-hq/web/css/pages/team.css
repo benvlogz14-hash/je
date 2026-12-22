@@ -515,3 +515,21 @@ html[data-simple] .team-ap__title { font-size: var(--fs-title1); }
 .team-task .hq-iconbtn[data-tip]:focus-visible::after, .team-card .hq-iconbtn[data-tip]:focus-visible::after,
 .team-msg__actions .hq-iconbtn[data-tip]:focus-visible::after { transform: none; }
 .team-msg.is-mine .team-msg__actions .hq-iconbtn[data-tip]::after { right: auto; left: 0; }
+
+/* ---------------------------------------------------------------- The chat that is always at hand (Home, top bar) */
+.team-dock { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.team-dock.is-card { background: var(--surface); border-radius: var(--r-xl); box-shadow: var(--shadow-1); overflow: hidden; }
+.team-dock > .team-convo { flex: 1; }
+.team-dock__head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--separator); }
+.team-dock__room { display: grid; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 4px 8px; border-radius: var(--r-sm); cursor: pointer; min-height: 44px; }
+.team-dock__room:hover { background: var(--fill); }
+.team-dock__title { font-weight: 700; font-size: var(--fs-callout); line-height: 1.2; }
+.team-dock__with { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: var(--fs-footnote); }
+.team-dock__n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); display: inline-grid; place-items: center; background: var(--accent); color: var(--ink-on-accent); font-size: var(--fs-caption); font-weight: 700; }
+.team-dock .team-convo__list { padding: var(--s-3); }
+.team-dock-drawer .hq-drawer__body { display: flex; flex-direction: column; min-height: 0; padding-inline: 0; }
+.team-dock-drawer .team-dock { flex: 1; }
+@media screen { html[data-theme="gray"] .team-check.is-done { color: var(--ink-on-line); } }
+.team-dock .team-composer__hint { display: none; }
+.team-dock .team-composer__send { width: 44px; padding: 0; }
+.team-dock .team-composer__send .hq-btn__label { display: none; }

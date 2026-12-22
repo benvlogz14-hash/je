@@ -54,6 +54,8 @@ export default function CalendarPage() {
   const [editing, setEditing] = useState(null);
   const [quick, setQuick] = useState(null);
   const canEdit = session.can('edit_schedule');
+  // ?new=1 opens the form for a new event (Home's shortcuts).
+  useEffect(() => { if (q.new && canEdit) { setAdding({ date }); setQuery({ new: null }, { replace: true }); } }, [q.new]);
   const types = useTypes();
   const people = usePeople();
   // Filters, remembered on this device.

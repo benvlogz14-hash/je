@@ -33,10 +33,13 @@
 .fin-stats > * { min-width: 0; }
 @media (min-width: 900px) { .fin-stats__key { grid-column: span 2; } }
 .fin-stats--5 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); }
-/* Wide: the key card down the left, the four others two by two beside it. */
+/* Wide: all five in one row, the key card a little wider. */
 @media (min-width: 1100px) {
-  .fin-stats--5 { grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)); }
-  .fin-stats--5 .fin-stats__key { grid-column: auto; grid-row: span 2; }
+  .fin-stats--5 { grid-template-columns: minmax(0, 1.25fr) repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+  .fin-stats--5 .fin-stats__key { grid-column: auto; }
+  .fin-stats--5 .hq-stat { padding: var(--s-4); }
+  .fin-stats--5 .hq-stat__top > .hq-tile { display: none; }
+  .fin-stats--5 .hq-stat__value { font-size: 1.625rem; }
 }
 @media (max-width: 639px) {
   .fin-stats--5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
@@ -45,7 +48,7 @@
 }
 /* The big number sizes itself to its card, so it never breaks over two lines. */
 .fin-fit { container-type: inline-size; }
-.fin-fit .hq-stat__value { white-space: nowrap; font-size: clamp(1.75rem, 14cqi, 4.25rem); }
+.fin-fit .hq-stat__value { white-space: nowrap; font-size: clamp(1.375rem, 11cqi, 2.375rem); }
 
 /* Tables inside flush cards: the first and last columns line up with the card title instead of hugging the edge. */
 .fin-page .hq-card--flush .hq-table th:first-child, .fin-page .hq-card--flush .hq-table td:first-child { padding-left: var(--s-5); }

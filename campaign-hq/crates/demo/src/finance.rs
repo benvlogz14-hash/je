@@ -450,8 +450,8 @@ fn compliance_samples(tx: &Transaction, cx: &Ctx, rng: &mut Rng, cats: &Cats, ac
     #[allow(clippy::type_complexity)]
     let rows: &[(i64, i64, &str, &str, &str, &str, &str, &str, &str)] = &[
         // (days ago, cents, payee, method, type, employer, occupation, memo, street)
-        (30, 150_000, "Morgan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "House party", "418 Larch St"),
-        (12, 125_000, "Morgan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "Second gift", "418 Larch St"),
+        (30, 150_000, "Jordan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "House party", "418 Larch St"),
+        (12, 125_000, "Jordan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "Second gift", "418 Larch St"),
         (20, 15_000, "Riley Brooks", "check", "individual", "", "", "Mailed in", "77 Aspen Ct"),
         (16, 20_000, "Summit Ridge Partners LLC", "check", "other", "", "", "Business check", "1200 Market St"),
         (9, 10_000, "Bright Path Consulting Inc.", "check", "other", "", "", "Company check", "55 Canyon Blvd"),

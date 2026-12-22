@@ -13,6 +13,7 @@ import { useSession } from '../../lib/store.js';
 import { useCss } from '../../lib/css.js';
 import { money, moneyExact, num, pct, date, plural, relTime, todayKey } from '../../lib/format.js';
 import { LIVE, useRange, change, axisMoney, LoadError, Ago, headBits, stateName } from './shared.js';
+import { FieldCard } from '../imports/field.js';
 
 const KIND_LABEL = { amount: 'Money raised', donors: 'People who gave', new_donors: 'First-time donors', recurring: 'Monthly donor income' };
 const isMoneyGoal = (k) => k === 'amount' || k === 'recurring';
@@ -74,6 +75,7 @@ export default function FundraisingOverview() {
       </${Grid}>
 
       <${Patterns} params=${params} />
+      <${FieldCard} compact />
       ${s.can('view_money') && html`<${Rules} />`}
     </div>
     ${goalOpen && html`<${GoalSheet} goal=${goalOpen} onClose=${() => setGoalOpen(null)} onSaved=${() => { setGoalOpen(null); goals.reload(); }} />`}

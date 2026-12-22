@@ -55,7 +55,7 @@ const PAGES: &[PageDef] = &[
     PageDef { title: "Approvals", href: "/team/approvals", icon: "square-check", tone: "butter", words: "approve yes waiting sign off", perm: Some(Perm::UseTeam) },
     PageDef { title: "Settings", href: "/settings", icon: "settings", tone: "slate", words: "campaign name preferences", perm: Some(Perm::ManageSettings) },
     PageDef { title: "Connections", href: "/settings/connections", icon: "link", tone: "slate", words: "connect actblue instagram facebook google claude accounts", perm: Some(Perm::ManageConnections) },
-    PageDef { title: "Appearance", href: "/settings/appearance", icon: "sun", tone: "slate", words: "dark mode text size theme simple view", perm: None },
+    PageDef { title: "Appearance", href: "/settings/appearance", icon: "sun", tone: "slate", words: "text size bigger simple view grayscale gray colors black", perm: None },
 ];
 
 fn pages(user: &User, needle: &str) -> Vec<Value> {

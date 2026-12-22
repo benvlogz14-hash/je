@@ -1,4 +1,4 @@
-// Settings, Appearance: light or dark, text size, the simple view, and your own profile (name, title, colour,
+// Settings, Appearance: pastel or grayscale, text size, the simple view, and your own profile (name, title, colour,
 // password). Everyone can open this page; the choices are saved for you only.
 
 import { html, useState, useEffect } from '/js/lib/html.js';
@@ -6,15 +6,10 @@ import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useSession, setAppearance, setSimple, loadSession } from '/js/lib/store.js';
 import {
-  Page, Card, Toggle, Field, Input, TonePicker, Avatar, Button, Sheet, Skeleton, toast, cx,
+  Page, Card, Toggle, Field, Input, TonePicker, Avatar, Button, Sheet, Skeleton, toast, cx, isGray, setGray,
 } from '/js/ui/index.js';
 import { roleLabel } from '../team/shared.js';
 
-const THEMES = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'auto', label: 'Same as this device' },
-];
 const SIZES = [
   { value: 'small', step: -1, label: 'Smaller', px: 15 },
   { value: 'default', step: 0, label: 'Standard', px: 17 },
@@ -27,24 +22,31 @@ export default function AppearanceSettings() {
   useCss('/css/pages/settings.css');
   const session = useSession();
   const ap = useApi('/api/settings/appearance');
-  const [theme, setTheme] = useState(null);
+  const gray = isGray(session);
   const [size, setSize] = useState(null);
 
   useEffect(() => {
     if (!ap.data) return;
-    setTheme(ap.data.theme || 'auto');
     setSize(ap.data.text_size || 'default');
   }, [ap.data]);
 
   const save = async (patch) => {
     try { await api.patch('/api/settings/appearance', patch); } catch { ap.reload(); }
   };
-  const pickTheme = (t) => { setTheme(t); setAppearance({ theme: t }); save({ theme: t }); };
   const pickSize = (s) => { setSize(s.value); setAppearance({ textSize: s.step }); save({ text_size: s.value }); };
   const toggleSimple = (on) => setSimple(on).then(() => toast(on ? 'Simple view is on' : 'Simple view is off'), () => {});
 
   return html`<${Page} title="Appearance" subtitle="How Campaign HQ looks for you. Your teammates keep their own choices.">
     <div class="set-page">
+      <${Card} title="Colors" icon="contrast" subtitle="Pastel gives each area its own color. Grayscale is black, gray and white everywhere.">
+        <div class="set-themes" role="radiogroup" aria-label="Colors">
+          ${[['pastel', 'Pastel', false], ['gray', 'Grayscale', true]].map(([id, label, on]) => html`<button key=${id} type="button" role="radio"
+            aria-checked=${gray === on} class=${cx('set-theme', gray === on && 'is-on')} onClick=${() => setGray(session, on)}>
+            <span class=${`set-theme__pic set-theme__pic--${id}`} aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="set-theme__label">${label}</span>
+          </button>`)}
+        </div>
+      <//>
       <${Card} title="Text size" icon="type" subtitle="Makes every page bigger or smaller.">
         ${size === null ? html`<${Skeleton} h=${84} />` : html`<div class="set-sizes" role="radiogroup" aria-label="Text size">
           ${SIZES.map((s) => html`<button key=${s.value} type="button" role="radio" aria-checked=${size === s.value}

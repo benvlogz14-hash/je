@@ -1,13 +1,14 @@
 // Checks the static demo: every route at 1440 and 390 px, from a subfolder, with no server behind it.
-//   node test.mjs <base url of demo-site/> <shots dir> <demo-site dir>
+//   node test.mjs <base url of demo-site/> <shots dir> <demo-site dir> [candidate]
+// With `candidate` it checks the candidate's screens (the pages their simple view shows, and the rest of what they may open).
 import { createRequire } from 'node:module';
 import { readFile, mkdir } from 'node:fs/promises';
 const require = createRequire('/opt/node22/lib/node_modules/');
 const { chromium } = require('playwright');
 
-const [BASE, SHOTS, DIR] = process.argv.slice(2);
+const [BASE, SHOTS, DIR, WHO] = process.argv.slice(2);
 await mkdir(SHOTS, { recursive: true });
-const idx = JSON.parse(await readFile(DIR + '/demo-data/index.json', 'utf8')).files;
+const idx = JSON.parse(await readFile(DIR + '/demo-data/index.json', 'utf8'))[WHO === 'candidate' ? 'candidate' : 'files'];
 const keys = Object.keys(idx);
 const firstId = (prefix) => { const k = keys.find((x) => x.startsWith(prefix) && x.slice(prefix.length).split(/[/?]/)[0]); return k ? k.slice(prefix.length).split(/[/?]/)[0] : null; };
 
@@ -16,6 +17,7 @@ const problems = [];
 const say = (m) => { problems.push(m); console.log('  FAIL ' + m); };
 
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+if (WHO === 'candidate') await ctx.addInitScript(() => { try { localStorage.setItem('hq.demo.view', 'candidate'); } catch {} });
 const page = await ctx.newPage();
 let where = '';
 page.on('console', (m) => { if (m.type() === 'error') say(`${where} console: ${m.text()}`); });
@@ -38,8 +40,11 @@ const fill = {
   ':id@/automations/flows/:id': firstId('/api/flows/'),
   ':id@/automations/broadcasts/:id': firstId('/api/broadcasts/'),
   ':id@/settings/connections/:id': 'actblue',
+  ':id@/field/lists/:id': firstId('/api/field/lists/'),
+  ':id@/field/canvass/:id': firstId('/api/field/lists/'),
+  ':id@/field/voters/:id': firstId('/api/field/voters/'),
 };
-const SKIP = new Set(['/login', '/setup', '/invite/:token']);
+const SKIP = new Set(['/login', '/setup', '/invite/:token', '/walk/:token']);
 const visits = ROUTES.map((r) => r.path).filter((p) => !SKIP.has(p)).map((p) => {
   if (!p.includes(':')) return p;
   const m = p.match(/:[a-zA-Z]+/)[0];
@@ -48,7 +53,7 @@ const visits = ROUTES.map((r) => r.path).filter((p) => !SKIP.has(p)).map((p) => 
 }).filter(Boolean);
 visits.push('/settings/connections/meta', '/settings/connections/google', '/settings/connections/ai');
 
-const KEY = ['/', '/fundraising', '/inbox', '/schedule', '/finance', '/automations/flows/'];
+const KEY = ['/', '/inbox/email', '/field', '/finance/compliance', '/settings/connections', '/schedule/routines', '/team/notes', '/team/stickies', '/fundraising', '/inbox', '/schedule', '/finance', '/automations/flows/'];
 for (const width of [1440, 390]) {
   await page.setViewportSize({ width, height: width > 500 ? 1000 : 844 });
   for (const v of visits) {
@@ -58,6 +63,8 @@ for (const width of [1440, 390]) {
     await page.waitForFunction(() => !document.querySelector('.hq-page-loading, .hq-boot, [aria-busy="true"]'), null, { timeout: 8000 }).catch(() => say(`${where} still loading`));
     await page.waitForTimeout(400);
     const info = await page.evaluate(() => ({
+      all: document.body.innerText,
+      locked: /This page is not open to you/.test(document.body.innerText),
       problem: !!document.querySelector('.hq-problem'),
       built: /being built/i.test(document.body.innerText),
       empties: [...document.querySelectorAll('.hq-empty')].map((e) => e.innerText.trim().split('\n')[0]).slice(0, 3),
@@ -65,6 +72,8 @@ for (const width of [1440, 390]) {
       wide: document.documentElement.scrollWidth > window.innerWidth + 1,
       pill: !!document.querySelector('.hq-pill--sample'),
     }));
+    if (/\bjane\b|\bdoe\b/i.test(info.all)) say(`${where} still says Jane or Doe`);
+    if (info.locked && WHO === 'candidate') continue;
     if (info.problem) say(`${where} shows a problem panel`);
     if (info.built) say(`${where} says being built`);
     if (info.text < 40) say(`${where} looks blank`);
@@ -72,7 +81,7 @@ for (const width of [1440, 390]) {
     if (!info.pill && !['/simulator', '/welcome'].includes(v) && width > 500) say(`${where} no demo pill`);
     if (info.empties.length) console.log(`  note ${where} empty states: ${info.empties.join(' | ')}`);
     const shotName = KEY.find((k) => (k.endsWith('/') && k.length > 1 ? v.startsWith(k) : v === k));
-    if (shotName !== undefined) await page.screenshot({ path: `${SHOTS}/${width}-${(v.replace(/\//g, '_') || 'home').slice(0, 40)}.png`, fullPage: false });
+    if (shotName !== undefined) await page.screenshot({ path: `${SHOTS}/${WHO || 'team'}-${width}-${(v.replace(/\//g, '_') || 'home').slice(0, 40)}.png`, fullPage: false });
   }
 }
 
@@ -90,10 +99,10 @@ for (const href of sideLinks.slice(0, 12)) {
   if (h !== href) say(`${where} clicking ${href} went to ${h}`);
 }
 // A tab under the title.
-await page.goto(BASE + 'index.html#/fundraising');
+await page.goto(BASE + 'index.html#/schedule');
 await page.waitForTimeout(800);
-const tabLinks = await page.locator('main a[href^="#/fundraising/"], .hq-tabs a[href^="#/fundraising/"], header a[href^="#/fundraising/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
-console.log('fundraising tab links', tabLinks.slice(0, 8));
+const tabLinks = await page.locator('main a[href^="#/schedule/"], .hq-tabs a[href^="#/schedule/"], header a[href^="#/schedule/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+console.log('schedule tab links', tabLinks.slice(0, 8));
 if (tabLinks.length) {
   await page.locator(`a[href="${tabLinks[0]}"]`).first().click();
   await page.waitForTimeout(600);

@@ -100,7 +100,7 @@ export default function DataSettings() {
         <div class="set-sample-row">
           <div class="set-sample-row__text">
             ${s && s.sample_data
-              ? html`<strong>Sample data is on</strong><span class="set-help">The app is showing a made-up campaign, Jane Doe for State Senate, so you can try things out. A Sample data label is at the top of every page.</span>`
+              ? html`<strong>Sample data is on</strong><span class="set-help">The app is showing made-up sample data${session.campaign && session.campaign.name ? ` for ${session.campaign.name}` : ''}, so you can try things out. A Sample data label is at the top of every page.</span>`
               : html`<strong>Sample data is off</strong><span class="set-help">Add a made-up campaign to try things out. It is clearly labelled, and you can remove it any time without touching your own records.</span>`}
           </div>
           ${s && html`<${Button} variant=${s.sample_data ? 'danger' : 'secondary'} loading=${sampleBusy} onClick=${() => setSample(!s.sample_data)}>

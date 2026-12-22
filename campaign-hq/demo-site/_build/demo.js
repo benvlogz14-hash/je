@@ -20,11 +20,30 @@ export function hashHref(path) {
   return '#' + path;
 }
 
+// ---- whose screen it is ----
+// Two people are recorded: the campaign's owner (the team's screen) and the candidate (their own simple screen, with
+// their private email and morning brief). The pill at the top switches between them.
+
+const VIEW_KEY = 'hq.demo.view';
+let view = 'team';
+try { if (localStorage.getItem(VIEW_KEY) === 'candidate') view = 'candidate'; } catch { /* no storage: the team's screen */ }
+const viewFns = new Set();
+export const demoView = () => view;
+export function onDemoView(fn) { viewFns.add(fn); return () => viewFns.delete(fn); }
+export function setDemoView(v) {
+  if (v === view) return;
+  view = v;
+  indexP = null;
+  try { localStorage.setItem(VIEW_KEY, v); } catch { /* fine without */ }
+  viewFns.forEach((fn) => fn(v));
+}
+
 // ---- the recordings ----
 
 let indexP = null;
 function index() {
-  if (!indexP) indexP = fetch(new URL('demo-data/index.json', ROOT)).then((r) => r.json()).then((idx) => {
+  if (!indexP) indexP = fetch(new URL('demo-data/index.json', ROOT)).then((r) => r.json()).then((all) => {
+    const idx = { files: view === 'candidate' ? all.candidate : all.files };
     const byPath = new Map();
     for (const key of Object.keys(idx.files)) {
       const p = key.split('?')[0];
@@ -67,8 +86,19 @@ function emptied(v) {
   return v;
 }
 
+// The Pastel or Grayscale choice is the one thing the demo remembers, so switching screens keeps it.
+const LOOK_KEY = 'hq.demo.look';
+let look = null;
+try { look = localStorage.getItem(LOOK_KEY); } catch { /* this visit only */ }
+function keepLook(theme) { look = theme; try { localStorage.setItem(LOOK_KEY, theme); } catch { /* fine without */ } }
+
 async function answer(key) {
   const idx = await index();
+  if (key === '/api/bootstrap' && look && idx.files[key]) {
+    const b = await load(idx.files[key]);
+    b.appearance = { ...b.appearance, theme: look };
+    return b;
+  }
   if (idx.files[key]) return load(idx.files[key]);
   const path = key.split('?')[0];
   const q = params(key);
@@ -146,7 +176,7 @@ const SPECIAL = [
   }],
   [/^\/api\/flows\/[^/]+\/graph$/, (body) => ({ draft_rev: (Number(body.base_rev) || 0) + 1, problems: { problems: [] } })],
   [/^\/api\/home\/bell\/read(-all)?$/, () => ({ unread: 0 })],
-  [/^\/api\/fundraising\/links\/build$/, (body) => ({ url: `https://secure.actblue.com/donate/jane-doe-for-state-senate${body.refcode ? `?refcode=${encodeURIComponent(body.refcode)}` : ''}` })],
+  [/^\/api\/fundraising\/links\/build$/, (body) => ({ url: `https://secure.actblue.com/donate/__FORM__${body.refcode ? `?refcode=${encodeURIComponent(body.refcode)}` : ''}` })],
   [/^\/api\/inbox\/audience\/count$/, () => ({ count: 128 })],
   [/^\/api\/ai\/(ask|draft)$/, () => ({ outcome: 'answered', answer: 'In the real app, the assistant answers here from the approved answers. This demo has no AI connected.', text: 'In the real app, a draft written by the assistant shows here. This demo has no AI connected.', sources: [] })],
 ];
@@ -189,6 +219,7 @@ export async function demoRequest(method, url, body) {
   const key = u.pathname + u.search;
   await pause(60 + Math.random() * 120);
   if (method === 'GET') return answer(key);
+  if (u.pathname === '/api/settings/appearance' && body && body.theme) { keepLook(body.theme === 'gray' ? 'gray' : 'light'); return believable(method, u.pathname, body); }
   if (!QUIET.test(u.pathname) && !(body && body.preview)) demoNote();
   return believable(method, u.pathname, body);
 }

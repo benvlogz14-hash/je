@@ -50,7 +50,8 @@ basics. Do this straight after it starts: until someone does, the first person t
 `--demo --data demo-data`. It prints one-time sign-in links for a sample team. Never use the demo folder for the
 real campaign.
 
-**A demo for one candidate, opened with a double-click.** `--demo-candidate "Name"` (or `HQ_DEMO_CANDIDATE`) makes
+**A demo for one candidate, opened with a double-click.** `--demo-owner "Name"` (or `HQ_DEMO_OWNER`, or
+`HQ_BUILD_OWNER` in a build) names the person the demo is signed in as. `--demo-candidate "Name"` (or `HQ_DEMO_CANDIDATE`) makes
 the sample campaign about that person instead of Jane Doe: their name everywhere, the office line "Campaign HQ demo",
 no state or district, and plain sample wording wherever Jane's made-up record, positions or endorsements would be
 (nothing is invented about a real person; the numbers are still sample numbers and the Sample data label stays).

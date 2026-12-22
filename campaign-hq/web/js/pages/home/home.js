@@ -7,18 +7,19 @@ import { html, useState, useMemo } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useLive } from '/js/lib/live.js';
 import { useCss } from '/js/lib/css.js';
-import { navigate } from '/js/lib/router.js';
+import { navigate, Link } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { money, moneyExact, moneyCompact, num, pct, relTime, time as fmtTime, dateLong, plural } from '/js/lib/format.js';
 import { LineChart, BarList, Donut } from '/js/lib/charts.js';
 import {
   Page, Card, Stat, Button, IconButton, Segmented, List, ListRow, Table, Badge, Progress, ProgressRing, Sheet, KeyValue,
-  EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast,
+  EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast, usePhone,
 } from '/js/ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard } from '/js/pages/brief/card.js';
+import { TeamChat } from '/js/pages/team/chat-dock.js';
 import { FieldCard } from '/js/pages/imports/field.js';
 import { ConnectionsHealth } from '/js/pages/settings/connections-health.js';
 
@@ -56,7 +57,7 @@ export default function HomePage() {
     return html`<${Page} title="Home" subtitle="Getting today's numbers."><${HomeSkeleton} /><//>`;
   }
   const simple = !!session.simple;
-  return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} class=${simple ? 'home home--simple' : 'home'}
+  return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} wide class=${simple ? 'home home--simple' : 'home'}
       actions=${html`<${SendButton} board=${board} />${!simple && html`<${Button} icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}`}>
     <${BigBanners} board=${board} />
     ${!simple && html`<${ConnectionsHealth} />`}
@@ -66,9 +67,8 @@ export default function HomePage() {
 
 function HomeSkeleton() {
   return html`<div class="home-skel" aria-busy="true" aria-label="Loading">
-    <div class="home-top"><${Skeleton} h=${220} round /><${Skeleton} h=${220} round /></div>
-    <div class="home-stats">${[1, 2, 3, 4].map((i) => html`<${Skeleton} key=${i} h=${132} round />`)}</div>
-    <div class="home-cols"><${Skeleton} h=${420} round /><${Skeleton} h=${420} round /></div>
+    <div class="home-stats">${[1, 2, 3, 4, 5].map((i) => html`<${Skeleton} key=${i} h=${104} round />`)}</div>
+    <div class="home-desk"><${Skeleton} h=${520} round /><${Skeleton} h=${520} round /></div>
   </div>`;
 }
 
@@ -77,45 +77,67 @@ function HomeSkeleton() {
 function FullHome({ d, session, reload, board }) {
   const m = d.money;
   const canDonors = session.can('view_donors');
+  // On a phone the chat is a page of its own: the first shortcut opens it.
+  const phone = usePhone();
+  const canChat = !phone && session.can('use_team');
   return html`
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
-    <${BriefCard} />
-    <div class="home-board">
-      <${TodoCard} board=${board} />
-      <${AnnouncementsCard} board=${board} />
-    </div>
-    <div class="home-top">
-      <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month, after refunds" class="home-hero"
-        value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel="on the same days last month"
-        sub=${m.today_cents ? `${money(m.today_cents)} so far today from ${plural(m.today_gifts, 'gift')}` : 'No gifts yet today'}
-        trend=${m.trend.raised} href="/fundraising" />
-      <${GoalCard} goal=${d.goal} canEdit=${session.can('edit_fundraising')} />
-    </div>
-
-    <div class="home-stats">
-      <${Stat} icon="users" tone="mint" label="Donors this month" value=${num(m.donors)} delta=${m.donors_delta}
-        trend=${m.trend.donors} href=${canDonors ? '/fundraising/donors' : '/fundraising'} />
-      <${Stat} icon="gift" tone="mint" label="Average gift" value=${m.avg_cents ? moneyExact(m.avg_cents) : '$0'} delta=${m.avg_delta}
-        trend=${m.trend.avg} href="/fundraising" />
-      <${Stat} icon="repeat" tone="mint" label="Monthly recurring" value=${money(m.recurring_monthly_cents)} delta=${m.recurring_delta}
-        sub=${m.recurring_count ? plural(m.recurring_count, 'monthly donor') : 'No monthly donors yet'} href=${canDonors ? '/fundraising/recurring' : '/fundraising'} />
-      <${BankStat} bank=${d.bank} />
-    </div>
-
-    <div class="home-cols">
+    <div class=${canChat ? 'home-desk' : 'home-desk is-solo'}>
       <div class="home-main">
+        <div class="home-stats">
+          <${Stat} filled tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
+            value=${money(m.month_cents)} delta=${m.month_delta}
+            sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} href="/fundraising" />
+          <${Stat} icon="users" tone="mint" label="Donors" value=${num(m.donors)} delta=${m.donors_delta}
+            href=${canDonors ? '/fundraising/donors' : '/fundraising'} />
+          <${Stat} icon="gift" tone="mint" label="Average gift" value=${m.avg_cents ? moneyExact(m.avg_cents) : '$0'} delta=${m.avg_delta} href="/fundraising" />
+          <${Stat} icon="repeat" tone="mint" label="Monthly gifts" value=${money(m.recurring_monthly_cents)}
+            sub=${m.recurring_count ? plural(m.recurring_count, 'person', 'people') : 'None yet'} href=${canDonors ? '/fundraising/recurring' : '/fundraising'} />
+          <${BankStat} bank=${d.bank} />
+        </div>
+        <${Shortcuts} session=${session} />
+        <${BriefCard} />
+        <div class="home-grid">
+          <div class="home-stack">
+            <${TodoCard} board=${board} />
+            <${Today} s=${d.schedule} />
+            <${GoalCard} goal=${d.goal} canEdit=${session.can('edit_fundraising')} />
+          </div>
+          <div class="home-stack">
+            <${Needs} needs=${d.needs} reload=${reload} />
+            <${AnnouncementsCard} board=${board} />
+            ${d.inbox && html`<${InboxCard} inbox=${d.inbox} />`}
+          </div>
+        </div>
         <${PerDay} days=${d.days} goal=${d.goal} />
         <${Sources} refcodes=${d.refcodes} channels=${d.channels} month=${m.month_cents} />
+        <div class="home-grid">
+          ${session.user && ['owner', 'admin', 'staff'].includes(session.user.role) && html`<${FieldCard} compact />`}
+          ${d.activity && html`<${Activity} items=${d.activity} />`}
+        </div>
         <${Latest} items=${d.latest} canDonors=${canDonors} />
       </div>
-      <div class="home-side">
-        <${Needs} needs=${d.needs} reload=${reload} />
-        <${Today} s=${d.schedule} />
-        ${session.user && ['owner', 'admin', 'staff'].includes(session.user.role) && html`<${FieldCard} compact />`}
-        ${d.inbox && html`<${InboxCard} inbox=${d.inbox} />`}
-        ${d.activity && html`<${Activity} items=${d.activity} />`}
-      </div>
+      ${canChat && html`<div class="home-chat"><${TeamChat} card /></div>`}
     </div>`;
+}
+
+/** One press to the things a team does all day. Only what this person may do. */
+function Shortcuts({ session }) {
+  const phone = usePhone();
+  const items = [
+    ...(phone ? [['use_team', 'Team chat', 'message-circle', '/team', 'butter']] : []),
+    ['edit_schedule', 'Add an event', 'calendar-plus', '/schedule?new=1', 'rose'],
+    ['edit_finance', 'Log an expense', 'receipt', '/finance/ledger?add=out', 'sage'],
+    ['use_call_time', 'Make calls', 'phone', '/fundraising/calltime', 'mint'],
+    ['edit_fundraising', 'Send out walkers', 'door-open', '/field/lists', 'sand'],
+    ['view_inbox', 'Message supporters', 'megaphone', '/automations/broadcasts', 'lavender'],
+    ['use_team', 'Write a note', 'sticky-note', '/team/notes', 'butter'],
+    ['view_money', 'Check compliance', 'shield-check', '/finance/compliance', 'sage'],
+  ].filter(([perm]) => session.can(perm));
+  if (!items.length) return null;
+  return html`<nav class="home-quick" aria-label="Shortcuts">
+    ${items.map(([, label, icon, href, tone]) => html`<${Link} key=${href} href=${href} class="home-quick__item" data-tone=${tone}><${Icon} name=${icon} size=${17} />${label}<//>`)}
+  </nav>`;
 }
 
 function NoGifts({ session }) {
@@ -144,7 +166,7 @@ function GoalCard({ goal, canEdit, big }) {
   return html`<${Card} title=${goal.name} subtitle=${sub} icon="target" iconTone="mint" class="home-goal"
       action=${html`<${IconButton} icon="chevron-right" label="Open fundraising" href="/fundraising" size="sm" />`}>
     <div class="home-goal__wrap">
-      <${ProgressRing} value=${Math.min(goal.progress, goal.target)} max=${goal.target || 1} size=${big ? 168 : 128} tone="mint"
+      <${ProgressRing} value=${Math.min(goal.progress, goal.target)} max=${goal.target || 1} size=${big ? 150 : 104} tone="mint"
         label=${`${pct(share)} of the goal`}>
         <strong class="home-goal__pct">${pct(share)}</strong>
         <span class="home-goal__of">of ${f(goal.target)}</span>
@@ -171,12 +193,12 @@ function BankStat({ bank }) {
   const fin = useApi(canMoney ? '/api/finance/summary' : null, { skip: !canMoney, quiet: true, live: ['finance.*', 'actblue.*'] });
   const cash = fin.data && typeof fin.data.cash_on_hand_cents === 'number' ? fin.data.cash_on_hand_cents : null;
   if (cash === null && (!bank || !bank.has_data)) {
-    return html`<${Stat} icon="landmark" tone="sage" label="Money in the bank" value="Not set up" sub="Add the bank account on Finance" href="/finance" />`;
+    return html`<${Stat} icon="landmark" tone="sage" label="In the bank" value="Not set up" sub="Add the bank account on Finance" href="/finance" />`;
   }
   const sub = cash !== null
-    ? (fin.data.runway_days != null ? `About ${plural(Math.round(fin.data.runway_days / 7), 'week')} of spending left` : 'From Finance')
+    ? (fin.data.runway_days != null ? `${plural(Math.round(fin.data.runway_days / 7), 'week')} left` : 'From Finance')
     : (bank.updated_at ? `Updated ${relTime(bank.updated_at)}` : 'From the ledger');
-  return html`<${Stat} icon="landmark" tone="sage" label="Money in the bank" value=${money(cash !== null ? cash : bank.cash_on_hand_cents)}
+  return html`<${Stat} icon="landmark" tone="sage" label="In the bank" value=${money(cash !== null ? cash : bank.cash_on_hand_cents)}
     sub=${sub} href="/finance" />`;
 }
 
@@ -370,7 +392,10 @@ function Activity({ items }) {
 
 function SimpleHome({ d, reload, board }) {
   const m = d.money;
-  return html`<div class="home-simple">
+  const phone = usePhone();
+  const session = useSession();
+  const canChat = !phone && session.can('use_team');
+  return html`<div class=${canChat ? 'home-desk' : 'home-desk is-solo'}><div class="home-simple">
     <${BriefCard} big />
     <${TodoCard} board=${board} big />
     <${AnnouncementsCard} board=${board} big />
@@ -380,5 +405,6 @@ function SimpleHome({ d, reload, board }) {
     <${GoalCard} goal=${d.goal} big />
     <${Needs} needs=${d.needs} reload=${reload} big />
     <${Today} s=${d.schedule} big />
-  </div>`;
+  </div>
+  ${canChat && html`<div class="home-chat"><${TeamChat} card /></div>`}</div>`;
 }

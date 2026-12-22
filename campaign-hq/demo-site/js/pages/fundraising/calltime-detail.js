@@ -13,6 +13,7 @@ import { useCss } from '../../lib/css.js';
 import { useRoute, navigate, setQuery } from '../../lib/router.js';
 import { money, num, date, plural, phone as fmtPhone } from '../../lib/format.js';
 import { LIVE, LoadError, Ago, STATUS, headBits } from './shared.js';
+import { AddToSchedule } from '../schedule/repeat.js';
 
 const OUTCOMES = [
   { status: 'reached', label: 'Talked', icon: 'message-circle' },
@@ -188,6 +189,7 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
         <span class="fr-row">
           ${p.status !== 'todo' && html`<${Button} size="sm" variant="ghost" icon="undo-2" onClick=${() => record('todo')}>Mark not called<//>`}
           <${Button} size="sm" disabled=${notes === (p.notes || '') && follow === (p.follow_up_date || '')} onClick=${saveNotes}>Save notes<//>
+          ${follow ? html`<${AddToSchedule} kind="call_item" id=${p.id} label="Put the call back on the schedule" defaultDate=${follow} />` : null}
         </span>
       </div>
     </div>

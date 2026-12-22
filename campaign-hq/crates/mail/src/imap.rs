@@ -183,6 +183,16 @@ fn imap_date(d: chrono::NaiveDate) -> String {
     d.format("%d-%b-%Y").to_string()
 }
 
+/// Asks the server for a plain OK. A connection that drops in the middle of a search or a read looks like a short (or
+/// empty) answer, which would be taken for "these emails are gone"; this turns it into an error, so nothing is dropped.
+async fn still_there(s: &mut Session) -> Result<()> {
+    match tokio::time::timeout(Duration::from_secs(30), s.noop()).await {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(e)) => Err(upstream(format!("The mail server stopped answering ({e})."))),
+        Err(_) => Err(upstream("The mail server stopped answering.".to_string())),
+    }
+}
+
 /// Reads the inbox: every email since `since` that is not already stored (`known_after` is the highest UID kept
 /// when the UIDVALIDITY still matches), at most `limit` of the newest, each capped at `max_bytes`.
 pub async fn fetch(
@@ -206,6 +216,7 @@ pub async fn fetch(
         .map_err(|e| upstream(format!("The mail server stopped answering ({e}).")))?
         .into_iter()
         .collect();
+    still_there(&mut s).await?;
     let mut want: Vec<u32> = match known {
         Some((v, last)) if v == validity => present.iter().copied().filter(|u| *u > last).collect(),
         _ => present.clone(),
@@ -228,6 +239,7 @@ pub async fn fetch(
             let internal = f.internal_date().map(|d| d.timestamp());
             mails.push(Fetched { uid, seen, raw, internal });
         }
+        still_there(&mut s).await?;
     }
     let _ = s.logout().await;
     Ok(Batch { uid_validity: validity, mails, unseen, present })

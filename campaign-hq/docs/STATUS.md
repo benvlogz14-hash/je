@@ -23,7 +23,8 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
 - **Home:** see the money raised this month, the active goal and pace, donors, average gift, monthly recurring, money
   in the bank and weeks of spending left, raised per day (7, 30 or 90 days), what needs a yes (approve from the card),
   today's schedule, the newest gifts arriving live, and the inbox at a glance. Search with `/` or Ctrl+K, the bell, and
-  a welcome tour. The candidate gets a simple view with fewer, larger things.
+  a welcome tour. The team chat is open on Home beside the numbers, and a chat button in the top bar opens it on
+  every page. Shortcuts start the everyday jobs. The candidate gets a simple view with fewer, larger things.
 - **Fundraising:** every gift, the donor list and each donor's page with notes, monthly donors, link tags (ref codes)
   with cost and return, a link builder, forms and tests, a state map, goals, and call time with call lists, scripts
   and promises. Bring in ActBlue history by CSV upload, by ActBlue's CSV API, and live by webhook.
@@ -173,8 +174,8 @@ These need the founders' own accounts; nothing in the build session could reach 
   out of an import).
 - The app sends no email: invites and sign-in links are copied and sent by a person, on purpose.
 - Team chat has no reactions, search or typing indicators; the Inbox has no "who is viewing".
-- The screens are light only (dark mode was taken out at the founders' request). The kit gallery's Light and Dark
-  switch is left over and shows light either way.
+- There are two looks: Pastel (the default) and Grayscale (off-black, grays and off-white), picked under your name or in
+  Settings, Appearance, and saved per person. Prints always use the light colors.
 - The legal pages (privacy, terms, data deletion) are a plain-English starting point and need a lawyer's review.
 - The research files mark a number of points [UNSURE] (mostly Meta, ActBlue and Google details that change often);
   each needs checking against the real account before the campaign relies on it.

@@ -182,7 +182,7 @@ function SlugField({ value, onChange, toolId }) {
   const s = value.trim().toLowerCase();
   const ok = /^[a-z0-9][a-z0-9-]{2,39}$/.test(s);
   const check = useApi('/api/growth/slug-free', { params: { slug: s, except: toolId || '' }, skip: !ok, quiet: true });
-  const hint = !s ? 'Like jane or jane-doe. This is the address people visit.' : !ok ? 'Use 3 to 40 lower-case letters, numbers or dashes.'
+  const hint = !s ? 'Like alex or alex-rivera. This is the address people visit.' : !ok ? 'Use 3 to 40 lower-case letters, numbers or dashes.'
     : check.data ? (check.data.free ? `${location.origin}/p/${s} is free.` : 'Another page already uses this address.') : 'Checking…';
   return html`<${Field} label="Page address" hint=${hint} error=${ok && check.data && !check.data.free ? 'Pick another address.' : null}>
     <${Input} value=${value} onInput=${(v) => onChange(v.toLowerCase().replace(/[^a-z0-9-]/g, ''))} prefix="/p/" maxLength=${40} /><//>`;
@@ -225,7 +225,7 @@ function KindForm({ kind, f, set, channels, tool, step }) {
     case 'bio_page': return html`${name}
       <${SlugField} value=${f.slug} onChange=${(v) => set({ slug: v })} toolId=${tool && tool.id} />
       <${Field} label="Big name at the top" optional hint="Leave empty to use the campaign's name."><${Input} value=${f.title} onInput=${(v) => set({ title: v })} maxLength=${80} /><//>
-      <${Field} label="A line under it" optional><${Input} value=${f.subtitle} onInput=${(v) => set({ subtitle: v })} placeholder="For State Senate" maxLength=${200} /><//>
+      <${Field} label="A line under it" optional><${Input} value=${f.subtitle} onInput=${(v) => set({ subtitle: v })} placeholder="For City Council" maxLength=${200} /><//>
       <${Field} label="Photo address" optional hint="A picture's web address, starting with https://."><${Input} value=${f.photo} onInput=${(v) => set({ photo: v })} placeholder="https://" /><//>
       ${f.buttons.some((b) => b.kind === 'message') && html`<${Field} label="Account for Message us"><${Select} value=${f.channel} onChange=${(v) => set({ channel: v })} placeholder="Pick the account" options=${channelOptions(channels, null)} /><//>`}
       <div class="gr-bbtns">

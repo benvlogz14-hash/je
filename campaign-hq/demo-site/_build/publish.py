@@ -14,8 +14,9 @@ import json, os, re, shutil, sys
 SRC, OUT = sys.argv[1:3]
 
 SEARCH = ('<meta name="claude:search" content="A clickable demo of Campaign HQ, an app for running a campaign office, '
-          'filled with sample data: home dashboard, fundraising and donors, finance, a shared message inbox, DM automations '
-          'with a visual flow builder, a calendar and team chat. Pastel colour-coded areas, rounded cards and a frosted glass '
+          'filled with sample data: home dashboard with to-dos and announcements, fundraising and donors, door knocking, finance and '
+          'compliance checks, a shared message inbox, DM automations, a calendar with routines, notes and team chat. A button '
+          'switches between the team\'s screen and the candidate\'s own screen. Pastel colour-coded areas, rounded cards and a frosted glass '
           'sidebar in an iPhone-like style. Changes are not saved.">')
 
 if os.path.exists(OUT):
@@ -31,12 +32,12 @@ shutil.copyfile(os.path.join(SRC, 'icons/meta-app-icon-1024.png'), os.path.join(
 # ---- one data file ----
 idx = json.load(open(os.path.join(SRC, 'demo-data/index.json'), encoding='utf-8'))
 data = {}
-for f in sorted(set(idx['files'].values())):
+for f in sorted(set(idx['files'].values()) | set(idx['candidate'].values())):
     with open(os.path.join(SRC, 'demo-data', f), encoding='utf-8') as fh:
         data[f] = json.load(fh)
 os.makedirs(os.path.join(OUT, 'demo-data'))
 with open(os.path.join(OUT, 'demo-data/all.json'), 'w', encoding='utf-8') as fh:
-    json.dump({'about': idx.get('about', ''), 'files': idx['files'], 'data': data}, fh, separators=(',', ':'), ensure_ascii=False)
+    json.dump({'about': idx.get('about', ''), 'files': idx['files'], 'candidate': idx['candidate'], 'data': data}, fh, separators=(',', ':'), ensure_ascii=False)
 
 
 def edit(path, old, new):
@@ -50,12 +51,12 @@ def edit(path, old, new):
 D = 'js/lib/demo.js'
 edit(D, """let indexP = null;
 function index() {
-  if (!indexP) indexP = fetch(new URL('demo-data/index.json', ROOT)).then((r) => r.json()).then((idx) => {""",
+  if (!indexP) indexP = fetch(new URL('demo-data/index.json', ROOT)).then((r) => r.json()).then((all) => {""",
      """let bundleP = null;
 const bundle = () => bundleP || (bundleP = fetch(new URL('demo-data/all.json', ROOT)).then((r) => r.json()));
 let indexP = null;
 function index() {
-  if (!indexP) indexP = bundle().then((idx) => {""")
+  if (!indexP) indexP = bundle().then((all) => {""")
 edit(D, "if (!fileCache.has(file)) fileCache.set(file, fetch(new URL('demo-data/' + file, ROOT)).then((r) => r.json()));",
      "if (!fileCache.has(file)) fileCache.set(file, bundle().then((b) => b.data[file]));")
 

@@ -8,7 +8,7 @@ import { useRoute, setQuery } from '../../lib/router.js';
 import { useSession } from '../../lib/store.js';
 import { date as fmtDate, dateLong, plural, relTime } from '../../lib/format.js';
 import {
-  Page, Grid, Stat, Button, IconButton, Segmented, Chip, SearchInput, Select, Sheet, Field, Input, Textarea, DateInput,
+  Page, Grid, Stat, Button, IconButton, Segmented, Chip, SearchInput, Select, Sheet, Field, Input, Textarea, DateInput, TimeInput,
   Avatar, Badge, Icon, Menu, EmptyState, Skeleton, Spacer, toast, confirm, usePhone, cx,
 } from '../../ui/index.js';
 import { usePeople, refHref, refLabel, refIcon } from './shared.js';
@@ -44,9 +44,17 @@ function dueText(t, today) {
     const days = Math.round((Date.parse(today) - Date.parse(t.due_date)) / 86400000);
     return { text: days === 1 ? 'Due yesterday' : `${days} days late`, tone: 'bad' };
   }
-  if (t.due_date === today) return { text: 'Due today', tone: t.status === 'done' ? null : 'warn' };
-  if (t.due_date === addDays(today, 1)) return { text: 'Due tomorrow', tone: null };
-  return { text: `Due ${fmtDate(t.due_date)}`, tone: null };
+  const at = t.due_time ? ` at ${clock(t.due_time)}` : '';
+  if (t.due_date === today) return { text: `Due today${at}`, tone: t.status === 'done' ? null : 'warn' };
+  if (t.due_date === addDays(today, 1)) return { text: `Due tomorrow${at}`, tone: null };
+  return { text: `Due ${fmtDate(t.due_date)}${at}`, tone: null };
+}
+
+/** "14:30" as "2:30 PM". */
+function clock(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  if (!Number.isFinite(h)) return hhmm;
+  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 function TaskMeta({ t, today, showWho = true }) {
@@ -223,7 +231,7 @@ function TaskSheet({ task, team, onClose, onSaved, today }) {
   const open = !!task;
   const isNew = open && !task.id;
   const formOf = (t) => (t ? {
-    title: t.title || '', notes: t.notes || '', assignee_id: t.assignee_id || '', due_date: t.due_date || '',
+    title: t.title || '', notes: t.notes || '', assignee_id: t.assignee_id || '', due_date: t.due_date || '', due_time: t.due_time || '',
     priority: t.priority || 0, status: t.status || 'todo',
   } : {});
   const [form, setForm] = useState(() => formOf(task));
@@ -240,7 +248,8 @@ function TaskSheet({ task, team, onClose, onSaved, today }) {
   const save = async () => {
     if (!form.title.trim()) { toast('Please give the task a name.', { tone: 'bad' }); return; }
     setBusy(true);
-    const body = { ...form, assignee_id: form.assignee_id || null, due_date: form.due_date || null, notes: form.notes || null };
+    const body = { ...form, assignee_id: form.assignee_id || null, due_date: form.due_date || null,
+      due_time: (form.due_date && form.due_time) || null, notes: form.notes || null };
     try {
       if (isNew) await api.post('/api/team/tasks', body);
       else await api.patch(`/api/team/tasks/${encodeURIComponent(task.id)}`, body);
@@ -272,6 +281,7 @@ function TaskSheet({ task, team, onClose, onSaved, today }) {
         options=${[{ value: '', label: 'Nobody yet' }, ...team.map((p) => ({ value: p.id, label: p.name }))]} /><//>
       <${Field} label="Due" optional hint=${form.due_date ? dateLong(form.due_date) : null}>
         <${DateInput} value=${form.due_date} onChange=${set('due_date')} /><//>
+      ${form.due_date && html`<${Field} label="By what time" optional><${TimeInput} value=${form.due_time} onChange=${set('due_time')} /><//>`}
       <${Field} label="How important" class="is-wide"><${Segmented} full value=${form.priority} onChange=${set('priority')} options=${PRIORITY} /><//>
       <${Field} label="Where it stands" class="is-wide"><${Segmented} full value=${form.status} onChange=${set('status')} options=${STATUS} /><//>
       <${Field} label="Notes" optional class="is-wide"><${Textarea} value=${form.notes} onInput=${set('notes')} rows=${4} maxLength=${4000} placeholder="Anything that helps" /><//>

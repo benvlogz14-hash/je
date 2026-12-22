@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const [BASE, LINK, OUT] = process.argv.slice(2);
 const rec = JSON.parse(await readFile(OUT, 'utf8'));
 const b = await chromium.launch(); const ctx = await b.newContext(); const page = await ctx.newPage();
-await page.goto(LINK); await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/')), page.click('button[type=submit]')]);
+await page.goto(LINK); if (LINK.includes('/auth/link/')) await Promise.all([page.waitForURL((u) => !u.pathname.startsWith('/auth/link/')), page.click('button[type=submit]')]);
 async function get(path) {
   const v = await page.evaluate(async (p) => {
     const r = await fetch(p, { credentials: 'same-origin', headers: { 'X-HQ-Request': '1', Accept: 'application/json' } });
@@ -16,7 +16,7 @@ async function get(path) {
   if (v.body !== undefined && v.status < 400) rec[path] = v; else console.log('skip', v.status, path);
   return v.status < 400 ? v.body : null;
 }
-const items = (x) => (x && (x.items || (Array.isArray(x) ? x : null))) || [];
+const items = (x) => (x && (x.items || x.threads || x.notes || x.briefs || x.lists || x.voters || x.issues || x.batches || (Array.isArray(x) ? x : null))) || [];
 const evs = await get('/api/schedule/events?from=2026-09-01&to=2027-06-30');
 for (const e of items(evs)) { await get(`/api/schedule/events/${e.id}`); await get(`/api/schedule/events/${e.id}/history`); }
 await get('/api/schedule/call-sheets');
@@ -33,6 +33,14 @@ const imps = await get('/api/actblue/imports?limit=15');
 for (const i of items(imps)) await get(`/api/actblue/imports/${encodeURIComponent(i.id)}`);
 await get('/api/team/chat/unread');
 await get('/api/fundraising/calltime/suggest');
+// Notes, email, briefs, walk lists, voters, compliance letters, imports and donor timelines.
+for (const n of items(await get('/api/team/notes'))) await get(`/api/team/notes/${n.id}`);
+for (const k of Object.keys(rec).filter((k) => /^\/api\/mail\/(threads|shared)(\?|$)/.test(k))) for (const t of items(rec[k].body)) await get(`${k.split('?')[0]}/${t.id || t.thread_id}`);
+for (const k of Object.keys(rec).filter((k) => /^\/api\/brief(\?|\/history|$)/.test(k))) for (const t of items(rec[k].body)) await get(`/api/brief/${t.id}`);
+for (const l of items(await get('/api/field/lists'))) { await get(`/api/field/lists/${l.id}`); await get(`/api/field/lists/${l.id}/shares`); }
+for (const v of items(await get('/api/field/voters')).slice(0, 25)) await get(`/api/field/voters/${v.id}`);
+for (const i of items(await get('/api/finance/compliance')).slice(0, 40)) await get(`/api/finance/compliance/letter?key=${encodeURIComponent(i.key)}`);
+for (const i of items(await get('/api/imports/batches'))) await get(`/api/imports/batches/${i.id}`);
 await writeFile(OUT, JSON.stringify(rec));
 console.log('now', Object.keys(rec).length);
 await b.close();
