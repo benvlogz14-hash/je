@@ -52,6 +52,16 @@ async fn add_gift(State(state): State<AppState>, AuthUser(user): AuthUser, Json(
 }
 
 fn main() {
-    // Finance is mounted too: Home's bank number is Finance's own figure (GET /api/finance/summary).
-    hq_devkit::serve(vec![hq_home::module(), hq_finance::module(), sample_module()]);
+    // Finance is mounted too: Home's bank number is Finance's own figure (GET /api/finance/summary). So are the
+    // modules Home's other cards read: the Field card (imports), the morning brief (brief, which reads mail) and the
+    // connections banner (connections).
+    hq_devkit::serve(vec![
+        hq_home::module(),
+        hq_finance::module(),
+        hq_imports::module(),
+        hq_mail::module(),
+        hq_brief::module(),
+        hq_connections::module(),
+        sample_module(),
+    ]);
 }

@@ -34,7 +34,7 @@ pub fn active_port(profile: &Path) -> Option<(u16, String)> {
 
 impl Cdp {
     pub async fn connect(port: u16, path: &str) -> CdpResult<Cdp> {
-        let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(("127.0.0.1", port)))
+        let mut stream = tokio::time::timeout(Duration::from_secs(15), TcpStream::connect(("127.0.0.1", port)))
             .await
             .map_err(|_| "the browser did not answer".to_string())?
             .map_err(|e| format!("could not reach the browser: {e}"))?;
@@ -47,7 +47,7 @@ impl Cdp {
         let mut head = Vec::new();
         let mut b = [0u8; 1];
         while !head.ends_with(b"\r\n\r\n") {
-            let n = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut b)).await.map_err(|_| "the browser did not answer".to_string())?.map_err(|e| e.to_string())?;
+            let n = tokio::time::timeout(Duration::from_secs(15), stream.read(&mut b)).await.map_err(|_| "the browser did not answer".to_string())?.map_err(|e| e.to_string())?;
             if n == 0 || head.len() > 8192 {
                 return Err("the browser closed the connection".into());
             }

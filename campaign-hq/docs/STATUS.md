@@ -1,6 +1,6 @@
 # Campaign HQ: where it stands
 
-Checked on Monday 21 December 2026, on the branch `claude/exciting-goldberg-qihxrm`. Everything below was run in a
+Checked on Tuesday 22 December 2026, on the branch `claude/exciting-goldberg-qihxrm`. Everything below was run in a
 cloud build session with the made-up sample campaign "Jane Doe for State Senate". No real ActBlue, Meta, Google or
 Anthropic account was available there, so every outside service was tested against a stand-in that answers the way
 the research says the real one does.
@@ -12,8 +12,8 @@ Screenshots of the finished screens are in `docs/design/final/` (1440 px and 390
 All of Campaign HQ is built and runs as one program: Home, Fundraising (the ActBlue mirror), Finance, the Inbox,
 Automations (visual flows, growth tools, broadcasts, sequences, people, insights, approved answers for Claude),
 Schedule (with Google Calendar), Team (chat, tasks, approvals, activity) and Settings. Every page opens without errors
-for every role, the money and message stories join up end to end on the sample campaign, and there are 333 Rust tests,
-15 browser scripts and a crawl of every page for every role, all passing on the last run. What is left is mostly
+for every role, the money and message stories join up end to end on the sample campaign, and there are 437 Rust tests,
+22 browser scripts and a crawl of every page for every role, all passing on the last full run. What is left is mostly
 connecting the founders' real accounts and checking the parts that only a real account can prove.
 
 ## What you can do today
@@ -121,8 +121,8 @@ For campaigns that can't pay for VAN. Colorado sells its statewide voter list (E
 
 | Part | How |
 | --- | --- |
-| Rust | `cargo build --workspace --release` and `cargo test --workspace`: 333 tests pass, 0 fail (5 doc examples are marked not to run). Each module has unit tests and API tests through `hq_devkit::test`, including who may call what. |
-| Every page, every role | `tests/e2e/all.mjs`, the crawl: all 44 signed-in routes as the owner, staff, the candidate and a viewer, at 1440 and 390 px (352 page loads) on the release server with sample data. Fails on console errors, failed requests, any error reply from `/api`, sideways scrolling, blank pages and a page shown to someone who should not see it (or hidden from someone who should). |
+| Rust | `cargo build --workspace --release` and `cargo test --workspace`: 437 tests pass, 0 fail (5 doc examples are marked not to run). Each module has unit tests and API tests through `hq_devkit::test`, including who may call what. |
+| Every page, every role | `tests/e2e/all.mjs`, the crawl: all 59 signed-in routes as the owner, staff, the candidate and a viewer, at 1440 and 390 px (472 page loads) on the release server with sample data. Fails on console errors, failed requests, any error reply from `/api`, sideways scrolling, blank pages and a page shown to someone who should not see it (or hidden from someone who should). |
 | The sample campaign | `demo.mjs`: every page at both widths, no empty states with sample data. |
 | The joined-up story | `story.mjs` on the real server: signs in with a printed one-time link, a sample supporter comments VOLUNTEER in the phone simulator, the flow replies publicly and by DM through the real sender, the conversation opens in the Inbox with the email saved. |
 | Each module | Its own script against its own dev server and stand-ins: `team`, `actblue` (CSV upload with ActBlue's real header, Sync now, webhook arriving live), `fundraising`, `finance`, `channels`, `inbox`, `flows`, `flow-builder`, `broadcasts` (approval then send), `schedule` (drags, Google through the stand-in), `ai` (Claude stand-in), `home`. Each opens its pages at 1440, 834 and 390 px, clicks the main actions, checks live updates between two browsers and checks what a viewer may not see. |
@@ -206,37 +206,75 @@ These need the founders' own accounts; nothing in the build session could reach 
 
 ## Last full run
 
-Monday 21 December 2026, on the release build, after every fix above.
+Tuesday 22 December 2026, on the release build, after the final integration pass below. One full run,
+all green.
 
 - `cargo build --workspace --release --bins --examples`: built with no errors.
-- `cargo test --workspace`: 333 passed, 0 failed, 5 ignored (doc examples marked not to run).
-- `node tests/e2e/all.mjs`: 16 of 16 parts passed.
+- `cargo test --workspace --no-fail-fast`: 437 passed, 0 failed, 5 ignored (doc examples marked not to run).
+- `node tests/e2e/all.mjs`: 23 of 23 parts passed (about 32 minutes). A second run was stopped early: its first 7 parts passed, the rest did not run.
 
 | Part | Result |
 | --- | --- |
-| crawl | Passed, 352 page loads, 0 problem(s) |
-| demo | Passed, 125 s |
-| story | Passed, 13 s |
-| team | Passed, 119 s |
-| actblue | Passed, 27 s |
-| fundraising | Passed, 96 s |
-| finance | Passed, 128 s |
-| channels | Passed, 16 s |
-| inbox | Passed, 43 s |
-| flows | Passed, 2 s |
-| flow-builder | Passed, 40 s |
-| broadcasts | Passed, 58 s |
-| schedule | Passed, 82 s |
-| schedule-routines | Passed (added 2026-12-21: routines, a changed day, a dragged to-do, typed repeats and reminders, an automation's dry run) |
-| ai | Passed, 26 s |
-| home | Passed, 26 s |
-| kit | Passed, 52 s |
+| crawl | Passed, 472 page loads, 0 problem(s) |
+| demo | Passed, 161 s |
+| story | Passed, 14 s |
+| notes | Passed, 67 s |
+| team | Passed, 123 s |
+| actblue | Passed, 31 s |
+| fundraising | Passed, 101 s |
+| finance | Passed, 134 s |
+| channels | Passed, 18 s |
+| inbox | Passed, 51 s |
+| flows | Passed, 3 s |
+| flow-builder | Passed, 45 s |
+| broadcasts | Passed, 61 s |
+| schedule | Passed, 85 s |
+| schedule-routines | Passed, 30 s |
+| ai | Passed, 27 s |
+| home | Passed, 27 s |
+| imports | Passed, 45 s |
+| field | Passed, 45 s |
+| mail-brief | Passed, 46 s |
+| compliance | Passed, 28 s |
+| connections | Passed, 27 s |
+| kit | Passed, 56 s |
 
-Earlier runs on the same day found the problems fixed in this check (listed at the end of `docs/INTEGRATION.md`):
-one-time sign-in links refused in a real browser, team chat paging that failed now and then, a sideways scroll on the
-candidate's phone, and test set-up problems in the module scripts (missing Home bell on their dev servers, sample data
-added after the page opened, scripts written before the shared sample data existed). `meta-screencast.mjs` (the
-screen recording for Meta's App Review) was not run; it makes a video, not a check.
+Not part of `all.mjs`, run once by hand: the whole app with `--demo-candidate "Jacque Howard"` as the owner, an admin,
+staff, the candidate and a viewer at 1440 and 390 px (59 routes each, 590 page loads): no console errors, no sideways
+scroll, no error replies from `/api` (no 403 either: pages only ask for what the person may see), no "Jane", "Doe" or
+"State Senate" on any page (the only place "State Senate" shows is Colorado's office list in Settings, Campaign,
+Compliance rules, a list to pick from), viewers shown none of 75 sample donor and voter names and emails, and no one
+but the candidate shown the subjects of the candidate's 21 private emails. `meta-screencast.mjs` was not run (it makes a
+video, not a check).
+
+### Fixed in the final integration pass
+
+- **The sample for a real candidate named an office**: the default ActBlue form became `jacque-howard-for-state-senate`.
+  It is now `jacque-howard-campaign` (`Candidate::rewrite` in `crates/demo/src/util.rs`; clearing removes it too,
+  `crates/demo/src/lib.rs`). Settings, Campaign's hints use the candidate's own name ("Like Jacque Howard Campaign",
+  "Paid for by Friends of Jacque Howard"); the set-up page, Growth tools and the Meta review page use neutral examples;
+  a voter's page says "House district" and "Senate district". New test `crates/server/tests/custom_candidate_sample.rs`:
+  every table after every sample seeder, 29 API answers as the owner and the candidate, and every file under `web/js`,
+  with no Jane, Doe, State Senate or "for-state-senate". The contribution-limits office row: the sample sets Colorado's
+  "Another office" in Compliance and Finance's Limits default to federal, so no office is claimed; the only remaining
+  "State Senate" text is in office pick lists.
+- **Viewers saw donors' names on the Schedule**: a pledge, call-back or inbox follow-up put on the schedule is titled
+  "Call Larry Cunningham about their $350 pledge". For anyone who may not see donors (or the inbox) the title is now
+  "Call a donor about a pledge" (or "Call back a donor", "Follow up with a supporter") in the event list, its warnings,
+  today, the day sheet, request conflicts, Home's today card, Home search and the morning brief
+  (`mask_rows` / `redact_pushed` in `crates/schedule/src/routes.rs`, `masked_title` in `crates/home/src/overview.rs`,
+  `crates/brief/src/facts.rs`). Tested in `custom_candidate_sample.rs`.
+- **Module dev servers missing modules their pages now read**: `fundraising-dev` mounts imports (the Field card and
+  donor timelines), `home-dev` mounts imports, mail, brief and connections, `team-dev` mounts finance and schedule
+  (Settings, Campaign reads the compliance rules). Before, those e2e parts failed on 404s.
+- **The candidate's simple view had 9 places** (the kit allows 7): Field's dashboard and the Day sheet are no longer
+  places of their own there (the brief has the door counts; Schedule's Today has "Today's day sheet").
+- **Sign-in and sync on a busy computer** (`crates/imports/src/signin`): the browser gets up to 60 s to start (was 15),
+  the DevTools connection 15 s (was 5), and "Use this page" waits up to 15 s for a page still loading; the test asks
+  again until the table is there instead of reading once.
+- Two sample tests matched "Jane" inside the made-up first name "Janet"; they now skip it, as the demo test already did.
+- Compliance does not call OpenFEC yet, so there was nothing to wire to the OpenFEC key; it stays as noted under
+  Connections.
 
 ## Your own email and the morning brief (2026-12-22)
 

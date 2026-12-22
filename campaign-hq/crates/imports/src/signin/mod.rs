@@ -148,7 +148,8 @@ async fn launch(state: &AppState, id: &str, headless: bool) -> Result<Running> {
     if let Some(pid) = child.id() {
         let _ = std::fs::write(pid_file(&profile), pid.to_string());
     }
-    for _ in 0..150 {
+    // A busy computer can take a while to start a browser: up to a minute, checking every 100 ms.
+    for _ in 0..600 {
         if let Some((port, path)) = cdp::active_port(&profile) {
             return Ok(Running { child, port, path, profile });
         }
@@ -625,7 +626,15 @@ async fn capture(State(state): State<AppState>, AuthUser(user): AuthUser, Path(i
     let (port, path) = window_of(&id).ok_or_else(|| invalid("The browser window for this source is not open. Press Open first."))?;
     let mut c = Cdp::connect(port, &path).await.map_err(|e| invalid(format!("We could not reach the browser: {e}.")))?;
     let (_, session) = c.page_session().await.map_err(invalid)?;
+    // A page still loading (or drawing its table after loading) gets up to 15 seconds before it is copied.
     let mut cap = read_page(&mut c, &session).await?;
+    for _ in 0..30 {
+        if !cap.tables.is_empty() || cap.ready == "complete" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        cap = read_page(&mut c, &session).await?;
+    }
     let u = url::Url::parse(&cap.url).map_err(|_| invalid("Go to the page with the data first."))?;
     if refused_host(&u) {
         return Err(invalid(REFUSED));

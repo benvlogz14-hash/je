@@ -44,7 +44,11 @@ async fn sample_field_program_invents_nothing_about_the_candidate() {
     ];
     let found: Vec<String> = texts(&t.conn())
         .into_iter()
-        .filter(|(_, _, v)| banned.iter().any(|b| v.contains(b)))
+        // "Janet" is one of the made-up first names, not Jane.
+        .filter(|(_, _, v)| {
+            let v = v.replace("Janet", "").replace("janet", "");
+            banned.iter().any(|b| v.contains(b))
+        })
         .map(|(t, c, v)| format!("{t}.{c}: {}", v.chars().take(120).collect::<String>()))
         .collect();
     assert!(found.is_empty(), "the sample field program says: {found:#?}");

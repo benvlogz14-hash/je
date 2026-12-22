@@ -376,6 +376,22 @@ fn may_see_private(user: &User) -> bool {
     matches!(user.role, Role::Owner | Role::Admin | Role::Candidate)
 }
 
+/// An event put on the schedule from a pledge, a call sheet or a conversation has that person's name in its title.
+/// For someone who may not see donors (or the inbox), the plain words to show instead. `None`: show it as it is.
+/// (Without the schedule module's `ref_type` column nothing was pushed, so nothing is hidden.)
+pub(crate) fn masked_title(conn: &Connection, id: &str, user: &User) -> Option<&'static str> {
+    let kind: Option<String> = conn
+        .query_row("SELECT ref_type FROM sch_events WHERE id = ?1", [id], |r| r.get(0))
+        .ok()
+        .flatten();
+    match kind.as_deref() {
+        Some("pledge") if !user.can(Perm::ViewDonors) => Some("Call a donor about a pledge"),
+        Some("call_item") if !user.can(Perm::ViewDonors) => Some("Call back a donor"),
+        Some("conversation") if !user.can(Perm::ViewInbox) => Some("Follow up with a supporter"),
+        _ => None,
+    }
+}
+
 fn event_json(v: &mut Value, user: &User) {
     if v["private"].as_i64().unwrap_or(0) != 0 && !may_see_private(user) {
         v["title"] = Value::from("Private time");
@@ -401,6 +417,9 @@ fn today_events(conn: &Connection, user: &User, today: &str, now: &str) -> Resul
     )?;
     for it in items.iter_mut() {
         event_json(it, user);
+        if let Some(t) = it["id"].as_str().and_then(|id| masked_title(conn, id, user)) {
+            it["title"] = Value::from(t);
+        }
     }
     let mut next = db::row(
         conn,
@@ -413,6 +432,9 @@ fn today_events(conn: &Connection, user: &User, today: &str, now: &str) -> Resul
     )?;
     if let Some(n) = next.as_mut() {
         event_json(n, user);
+        if let Some(t) = n["id"].as_str().and_then(|id| masked_title(conn, id, user)) {
+            n["title"] = Value::from(t);
+        }
     }
     let pending_requests: i64 = db::one(
         conn,

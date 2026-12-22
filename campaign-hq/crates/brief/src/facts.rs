@@ -64,6 +64,7 @@ pub async fn gather(state: &AppState, user: &User, today: NaiveDate, now: hq_cor
     let first = user.first_name().to_string();
     let money_ok = user.can(Perm::ViewMoney);
     let names_ok = user.can(Perm::ViewDonors);
+    let inbox_ok = user.can(Perm::ViewInbox);
     let private_ok = may_see_private(user);
     let t = today.to_string();
     let tomorrow = (today + CDuration::days(1)).to_string();
@@ -97,16 +98,36 @@ pub async fn gather(state: &AppState, user: &User, today: NaiveDate, now: hq_cor
                     .collect::<rusqlite::Result<Vec<_>>>()?;
                 Ok(v)
             };
+            // Events put on the schedule from a pledge or a conversation name the person: someone who may not see
+            // donors (or the inbox) gets plain words instead.
+            let pushed = c
+                .query_row("SELECT COUNT(*) FROM pragma_table_info('sch_events') WHERE name = 'ref_type'", [], |r| r.get::<_, i64>(0))
+                .unwrap_or(0)
+                > 0;
+            let title = if pushed {
+                format!(
+                    "CASE WHEN ref_type IN ('pledge', 'call_item') AND {d} = 0 THEN 'Call a donor'
+                          WHEN ref_type = 'conversation' AND {i} = 0 THEN 'Follow up with a supporter' ELSE title END",
+                    d = names_ok as i64,
+                    i = inbox_ok as i64
+                )
+            } else {
+                "title".to_string()
+            };
             let today_events = ev(
-                "SELECT title, all_day, start_at, end_at, location, private FROM sch_events
-                 WHERE deleted_at IS NULL AND status IN ('confirmed', 'tentative') AND start_date <= ?1 AND end_date >= ?1
-                 ORDER BY all_day DESC, start_at ASC LIMIT 12",
+                &format!(
+                    "SELECT {title}, all_day, start_at, end_at, location, private FROM sch_events
+                     WHERE deleted_at IS NULL AND status IN ('confirmed', 'tentative') AND start_date <= ?1 AND end_date >= ?1
+                     ORDER BY all_day DESC, start_at ASC LIMIT 12"
+                ),
                 &[&t],
             )?;
             let tomorrow_early: Vec<(String, String, i64)> = ev(
-                "SELECT title, all_day, start_at, end_at, location, private FROM sch_events
-                 WHERE deleted_at IS NULL AND status IN ('confirmed', 'tentative') AND start_date = ?1 AND all_day = 0
-                 ORDER BY start_at ASC LIMIT 6",
+                &format!(
+                    "SELECT {title}, all_day, start_at, end_at, location, private FROM sch_events
+                     WHERE deleted_at IS NULL AND status IN ('confirmed', 'tentative') AND start_date = ?1 AND all_day = 0
+                     ORDER BY start_at ASC LIMIT 6"
+                ),
                 &[&tomorrow],
             )?
             .into_iter()

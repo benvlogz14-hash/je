@@ -75,7 +75,8 @@ pub async fn list(State(state): State<AppState>, AuthUser(user): AuthUser, Query
         let mut out = Vec::new();
         for e in rows.iter().filter(|e| e.status == "requested") {
             let (f, t) = (e.start_at.clone(), e.end_at.clone());
-            let mut near = state.db.call(move |c| model::in_range(c, &f, &t, false)).await?;
+            let u = user.clone();
+            let mut near = state.db.call(move |c| model::in_range(c, &f, &t, false).and_then(|mut v| crate::routes::mask_rows(c, &u, &mut v).map(|_| v))).await?;
             let mut me = e.clone();
             me.status = "tentative".into();
             near.push(me);

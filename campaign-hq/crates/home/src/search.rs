@@ -161,6 +161,10 @@ pub fn run(c: &Connection, user: &User, q: &str) -> Result<Vec<Value>> {
             .query_map(params![pat, LIMIT, private_ok as i64], |r| {
                 let id: String = r.get(0)?;
                 let title: String = r.get(1)?;
+                // A pledge or conversation put on the schedule names the person: not found by that name here.
+                if crate::overview::masked_title(c, &id, user).is_some() {
+                    return Ok(Value::Null);
+                }
                 let date: String = r.get(2)?;
                 let loc: Option<String> = r.get(3)?;
                 let sub = match loc.filter(|l| !l.is_empty()) {
@@ -170,7 +174,10 @@ pub fn run(c: &Connection, user: &User, q: &str) -> Result<Vec<Value>> {
                 Ok(json!({ "title": title, "subtitle": sub, "date": date, "href": format!("/schedule?date={date}&event={id}"),
                            "icon": "calendar-days", "tone": "rose" }))
             })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|v| !v.is_null())
+            .collect::<Vec<_>>();
         push("events", "Events", items);
     }
 

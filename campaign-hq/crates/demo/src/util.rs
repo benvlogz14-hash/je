@@ -274,10 +274,16 @@ impl Candidate {
         s = s
             .replace("Friends of Jane Doe", &self.campaign)
             .replace(crate::CAMPAIGN_NAME, &self.campaign)
+            // The default form and page names say no office either: `jacque-howard-campaign`.
+            .replace("jane-doe-for-state-senate", &format!("{slug}-campaign"))
+            .replace("janedoeforstatesenate", &format!("{compact}campaign"))
+            .replace("janedoeforsenate", &format!("{compact}campaign"))
             .replace("Jane Doe", &self.full)
             .replace("jane-doe", &slug)
             .replace("janedoe", &compact)
-            .replace("State Senate", "office");
+            .replace("State Senate", "office")
+            .replace("state-senate", "campaign")
+            .replace("state senate", "office");
         s = replace_word(&s, "Jane", &self.first);
         replace_word(&s, "jane", &first_lower)
     }
@@ -464,6 +470,9 @@ mod tests {
         let r = c.rewrite("Jane is a former teacher and town council member from Branford running for State Senate in the 12th district.");
         assert!(r.starts_with("Sample answer") && r.contains("Jacque") && !r.contains("12th"), "{r}");
         assert_eq!(c.rewrite("janedoe.sample"), "jacquehoward.sample");
+        // No office in the made-up form names for someone else.
+        assert_eq!(c.rewrite(crate::DEFAULT_FORM), "jacque-howard-campaign");
+        assert_eq!(c.rewrite("https://secure.actblue.com/donate/jane-doe-for-state-senate?refcode=x"), "https://secure.actblue.com/donate/jacque-howard-campaign?refcode=x");
         assert!(!c.rewrite("Jane does not take money from corporate PACs. Most of our gifts come from people giving $100 or less.").contains("PAC"));
     }
 

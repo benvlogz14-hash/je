@@ -19,3 +19,7 @@ tracing.workspace = true
 [dev-dependencies]
 hq-devkit.workspace = true
 hq-finance.workspace = true
+hq-imports.workspace = true
+hq-mail.workspace = true
+hq-brief.workspace = true
+hq-connections.workspace = true

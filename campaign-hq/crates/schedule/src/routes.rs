@@ -60,7 +60,7 @@ pub fn tz(state: &AppState) -> Tz {
 }
 
 /// Views for a list of events, with the context loaded once.
-pub async fn views(state: &AppState, user: &User, events: Vec<EventRow>) -> Result<Vec<Value>> {
+pub async fn views(state: &AppState, user: &User, mut events: Vec<EventRow>) -> Result<Vec<Value>> {
     let s = model::settings(state).await?;
     let tz = tz(state);
     let u = user.clone();
@@ -68,11 +68,54 @@ pub async fn views(state: &AppState, user: &User, events: Vec<EventRow>) -> Resu
         .db
         .call(move |c| {
             let cx = model::ctx(c)?;
+            mask_rows(c, &u, &mut events)?;
             let mut v: Vec<Value> = events.iter().map(|e| model::view(e, &u, &cx, &s, tz)).collect();
             series::decorate(c, &mut v, &events, tz)?;
+            for x in v.iter_mut() {
+                redact_pushed(x, &u);
+            }
             Ok(v)
         })
         .await
+}
+
+/// The plain words shown instead of a pushed event's title to someone who may not see who it is about.
+fn masked_title(kind: Option<&str>, user: &User) -> Option<&'static str> {
+    match kind {
+        Some("pledge") if !user.can(Perm::ViewDonors) => Some("Call a donor about a pledge"),
+        Some("call_item") if !user.can(Perm::ViewDonors) => Some("Call back a donor"),
+        Some("conversation") if !user.can(Perm::ViewInbox) => Some("Follow up with a supporter"),
+        _ => None,
+    }
+}
+
+/// Puts plain words in place of the title (and notes) of events pushed from a pledge, a call sheet or a conversation,
+/// for someone who may not see donors (or the inbox), so warnings, searches and day sheets never name the person.
+pub fn mask_rows(c: &Connection, user: &User, rows: &mut [EventRow]) -> Result<()> {
+    if user.can(Perm::ViewDonors) && user.can(Perm::ViewInbox) {
+        return Ok(());
+    }
+    let mut st = c.prepare_cached("SELECT ref_type FROM sch_events WHERE id = ?1")?;
+    for e in rows.iter_mut() {
+        let kind: Option<String> = st.query_row([&e.id], |r| r.get(0)).optional()?.flatten();
+        if let Some(t) = masked_title(kind.as_deref(), user) {
+            e.title = t.to_string();
+            e.notes = None;
+        }
+    }
+    Ok(())
+}
+
+/// Events put on the schedule from a pledge, a call sheet or a conversation carry that person's name (and a pledge's
+/// amount) in their title. Someone who may not see donors (or the inbox) sees only what kind of event it is.
+pub fn redact_pushed(v: &mut Value, user: &User) {
+    let Some(generic) = masked_title(v["pushed"]["type"].as_str(), user) else { return };
+    v["title"] = json!(generic);
+    v["notes"] = Value::Null;
+    v["briefing"] = json!({});
+    v["pushed"]["route"] = Value::Null;
+    v["pushed"]["id"] = Value::Null;
+    v["pushed"]["label"] = Value::Null;
 }
 
 pub async fn view_one(state: &AppState, user: &User, e: EventRow) -> Result<Value> {
@@ -399,7 +442,8 @@ async fn list_events(State(state): State<AppState>, AuthUser(user): AuthUser, Qu
     let broadcasts = push::broadcasts(&state, &user, &f, &t).await?;
     let include_req = q.include.as_deref() == Some("requests") && user.can(Perm::EditSchedule);
     let shown = shown_calendars(&state).await?;
-    let all = state.db.call(move |c| model::in_range(c, &f, &t, include_req)).await?;
+    let u = user.clone();
+    let all = state.db.call(move |c| model::in_range(c, &f, &t, include_req).and_then(|mut v| mask_rows(c, &u, &mut v).map(|_| v))).await?;
     let warnings = model::warnings(&all, &user);
     let day_warnings = model::day_warnings(&all);
     let needle = q.q.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
@@ -491,7 +535,8 @@ async fn get_event(State(state): State<AppState>, AuthUser(user): AuthUser, Path
     let start = e.start_at.clone();
     let day_from = time::parse(&start).map(|d| time::fmt(d - CDuration::hours(14))).unwrap_or_default();
     let day_to = time::parse(&e.end_at).map(|d| time::fmt(d + CDuration::hours(14))).unwrap_or_default();
-    let near = state.db.call(move |c| model::in_range(c, &day_from, &day_to, false)).await?;
+    let u = user.clone();
+    let near = state.db.call(move |c| model::in_range(c, &day_from, &day_to, false).and_then(|mut v| mask_rows(c, &u, &mut v).map(|_| v))).await?;
     let warnings: Vec<_> = model::warnings(&near, &user).into_iter().filter(|w| w.event_id == id).collect();
     let mut v = view_one(&state, &user, e).await?;
     if let Some(o) = v.as_object_mut() {
@@ -771,7 +816,8 @@ async fn today(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resul
     let d = time::parse_date(&date)?;
     let (f, t) = time::day_bounds_utc(d, tz);
     let (f, t) = (time::fmt(f), time::fmt(t));
-    let events = state.db.call(move |c| model::in_range(c, &f, &t, false)).await?;
+    let u = user.clone();
+    let events = state.db.call(move |c| model::in_range(c, &f, &t, false).and_then(|mut v| mask_rows(c, &u, &mut v).map(|_| v))).await?;
     let events: Vec<EventRow> = events.into_iter().filter(|e| e.status != "cancelled").collect();
     let now = time::now();
     let next = events.iter().filter(|e| !e.all_day && e.end_at > now).min_by(|a, b| a.start_at.cmp(&b.start_at)).cloned();
@@ -968,7 +1014,8 @@ async fn daysheet(State(state): State<AppState>, AuthUser(user): AuthUser, Query
     let d = time::parse_date(&date)?;
     let (f, t) = time::day_bounds_utc(d, tz);
     let (f, t) = (time::fmt(f), time::fmt(t));
-    let events = state.db.call(move |c| model::in_range(c, &f, &t, false)).await?;
+    let u = user.clone();
+    let events = state.db.call(move |c| model::in_range(c, &f, &t, false).and_then(|mut v| mask_rows(c, &u, &mut v).map(|_| v))).await?;
     let events: Vec<EventRow> = events.into_iter().filter(|e| e.status != "cancelled").collect();
     let warnings = model::warnings(&events, &user);
     let day_warnings = model::day_warnings(&events);

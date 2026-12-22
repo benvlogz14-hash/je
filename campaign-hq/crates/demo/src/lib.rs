@@ -324,6 +324,8 @@ async fn clear_rows(state: &AppState) -> Result<()> {
     let mut forms: Vec<String> = DEMO_FORMS.iter().map(|f| f.to_string()).collect();
     if let Some(slug) = slug.filter(|s| !s.is_empty() && s != "jane-doe") {
         forms.extend(DEMO_FORMS.iter().map(|f| f.replace("jane-doe", &slug)));
+        // The main form says no office for someone else (`Candidate::rewrite`): `<slug>-campaign`.
+        forms.push(format!("{slug}-campaign"));
     }
     state
         .db

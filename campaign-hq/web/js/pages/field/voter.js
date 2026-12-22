@@ -37,7 +37,7 @@ export default function Voter() {
             { label: 'Party', value: PARTY[v.party] || v.party }, { label: 'Age', value: age ? `${age} (born ${v.birth_year})` : null },
             { label: 'Voter ID', value: v.voter_id }, { label: 'Status', value: v.status },
             { label: 'Precinct', value: v.precinct }, { label: 'County', value: v.county },
-            { label: 'State house', value: v.house_district }, { label: 'State senate', value: v.senate_district },
+            { label: 'House district', value: v.house_district }, { label: 'Senate district', value: v.senate_district },
             { label: 'Registered', value: v.reg_date }, { label: 'Phone', value: v.phone },
           ]} />
         <//>

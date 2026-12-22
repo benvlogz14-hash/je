@@ -94,8 +94,17 @@ async fn reads_a_page_and_syncs_it() {
 
     let (s, v) = o.post(&format!("/api/imports/signin/{id}/open"), json!({})).await;
     assert_eq!(s, 200, "{v}");
-    let (s, cap) = o.post(&format!("/api/imports/signin/{id}/capture"), json!({})).await;
-    assert_eq!(s, 200, "{cap}");
+    // The page may still be loading on a busy computer: ask again until its table is there (up to 30 s).
+    let mut cap = Value::Null;
+    for _ in 0..30 {
+        let (s, c) = o.post(&format!("/api/imports/signin/{id}/capture"), json!({})).await;
+        assert_eq!(s, 200, "{c}");
+        cap = c;
+        if cap["tables"].as_array().is_some_and(|t| !t.is_empty()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
     assert_eq!(cap["tables"].as_array().unwrap().len(), 1, "{cap}");
     assert_eq!(cap["tables"][0]["headers"][0], "Phone");
     assert_eq!(cap["tables"][0]["rows"], 2);

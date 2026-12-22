@@ -32,7 +32,8 @@ fn main() {
             Ok(())
         })
     });
-    hq_devkit::serve(vec![module]);
+    // Finance (and the Schedule it writes to) too: Settings, Campaign reads and saves the compliance rules there.
+    hq_devkit::serve(vec![module, hq_finance::module(), hq_schedule::module()]);
 }
 
 fn ago(minutes: i64) -> String {

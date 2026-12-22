@@ -23,5 +23,6 @@ flate2 = "1"
 hq-devkit.workspace = true
 hq-demo.workspace = true
 hq-home.workspace = true
+hq-imports.workspace = true
 tracing-subscriber.workspace = true
 ulid.workspace = true

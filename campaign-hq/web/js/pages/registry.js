@@ -40,7 +40,8 @@ export const AREAS = [
     // Field: the voter file, target lists, walk lists and door knocking on phones. Viewers see the dashboard's totals.
     id: 'field', label: 'Field', short: 'Field', href: '/field', tone: 'sand', icon: 'door-open',
     tabs: [
-      tab('dashboard', 'Dashboard', '/field', P('field', 'dashboard'), null, { simple: true }),
+      // Not in the candidate's simple view (seven places at most): the morning brief carries the door counts.
+      tab('dashboard', 'Dashboard', '/field', P('field', 'dashboard'), null),
       tab('mine', 'My lists', '/field/mine', P('field', 'mine'), 'use_team', {
         details: [{ path: '/field/canvass/:id', file: P('field', 'canvass'), full: true }],
       }),
@@ -100,7 +101,8 @@ export const AREAS = [
       tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
       tab('routines', 'Routines', '/schedule/routines', P('schedule', 'routines'), null),
       tab('automations', 'Automations', '/schedule/automations', P('schedule', 'automations'), 'edit_schedule'),
-      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null, { simple: true }),
+      // Not a place of its own in the simple view (seven at most): Schedule's Today has "Today's day sheet".
+      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null),
     ],
   },
   {

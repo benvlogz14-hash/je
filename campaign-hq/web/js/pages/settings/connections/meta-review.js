@@ -75,7 +75,7 @@ function LegalForm({ canEdit }) {
     <p class="chn-small">The pages use the committee name from Settings, Campaign (${d.committee}) and these two details.</p>
     <div class="mar-legal">
       <${Field} label="Contact email" hint="Where people can write to ask about or delete their data.">
-        <${Input} type="email" value=${email} onInput=${setEmail} placeholder="info@janedoeforsenate.org" />
+        <${Input} type="email" value=${email} onInput=${setEmail} placeholder="info@yourcampaign.org" />
       <//>
       <${Field} label="Mailing address" hint="The committee's postal address, as on your filings.">
         <${Textarea} value=${address} onInput=${setAddress} rows=${3} maxLength=${300} />
