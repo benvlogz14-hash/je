@@ -434,7 +434,76 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         )?;
     }
     let _ = savings;
+    compliance_samples(tx, cx, &mut rng, &cats, &operating)?;
     Ok(())
+}
+
+/// Made-up gifts that each trip one compliance check (Finance, Compliance): two checks from one person that go over
+/// the limit, a gift of $100 or more with no occupation or employer, an LLC, a company, and cash over the $100 cap.
+fn compliance_samples(tx: &Transaction, cx: &Ctx, rng: &mut Rng, cats: &Cats, account: &str) -> Result<()> {
+    // The donor-detail columns come with the finance module's own migration; without it there is no Compliance page.
+    let has: i64 = tx.query_row("SELECT COUNT(*) FROM pragma_table_info('fin_transactions') WHERE name = 'contributor_addr'", [], |r| r.get(0))?;
+    if has == 0 {
+        return Ok(());
+    }
+    let cat = cats.id("Checks and cash gifts");
+    #[allow(clippy::type_complexity)]
+    let rows: &[(i64, i64, &str, &str, &str, &str, &str, &str, &str)] = &[
+        // (days ago, cents, payee, method, type, employer, occupation, memo, street)
+        (30, 150_000, "Morgan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "House party", "418 Larch St"),
+        (12, 125_000, "Morgan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "Second gift", "418 Larch St"),
+        (20, 15_000, "Riley Brooks", "check", "individual", "", "", "Mailed in", "77 Aspen Ct"),
+        (16, 20_000, "Summit Ridge Partners LLC", "check", "other", "", "", "Business check", "1200 Market St"),
+        (9, 10_000, "Bright Path Consulting Inc.", "check", "other", "", "", "Company check", "55 Canyon Blvd"),
+        (6, 14_000, "Casey Lindqvist", "cash", "individual", "City Library", "Librarian", "Cash at the meet and greet", "9 Spruce Way"),
+    ];
+    for (ago, cents, payee, method, ctype, employer, occupation, memo, street) in rows {
+        let date = cx.today - days(*ago);
+        let at = at_local(date, 12, 0, cx.tz);
+        let id = sid(rng, "txn", at);
+        let opt = |v: &str| if v.is_empty() { None } else { Some(v.to_string()) };
+        ins(
+            tx,
+            "fin_transactions",
+            &[
+                ("id", &id),
+                ("date", &ds(date)),
+                ("direction", &"in"),
+                ("amount_cents", cents),
+                ("category_id", &cat),
+                ("account_id", &account),
+                ("payee", payee),
+                ("memo", memo),
+                ("method", method),
+                ("contributor_type", ctype),
+                ("contributor_addr", street),
+                ("contributor_city", &"Denver"),
+                ("contributor_state", &"CO"),
+                ("contributor_zip", &"80202"),
+                ("contributor_employer", &opt(employer)),
+                ("contributor_occupation", &opt(occupation)),
+                ("in_kind", &false),
+                ("source", &"demo"),
+                ("reconciled", &false),
+                ("created_at", &ts(at)),
+                ("updated_at", &ts(at)),
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// The compliance rules the sample uses, unless someone has picked their own: Colorado, with the office left open
+/// ("Another office") and the person limit typed in, so the sample never claims an office for the candidate.
+pub(crate) async fn compliance_settings(state: &AppState) -> Result<()> {
+    let ours: bool = state.settings.get("demo.compliance_set").await?.unwrap_or(false);
+    let current: Option<Value> = state.settings.get("compliance.settings").await?;
+    if current.is_some() && !ours {
+        return Ok(());
+    }
+    let v = json!({ "rule_set": "colorado", "office": "other", "custom": { "limit_cents": 250_000, "per": "election" } });
+    state.settings.set("compliance.settings", &v, None).await?;
+    state.settings.set("demo.compliance_set", &true, None).await
 }
 
 struct T {

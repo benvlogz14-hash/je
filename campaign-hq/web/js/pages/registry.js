@@ -61,6 +61,7 @@ export const AREAS = [
       tab('budget', 'Budget', '/finance/budget', P('finance', 'budget'), 'view_money'),
       tab('reports', 'Reports', '/finance/reports', P('finance', 'reports'), 'view_money'),
       tab('limits', 'Limits and rules', '/finance/limits', P('finance', 'limits'), 'view_money'),
+      tab('compliance', 'Compliance', '/finance/compliance', P('finance', 'compliance'), 'view_money'),
       tab('forecast', 'Forecast', '/finance/forecast', P('finance', 'forecast'), 'view_money'),
     ],
   },

@@ -70,6 +70,12 @@ All under `/api/finance`. "View" = view money, "Edit" = edit finance, "Export" =
 | `GET /reports/disbursements`, `GET /reports/disbursements/export` | View (Export) | payments; refunds to people show no name unless Donors |
 | `GET PUT /limits`, `POST /limits/preset` | View / Edit | giving limits |
 | `GET /alerts`, `POST /alerts/done` | View / Edit | timers to act on; donor names only with Donors |
+| `GET /compliance` | View | the Compliance page: rules, checks, deadlines, the Paid for by line (full for Edit; candidate: no names; viewers: counts) |
+| `GET PUT /compliance/settings`, `POST /compliance/contractors` | View / Edit | the rule set (Federal, Colorado office, other state's own figures) and the federal contractor list |
+| `POST /compliance/handled` | Edit | mark an item handled with a note (or open it again) |
+| `GET /compliance/letter`, `GET /compliance/letter.txt` | Edit + Donors | draft letters: best efforts, over the limit, refund, LLC |
+| `GET /compliance/report`, `GET /compliance/report.fec`, `GET /compliance/report.csv?kind=` | Edit (+ Export and Donors for files) | report preview, the draft .fec (federal), TRACER-style CSVs (Colorado) |
+| `POST /compliance/disclaimer/check`, `POST /compliance/schedule` | View / Edit | warn on a missing Paid for by line; put deadlines on the schedule |
 
 Privacy and safety: viewers never get a donor's name, address, employer, occupation, email or phone (the ledger
 shows "A donor", alerts carry no `who`, refunds are hidden). Every query uses placeholders. CSV cells that start
@@ -77,7 +83,7 @@ with `=`, `+`, `-`, `@` are quoted so spreadsheets don't run them. Events carry 
 `finance.category.changed`, `finance.account.changed`, `finance.vendor.changed`, `finance.budget.changed`,
 `finance.settings.changed`, ...). Every change is in the audit log. Nothing is sent outside the app.
 
-**Jobs:** `finance.recurring` (hourly: posts repeating bills that are due; safe to run twice) and
+**Jobs:** `finance.compliance` (hourly: a bell notice for each new high-risk compliance item, deadlines onto Schedule, an owner to-do 3 days before), `finance.recurring` (hourly: posts repeating bills that are due; safe to run twice) and
 `finance.reminders` (hourly: bell notices before report due dates and legal timers; each sent once).
 
 **Settings:** `finance.settings`, `finance.limits`, `finance.profile.state`, `finance.alerts_done`,

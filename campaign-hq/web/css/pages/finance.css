@@ -186,3 +186,27 @@
   .fin-page .hq-banner__text { flex: 1 1 calc(100% - 40px); }
   .fin-page .hq-banner__action { margin-left: 32px; }
 }
+
+/* Compliance (/finance/compliance) */
+.comp-note { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--ink-2); font-size: var(--fs-footnote); line-height: var(--lh-footnote); }
+.comp-note .hq-icon { flex: none; }
+.comp-m0 { margin: 0; }
+.comp-gap { margin-top: var(--s-3); }
+.comp-pad { padding: 0 var(--s-5) var(--s-4); }
+.comp-nowrap { white-space: nowrap; }
+.comp-h { margin: var(--s-4) 0 var(--s-2); font-size: var(--fs-headline); line-height: var(--lh-headline); font-weight: 650; }
+.comp-report { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-5); min-width: 0; }
+.comp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--s-5); min-width: 0; }
+.comp-cols > div { min-width: 0; }
+.comp-ok { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--good-ink); font-size: var(--fs-subhead); margin-top: var(--s-2); }
+.comp-downloads { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-3); align-items: center; }
+.comp-letter { margin: 0; padding: var(--s-4); border-radius: var(--r-md); background: var(--surface-2); color: var(--ink);
+  font: inherit; font-size: var(--fs-subhead); line-height: var(--lh-subhead); white-space: pre-wrap; overflow-wrap: anywhere; }
+.comp-line { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
+.comp-line > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.comp-line .hq-copy { flex: none; }
+.comp-warns { color: var(--warn-ink); }
+.comp-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+.comp-sources li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.comp-sources a { overflow-wrap: anywhere; }
+@media (max-width: 639px) { .comp-line { flex-direction: column; } }

@@ -334,7 +334,7 @@ fn individual_gifts(c: &Connection, cycle: NaiveDate, t: NaiveDate, net_fees: bo
 }
 
 /// The amounts every report line is built from, for days `f` to `t`.
-fn buckets(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: NaiveDate) -> Result<HashMap<&'static str, i64>> {
+pub(crate) fn buckets(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: NaiveDate) -> Result<HashMap<&'static str, i64>> {
     let mut b: HashMap<&'static str, i64> = HashMap::new();
     let net_fees = !s.fees_as_spending;
     // Individuals, split by whether their cycle total passes the listing line by the end of the period.

@@ -301,3 +301,39 @@ of `seed_demo` (after the sample people, so lists can be given to them; after th
   viewers get dashboard totals with names left out; the CSV needs `export_data`. Share links store only a hash of the
   token (`fld_shares`), expire in 1 to 30 days and can be turned off.
 - Guesses to check: the Colorado EX-003 / EX-002 column names (`CO_VOTER_HEADERS`, `CO_HISTORY_HEADERS`).
+
+## Finance, Compliance (2026-12-22)
+
+Inside `hq-finance` (`crates/finance/src/compliance/`), mounted at `/api/finance/compliance`; page
+`web/js/pages/finance/compliance.js`, tab **Compliance** under Finance; a small **Compliance rules** card on Settings,
+Campaign. Campaign HQ checks, warns, drafts and prepares; the treasurer files. It holds no filing passwords and files
+nothing.
+
+- `rulesets.rs`: the rule sets as data, every figure with its source link and a checked / "Check this" flag:
+  Federal (FEC, office House or Senate), Colorado (office sets the cycle: statewide, State Senate, State House, Board
+  of Education or Regent, DA, other) and Other state (the campaign's own figures). Saved as `compliance.settings`;
+  saving also sets `finance.settings.cycle_start` to that office's cycle start. Colorado figures are in
+  `docs/research/compliance-colorado.md` (verification table at the top).
+- `checks.rs`: over the limit (per donor per election, primary and general apart, or per cycle), missing occupation and
+  employer (federal: over $200 for the cycle; Colorado: $100 or more in one gift), possible prohibited sources (company
+  words, foreign address, the uploaded federal contractor list `compliance.contractors`, cash over the cap, anonymous
+  over the cap), LLCs (Colorado member attribution), 48-hour (federal, the 19th through the 3rd day before) and 24-hour
+  (Colorado, 30 days before through election day) notices including loans and in-kind gifts, and gifts that look
+  entered twice (ActBlue and the ledger). Reads `ab_contributions` and money in on `fin_transactions`; NGP timeline
+  gifts are not money and are not checked. "Mark handled" is `fin_compliance_marks` (migration
+  `finance_002_compliance`) plus an Activity line `finance.compliance.handled`.
+- `letters.rs`: best-efforts follow-up (the FEC's statement word for word, no new ask), over-the-limit (refund,
+  redesignate, reattribute), refund and LLC letters, all drafts to copy or download; the Paid for by line (with
+  Colorado's "Registered Agent:") and a checker that only warns. `report.rs` + `fec.rs`: the report preview and the
+  draft `.fec` (HDR, F3N, SA, SB, SC, SD, TEXT; 0x1C separators, CRLF) written and checked against the FEC's own
+  schemas vendored in `compliance/fec_schema/` (see its README), and the Colorado CSVs with TRACER's fields (cells
+  starting with = + - @ are neutralised).
+- Job `finance.compliance` (hourly): one bell notice per new high-risk item (to people who can edit finance, never with
+  a name), deadlines in the next 14 days pushed to Schedule with `hq_schedule::push::push` (key
+  `compliance:<key>`, skipped when the schedule tables are missing) and a to-do for the owner three days before.
+- Who sees what: `edit_finance` sees everything (names need `view_donors`); the candidate gets counts, deadlines and
+  rules with no names; viewers get counts and report deadlines only. Downloads need `export_data`. Live topic:
+  `finance.compliance.changed`.
+- The Limits page's 48-hour window was off by a day at the end; it now closes on the 3rd day before the election.
+- Sample campaign (`crates/demo/src/finance.rs`): six made-up ledger gifts that trip the checks, and Colorado rules with
+  the office left as "Another office" and a typed $225 limit, so no office is claimed for the candidate.

@@ -263,6 +263,7 @@ pub async fn seed(state: &AppState) -> Result<SeedReport> {
         })
         .await?;
     state.settings.set("campaign.sample_data", &true, None).await?;
+    finance::compliance_settings(state).await?;
     report.millis = started.elapsed().as_millis();
     state.bus.publish("demo.seeded", json!({ "label": "Sample data added" }));
     hq_core::tracing::info!(millis = report.millis as u64, "sample data added");

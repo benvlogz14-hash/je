@@ -29,7 +29,7 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   and promises. Bring in ActBlue history by CSV upload, by ActBlue's CSV API, and live by webhook.
 - **Finance:** money in the bank, money in and out (add, edit, delete with undo, bring in a bank CSV with duplicates
   caught), the budget by category, burn and runway to election day, reports with a tie-out to FEC Form 3 lines, giving
-  limits and legal deadlines, debts, and a forecast with sliders.
+  limits and legal deadlines, debts, a forecast with sliders, and Compliance (checks, letters, report drafts; below).
 - **Inbox:** one team inbox for Instagram and Facebook, filters, assign, close, notes that mention a teammate, saved
   replies with `/`, the 24 hour window shown on every conversation, pause and resume automation for a person, tags
   and details beside the chat, CSV import and export, segments.
@@ -265,3 +265,22 @@ screen recording for Meta's App Review) was not run; it makes a video, not a che
   brief written by the template. Nothing in them is about the real candidate (`crates/server/tests/mail_brief_sample.rs`).
 - Not tested here: a real Gmail / Outlook / iCloud / Yahoo mailbox and Google's real sign-in (tested against a local
   IMAP stand-in and a Gmail stand-in), and a real Claude reply (a stand-in AI).
+
+## Finance, Compliance (2026-12-22)
+
+Finance has a **Compliance** tab: pick Federal (FEC), a Colorado state office, or another state's own figures (on the
+tab or in Settings, Campaign), and every gift is checked: over the limit (with the deadline and the ways to fix it),
+missing occupation and employer, gifts that may be from a company, a foreign address, a federal contractor, cash or
+anonymous gifts over the cap, LLC gifts (Colorado's member rule) and gifts that need a 48-hour or 24-hour notice. Each
+item says why and by when, links the rule's source and can be marked handled with a note (kept in Activity). Letters
+(best efforts, over the limit, refund, LLC statement) are drafted to copy or download, never sent. A compliance
+calendar shows reports due, notice windows and fix deadlines and puts them on the schedule. The report preview totals
+a period (itemized and not, spending by category, loans, cash on hand that adds up) with the itemized lists; federal
+campaigns download a draft .fec checked against the FEC's own format rules for FECFile, Colorado campaigns two
+spreadsheets with TRACER's fields. The Paid for by helper builds the line (with Colorado's registered agent) and warns
+when a draft is missing it. "Not legal advice. Your treasurer files and is responsible." is on every view.
+
+Still to do: the Colorado TRACER import layout (the page has the card to ask cpfhelp@coloradosos.gov for it); figures
+marked "Check this" (the 2027 to 2028 federal limits, Colorado's figures after 2027 and the State Senate party limit,
+where the SOS's two documents disagree); amendments and the other FEC forms; an LLC's members can't be entered yet, so
+an LLC gift is flagged but not split among them.

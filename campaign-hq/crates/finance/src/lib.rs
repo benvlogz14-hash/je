@@ -9,6 +9,7 @@ use hq_core::prelude::*;
 
 pub mod calc;
 pub mod common;
+pub mod compliance;
 mod ledger;
 mod plan;
 mod reports;
@@ -17,7 +18,8 @@ mod seed;
 mod summary;
 
 /// Columns and one table the kernel migration does not have.
-const MIGRATIONS: &[(&str, &str)] = &[(
+const MIGRATIONS: &[(&str, &str)] = &[
+  (
     "finance_001_extras",
     "ALTER TABLE fin_categories ADD COLUMN report_line TEXT;
      ALTER TABLE fin_categories ADD COLUMN fec_code TEXT;
@@ -51,7 +53,9 @@ const MIGRATIONS: &[(&str, &str)] = &[(
        created_at TEXT NOT NULL,
        committed_at TEXT
      );",
-)];
+  ),
+  compliance::MIGRATION,
+];
 
 /// The module, as the server and the dev kit mount it.
 pub fn module() -> ModuleDef {
@@ -70,6 +74,7 @@ pub fn routes() -> Router<AppState> {
         .merge(plan::routes())
         .merge(reports::routes())
         .merge(rules::routes())
+        .merge(compliance::routes())
 }
 
 async fn ping(AuthUser(user): AuthUser) -> Result<Json<Value>> {
@@ -90,4 +95,7 @@ fn jobs(r: &mut JobRegistry) {
         Ok(())
     });
     r.every("finance.reminders", Duration::from_secs(60 * 60));
+    // Compliance: the bell for new high-risk issues and deadlines onto the schedule. Each is sent once.
+    r.on("finance.compliance", |state: AppState, _job: Job| async move { compliance::tick(&state).await });
+    r.every("finance.compliance", Duration::from_secs(60 * 60));
 }

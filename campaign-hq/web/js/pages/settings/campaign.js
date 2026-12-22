@@ -113,6 +113,7 @@ export default function CampaignSettings() {
             <${Input} value=${form.paid_for_by} onInput=${set('paid_for_by')} maxLength="200" /><//>
         </div>
       <//>
+      <${ComplianceRules} />
       <${Card} title="Automated messages" icon="bot" subtitle="The first automated message anyone gets on Instagram or Facebook starts with this line.">
         <div class="set-disclosure">
           <${Toggle} checked=${form.disclosure_enabled} onChange=${set('disclosure_enabled')} label="Tell people when replies are automated"
@@ -132,6 +133,36 @@ export default function CampaignSettings() {
         <${Button} variant="ghost" onClick=${() => setForm(base)}>Undo<//>
         <${Button} variant="primary" loading=${busy} onClick=${save}>Save<//>
       </div>`}
+    </div>
+  <//>`;
+}
+
+/** The compliance rule set (Finance, Compliance uses it): saved on its own, straight away. */
+function ComplianceRules() {
+  const c = useApi('/api/finance/compliance/settings', { quiet: true });
+  const [busy, setBusy] = useState(false);
+  if (!c.data) return null;
+  const s = c.data.settings;
+  const offices = s.rule_set === 'federal' ? c.data.offices.federal : s.rule_set === 'colorado' ? c.data.offices.colorado : [];
+  const save = async (patch) => {
+    setBusy(true);
+    try {
+      const next = { ...s, ...patch };
+      if (patch.rule_set) {
+        const list = patch.rule_set === 'federal' ? c.data.offices.federal : patch.rule_set === 'colorado' ? c.data.offices.colorado : [];
+        if (list.length && !list.some((o) => o.value === next.office)) next.office = list[0].value;
+      }
+      await api.put('/api/finance/compliance/settings', next);
+      toast('Compliance rules saved.', { tone: 'good' });
+      c.reload();
+    } finally { setBusy(false); }
+  };
+  return html`<${Card} title="Compliance rules" icon="scale" subtitle="Which law Finance, Compliance checks gifts against. Ask your treasurer if you are not sure.">
+    <div class="set-form">
+      <${Field} label="Rules"><${Select} value=${s.rule_set} disabled=${busy} onChange=${(v) => save({ rule_set: v })} placeholder="Pick the rules"
+        options=${[{ value: 'federal', label: 'Federal (FEC)' }, { value: 'colorado', label: 'Colorado state office' }, { value: 'custom', label: 'Other state: enter limits yourself' }]} /><//>
+      ${offices.length > 0 && html`<${Field} label="Office" hint="Sets how long the cycle is"><${Select} value=${s.office} disabled=${busy} onChange=${(v) => save({ office: v })} options=${offices} /><//>`}
+      <p class="set-help is-wide">Limits, deadlines and the rest are on <a href="/finance/compliance">Finance, Compliance</a>. Not legal advice. Your treasurer files and is responsible.</p>
     </div>
   <//>`;
 }

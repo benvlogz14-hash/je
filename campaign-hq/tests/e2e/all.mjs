@@ -82,6 +82,8 @@ const MODULE_SCRIPTS = [
   { script: 'field', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
+  // Finance, Compliance (rule sets, checks, letters, the report drafts) on the full server with the sample campaign.
+  { script: 'compliance', bin: 'campaign-hq', args: ['--dev', '--demo'] },
 ];
 
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];

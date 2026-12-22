@@ -16,6 +16,8 @@ chrono.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
 csv.workspace = true
+hq-schedule.workspace = true
+regex.workspace = true
 
 [dev-dependencies]
 hq-devkit.workspace = true

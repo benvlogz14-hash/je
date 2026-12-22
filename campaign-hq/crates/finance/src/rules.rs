@@ -408,8 +408,10 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
 
     // 4. Large gifts in the last weeks before the election: a 48-hour notice.
     if let Some(e) = now.election {
+        // "Less than 20 days but more than 48 hours before the day of an election" (election day begins at 12:01 a.m.):
+        // from the 19th day before through the 3rd day before. Loans and in-kind gifts count too (Compliance checks them).
         let open = e - Duration::days(s.late_window_days);
-        let close = e - Duration::days(2);
+        let close = e - Duration::days(3);
         for g in &gifts {
             if g.cents < s.late_gift_cents {
                 continue;
