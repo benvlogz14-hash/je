@@ -30,8 +30,9 @@ export const AREAS = [
       tab('recurring', 'Recurring', '/fundraising/recurring', P('fundraising', 'recurring'), 'view_donors'),
       tab('forms', 'Forms and tests', '/fundraising/forms', P('fundraising', 'forms'), 'view_money'),
       tab('map', 'Map', '/fundraising/map', P('fundraising', 'map'), 'view_money'),
+      // Not in the simple view: there, Call time is the button under Home that opens ActBlue, so calls are logged in one place.
       tab('calltime', 'Call time', '/fundraising/calltime', P('fundraising', 'calltime'), 'use_call_time', {
-        simple: true, details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
+        details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
       }),
       tab('data', 'ActBlue data', '/fundraising/data', P('fundraising', 'data'), 'edit_fundraising'),
       tab('field', 'Field and imports', '/fundraising/field', P('imports', 'field'), 'view_money'),
