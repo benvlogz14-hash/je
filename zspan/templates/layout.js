@@ -61,13 +61,14 @@ module.exports = function layout(site, { title, description, path = '/', body, a
   ].join('');
   // Phones: an app-style bar at the thumb. One tap to the news, the updates, video, live TV and search.
   const at = (...starts) => cur(starts.some((p) => (p === '/' ? enPath === '/' : enPath.startsWith(p))));
-  const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  // Thin, round outlines; the page you are on gets the solid version (.f fills in, .k is cut out of it; css/00-base.css).
+  const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const tabbar = `<nav class="tabbar" aria-label="${esc(t('Quick links'))}">
-<a href="${url.home()}"${at('/')}>${icon('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/>')}<span>${t('Home')}</span></a>
-<a href="${url.latest()}"${at('/latest/', '/live-updates/')}>${icon('<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>')}<span>${t('Updates')}</span></a>
-<a href="${url.videos()}"${at('/video/')}>${icon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.2 5 2.8-5 2.8z" fill="currentColor"/>')}<span>${t('Watch|tab')}</span></a>
-<a class="tabbar-live${live.on ? ' is-on' : ''}" href="${url.live()}"${at('/live/')}>${icon('<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8"/>')}<span>${t('Live TV|tab')}</span></a>
-<a href="${href('/search/')}"${at('/search/')}>${icon('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>')}<span>${t('Search')}</span></a>
+<a href="${url.home()}"${at('/')}>${icon('<path class="f" d="M4 10.6c0-.6.3-1.1.7-1.5l6-5.1a2 2 0 0 1 2.6 0l6 5.1c.4.4.7.9.7 1.5V18a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z"/><path class="k" d="M9.7 20.3v-4.6a2.3 2.3 0 0 1 4.6 0v4.6"/>')}<span>${t('Home')}</span></a>
+<a href="${url.latest()}"${at('/latest/', '/live-updates/')}>${icon('<path class="f" d="M13.2 3.4 5.3 13a.8.8 0 0 0 .6 1.3h5l-1 6.1c-.1.7.8 1.1 1.2.6l7.7-9.5a.8.8 0 0 0-.6-1.3h-4.9l1-6.2c.2-.7-.7-1.1-1.1-.6z"/>')}<span>${t('Updates')}</span></a>
+<a href="${url.videos()}"${at('/video/')}>${icon('<circle class="f" cx="12" cy="12" r="8.8"/><path class="k" d="M10.2 9.1v5.8c0 .4.4.6.7.4l4.6-2.9a.5.5 0 0 0 0-.8l-4.6-2.9c-.3-.2-.7 0-.7.4z"/>')}<span>${t('Watch|tab')}</span></a>
+<a class="tabbar-live${live.on ? ' is-on' : ''}" href="${url.live()}"${at('/live/')}>${icon('<circle class="f" cx="12" cy="12" r="1.9"/><path d="M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>')}<span>${t('Live TV|tab')}</span></a>
+<a href="${href('/search/')}"${at('/search/')}>${icon('<circle cx="11" cy="11" r="6.8"/><path d="m20 20-4.1-4.1"/>')}<span>${t('Search')}</span></a>
 </nav>`;
   // Search engines: the same page in both languages (x-default: the English one, where the home page sends everyone else).
   const alternates = `<link rel="alternate" hreflang="en" href="${esc(site.url + enPath)}">
