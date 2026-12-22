@@ -10,6 +10,7 @@ import { loadSession, useSession } from '/js/lib/store.js';
 import { useConnection } from '/js/lib/live.js';
 import { resolve, allowed, visibleAreas } from '/js/pages/registry.js';
 import { installShellHooks } from '/js/pages/home/shell-hooks.js';
+import { CallTakeover } from '/js/pages/schedule/calls.js';
 
 const AppShell = UI.AppShell;
 const Toaster = UI.Toaster;
@@ -158,6 +159,7 @@ function App() {
     body = html`<${Guarded} key=${resolved.file} resolved=${resolved} route=${routeProps} />`;
   }
   return html`<${Shell} areas=${areas} resolved=${resolved} route=${routeProps} session=${session} connection=${connection}>${body}<//>
+    <${CallTakeover} />
     ${Toaster ? html`<${Toaster} />` : null}`;
 }
 

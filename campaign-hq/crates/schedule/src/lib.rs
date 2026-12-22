@@ -9,12 +9,14 @@
 //! - [`repeat`], [`series`]: repeat rules and repeating events (made as ordinary rows; this one, following or all);
 //! - [`routines`]: named repeating blocks with a checklist that becomes that day's to-dos;
 //! - [`push`]: putting to-dos, pledges, call-sheet people and conversations on the schedule (`push::push`);
+//! - [`calls`]: the full-screen call time that opens ActBlue's Call Time, and what the team sees of it;
 //! - [`rules`]: schedule automations ("when this happens, put this on the schedule").
 //!
 //! See `README.md` in this crate.
 
 use hq_core::prelude::*;
 
+pub mod calls;
 pub mod connector;
 pub mod google;
 pub mod ical;
@@ -33,6 +35,7 @@ pub mod standin;
 pub const MIGRATIONS: &[(&str, &str)] = &[
     ("schedule_001_schedule", include_str!("../migrations/001_schedule.sql")),
     ("schedule_002_series", include_str!("../migrations/002_series.sql")),
+    ("schedule_003_calls", include_str!("../migrations/003_calls.sql")),
 ];
 
 /// The module, as the server and the dev kit mount it.
@@ -46,6 +49,7 @@ pub fn module() -> ModuleDef {
                 state.services.add_connector(std::sync::Arc::new(connector::GoogleCalendar));
                 model::seed_types(&state).await?;
                 rules::seed(&state).await?;
+                calls::seed(&state).await?;
                 series::fill_all(&state).await?;
                 Ok(())
             })

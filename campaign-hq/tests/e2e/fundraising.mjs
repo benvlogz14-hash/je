@@ -39,7 +39,7 @@ let browser;
 async function open(role, width, start = '/fundraising') {
   const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
-  page.allowed = [{ path: '/api/team/chat/unread', status: 404 }]; // team chat belongs to Team, which this dev server does not run
+  page.allowed = [{ path: '/api/team/chat/unread', status: 404 }, { path: '/api/schedule/calls/', status: 404 }]; // team chat belongs to Team, which this dev server does not run
   const who = `${role || 'signed out'} ${width}px`;
   page.on('console', (m) => {
     if (m.type() !== 'error') return;

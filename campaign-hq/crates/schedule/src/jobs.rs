@@ -12,7 +12,7 @@ pub fn register(r: &mut JobRegistry) {
     crate::series::register(r);
     crate::routines::register(r);
     crate::rules::register(r);
-    r.on("schedule.reminders", |state: AppState, _job: Job| async move { reminders(&state).await });
+    r.on("schedule.reminders", |state: AppState, _job: Job| async move { reminders(&state).await?; crate::calls::late(&state, time::now_utc()).await.map(|_| ()) });
     r.every("schedule.reminders", Duration::from_secs(60));
     r.on("schedule.ical.sync", |state: AppState, job: Job| async move {
         match job.payload["calendar_id"].as_str() {

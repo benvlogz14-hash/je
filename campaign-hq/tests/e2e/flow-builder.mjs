@@ -34,7 +34,7 @@ async function check(name, fn) {
 
 // Requests that are allowed to fail: the expected refusals this test asks for on purpose, and the inbox field endpoint
 // (owned by the inbox module, may not be mounted in the flows dev server).
-const EXPECTED = [{ path: '/api/home/', status: 404 }, { path: '/api/team/chat/unread', status: 404 }]; // the Home module is not mounted in the flows dev server
+const EXPECTED = [{ path: '/api/home/', status: 404 }, { path: '/api/team/chat/unread', status: 404 }, { path: '/api/schedule/calls/', status: 404 }]; // the Home module is not mounted in the flows dev server
 function watch(page, label) {
   // "Failed to load resource" lines are the browser's echo of an HTTP error; those are judged by the response check below.
   page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) problems.push(`[${label}] console error: ${m.text()}`); });

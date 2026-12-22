@@ -19,6 +19,7 @@ import { installShellHooks } from './shell-hooks.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard } from '../brief/card.js';
+import { MyCalls, TeamCalls } from '../schedule/calls.js';
 import { TeamChat } from '../team/chat-dock.js';
 import { FieldCard } from '../imports/field.js';
 import { ConnectionsHealth } from '../settings/connections-health.js';
@@ -100,6 +101,7 @@ function FullHome({ d, session, reload, board }) {
         <div class="home-grid">
           <div class="home-stack">
             <${TodoCard} board=${board} />
+            ${session.can('use_team') && html`<${TeamCalls} />`}
             <${Today} s=${d.schedule} />
             <${GoalCard} goal=${d.goal} canEdit=${session.can('edit_fundraising')} />
           </div>
@@ -396,6 +398,7 @@ function SimpleHome({ d, reload, board }) {
   const session = useSession();
   const canChat = !phone && session.can('use_team');
   return html`<div class=${canChat ? 'home-desk' : 'home-desk is-solo'}><div class="home-simple">
+    <${MyCalls} />
     <${BriefCard} big />
     <${TodoCard} board=${board} big />
     <${AnnouncementsCard} board=${board} big />

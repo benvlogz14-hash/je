@@ -46,6 +46,15 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   become that day's to-dos, to-dos dragged onto the week, pledges, call-backs and inbox follow-ups put on the
   schedule from their pages, scheduled broadcasts shown read only, and schedule automations ("when a pledge is due,
   block 15 minutes to call") with Try it now.
+- **Call time that opens ActBlue** (`crates/schedule/src/calls.rs`, `web/js/pages/schedule/calls.js`): five minutes
+  before a call time block, the candidate's whole screen becomes "It's time to make your calls" with one big button.
+  It opens ActBlue's own Call Time in a window that fills the screen (a tab on a phone); calls are logged there. Back
+  in Campaign HQ it asks only how many calls were made. "In 10 minutes" and "I can't today" (tells the team why) are
+  there too. The team's Home shows each block: number of calls, calling now, not started, missed or couldn't, and
+  owners and admins get a bell notice after 15 minutes without a start. The gear on that card turns the full screen
+  off, keeps the exact ActBlue address (only actblue.com is accepted) and shows what the candidate sees. Nothing is
+  read from or written to ActBlue by this. Campaign HQ must be open for the screen to come up. Not tried with a real
+  ActBlue account. Checked by `tests/e2e/calls.mjs` and `crates/schedule/tests/calls.rs`.
 - **To-dos and announcements on Home:** your own to-dos (tick in place, due dates in words, late ones marked), and
   for owners, admins and staff a "Send to <candidate>" button for a to-do or an announcement. Big announcements sit at
   the top of Home until "Got it", and the sender sees who has read them. Everything stays inside Campaign HQ.

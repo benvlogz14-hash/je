@@ -1,0 +1,109 @@
+// Call time: the full screen for the candidate, ActBlue in its own window (a stand-in page here), "how many calls",
+// and what the team sees. Run: node tests/e2e/calls.mjs http://localhost:<port> [shots dir]   (a --dev --demo server)
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const BASE = (process.env.HQ_E2E_URL || process.argv[2] || 'http://localhost:4800').replace(/\/$/, ''); const SHOTS = process.argv[3];
+const bad = []; const ok = (c, m) => { console.log(c ? '  ok  ' : '  FAIL', m); if (!c) bad.push(m); };
+const b = await chromium.launch();
+async function as(role, opts = {}) {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'America/Denver', ...opts });
+  await ctx.route(/actblue\.com/, (r) => r.fulfill({ contentType: 'text/html', body: '<title>ActBlue stand-in</title><h1>Call Time</h1>' }));
+  const p = await ctx.newPage(); p.setDefaultTimeout(9000);
+  p.on('pageerror', (e) => bad.push(`${role}: ${e.message}`));
+  await p.goto(`${BASE}/dev/login?as=${role}`); await p.waitForSelector('.home-desk');
+  await p.waitForTimeout(700);
+  const big = p.locator('.home-bigsheet');
+  if (await big.count()) { await p.keyboard.press('Escape'); await big.waitFor({ state: 'detached' }); }
+  return p;
+}
+const shot = (p, n) => (SHOTS ? p.screenshot({ path: `${SHOTS}/calls-${n}.png` }) : null);
+const call = (p, method, path, body) => p.evaluate(async ([m, u, x]) => {
+  const r = await fetch(u, { method: m, headers: { 'content-type': 'application/json', 'x-hq-request': '1' }, body: x && JSON.stringify(x) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+}, [method, path, body]);
+
+const owner = await as('owner');
+await call(owner, 'PATCH', '/api/schedule/calls/settings', { on: true, url: '' });
+const cand = await as('candidate');
+const tz = (await call(owner, 'GET', '/api/schedule/settings')).body.time_zone;
+const at = (min) => {
+  const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(Date.now() + min * 60000)).map((x) => [x.type, x.value]));
+  return { date: `${f.year}-${f.month}-${f.day}`, time: `${f.hour}:${f.minute}` };
+};
+const block = async (from, to) => {
+  const [s, e] = [at(from), at(to)];
+  const r = await call(owner, 'POST', '/api/schedule/events', { title: 'Call time', type_key: 'call_time', date: s.date, start_time: s.time, end_time: e.time });
+  if (r.status !== 201) bad.push(`event: ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+};
+
+ok(await owner.locator('.calls-team').isVisible(), 'the team has a Call time card');
+ok(await cand.locator('.calls-mine').isVisible(), 'the candidate has a Call time card');
+await shot(cand, 'home');
+
+// A block starts: the screen comes up on the candidate's screen alone, without a reload.
+await block(1, 40);
+const screen = cand.locator('.calls-screen');
+await screen.waitFor({ timeout: 8000 });
+ok((await owner.locator('.calls-screen').count()) === 0, 'nobody else gets the full screen');
+await cand.waitForTimeout(400); await shot(cand, 'ask');
+const [pop] = await Promise.all([cand.waitForEvent('popup'), screen.getByRole('button', { name: 'Start my calls' }).click()]);
+await pop.waitForLoadState();
+ok(pop.url().startsWith('https://secure.actblue.com/'), `ActBlue opened (${pop.url()})`);
+ok(await pop.evaluate(() => window.opener === null), 'ActBlue cannot reach back into our page');
+await screen.getByText('How many calls did you make?').waitFor();
+await owner.locator('.calls-team').getByText('Calling now').waitFor({ timeout: 8000 });
+ok(true, 'the team sees Calling now');
+await pop.close();
+await screen.getByRole('button', { name: 'Hide this for now' }).click();
+ok(await cand.locator('.calls-pill').isVisible(), 'hidden, a small reminder stays');
+await cand.locator('.calls-pill button').click();
+await screen.getByRole('button', { name: 'One more' }).click();
+await screen.getByLabel('How many calls').fill('12');
+await cand.waitForTimeout(400); await shot(cand, 'done');
+await screen.getByRole('button', { name: "I'm done" }).click();
+await screen.waitFor({ state: 'detached' });
+await owner.locator('.calls-team').getByText('12 calls', { exact: true }).waitFor({ timeout: 8000 });
+ok(true, 'the team sees 12 calls');
+await owner.locator('.calls-team').scrollIntoViewIfNeeded(); await shot(owner, 'team');
+
+// Later, and can't today.
+await block(2, 50);
+await screen.waitFor({ timeout: 8000 });
+await cand.waitForTimeout(400);
+await cand.keyboard.press('Escape');
+await screen.waitFor({ state: 'detached' });
+ok(true, 'Escape means in 10 minutes');
+await cand.waitForTimeout(500);
+await cand.reload(); await cand.waitForTimeout(1500);
+ok((await screen.count()) === 0, 'still quiet after a reload while waiting 10 minutes');
+
+// Setting it up: only ActBlue addresses, and a look at the screen that saves nothing.
+await owner.getByRole('button', { name: 'Set up call time' }).click();
+await owner.getByLabel(/ActBlue Call Time address/).fill('https://example.com/');
+await owner.getByRole('button', { name: 'Save', exact: true }).click();
+await owner.getByText(/Please paste the address of your ActBlue/).waitFor();
+await shot(owner, 'setup');
+ok(true, 'another address is refused in plain words');
+await owner.getByLabel(/ActBlue Call Time address/).fill('https://secure.actblue.com/sample/call-time');
+await owner.getByRole('button', { name: 'Save', exact: true }).click();
+await owner.locator('.hq-sheet').waitFor({ state: 'detached' });
+await owner.getByRole('button', { name: 'Set up call time' }).click();
+await owner.getByRole('button', { name: 'See the screen' }).click();
+await owner.locator('.calls-screen__sample').waitFor();
+ok((await owner.getByText('[object').count()) === 0, 'the Saved message reads as words');
+await owner.waitForTimeout(600); await shot(owner, 'sample');
+await owner.locator('.calls-screen__sample button').click();
+ok((await owner.locator('.calls-screen').count()) === 0, 'the look at the screen closes');
+
+// On a phone.
+const ph = await as('candidate', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+await ph.locator('.calls-mine').scrollIntoViewIfNeeded();
+const [tab] = await Promise.all([ph.waitForEvent('popup'), ph.locator('.calls-mine').getByRole('button', { name: 'Start my calls' }).click()]);
+ok(tab.url().includes('/sample/call-time'), 'the saved address is the one that opens');
+await tab.close(); await ph.locator('.calls-screen').waitFor(); await ph.waitForTimeout(500); await shot(ph, 'phone');
+ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the phone');
+await ph.locator('.calls-screen').getByRole('button', { name: 'Hide this for now' }).click(); await shot(ph, 'phone-pill');
+await b.close();
+console.log(bad.length ? `PROBLEMS\n${bad.join('\n')}` : 'all clean');
+process.exit(bad.length ? 1 : 0);

@@ -386,6 +386,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     list.sort_by_key(|x| (x.day, x.start));
     let mut call_blocks: Vec<(String, NaiveDate)> = Vec::new();
     let mut gext = 0u32;
+    let has_calls = has_table(tx, "sch_call_sessions")?;
+    let mut made = [16i64, 11, 19].into_iter().cycle();
     for x in list.iter_mut() {
         let start = if x.all_day { at_local(x.day, 0, 0, cx.tz) } else { at_local(x.day, x.start.0, x.start.1, cx.tz) };
         let end = if x.all_day { at_local(x.day + days(1), 0, 0, cx.tz) } else { start + mins(x.minutes) };
@@ -470,6 +472,13 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             row.push(("busy", &busy));
         }
         ins(tx, "sch_events", &row)?;
+        // How this week's call time went: what the team's Home shows.
+        if has_calls && x.kind == "call_time" && past && status == "confirmed" && cx.now - start < days(8) {
+            tx.execute(
+                "INSERT INTO sch_call_sessions (id, event_id, user_id, started_at, finished_at, calls, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?4)",
+                params![id.replacen("evt", "cts", 1), id, cx.people.candidate.id, ts(start + mins(4)), end_s, made.next()],
+            )?;
+        }
         if x.kind == "call_time" && !past && status == "confirmed" {
             call_blocks.push((id.clone(), x.day));
         }

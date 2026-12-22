@@ -13,7 +13,7 @@ const TABLES: &[&str] = &[
     "msg_comments", "msg_segments", "msg_canned", "msg_webhook_events",
     "flow_flows", "flow_triggers", "flow_runs", "flow_events", "bc_broadcasts", "bc_recipients",
     "seq_sequences", "seq_subscriptions", "gr_tools",
-    "sch_calendars", "sch_events",
+    "sch_calendars", "sch_events", "sch_call_sessions",
     "chat_messages", "chat_reads", "tasks", "approvals", "activity", "notifications", "notification_reads",
     "ai_usage", "kb_articles", "kb_gaps", "links", "link_clicks", "attributions",
 ];

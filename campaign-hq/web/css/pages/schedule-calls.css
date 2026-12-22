@@ -1,0 +1,24 @@
+/* Call time: the full screen, the pill while calling, and the two cards. */
+.calls-screen { position: fixed; inset: 0; z-index: 110; overflow: auto; display: grid; place-items: center; padding: 72px 20px 32px; background: var(--bg); color: var(--ink); animation: calls-in var(--dur-2) var(--ease-out); }
+@keyframes calls-in { from { opacity: 0; } }
+.calls-screen__in { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); width: min(100%, 620px); text-align: center; }
+.calls-screen__icon { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--accent); color: var(--ink-on-accent); }
+.calls-screen h1 { margin: 0; font-size: clamp(2rem, 1.4rem + 2.4vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+.calls-screen p { margin: 0; font-size: 1.25rem; line-height: 1.4; color: var(--ink-2); text-wrap: balance; }
+.calls-screen p.calls-screen__hint { font-size: var(--fs-callout); }
+.calls-screen__hint a { color: var(--ink); font-weight: 600; text-decoration: underline; }
+.calls-screen__sample { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: var(--s-4); padding: 10px 16px; background: var(--surface); font-size: var(--fs-subhead); }
+.hq-btn.calls-big { width: 100%; min-height: 84px; font-size: 1.6rem; border-radius: 28px; }
+.calls-mine .hq-btn.calls-big { min-height: 60px; font-size: 1.25rem; border-radius: 20px; }
+.calls-more { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-3); }
+.calls-more .hq-btn { min-height: 52px; font-size: 1.125rem; }
+.calls-count { display: flex; align-items: center; justify-content: center; gap: var(--s-4); }
+.calls-count .hq-iconbtn { width: 72px; height: 72px; background: var(--surface); }
+.calls-count__n { width: 150px; padding: 6px; border: 2px solid var(--accent-line); border-radius: 24px; background: var(--surface); color: var(--ink); font: inherit; font-size: 4rem; font-weight: 700; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.calls-why { width: 100%; text-align: left; }
+.calls-pill { position: fixed; z-index: 60; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 18px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 6px 24px rgb(0 0 0 / .18); font-weight: 600; }
+@media (max-width: 899px) { .calls-pill { bottom: calc(92px + env(safe-area-inset-bottom)); right: 50%; transform: translateX(50%); white-space: nowrap; } }
+.calls-note { margin: var(--s-3) 0; color: var(--ink-2); font-size: var(--fs-subhead); }
+.calls-mine .calls-note { margin-bottom: 0; text-align: center; }
+.calls-setup { display: flex; flex-direction: column; gap: var(--s-5); }
+@media (prefers-reduced-motion: reduce) { .calls-screen { animation: none; } }

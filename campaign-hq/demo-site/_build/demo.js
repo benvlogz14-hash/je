@@ -117,6 +117,9 @@ async function answer(key) {
     }
   }
 
+  // Call time never takes over by itself in the demo (it was recorded at some hour); Start my calls shows how it goes.
+  if (path === '/api/schedule/calls/now') return callsNow();
+
   // Search: the recorded search that shares the most of what was typed, else an empty answer.
   if (path === '/api/home/search' && idx.byPath.has(path)) {
     const typed = (q.get('q') || '').toLowerCase().trim();
@@ -167,6 +170,11 @@ async function recorded(path) {
   return keys && keys.length ? load(idx.files[keys[0]]) : null;
 }
 
+// Call time in the demo: started and finished in this visit only.
+let calling = null;
+const callsNow = () => ({ on: true, url: 'https://secure.actblue.com/', url_set: false, show: calling ? 'calling' : null, session: calling,
+  block: { event_id: 'demo_calls', date: todayKey(), start: '10:00 AM', end: '12:00 PM' } });
+
 // A few writes whose answer the page reads closely.
 const SPECIAL = [
   [/^\/api\/schedule\/quick$/, (body) => {
@@ -175,6 +183,8 @@ const SPECIAL = [
     return body.preview ? { preview: ev } : { event: { ...ev, id: newId() } };
   }],
   [/^\/api\/flows\/[^/]+\/graph$/, (body) => ({ draft_rev: (Number(body.base_rev) || 0) + 1, problems: { problems: [] } })],
+  [/^\/api\/schedule\/calls\/start$/, () => { calling = { id: newId() }; return callsNow(); }],
+  [/^\/api\/schedule\/calls\/(finish|skip|later)$/, () => { calling = null; return callsNow(); }],
   [/^\/api\/home\/bell\/read(-all)?$/, () => ({ unread: 0 })],
   [/^\/api\/fundraising\/links\/build$/, (body) => ({ url: `https://secure.actblue.com/donate/__FORM__${body.refcode ? `?refcode=${encodeURIComponent(body.refcode)}` : ''}` })],
   [/^\/api\/inbox\/audience\/count$/, () => ({ count: 128 })],

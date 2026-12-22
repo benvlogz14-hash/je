@@ -43,6 +43,7 @@ pub fn routes() -> Router<AppState> {
         .route("/series/{id}/unskip", post(unskip_day))
         .merge(routines::routes())
         .merge(rules::routes())
+        .merge(crate::calls::routes())
         .merge(google::routes())
 }
 

@@ -83,6 +83,7 @@ const MODULE_SCRIPTS = [
   // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
   // Finance, Compliance (rule sets, checks, letters, the report drafts) on the full server with the sample campaign.
+  { script: 'calls', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   { script: 'compliance', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Settings, Connections (the hub, the key-only connectors against the local stand-in, the Home health banner).
   { script: 'connections', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_CONNECTIONS_STANDIN: '1' } },
@@ -123,6 +124,14 @@ async function waitHealthy(base, child, timeoutMs = 60000) {
     await new Promise((r) => setTimeout(r, 300));
   }
   throw new Error(`${base} did not answer /healthz within ${timeoutMs / 1000} s`);
+}
+
+/** The sample campaign has call time most mornings: without this its full screen would cover the candidate's pages. */
+async function quietCalls(base) {
+  const r = await fetch(`${base}/dev/login?as=owner`, { redirect: 'manual' });
+  const cookie = r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+  const p = await fetch(`${base}/api/schedule/calls/settings`, { method: 'PATCH', headers: { cookie, 'content-type': 'application/json', 'x-hq-request': '1' }, body: '{"on":false}' });
+  if (!p.ok) throw new Error(`could not switch off the call time screen (${p.status})`);
 }
 
 /** Starts a program with HQ_PORT/HQ_DATA, waits for /healthz, returns { base, child, log, data }. */
@@ -307,6 +316,7 @@ async function main() {
     port = await nextFreePort(PORT_BASE);
     server = await startServer(join(BIN, 'campaign-hq'), port, ['--dev', '--demo']);
     base = server.base;
+    await quietCalls(base);
     const m = server.log().match(/^\s*owner\s+.*?(https?:\/\/\S+\/auth\/link\/\S+)/m);
     if (m) ownerLink = m[1];
     console.log(`Server: ${base} (sample campaign, dev sign-in on)`);
@@ -353,6 +363,7 @@ async function main() {
     try {
       const p = await nextFreePort(port + 1);
       s = await startServer(m.bin ? join(BIN, m.bin) : join(BIN, 'examples', m.example), p, m.args || [], { ...(m.demo === false ? { HQ_DEMO: '0' } : {}), ...(m.env || {}) });
+      if (m.bin && m.script !== 'calls') await quietCalls(s.base);
       const r = await runScript(m.script, { HQ_E2E_URL: s.base });
       r.fails.forEach((l) => console.log(`  ${l.trim()}`));
       if (r.code !== 0 && !r.fails.length) console.log(r.tail.replace(/^/gm, '  '));
