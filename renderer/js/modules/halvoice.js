@@ -24,7 +24,7 @@ function voice() {
 // went on to its next sentence over the new one (HAL talking over himself).
 let sayTurn = 0;
 /** Stop talking now, for good (no leftover sentence starts after this). */
-export function shush() { sayTurn++; shush(); }
+export function shush() { sayTurn++; try { window.speechSynthesis?.cancel(); } catch { /* no voices */ } }
 export function sayAloud(text, { who = 'hal' } = {}) {
   const mine = ++sayTurn;
   const s = window.speechSynthesis; if (!s || !text) return Promise.resolve();
@@ -109,7 +109,7 @@ export function VoiceMode({ context, onClose, onSent }) {
         const e = echo.slice().sort((a, b) => a - b); const echoHi = e.length ? e[Math.floor(e.length * 0.9)] : 0.01;
         const thr = Math.max(0.05, room * 6, echoHi * 1.8);
         if (rms > thr && voiceLike) { loud += dt; quiet = 0; } else { quiet += dt; if (quiet > 250) loud = 0; }
-        if (loud >= 2000) { stop(); rt.current.sg = (rt.current.sg || 0) + 1; rt.current.off?.(); shush(); play('tap'); listen(); return; }
+        if (loud >= 2000) { stop(); rt.current.sg = (rt.current.sg || 0) + 1; try { shush(); rt.current.off?.(); play('tap'); } catch (e) { console.warn('cut-in', e); } listen(); return; }
       }
       raf = requestAnimationFrame(tick);
     };
