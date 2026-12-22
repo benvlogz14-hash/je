@@ -50,8 +50,8 @@ export function setShellSearch(search) {
 
 // ---------------------------------------------------------------- Navigation items
 
-const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', home: 'Home' };
-const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone' };
+const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', notes: 'Notes', home: 'Home' };
+const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone', notes: 'sticky-note' };
 const SIMPLE_ORDER = ['home', 'calendar', 'approvals', 'chat', 'calltime', 'day'];
 
 function navItems(areas, simple) {

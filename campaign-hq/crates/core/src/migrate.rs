@@ -33,6 +33,10 @@ pub const CORE: &[(&str, &str)] = &[
         "core_007_team_ai",
         include_str!("../migrations/007_team_ai.sql"),
     ),
+    (
+        "core_008_notes_announcements",
+        include_str!("../migrations/008_notes_announcements.sql"),
+    ),
 ];
 
 /// Applies every migration in `list` that has not run yet. Returns the ids applied now.

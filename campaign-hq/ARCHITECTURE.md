@@ -196,7 +196,8 @@ only, never an email, an address, a token or a message body. Topic names are `<m
 `actblue.contribution.new`, `actblue.import.progress`, `fundraising.goal.changed`, `finance.transaction.added`,
 `inbox.message.new`, `inbox.conversation.changed`, `flows.flow.changed`, `flows.run.changed`, `broadcasts.broadcast.changed`,
 `schedule.event.changed`, `team.chat.new`, `team.task.changed`, `team.approval.changed`, `team.activity.new`,
-`notify.new`, `jobs.progress`, `settings.changed`, `presence.changed`.
+`team.note.changed`, `team.note.arranged`, `home.announcement.changed`, `notify.new`, `jobs.progress`, `settings.changed`,
+`presence.changed`.
 
 ### Jobs (anything delayed, repeated or slow)
 
@@ -432,6 +433,24 @@ carry more (for example `latest` items also have `donor_id`, `name`, `refcode_la
 | `GET /api/ai/status` | `{ ready, connected, over_budget, model, budget_cents, spent_cents, month }` |
 | `POST /api/ai/draft` with `{ kind, prompt, context }` | `{ text }` |
 | `GET /api/home/overview` | everything the Home screen shows, in one reply |
+| `GET /api/home/todos` | `{ items: [task + { overdue, due_today, done, sent_by_other }], counts: { open, overdue }, today, now }`: the signed-in person's own tasks (Team's `tasks` table) |
+| `GET /api/home/announcements` | `{ big: [unread big ones for me], items: [mine, last 30 days, with read_at], sent: [with recipients, read_count, total], unread, can_send }` |
+| `POST /api/home/send/todo`, `POST /api/home/announcements` | owner, admin and staff only (403 otherwise); in-app only, nothing is emailed or texted |
+| `GET /api/team/notes?q&tag&show=all\|mine\|shared\|stickies` | `{ items: [note + { mine, can_edit, can_share, pinned, sticky, x, y, z, tags }], tags }` (only notes you may see) |
+| `PATCH /api/team/notes/:id` with `{ version, ... }` | the note with `version + 1`, or 409 "Someone else just changed this note" |
+
+### To-dos, announcements and notes (2026-12-21)
+
+Migration `core_008_notes_announcements` adds `tasks.due_time` ("HH:MM", only with a `due_date`), `announcements` and
+`announcement_recipients` (one row per person, `read_at` is the read receipt), `notes` (owner, plain-text body,
+colour, tags, share `private | people | team`, `team_can_edit`, `version` for the edit check, soft delete),
+`note_shares` (person, `can_edit`) and `note_prefs` (each person's own pin, sticky and board spot `x` (share of the
+width), `y` (px), `z`). Home's board lives in `hq-home` (`crates/home/src/board.rs`) and only calls `/api/home/*`, so
+Home still runs without the Team module; Notes and Stickies are Team tabs (`crates/team/src/notes.rs`). Who may do what:
+sending a to-do or an announcement to someone else is owner, admin and staff (role-based, no new `Perm`); anyone signed
+in keeps their own to-dos; notes are open to every role, but a viewer can never create or edit one, only read what is
+shared with them and keep their own pin or sticky. A note someone may not see answers 404, never 403. Share changes and
+announcements go to Activity (a note's title only when it is shared with the whole team).
 
 ## Sending rules (enforced in one place: the `Sender` in `hq-channels`)
 

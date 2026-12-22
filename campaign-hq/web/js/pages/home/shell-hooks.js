@@ -18,6 +18,7 @@ const KIND = {
   automation: { icon: 'workflow', tone: 'lavender' },
   schedule: { icon: 'calendar-days', tone: 'rose' },
   team: { icon: 'users', tone: 'butter' },
+  announcement: { icon: 'megaphone', tone: 'sky' },
   approval: { icon: 'square-check', tone: 'butter' },
   problem: { icon: 'circle-alert', tone: 'bad' },
   system: { icon: 'info', tone: 'slate' },

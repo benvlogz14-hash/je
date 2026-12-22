@@ -986,10 +986,21 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         cx.call_sheets.push(sheet_id);
     }
     // Pledges made on calls.
-    for (k, di) in by_total.iter().skip(3).step_by(5).take(9).enumerate() {
-        let d = &cx.donors[*di];
+    let mut used: Vec<usize> = Vec::new();
+    for (k, first) in by_total.iter().skip(3).step_by(5).take(9).enumerate() {
         let pledged_at = cx.now - days(rng.range(3, 60));
         let status = ["open", "open", "open", "fulfilled", "fulfilled", "lapsed", "open", "fulfilled", "cancelled"][k];
+        // Call time marks a promise kept when the donor gives from a day before it on (`match_pledges`), so an open
+        // promise goes to a donor with no gift since then; otherwise it depended on the hour the sample was made.
+        let gave_since = |di: usize| cx.gifts.iter().any(|g| g.donor == di && g.paid_at >= pledged_at - days(1));
+        let di = if status == "open" {
+            by_total.iter().skip(3).copied().find(|&di| !used.contains(&di) && !gave_since(di)).unwrap_or(*first)
+        } else {
+            *first
+        };
+        used.push(di);
+        let di = &di;
+        let d = &cx.donors[*di];
         let fulfilled = if status == "fulfilled" {
             cx.gifts.iter().rev().find(|g| g.donor == *di && !g.refunded).map(|g| g.lineitem_id.clone())
         } else {

@@ -175,3 +175,28 @@ timeline and the Fundraising overview the Field card.
 - A sign-in window closes itself after 30 minutes; one left open by a stopped server is closed at the next start
   (Linux checks the process's own profile folder first).
 
+## To-dos, announcements, notes and stickies (2026-12-21)
+
+The founders asked for a to-do list and notifications sent straight to the candidate on the front page, shareable
+notes, and sticky notes they can keep on their computers. Everything stays inside Campaign HQ: nothing is emailed,
+texted or sent by DM.
+
+- **Home:** a To-do card (your own open tasks from Team's task list; tick in place, due dates in words with a time,
+  late ones marked, "Add a to-do") and an Announcements card (To me / Sent, with "Read by ..." receipts that update
+  live). Owner, admin and staff get a "Send to <candidate's first name>" button: a to-do (title, note, day, time,
+  priority) or an announcement (headline, message, normal or big; to the candidate, the whole team or chosen people).
+  A big one shows as a banner at the top of Home, and as a sheet the first time Home opens after it arrives (remembered
+  per browser), until "Got it". The candidate's simple view leads with these. Code: `crates/home/src/board.rs`,
+  `web/js/pages/home/board.js`.
+- **Notes** (Team → Notes, also in the candidate's simple menu): plain text where `- [ ]` lines are boxes you can tick,
+  `**bold**` works and links open safely in a new tab (nothing is read as HTML). Colour, pin, tags, search; pinned
+  first, then newest. Share: only me, chosen people (view or edit) or the whole team (with or without editing).
+  Autosaves with "Saved"; if someone else saved first, "Someone else just changed this note" with "Load their
+  version". Delete asks first and offers Undo. Code: `crates/team/src/notes.rs`, `web/js/pages/team/notes*.js`.
+- **Stickies** (Team → Stickies): any note can be a sticky; a board you arrange by dragging (spots saved per person;
+  on a phone they are a list). Pop out opens them in a Document Picture-in-Picture window that stays on top of other
+  windows (Chrome and Edge); other browsers get a small window that says it will not stay on top. Changes go both ways
+  live. "Open my stickies" pops out all of them. Code: `web/js/pages/team/stickies.js`.
+- Sample campaign: six to-dos sent to the candidate (one late, one due today, one done), four announcements (a big
+  unread one for the candidate and a big one already read), eight notes, some as stickies (`crates/demo/src/board.rs`).
+- Tests: `crates/home/tests/board.rs` (6), `crates/team/tests/notes.rs` (6), `tests/e2e/notes.mjs` (run by `all.mjs`).

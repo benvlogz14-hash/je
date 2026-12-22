@@ -86,6 +86,10 @@ export const AREAS = [
     tabs: [
       tab('chat', 'Chat', '/team', P('team', 'chat'), 'use_team', { simple: true }),
       tab('tasks', 'Tasks', '/team/tasks', P('team', 'tasks'), 'use_team'),
+      // Notes are open to everyone signed in (a viewer reads the notes shared with them), so a viewer's Team area is
+      // just Notes and Stickies.
+      tab('notes', 'Notes', '/team/notes', P('team', 'notes'), null, { simple: true }),
+      tab('stickies', 'Stickies', '/team/stickies', P('team', 'stickies'), null),
       tab('approvals', 'Approvals', '/team/approvals', P('team', 'approvals'), 'use_team', { simple: true }),
       tab('activity', 'Activity', '/team/activity', P('team', 'activity'), 'use_team'),
     ],

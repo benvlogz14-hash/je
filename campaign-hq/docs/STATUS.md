@@ -41,6 +41,12 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
 - **Schedule:** today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
   move and stretch by dragging, requests that the candidate approves, a day sheet with briefings, and Google Calendar
   kept the same both ways (plus read-only calendar links).
+- **To-dos and announcements on Home:** your own to-dos (tick in place, due dates in words, late ones marked), and
+  for owners, admins and staff a "Send to <candidate>" button for a to-do or an announcement. Big announcements sit at
+  the top of Home until "Got it", and the sender sees who has read them. Everything stays inside Campaign HQ.
+- **Notes and Stickies** (Team): shared notes with tick boxes, bold and safe links, colours, pins, tags and search,
+  shared with chosen people (view or edit) or the whole team; any note can be a sticky on your own board, or popped out
+  on top of your other windows (Chrome and Edge; a small window elsewhere).
 - **Team:** chat rooms, tasks (list and board), approvals, the activity feed; Settings for the campaign, people
   (invites, roles, sign-in links), connections, appearance and data (spreadsheet export, backup download, failed jobs).
 - **The phone simulator** (`/simulator`): comment, message and tap as a made-up supporter and watch the flows answer,

@@ -1,6 +1,7 @@
 // Home: where the campaign stands today, in plain words. One reply from /api/home/overview feeds everything here,
 // and it reloads by itself as gifts, messages, approvals and events change. The candidate's simple view shows
-// fewer, larger things: the money, the goal, what needs them and today.
+// fewer, larger things: their to-dos and big announcements first, then the money, the goal, what needs them and today.
+// The board (to-dos, announcements, Send to the candidate) is in board.js.
 
 import { html, useState, useMemo } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
@@ -15,6 +16,7 @@ import {
   EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast,
 } from '/js/ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
+import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
 
 installShellHooks();
@@ -37,6 +39,7 @@ export default function HomePage() {
   useCss('/css/pages/home.css');
   const session = useSession();
   const { data, loading, error, reload } = useApi('/api/home/overview', { live: LIVE });
+  const board = useBoard(session);
   useLive(['actblue.contribution.new'], () => toast('A new gift just came in', { tone: 'good', icon: 'hand-coins' }));
 
   if (!data) {
@@ -51,8 +54,9 @@ export default function HomePage() {
   }
   const simple = !!session.simple;
   return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} class=${simple ? 'home home--simple' : 'home'}
-      actions=${!simple && html`<${Button} variant="primary" icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}>
-    ${simple ? html`<${SimpleHome} d=${data} reload=${reload} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} />`}
+      actions=${html`<${SendButton} board=${board} />${!simple && html`<${Button} icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}`}>
+    <${BigBanners} board=${board} />
+    ${simple ? html`<${SimpleHome} d=${data} reload=${reload} board=${board} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} board=${board} />`}
   <//>`;
 }
 
@@ -66,11 +70,15 @@ function HomeSkeleton() {
 
 // ------------------------------------------------------------------------------------------- The full view
 
-function FullHome({ d, session, reload }) {
+function FullHome({ d, session, reload, board }) {
   const m = d.money;
   const canDonors = session.can('view_donors');
   return html`
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
+    <div class="home-board">
+      <${TodoCard} board=${board} />
+      <${AnnouncementsCard} board=${board} />
+    </div>
     <div class="home-top">
       <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month, after refunds" class="home-hero"
         value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel="on the same days last month"
@@ -354,9 +362,11 @@ function Activity({ items }) {
 
 // ------------------------------------------------------------------------------------------- The simple view
 
-function SimpleHome({ d, reload }) {
+function SimpleHome({ d, reload, board }) {
   const m = d.money;
   return html`<div class="home-simple">
+    <${TodoCard} board=${board} big />
+    <${AnnouncementsCard} board=${board} big />
     <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
       value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel="on last month"
       sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} href="/fundraising" />

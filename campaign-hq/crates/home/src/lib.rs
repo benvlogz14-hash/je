@@ -10,10 +10,15 @@
 //! - `POST /bell/read` with `{ ids }`     marks those read
 //! - `POST /bell/read-all`                marks everything read
 //! - `POST /approvals/{id}/decide` with `{ decision, note }`  Home's Approve and Decline buttons
+//! - `GET|POST /todos`, `PATCH /todos/{id}` with `{ done }`    your own to-dos (Team's tasks assigned to you)
+//! - `GET /send/options`, `POST /send/todo`                    send a to-do to the candidate (owners, admins, staff)
+//! - `GET|POST /announcements`, `POST /announcements/{id}/read`, `DELETE /announcements/{id}`
+//!                                                              announcements with read receipts (see `board.rs`)
 
 use hq_core::prelude::*;
 
 pub mod bell;
+pub mod board;
 pub mod overview;
 pub mod search;
 
@@ -31,6 +36,13 @@ pub fn routes() -> Router<AppState> {
         .route("/bell/read", post(bell::read))
         .route("/bell/read-all", post(bell::read_all))
         .route("/approvals/{id}/decide", post(decide))
+        .route("/todos", get(board::todos).post(board::add_todo))
+        .route("/todos/{id}", patch(board::tick_todo))
+        .route("/send/options", get(board::send_options))
+        .route("/send/todo", post(board::send_todo))
+        .route("/announcements", get(board::announcements).post(board::announce))
+        .route("/announcements/{id}", delete(board::withdraw))
+        .route("/announcements/{id}/read", post(board::read_announcement))
 }
 
 #[derive(Deserialize)]

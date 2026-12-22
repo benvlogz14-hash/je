@@ -11,13 +11,14 @@
 //      1440 and 390 px. Fails on console errors, page errors, failed requests, any 4xx or 5xx from /api, sideways
 //      scrolling, blank pages, pages still marked "being built", and on a page a role should not see that it can see
 //      (or the other way round). Screenshots go to tests/e2e/shots/all/<role>/.
-//   3. demo.mjs and story.mjs against that server (story uses the owner's one-time sign-in link the server printed).
+//   3. demo.mjs, story.mjs and notes.mjs against that server (story uses the owner's one-time sign-in link the server
+//      printed; notes checks Home's to-dos and announcements, Notes and Stickies).
 //   4. Each module's own script against that module's dev example (which brings its stand-ins: ActBlue's CSV API,
 //      Google, Claude, the Meta sender), each on a fresh data folder, one at a time.
 //   5. kit.mjs (serves web/ itself on port 4724).
 //
 // Options:
-//   --only crawl,finance,...   run only these parts (crawl, demo, story, kit, or a script name without .mjs)
+//   --only crawl,finance,...   run only these parts (crawl, demo, story, notes, kit, or a script name without .mjs)
 //   --skip name,...            leave these out
 //   --quick                    the crawl at 1440 px only
 // Environment:
@@ -286,7 +287,7 @@ async function main() {
   let base = process.env.HQ_E2E_URL ? process.env.HQ_E2E_URL.replace(/\/$/, '') : null;
   let ownerLink = process.env.HQ_E2E_LINK || null;
   let port = PORT_BASE;
-  const needServer = ['crawl', 'demo', 'story'].some(wanted);
+  const needServer = ['crawl', 'demo', 'story', 'notes'].some(wanted);
   if (needServer && !base) {
     port = await nextFreePort(PORT_BASE);
     server = await startServer(join(BIN, 'campaign-hq'), port, ['--dev', '--demo']);
@@ -318,6 +319,13 @@ async function main() {
         r.fails.forEach((l) => console.log(`  ${l.trim()}`));
         record('story', r.code === 0, `${r.seconds} s`);
       }
+    }
+    if (wanted('notes')) {
+      console.log('\n== notes.mjs (real server)');
+      const r = await runScript('notes', { HQ_E2E_URL: base });
+      r.fails.forEach((l) => console.log(`  ${l.trim()}`));
+      if (r.code !== 0 && !r.fails.length) console.log(r.tail.replace(/^/gm, '  '));
+      record('notes', r.code === 0, `${r.seconds} s`);
     }
   } finally {
     await stopServer(server);

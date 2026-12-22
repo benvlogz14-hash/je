@@ -1,5 +1,5 @@
-//! The `team` module: people and invites, chat, tasks, approvals, the activity feed, profiles and the Data tools
-//! (export, backup, jobs, sample data). The campaign and appearance settings themselves are kernel routes
+//! The `team` module: people and invites, chat, tasks, shared notes and sticky notes, approvals, the activity feed,
+//! profiles and the Data tools (export, backup, jobs, sample data). The campaign and appearance settings themselves are kernel routes
 //! (`/api/settings/campaign`, `/api/settings/appearance`); this module owns their screens.
 //!
 //! Everything is mounted at `/api/team` for signed-in people; each handler checks its own permission.
@@ -11,6 +11,7 @@ pub mod activity;
 pub mod approvals;
 pub mod chat;
 pub mod data;
+pub mod notes;
 pub mod people;
 pub mod tasks;
 pub mod util;
@@ -50,6 +51,7 @@ pub fn routes() -> Router<AppState> {
         .merge(people::routes())
         .merge(chat::routes())
         .merge(tasks::routes())
+        .merge(notes::routes())
         .merge(approvals::routes())
         .merge(activity::routes())
         .merge(data::routes())

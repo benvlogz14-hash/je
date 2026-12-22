@@ -43,7 +43,7 @@ struct ListQuery {
 }
 
 const TASK_COLS: &str = "t.id, t.title, t.notes, t.status, t.assignee_id, a.name AS assignee_name, a.tone AS assignee_tone,
-    t.due_date, t.priority, t.ref_type, t.ref_id, t.sort, t.created_by, c.name AS created_by_name, t.created_at,
+    t.due_date, t.due_time, t.priority, t.ref_type, t.ref_id, t.sort, t.created_by, c.name AS created_by_name, t.created_at,
     t.updated_at, t.done_at";
 const TASK_FROM: &str =
     "FROM tasks t LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN users c ON c.id = t.created_by";
@@ -234,6 +234,15 @@ fn check_due(d: Option<&str>) -> Result<Option<String>> {
     }
 }
 
+/// `HH:MM` (24 hour) in the campaign zone; a time needs a date.
+fn check_time(t: Option<&str>) -> Result<Option<String>> {
+    match t.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(t) if t.len() == 5 && chrono::NaiveTime::parse_from_str(t, "%H:%M").is_ok() => Ok(Some(t.to_string())),
+        Some(_) => Err(invalid("Please use a time like 14:30.")),
+    }
+}
+
 fn check_priority(p: i64) -> Result<i64> {
     if (0..=2).contains(&p) {
         Ok(p)
@@ -249,6 +258,7 @@ struct NewBody {
     notes: Option<String>,
     assignee_id: Option<String>,
     due_date: Option<String>,
+    due_time: Option<String>,
     #[serde(default)]
     priority: i64,
     status: Option<String>,
@@ -280,6 +290,7 @@ async fn create(
     }
     let notes = util::opt_text(b.notes.as_deref(), 4000, "notes")?;
     let due = check_due(b.due_date.as_deref())?;
+    let due_time = if due.is_some() { check_time(b.due_time.as_deref())? } else { None };
     let priority = check_priority(b.priority)?;
     let status = b.status.unwrap_or_else(|| "todo".into());
     if !STATUSES.contains(&status.as_str()) {
@@ -299,8 +310,8 @@ async fn create(
             let sort: f64 = db::one(tx, "SELECT COALESCE(MIN(sort), 0) - 1 FROM tasks", [])?;
             tx.execute(
                 "INSERT INTO tasks (id, title, notes, status, assignee_id, due_date, priority, ref_type, ref_id, sort,
-                   created_by, created_at, updated_at, done_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13)",
+                   created_by, created_at, updated_at, done_at, due_time)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?14)",
                 params![
                     tid,
                     title,
@@ -314,7 +325,8 @@ async fn create(
                     sort,
                     me.id,
                     now,
-                    (status == "done").then(|| now.clone())
+                    (status == "done").then(|| now.clone()),
+                    due_time
                 ],
             )?;
             let mut noticed = Vec::new();
@@ -352,8 +364,8 @@ async fn create(
     Ok(Json(task))
 }
 
-/// `PATCH /api/team/tasks/{id}` with any of `{ title, notes, status, assignee_id, due_date, priority, sort, ref_type,
-/// ref_id }` (`null` clears notes, assignee, due date and the link).
+/// `PATCH /api/team/tasks/{id}` with any of `{ title, notes, status, assignee_id, due_date, due_time, priority, sort,
+/// ref_type, ref_id }` (`null` clears notes, assignee, due date, time and the link).
 async fn update(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
@@ -391,6 +403,11 @@ async fn update(
     };
     let due = if has("due_date") {
         Some(check_due(s("due_date").as_deref())?)
+    } else {
+        None
+    };
+    let due_time = if has("due_time") {
+        Some(check_time(s("due_time").as_deref())?)
     } else {
         None
     };
@@ -445,6 +462,11 @@ async fn update(
             if let Some(d) = &due {
                 tx.execute("UPDATE tasks SET due_date = ?2 WHERE id = ?1", params![tid, d])?;
             }
+            if let Some(t) = &due_time {
+                tx.execute("UPDATE tasks SET due_time = ?2 WHERE id = ?1", params![tid, t])?;
+            }
+            // A time without a day means nothing: clearing the day clears the time.
+            tx.execute("UPDATE tasks SET due_time = NULL WHERE id = ?1 AND due_date IS NULL", [&tid])?;
             if let Some(p) = priority {
                 tx.execute("UPDATE tasks SET priority = ?2 WHERE id = ?1", params![tid, p])?;
             }

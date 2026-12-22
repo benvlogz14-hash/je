@@ -14,6 +14,7 @@ use hq_core::prelude::*;
 use hq_core::time;
 
 mod automation;
+mod board;
 mod finance;
 mod fundraising;
 mod messaging;
@@ -255,6 +256,7 @@ pub async fn seed(state: &AppState) -> Result<SeedReport> {
             automation::seed(tx, &mut cx)?;
             schedule::seed(tx, &mut cx)?;
             team::seed(tx, &mut cx)?;
+            board::seed(tx, &mut cx)?;
             Ok(cx.report)
         })
         .await?;
