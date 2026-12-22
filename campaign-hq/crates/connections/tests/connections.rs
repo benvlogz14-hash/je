@@ -299,3 +299,22 @@ async fn sample_statuses_are_labelled_and_lose_to_real_ones() {
     assert_eq!(h["items"][0]["id"], "google");
     assert_eq!(h["items"][0]["sample"], true);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fec_lookup_and_mobilize_times() {
+    let t = setup().await;
+    let o = t.as_role(Role::Owner);
+    let (s, v) = o.get("/api/connections/openfec/lookup?q=smith").await;
+    assert_eq!(s, 422, "not connected yet: {v}");
+    assert_eq!(o.put("/api/connections/openfec", json!({ "values": { "api_key": "goodkey1234567" } })).await.0, 200);
+    let (s, v) = o.get("/api/connections/openfec/lookup?q=smith").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["items"][0]["raised_cents"], 12_500_050);
+    assert_eq!(v["items"][0]["cash_cents"], 3_500_050);
+    assert_eq!(o.get("/api/connections/openfec/lookup?q=ab").await.0, 422);
+    assert_eq!(o.get("/api/connections/openfec/lookup?q=nobody").await.1["items"], json!([]));
+    assert_eq!(t.as_role(Role::Viewer).get("/api/connections/openfec/lookup?q=smith").await.0, 403);
+    assert_eq!(o.put("/api/connections/mobilize", json!({ "values": { "org_id": "12", "api_key": "goodkey1234567" } })).await.0, 200);
+    let (_, v) = o.get("/api/connections/mobilize/events").await;
+    assert!(v["items"][0]["end_at"].as_str() > v["items"][0]["start_at"].as_str(), "{v}");
+}

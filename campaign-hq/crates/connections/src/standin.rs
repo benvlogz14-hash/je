@@ -92,6 +92,7 @@ async fn mode(key: &str) -> Mode {
 fn router() -> Router {
     Router::new()
         .route("/v1/candidates/search/", get(fec))
+        .route("/v1/candidates/totals/", get(fec_totals))
         .route("/v1/organizations/{org}/events", get(mobilize))
         .route("/api/v2/people", get(action_network))
         .route("/services/{*rest}", post(slack))
@@ -104,6 +105,18 @@ async fn fec(AQuery(q): AQuery<BTreeMap<String, String>>) -> Response {
         return (StatusCode::FORBIDDEN, Json(json!({ "error": { "code": "API_KEY_INVALID", "message": "An invalid api_key was supplied." } }))).into_response();
     }
     Json(json!({ "results": [{ "name": "SMITH, SAMPLE", "candidate_id": "H0XX00000" }], "pagination": { "count": 42, "page": 1, "per_page": 1 } })).into_response()
+}
+
+async fn fec_totals(AQuery(q): AQuery<BTreeMap<String, String>>) -> Response {
+    if mode(&q.get("api_key").cloned().unwrap_or_default()).await != Mode::Ok {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": { "code": "API_KEY_INVALID" } }))).into_response();
+    }
+    if q.get("q").is_some_and(|x| x.contains("nobody")) {
+        return Json(json!({ "results": [], "pagination": { "count": 0 } })).into_response();
+    }
+    Json(json!({ "results": [{ "name": "SMITH, SAMPLE", "candidate_id": "H0XX00000", "party_full": "SAMPLE PARTY", "office_full": "House", "state": "CO",
+        "district": "01", "cycle": 2026, "receipts": 125000.5, "disbursements": 90000.0, "cash_on_hand_end_period": 35000.5 }], "pagination": { "count": 1 } }))
+    .into_response()
 }
 
 fn bearer(h: &HeaderMap) -> String {

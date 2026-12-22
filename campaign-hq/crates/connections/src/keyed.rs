@@ -92,7 +92,7 @@ pub static DEFS: &[Def] = &[
         },
         fields: &[FieldDef { id: "api_key", label: "api.data.gov key", secret: true, placeholder: "Paste the key", hint: "40 letters and numbers, from the api.data.gov email." }],
         test_sends: false,
-        use_today: "Read only: Compliance will use it to look up FEC filings. It is never used to find donors to ask.",
+        use_today: "Read only: look up what any federal candidate raised, spent and has left. It is never used to find donors to ask.",
     },
     Def {
         kind: Kind::Mobilize,
@@ -119,7 +119,7 @@ pub static DEFS: &[Def] = &[
             FieldDef { id: "api_key", label: "API key", secret: true, placeholder: "Paste the key", hint: "The key Mobilize support sent." },
         ],
         test_sends: false,
-        use_today: "Read only: upcoming events show on this card.",
+        use_today: "Read only: upcoming events show on this card, and one press copies an event to the Schedule.",
     },
     Def {
         kind: Kind::ActionNetwork,
@@ -477,6 +477,37 @@ pub async fn post_slack(state: &AppState, webhook: &str, text: &str) -> std::res
     }
 }
 
+/// Federal candidates matching a name, newest cycle first, with their totals. Public filings, candidates only.
+pub async fn fec_totals(state: &AppState, v: &Vals, q: &str) -> std::result::Result<Vec<Value>, String> {
+    let url = format!("{}/v1/candidates/totals/", standin::base("OPENFEC", "https://api.open.fec.gov"));
+    let res = state
+        .http
+        .get(url)
+        .query(&[("q", q), ("per_page", "10"), ("sort", "-cycle"), ("api_key", v["api_key"].as_str())])
+        .timeout(timeout())
+        .send()
+        .await
+        .map_err(|e| net_err("OpenFEC", &e))?;
+    let st = res.status().as_u16();
+    if st != 200 {
+        return Err(http_err("OpenFEC", st, "api.data.gov key"));
+    }
+    let body: Value = res.json().await.map_err(|_| "OpenFEC sent something Campaign HQ could not read.".to_string())?;
+    let cut = |v: &Value| v.as_str().map(|s| s.chars().take(120).collect::<String>());
+    let cents = |v: &Value| v.as_f64().map(|n| (n * 100.0).round() as i64);
+    Ok(body["results"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|c| {
+            json!({ "id": cut(&c["candidate_id"]), "name": cut(&c["name"]), "party": cut(&c["party_full"]).or_else(|| cut(&c["party"])),
+                "office": cut(&c["office_full"]), "state": cut(&c["state"]), "district": cut(&c["district"]), "cycle": c["cycle"].as_i64(),
+                "raised_cents": cents(&c["receipts"]), "spent_cents": cents(&c["disbursements"]), "cash_cents": cents(&c["cash_on_hand_end_period"]) })
+        })
+        .collect())
+}
+
 /// Upcoming Mobilize events (read only): `(events, total)`.
 pub async fn mobilize_events(state: &AppState, v: &Vals, n: usize) -> std::result::Result<(Vec<Value>, i64), String> {
     let url = format!(
@@ -511,10 +542,11 @@ pub async fn mobilize_events(state: &AppState, v: &Vals, n: usize) -> std::resul
         .iter()
         .take(n)
         .map(|e| {
-            let start = e["timeslots"][0]["start_date"].as_i64().and_then(|s| chrono::DateTime::from_timestamp(s, 0)).map(time::fmt);
+            let at = |k: &str| e["timeslots"][0][k].as_i64().and_then(|s| chrono::DateTime::from_timestamp(s, 0)).map(time::fmt);
+            let (start, end) = (at("start_date"), at("end_date"));
             let place = [cut(&e["location"]["venue"], 80), cut(&e["location"]["locality"], 60)].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
             let link = cut(&e["browser_url"], 300).filter(|u| u.starts_with("https://"));
-            json!({ "id": e["id"], "title": cut(&e["title"], 200).unwrap_or_default(), "start_at": start, "place": place, "url": link })
+            json!({ "id": e["id"], "title": cut(&e["title"], 200).unwrap_or_default(), "start_at": start, "end_at": end, "place": place, "url": link })
         })
         .collect();
     Ok((events, total))

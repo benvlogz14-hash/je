@@ -104,7 +104,8 @@ pub fn parse_args(
             None => 4300,
         },
         bind: get("HQ_BIND").unwrap_or_else(|| "0.0.0.0".into()),
-        public_url: get("HQ_PUBLIC_URL").and_then(|u| hq_core::state::clean_public_url(&u)),
+        // Render tells the program its own address, so a one-click copy there needs no typing.
+        public_url: get("HQ_PUBLIC_URL").or_else(|| get("RENDER_EXTERNAL_URL")).and_then(|u| hq_core::state::clean_public_url(&u)),
         dev: get("HQ_DEV")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),

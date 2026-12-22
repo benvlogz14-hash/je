@@ -1,0 +1,28 @@
+# Puts Campaign HQ (the campaign-hq folder) online on Render, from the web page only. Steps: campaign-hq/deploy/RENDER.md.
+services:
+  - type: web
+    name: campaign-hq
+    runtime: docker
+    plan: starter            # the smallest one that can keep a disk
+    region: oregon           # nearest to Colorado
+    dockerfilePath: ./campaign-hq/deploy/Dockerfile
+    dockerContext: ./campaign-hq
+    healthCheckPath: /healthz
+    numInstances: 1          # one database file on one disk: never more than one
+    autoDeployTrigger: "off"  # a new version goes live only when a person presses Manual Deploy
+    disk:
+      name: hq-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: HQ_DATA
+        value: /data
+      - key: HQ_BIND
+        value: 0.0.0.0
+      - key: HQ_PORT
+        value: "4300"
+      - key: PORT
+        value: "4300"
+      # Locks the saved ActBlue, Google, Claude and Meta keys. Made once by Render; copy it to a password manager.
+      - key: HQ_SECRET_KEY
+        generateValue: true

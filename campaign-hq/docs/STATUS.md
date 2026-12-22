@@ -197,7 +197,7 @@ These need the founders' own accounts; nothing in the build session could reach 
 
 1. **Push and check the GitHub build** goes green (Actions, Campaign HQ). Download the Windows program and try
    `Start Campaign HQ.bat` once on a founder's PC with `--demo`.
-2. **Host it** on Fly.io with the campaign's own address (`deploy/FLY.md`, about 30 minutes). Create the owner
+2. **Host it** on Render (`deploy/RENDER.md`, web page only) or Fly.io (`deploy/FLY.md`, needs a terminal). Create the owner
    account straight away with the setup code from the log, fill in the campaign basics, and download a first backup.
 3. **ActBlue:** make an API credential in the ActBlue dashboard and paste it in Settings, Connections, ActBlue; add the
    webhook with the address and password the card shows; load the history. Compare a week of totals with ActBlue's own
@@ -353,5 +353,8 @@ bell for owners and admins; a banner on Home lists what needs attention and link
 shows ActBlue connected and Google Calendar needing its sign-in (marked Sample, no real keys).
 
 Still to do: none of the five new connectors has been tried with a real account (they were built from the services'
-public documentation and tested against a local stand-in); Mobilize events are listed on the card, not put on the
-Schedule; Compliance does not use the OpenFEC key yet; Twilio texting needs 10DLC registration and is not built.
+public documentation and tested against a local stand-in); Twilio texting needs 10DLC registration and is not built.
+Later the same day: **Start here** at the top lists the six that matter in order, with live ticks; OpenFEC looks up what
+any federal candidate raised, spent and has left; one press copies a Mobilize event to the Schedule; hosting from the
+web page only on Render (`render.yaml`, `deploy/RENDER.md`, not tried with a real Render account). The key-by-key guide
+was sent to the founders as a PDF.

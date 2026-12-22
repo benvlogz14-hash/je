@@ -18,6 +18,7 @@ pub fn routes() -> Router<AppState> {
         .route("/check", post(check_all))
         .route("/slack/alerts", get(get_alerts).put(put_alerts))
         .route("/mobilize/events", get(mobilize_events))
+        .route("/openfec/lookup", get(fec_lookup))
         .route("/{id}", get(one).put(connect).delete(disconnect))
         .route("/{id}/test", post(test))
 }
@@ -337,6 +338,23 @@ async fn put_alerts(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
     audit::log(&state, Some(&user), "connections.slack.alerts", &format!("{} {what}", user.first_name()), None, json!({})).await?;
     state.bus.publish("connections.changed", json!({ "id": "slack" }));
     Ok(Json(json!(b)))
+}
+
+#[derive(Deserialize)]
+struct Lookup {
+    q: String,
+}
+
+/// Federal candidates by name with what they raised and have left (public filings; candidates only, never donors).
+async fn fec_lookup(State(state): State<AppState>, AuthUser(user): AuthUser, Query(l): Query<Lookup>) -> Result<Json<Value>> {
+    need(&user)?;
+    let q = l.q.trim();
+    if q.chars().count() < 3 || q.chars().count() > 80 {
+        return Err(invalid("Type at least 3 letters of a candidate's name."));
+    }
+    let d = keyed::def("openfec").expect("openfec");
+    let Some(v) = keyed::vals(&state, d).await? else { return Err(invalid("Connect OpenFEC first.")) };
+    Ok(Json(json!({ "items": keyed::fec_totals(&state, &v, q).await.map_err(upstream)? })))
 }
 
 async fn mobilize_events(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {

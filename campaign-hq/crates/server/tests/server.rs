@@ -69,6 +69,10 @@ fn flags_and_environment() {
     assert_eq!(o.port, 4555);
     assert_eq!(o.public_url.as_deref(), Some("https://hq.example.org"));
     assert!(o.dev);
+    // Render gives the address itself; one typed in wins.
+    let render = |k: &str| (k == "RENDER_EXTERNAL_URL").then(|| "https://sample.onrender.com".to_string());
+    assert_eq!(parse_args(&[], render).unwrap().public_url.as_deref(), Some("https://sample.onrender.com"));
+    assert_eq!(parse_args(&args, render).unwrap().public_url.as_deref(), Some("https://hq.example.org"));
     let env = |k: &str| match k {
         "HQ_PORT" => Some("4601".to_string()),
         "HQ_DEV" => Some("1".to_string()),

@@ -26,7 +26,7 @@ impl Connector for ActBlue {
                 "Open Admin, then API Credentials, and press Create API credentials.",
                 "Copy the client id and the client secret (the secret is shown only once).",
                 "Open the ActBlue card here, paste both and press Connect.",
-                "For gifts within seconds, add the webhook address the card shows in ActBlue (Admin, Webhooks).",
+                "For gifts within seconds, add the webhook address the card shows in ActBlue (the Integrations tab).",
             ],
             link: Some("https://secure.actblue.com/"),
             link_label: Some("Open ActBlue"),

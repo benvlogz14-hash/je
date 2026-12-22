@@ -111,6 +111,7 @@ async function main() {
     check((await card(page, 'actblue').innerText()).includes('Sample'), 'ActBlue shows its sample status');
     check((await card(page, 'google').innerText()).includes('Needs attention'), 'Google Calendar needs its sign-in (sample)');
     check((await card(page, 'daisychain').innerText()).includes('Coming soon'), 'Daisychain is coming soon');
+    check((await page.locator('.conn-first li').count()) === 6 && /0 of 6 set up/.test(await page.locator('.conn-first').innerText()), 'Start here lists the six, and sample connections do not count');
     check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC starts not connected');
     await page.locator('#conn-openfec summary').click();
     await waitText(page, 'api.data.gov', 'OpenFEC shows how to get the key');
