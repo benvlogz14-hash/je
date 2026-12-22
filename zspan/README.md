@@ -161,8 +161,10 @@ up to about seven minutes late. Without it, a scheduled story goes out with the 
 to the GitHub repository could still change a file on GitHub itself, so only give access to people you trust.
 
 **Website access** (`/admin/access/`): the header, footer, menus, wording, pages and site settings are behind a second lock with
-six passwords and two tries, then 24 hours shut for everyone. Its codes, `SITE_SALT` and `SITE_HASH`, come from step 7 of
+six passwords and two tries, then 24 hours shut for the connection that guessed wrong (not for everyone, or an intruder
+could keep you out on purpose). Its codes, `SITE_SALT` and `SITE_HASH`, come from step 7 of
 `tools/vault-setup.html` and go in Netlify like the first three. New codes end a 24-hour lock-out.
+**If you think someone got into the vault:** make new codes for both locks and deploy. That signs out every computer at once.
 
 For whoever looks after the code: `lib/parts.js` draws the bigger blocks for the site and the editor both, `css/25-parts.css`
 and `js/parts.js` style and move them, `admin/write/blocks.js` lists what can be added and the fields of each. A new block needs

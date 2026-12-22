@@ -14,8 +14,8 @@
 //   VAULT_KEY   random key that signs the "vault is open" cookie (64 bytes)
 //
 // The second lock, "website access" (/admin/site/: pages, menus, wording, settings): six passwords, all right at once.
-// It can only be tried by someone who has already opened the vault, and after 2 wrong guesses (in total, from anywhere)
-// it stays shut for 24 hours. Its own two variables: SITE_SALT and SITE_HASH ("pbkdf2-sha512-s6...."); it opens for an hour.
+// It can only be tried by someone who has already opened the vault, and after 2 wrong guesses
+// from one connection it is shut to that connection for 24 hours (never to everyone: an intruder could then keep the founders out). Its own two variables: SITE_SALT and SITE_HASH ("pbkdf2-sha512-s6...."); it opens for an hour.
 //
 // Post-quantum: nothing here uses public-key cryptography (RSA, elliptic curves), the part a quantum computer
 // would break. Everything is hashing and HMAC with secret keys, which a quantum computer only weakens by half
@@ -39,8 +39,8 @@ export const LOCK_MS = 15 * 60 * 1000;        // ...then that connection is refu
 export const SITE_COOKIE = '__Host-zspan-site';
 export const SITE_OPEN_SECONDS = 60 * 60;     // website access stays open for an hour
 export const SITE_PASSWORDS = 6;
-export const SITE_TRIES = 2;                  // wrong guesses in total...
-export const SITE_LOCK_MS = 24 * 60 * 60 * 1000; // ...then nobody can try for 24 hours
+export const SITE_TRIES = 2;                  // wrong guesses from one connection...
+export const SITE_LOCK_MS = 24 * 60 * 60 * 1000; // ...then that connection can't try for 24 hours
 export const FLOOR_MS = 1500;                 // every try takes at least this long, right or wrong
 export const DIAL_MIN = 1;
 export const DIAL_MAX = 100;
@@ -381,8 +381,9 @@ export const handleOpen = (request, deps = {}) => handleTry(request, deps, async
   };
 });
 
-// POST /vault/site with {"passwords":["1".."6"]}: website access. Only for someone who has the vault open; wrong
-// guesses are counted together whoever makes them, so there are 2 in all, not 2 per connection.
+// POST /vault/site with {"passwords":["1".."6"]}: website access. Only for someone who has the vault open.
+// Wrong guesses are counted per connection: counted all together, anyone who got through the vault could guess wrong
+// twice on purpose, every day, and keep the founders out of their own website editor.
 export const handleSite = (request, deps = {}) => handleTry(request, deps, async () => {
   const vault = readConfig(deps.env);
   if (!vault.ready || !(await sessionOf(vault, request, (deps.now || Date.now)()))) return { closed: true };
@@ -390,7 +391,7 @@ export const handleSite = (request, deps = {}) => handleTry(request, deps, async
   return {
     cfg,
     read: readSiteAnswer,
-    who: async () => 'site-' + toB64url((await hmac(cfg.key, `${SIGN}|site|${cfg.hashText}`)).slice(0, 12)),
+    who: async () => 'site-' + toB64url((await hmac(cfg.key, `${SIGN}|site|${cfg.hashText}|${ipBucket(deps.ip)}`)).slice(0, 12)),
     limits: { tries: SITE_TRIES, lockMs: SITE_LOCK_MS },
     hash: (a) => hashSite(a.passwords, cfg.salt, cfg.iterations),
   };

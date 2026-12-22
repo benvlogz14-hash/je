@@ -11,7 +11,7 @@
   var inputs = [].slice.call(box.querySelectorAll('input'));
   var say = function (t) { $('ac-status').textContent = t; };
   function note(h, p, go) { $('ac-note').hidden = false; $('ac-note-h').textContent = h; $('ac-note-p').textContent = p; $('ac-note-go').hidden = !go; $('ac-form').hidden = true; }
-  function shut(seconds) { var at = new Date(Date.now() + seconds * 1000); note('Shut for now', 'There were two wrong guesses, so website access is closed until ' + at.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '. The story editor still works. If it was not you who tried, change the passwords.'); }
+  function shut(seconds) { var at = new Date(Date.now() + seconds * 1000); note('Shut for now', 'There were two wrong guesses from this connection, so website access is closed here until ' + at.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) + '. The story editor still works, and so does website access from any other connection. If it was not you who tried, make new codes for both locks.'); }
   function clear() { inputs.forEach(function (x) { x.value = ''; x.type = 'password'; }); [].forEach.call(box.querySelectorAll('button'), function (b) { b.textContent = 'Show'; }); }
 
   var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -33,7 +33,7 @@
         busy = false; $('ac-go').removeAttribute('aria-disabled');
         if (d.status === 'open') { clear(); say('Right. Opening the website editor.'); location.assign('/admin/site/'); return; }
         if (d.status === 'locked' || (d.status === 'wrong' && d.retryAfter)) { clear(); shut(Number(d.retryAfter) || 86400); return; }
-        if (d.status === 'wrong') { say('Not right. You have one guess left before website access shuts for 24 hours. Check each password against your paper.'); return; }
+        if (d.status === 'wrong') { say('Not right. You have one guess left before website access shuts here for 24 hours. Check each password against your paper.'); return; }
         if (d.status === 'closed') { location.replace('/vault/'); return; }
         if (d.status === 'setup') { note('Not set up yet', 'Website access has no passwords yet, so it is closed to everyone.'); return; }
         say(d.status === 'offline' ? 'The lock could not be reached. Check your internet connection, then try again.' : 'Something went wrong. Reload the page and try again.');
