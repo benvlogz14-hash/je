@@ -55,7 +55,9 @@ export function setShellSearch(search) {
 
 const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', notes: 'Notes', home: 'Home' };
 const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone', notes: 'sticky-note' };
-const SIMPLE_ORDER = ['home', 'calendar', 'approvals', 'chat', 'calltime', 'day'];
+const SIMPLE_ORDER = ['home', 'calendar', 'approvals', 'chat', 'day'];
+// The Call time button right under Home, for the candidate: straight to ActBlue (pages/schedule/calls.js listens).
+const CALLS = { key: 'calls-go', label: 'Call time', short: 'Call time', icon: 'phone', tone: 'mint', go: () => window.dispatchEvent(new CustomEvent('hq:calls-start')) };
 
 function navItems(areas, simple) {
   if (!simple) return areas.map((a) => ({ key: a.id, label: a.label, short: a.short || a.label, href: a.href, icon: a.icon, tone: a.tone, areaId: a.id }));
@@ -79,16 +81,30 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   const rail = useMedia('(min-width: 640px) and (max-width: 1099px)');
   const simple = !!session.simple;
   const can = session.can || (() => true);
-  const items = useMemo(() => navItems(areas, simple), [areas, simple]);
+  const callsBtn = can('use_call_time') && (simple || (session.user || {}).role === 'candidate');
+  const items = useMemo(() => {
+    const v = navItems(areas, simple);
+    if (callsBtn) v.splice(1, 0, CALLS);
+    return v;
+  }, [areas, simple, callsBtn]);
   const main = items.filter((i) => i.areaId !== 'settings');
   const extra = items.filter((i) => i.areaId === 'settings');
   const tabsForPhone = useMemo(() => {
     if (simple) {
       const first = items.slice(0, 5);
-      return first.map((i) => ({ id: i.key, label: i.short, href: i.href, icon: i.icon, tone: i.tone, item: i }));
+      return first.map((i) => ({ id: i.key, go: i.go, label: i.short, href: i.href, icon: i.icon, tone: i.tone, item: i }));
     }
-    try { return phoneTabs(can, false); } catch { return []; }
-  }, [items, simple, session.perms]);
+    try {
+      const v = phoneTabs(can, false);
+      if (!callsBtn) return v;
+      // The bar holds five: Inbox gives way (it is still in More).
+      const more = v.find((t) => t.id === 'more') || { id: 'more', label: 'More', icon: 'ellipsis', areas: [] };
+      const pages = v.filter((t) => t.id !== 'more');
+      const kept = pages.filter((t) => t.id !== 'inbox').slice(0, 3);
+      const moved = areas.filter((a) => pages.some((t) => t.area === a.id && !kept.includes(t)));
+      return [kept[0], { ...CALLS, id: CALLS.key }, ...kept.slice(1), { ...more, areas: [...moved, ...more.areas] }];
+    } catch { return []; }
+  }, [items, simple, session.perms, callsBtn]);
 
   const [pageInfo, setPageInfo] = useState(null);
   const [actionsEl, setActionsEl] = useState(null);
@@ -175,6 +191,10 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   <//>`;
 
   const navLink = (it) => {
+    if (it.go) {
+      return html`<li key=${it.key}><button type="button" class="hq-nav__item hq-nav__item--go" data-tone=${it.tone} onClick=${it.go}>
+        <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${18} /></span><span class="hq-nav__label">${it.label}</span></button></li>`;
+    }
     const on = isCurrent(it, area, tab, simple);
     return html`<li key=${it.key}><${Link} href=${it.href} class=${cx('hq-nav__item', on && 'is-current')} data-tone=${it.tone}
       aria-current=${on ? 'page' : undefined} data-tip=${rail ? it.label : undefined}>
@@ -222,6 +242,10 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
 
       ${tabsForPhone.length > 0 && html`<nav class="hq-tabbar" aria-label="Main">
         ${tabsForPhone.map((t) => {
+          if (t.go) {
+            return html`<button key=${t.id} type="button" class="hq-tabbar__item hq-tabbar__item--go" data-tone=${t.tone} onClick=${t.go}>
+              <${Icon} name=${t.icon} size=${24} /><span class="hq-tabbar__label">${t.label}</span></button>`;
+          }
           if (t.id === 'more') {
             const on = area && !tabsForPhone.some((x) => x.area === area.id);
             return html`<button key="more" type="button" class=${cx('hq-tabbar__item', on && 'is-current')} aria-haspopup="dialog" aria-expanded=${moreOpen}

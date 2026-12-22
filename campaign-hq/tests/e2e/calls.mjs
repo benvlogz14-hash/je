@@ -41,6 +41,27 @@ ok(await owner.locator('.calls-team').isVisible(), 'the team has a Call time car
 ok(await cand.locator('.calls-mine').isVisible(), 'the candidate has a Call time card');
 await shot(cand, 'home');
 
+// The Call time button, right under Home: straight to ActBlue, and it leaves a block later today alone.
+const go = cand.locator('.hq-nav .hq-nav__item--go');
+ok(await cand.locator('.hq-nav__list').first().locator('li').nth(1).locator('.hq-nav__item--go').count() === 1, 'Call time is right under Home');
+ok((await cand.locator('.hq-nav a[href="/fundraising/calltime"]').count()) === 0, 'there is only one Call time in the menu');
+ok((await owner.locator('.hq-nav__item--go').count()) === 0, "the team's menu has no such button");
+const soon = Number(at(0).time.slice(0, 2)) < 21 ? await block(120, 170) : null;
+await cand.waitForTimeout(800);
+const [direct] = await Promise.all([cand.waitForEvent('popup'), go.click()]);
+await direct.waitForLoadState();
+ok(direct.url().startsWith('https://secure.actblue.com/'), 'one press on Call time opens ActBlue');
+await direct.close();
+await cand.locator('.calls-screen').getByLabel('How many calls').fill('3');
+await cand.locator('.calls-screen').getByRole('button', { name: "I'm done" }).click();
+await cand.locator('.calls-screen').waitFor({ state: 'detached' });
+if (soon) {
+  const v = (await call(cand, 'GET', '/api/schedule/calls/now')).body;
+  const id = (soon.event || soon).id;
+  ok(v.block && v.block.event_id === id, "calling early does not use up today's later block");
+  await call(owner, 'DELETE', `/api/schedule/events/${id}`);
+} else console.log('  skip the later block check (too late in the day)');
+
 // A block starts: the screen comes up on the candidate's screen alone, without a reload.
 await block(1, 40);
 const screen = cand.locator('.calls-screen');
@@ -103,7 +124,8 @@ const [tab] = await Promise.all([ph.waitForEvent('popup'), ph.locator('.calls-mi
 ok(tab.url().includes('/sample/call-time'), 'the saved address is the one that opens');
 await tab.close(); await ph.locator('.calls-screen').waitFor(); await ph.waitForTimeout(500); await shot(ph, 'phone');
 ok(await ph.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the phone');
-await ph.locator('.calls-screen').getByRole('button', { name: 'Hide this for now' }).click(); await shot(ph, 'phone-pill');
+await ph.locator('.calls-screen').getByRole('button', { name: 'Hide this for now' }).click();
+ok(await ph.locator('.hq-tabbar__item').nth(1).evaluate((e) => e.classList.contains('hq-tabbar__item--go')), 'Call time is next to Home on the phone'); await shot(ph, 'phone-pill');
 await b.close();
 console.log(bad.length ? `PROBLEMS\n${bad.join('\n')}` : 'all clean');
 process.exit(bad.length ? 1 : 0);

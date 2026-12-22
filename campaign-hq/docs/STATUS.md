@@ -55,6 +55,10 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   off, keeps the exact ActBlue address (only actblue.com is accepted) and shows what the candidate sees. Nothing is
   read from or written to ActBlue by this. Campaign HQ must be open for the screen to come up. Not tried with a real
   ActBlue account. Checked by `tests/e2e/calls.mjs` and `crates/schedule/tests/calls.rs`.
+  **The Call time button** (2026-12-22): right under Home in the candidate's menu, and next to Home on a phone. One press
+  opens ActBlue (best: the link to one call list, saved under the gear) and starts the count. It replaced our own Call
+  time page in the simple view, so calls are logged in one place (the page stays in Fundraising for the team). Calls made
+  more than 30 minutes before a block count on their own and leave that block's reminder alone.
 - **To-dos and announcements on Home:** your own to-dos (tick in place, due dates in words, late ones marked), and
   for owners, admins and staff a "Send to <candidate>" button for a to-do or an announcement. Big announcements sit at
   the top of Home until "Got it", and the sender sees who has read them. Everything stays inside Campaign HQ.

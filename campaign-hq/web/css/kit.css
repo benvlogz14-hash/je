@@ -1489,3 +1489,9 @@ html[data-simple] .hq-nav__item { height: 52px; }
   html[data-theme="gray"] .hq-nav__tile { background: #48484b; }
   html[data-theme="gray"] .hq-phone { background: #0b0b0c; }
 }
+
+/* The Call time button under Home: a filled button, since it opens ActBlue instead of a page here. */
+.hq-nav__item--go { width: 100%; border: 0; font-family: inherit; text-align: start; cursor: pointer; margin: 4px 0; background: var(--accent); color: var(--ink-on-accent); font-weight: 700; }
+.hq-nav__item--go:hover, .hq-nav__item--go:active { background: var(--accent); filter: brightness(1.05); }
+.hq-nav__item--go .hq-nav__tile { background: transparent; color: inherit; }
+.hq-tabbar__item--go { background: var(--accent); color: var(--ink-on-accent); }

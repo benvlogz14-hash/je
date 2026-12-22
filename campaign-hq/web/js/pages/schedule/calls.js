@@ -50,6 +50,20 @@ async function send(path, body) {
   return v;
 }
 
+const FRONT = 'https://secure.actblue.com/'; // before the server has answered
+const SOON = 30 * 60000;
+
+/**
+ * Straight to ActBlue, from any Call time button. It counts for today's block only when that block is on or about to
+ * start: calls made in the morning must not use up the evening's block.
+ */
+async function startCalls(d) {
+  const b = d && d.block;
+  const now = b && (!b.start_at || Date.parse(b.start_at) - Date.now() < SOON);
+  if (!openActBlue((d && d.url) || FRONT)) toast('Your browser stopped the ActBlue window. Press "Open it here".', { tone: 'warn' });
+  try { await send('start', { event_id: now ? b.event_id : null }); } catch { /* toast */ }
+}
+
 /** Covers the screen when it is time to call. Mounted once by the app, on every page. */
 export function CallTakeover() {
   const session = useSession();
@@ -62,6 +76,14 @@ export function CallTakeover() {
     window.addEventListener('hq:calls-sample', show);
     return () => window.removeEventListener('hq:calls-sample', show);
   }, []);
+  const latest = useRef(null);
+  latest.current = d;
+  useEffect(() => {
+    if (!mine) return undefined;
+    const go = () => { setSmall(null); startCalls(latest.current); };
+    window.addEventListener('hq:calls-start', go);
+    return () => window.removeEventListener('hq:calls-start', go);
+  }, [mine]);
   if (sample) return html`<${Screen} d=${sample} sample onSample=${setSample} />`;
   if (!d || !d.show) return null;
   const sid = d.session && d.session.id;
@@ -156,11 +178,9 @@ export function MyCalls() {
   if (!d) return null;
   const b = d.block;
   const start = async () => {
-    const opened = openActBlue(d.url);
     setBusy(true);
-    try { await send('start', { event_id: b ? b.event_id : null }); } catch { /* toast */ }
+    await startCalls(d);
     setBusy(false);
-    if (!opened) toast('Your browser stopped the ActBlue window. Press "Open it here".', { tone: 'warn' });
   };
   return html`<${Card} title="Call time" icon="phone" iconTone="mint" class="calls-mine"
       subtitle=${b ? `Today, ${b.start} to ${b.end}` : 'Nothing more set for today'}>
@@ -229,7 +249,7 @@ function CallSetup({ d, onClose }) {
     <div class="calls-setup">
       <${Toggle} checked=${on} onChange=${setOn} label="Fill the screen when call time starts" hint="Campaign HQ has to be open on that computer or phone." />
       <${Field} label="ActBlue Call Time address" optional error=${error}
-        hint=${`Open Call Time in ActBlue, copy the address at the top of the browser and paste it here, so ${d.who} lands right on it. Left empty, the ActBlue front page opens.`}>
+        hint=${`In ActBlue, open Call Time, open the list ${d.who} should call, copy the address at the top of the browser and paste it here. The button then opens that list. Left empty, the ActBlue front page opens.`}>
         <${Input} type="url" value=${url} onInput=${setUrl} placeholder="https://secure.actblue.com/..." autocomplete="off" />
       <//>
     </div>
