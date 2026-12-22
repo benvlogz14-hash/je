@@ -43,7 +43,7 @@ const NAV = [
   { path: '/clients', tone: 'gold', icon: 'clients', label: 'Clients', hint: 'Every client: their money, posts, messages, notes and log', key: '4' },
   { path: '/finance', tone: 'rose', icon: 'finance', label: 'Finance', hint: 'Revenue, invoices, overdue, expenses, payouts', key: '5', owner: true },
   { path: '/notes', tone: 'sky', icon: 'book', label: 'Notes', hint: 'Notebooks and notes, like Evernote', key: '6' },
-  { path: '/stickies', tone: 'gold', icon: 'pin', label: 'Sticky notes', hint: 'Paper notes for quick stuff; put them on the screen (Ctrl+Shift+N)' },
+  { path: '/stickies', action: () => openNotepad(), tone: 'gold', icon: 'pin', label: 'Sticky note', hint: 'A new sticky note on your screen: drag it anywhere, write on it (Ctrl+Shift+N)' },
   { path: '/messages', tone: 'teal', icon: 'messages', label: 'Messages', hint: 'Texts and emails with clients and contacts', key: '7' },
   { path: '/automations', tone: 'moss', icon: 'bolt', label: 'Automations', hint: 'Everything Euclidean does by itself, with on/off switches and Pause all' },
   { path: '/notifications', tone: 'gold', icon: 'bell', label: 'Notifications', badge: 'notices', hint: 'Everything that chimed, and which kinds ring' },
@@ -82,9 +82,9 @@ function Rail() {
   const item = (n) => {
     if (n === 'sep') return html`<div class="rail-sep" />`;
     if (n.owner && boot?.user?.role !== 'owner') return null;
-    const on = route.path.startsWith(n.path);
+    const on = !n.action && route.path.startsWith(n.path);
     const badge = n.badge ? counts[n.badge] : n.path === '/messages' ? counts.unread : 0;
-    return html`<button class=${'rail-btn' + (on ? ' on' : '')} style=${{ '--tone': `var(--${n.tone})`, '--tone-soft': `var(--${n.tone}-soft)`, '--tone-ink': `var(--${n.tone}-ink)` }} title=${`${n.hint || n.label}${n.key ? `  (Ctrl+${n.key})` : ''}`} aria-label=${n.label} onClick=${() => { play('tap'); navigate(n.path); }}>
+    return html`<button class=${'rail-btn' + (on ? ' on' : '')} style=${{ '--tone': `var(--${n.tone})`, '--tone-soft': `var(--${n.tone}-soft)`, '--tone-ink': `var(--${n.tone}-ink)` }} title=${`${n.hint || n.label}${n.key ? `  (Ctrl+${n.key})` : ''}`} aria-label=${n.label} onClick=${() => { play('tap'); n.action ? n.action() : navigate(n.path); }}>
       <${Icon} name=${n.icon} size=${20} /><span class="rail-l">${n.label}</span>${badge ? html`<span class="dot">${badge > 99 ? '99+' : badge}</span>` : null}</button>`;
   };
   // The video tools fold away under one button: the app is for running the business first (eu.railVideo remembers).
@@ -99,7 +99,7 @@ function Rail() {
 
 function MobileNav() {
   const route = useStore((s) => s.route);
-  return html`<nav class="mobile-nav">${NAV.filter((n) => n !== 'sep').map((n) => html`<button class=${'rail-btn' + (route.path.startsWith(n.path) ? ' on' : '')} aria-label=${n.label} onClick=${() => navigate(n.path)}><${Icon} name=${n.icon} size=${19} /></button>`)}</nav>`;
+  return html`<nav class="mobile-nav">${NAV.filter((n) => n !== 'sep').map((n) => html`<button class=${'rail-btn' + (route.path.startsWith(n.path) ? ' on' : '')} aria-label=${n.label} onClick=${() => (n.action ? n.action() : navigate(n.path))}><${Icon} name=${n.icon} size=${19} /></button>`)}</nav>`;
 }
 
 function TitleBar({ onPalette }) {

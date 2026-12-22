@@ -338,13 +338,13 @@ td.num .editv { justify-content: flex-end; }
   box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 10px 24px -6px rgba(0,0,0,.28), inset 0 -18px 22px -18px rgba(0,0,0,.12); animation: h2in .18s ease-out both; }
 .sticky.front { z-index: 901; }
 .sticky.fold { resize: none; border-radius: 3px; }
-.sticky.p-yellow { --paper: #fff59a; --edge: #f3e46c; --ink-p: #3a3410; }
-.sticky.p-pink { --paper: #ffd3e2; --edge: #f7b5cc; --ink-p: #4a1d2c; }
-.sticky.p-blue { --paper: #cfe8ff; --edge: #add5fb; --ink-p: #15304a; }
-.sticky.p-green { --paper: #d4f5c9; --edge: #b5e8a5; --ink-p: #1f3b17; }
-.sticky.p-purple { --paper: #e6dcff; --edge: #d1c1fb; --ink-p: #2e2050; }
-.sticky.p-orange { --paper: #ffe0c2; --edge: #fbc995; --ink-p: #4a2a0e; }
-.sticky.p-white { --paper: #fffdf7; --edge: #efe9d8; --ink-p: #2d2a22; --rule: rgba(80, 110, 170, .2); }
+:is(.sticky, .nt-paper).p-yellow { --paper: #fff59a; --edge: #f3e46c; --ink-p: #3a3410; }
+:is(.sticky, .nt-paper).p-pink { --paper: #ffd3e2; --edge: #f7b5cc; --ink-p: #4a1d2c; }
+:is(.sticky, .nt-paper).p-blue { --paper: #cfe8ff; --edge: #add5fb; --ink-p: #15304a; }
+:is(.sticky, .nt-paper).p-green { --paper: #d4f5c9; --edge: #b5e8a5; --ink-p: #1f3b17; }
+:is(.sticky, .nt-paper).p-purple { --paper: #e6dcff; --edge: #d1c1fb; --ink-p: #2e2050; }
+:is(.sticky, .nt-paper).p-orange { --paper: #ffe0c2; --edge: #fbc995; --ink-p: #4a2a0e; }
+:is(.sticky, .nt-paper).p-white { --paper: #fffdf7; --edge: #efe9d8; --ink-p: #2d2a22; --rule: rgba(80, 110, 170, .2); }
 .sticky-bar { display: flex; align-items: center; gap: 2px; padding: 4px 6px; background: var(--edge); cursor: grab; user-select: none; min-height: 30px; }
 .sticky-bar:active { cursor: grabbing; }
 .sticky-bar button { border: 0; background: transparent; cursor: pointer; font-size: 15px; line-height: 1; width: 24px; height: 24px; border-radius: 6px; color: var(--ink-p); opacity: .65; }
@@ -404,16 +404,16 @@ html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; 
 
 /* Sticky textures: lined (default), wool (a fuzzy, speckled felt drawn in code: fine dark grain plus soft light fibres),
    photo (Ryan's picture in grey, tinted by the paper colour), plain. Any colour: .p-custom gets its colours inline. */
-.sticky.tex-wool::before, .sticky.tex-photo::before, .sticky.tex-wool::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
-.sticky.tex-wool::before { filter: blur(.35px); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 220px; mix-blend-mode: multiply; opacity: .3; }
-.sticky.tex-wool::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.9 1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"); background-size: 400px; mix-blend-mode: soft-light; opacity: .7; }
-.sticky.tex-wool.dark::before { opacity: .5; }
-.sticky.tex-photo::before { background: url("../assets/stickies/photo.png") center / cover; filter: grayscale(1) contrast(1.05) brightness(1.3); mix-blend-mode: multiply; opacity: .42; }
-.sticky.tex-photo.dark::before { mix-blend-mode: screen; filter: grayscale(1) contrast(1.2) brightness(.8); opacity: .45; }
-.sticky > * { position: relative; z-index: 1; }
+:is(.sticky, .nt-paper).tex-wool::before, :is(.sticky, .nt-paper).tex-photo::before, :is(.sticky, .nt-paper).tex-wool::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+:is(.sticky, .nt-paper).tex-wool::before { filter: blur(.35px); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.5 0.95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 220px; mix-blend-mode: multiply; opacity: .3; }
+:is(.sticky, .nt-paper).tex-wool::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.9 1.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"); background-size: 400px; mix-blend-mode: soft-light; opacity: .7; }
+:is(.sticky, .nt-paper).tex-wool.dark::before { opacity: .5; }
+:is(.sticky, .nt-paper).tex-photo::before { background: url("../assets/stickies/photo.png") center / cover; filter: grayscale(1) contrast(1.05) brightness(1.3); mix-blend-mode: multiply; opacity: .42; }
+:is(.sticky, .nt-paper).tex-photo.dark::before { mix-blend-mode: screen; filter: grayscale(1) contrast(1.2) brightness(.8); opacity: .45; }
+.sticky > *, .nt-paper > * { position: relative; z-index: 1; }
 .sticky:not(.tex-lined) .sticky-body { background-image: none; }
-.sticky.tex-photo .sticky-title, .sticky.tex-photo .sticky-body { text-shadow: 0 0 2px var(--paper), 0 0 8px var(--paper), 0 0 14px var(--paper); }
-.sticky.p-custom { background: var(--paper); }
+:is(.sticky, .nt-paper).tex-photo .sticky-title, :is(.sticky, .nt-paper).tex-photo .sticky-body { text-shadow: 0 0 2px var(--paper), 0 0 8px var(--paper), 0 0 14px var(--paper); }
+:is(.sticky, .nt-paper).p-custom { background: var(--paper); }
 .sticky-any { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px dashed var(--ink-p); font-size: 13px; cursor: pointer; color: var(--ink-p); overflow: hidden; }
 .sticky-any.on { border-style: solid; box-shadow: 0 0 0 2px var(--ink-p); color: transparent; }
 .sticky-any input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -427,3 +427,21 @@ html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; 
 .stk-texs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface-3, #f0f0ee); }
 .stk-texs button { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .stk-texs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+
+/* Notes on paper (Dec 22, Ryan: "make the notes feature look like longer sticky notes"): the open note is a long sheet of
+   its sticky paper (colour + texture), Kalam title, ruled lines; rows in the list are tinted with their paper. */
+.nt-paper { --paper: #fff59a; --edge: #f3e46c; --ink-p: #3a3410; --rule: rgba(80, 110, 170, .16);
+  position: relative; overflow: hidden; background: var(--paper); color: var(--ink-p); border-radius: 4px 4px 22px 4px; margin: 14px auto 40px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.1), 0 14px 30px -10px rgba(0,0,0,.28), inset 0 -24px 26px -22px rgba(0,0,0,.12); border-top: 10px solid var(--edge); }
+.nt-paper .nt-title { font: 700 30px/1.2 "Kalam", cursive; color: var(--ink-p); }
+.nt-paper .nt-title::placeholder, .nt-paper .nt-body::placeholder { color: var(--ink-p); opacity: .38; }
+.nt-paper .nt-body, .nt-paper .nt-preview { color: var(--ink-p); line-height: 28px; }
+.nt-paper.tex-lined .nt-body, .nt-paper.tex-lined .nt-preview { background-image: repeating-linear-gradient(to bottom, transparent 0 27px, var(--rule) 27px 28px); background-attachment: local; background-position: 0 4px; }
+.nt-paper .nt-chip, .nt-paper .nt-tag-in, .nt-paper .select { background: rgba(255,255,255,.45); color: var(--ink-p); border-color: rgba(0,0,0,.08); }
+.nt-paper .faint, .nt-paper .linkish { color: var(--ink-p); opacity: .7; }
+.nt-paper .sticky-colors { margin: -8px -24px 4px; padding: 10px 24px; }
+.nt-row[class*="paper-"] { background: color-mix(in srgb, var(--rowp, #fff59a) 45%, transparent); }
+.nt-row.paper-yellow { --rowp: #fff59a; } .nt-row.paper-pink { --rowp: #ffd3e2; } .nt-row.paper-blue { --rowp: #cfe8ff; } .nt-row.paper-green { --rowp: #d4f5c9; } .nt-row.paper-purple { --rowp: #e6dcff; } .nt-row.paper-orange { --rowp: #ffe0c2; } .nt-row.paper-white { --rowp: #fffdf7; }
+.nt-row[class*="paper-"]:hover, .nt-row[class*="paper-"].on { background: color-mix(in srgb, var(--rowp, #fff59a) 80%, transparent); }
+html[data-night] .nt-paper { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; --rule: rgba(255, 60, 80, .18); }
+.sticky-bar button.sticky-send { width: auto; padding: 0 8px; font: 700 12px var(--font-ui); border-radius: 999px; background: rgba(255,255,255,.4); opacity: .85; }

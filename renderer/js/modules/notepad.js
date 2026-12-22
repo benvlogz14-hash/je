@@ -44,7 +44,6 @@ export function stickyMenu(e, n, { save, onNew, fold, folded, reload = () => {} 
     { label: 'Make a copy', icon: 'layers', onClick: () => act(() => api.post('/api/notes', { title: n.title ? `${n.title} (copy)` : '', body: n.body || '', paper: n.paper || 'yellow', sticky: !!n.sticky }), { ok: 'Copied' }).then(reload) },
     { label: 'Copy the text', icon: 'layers', onClick: async () => { try { await navigator.clipboard.writeText(`${n.title ? n.title + '\n\n' : ''}${n.body || ''}`); toast('Copied'); } catch { toast("Couldn't copy", { kind: 'warn' }); } } },
     { label: 'Open in Notes', icon: 'book', onClick: () => navigate(`/notes?note=${n.id}`) },
-    { label: 'See all sticky notes', icon: 'layers', onClick: () => navigate('/stickies') },
     'sep',
     { label: 'Throw it away', icon: 'trash', danger: true, onClick: () => act(() => api.del(`/api/notes/${n.id}`), { ok: 'In the Trash (Notes keeps it 30 days)' }).then(reload) },
   ].filter(Boolean));
@@ -104,7 +103,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
   const off = () => { clearTimeout(timer.current); const p = { ...pending.current, sticky: false }; pending.current = {};
     const cur = { ...n, ...p };
     if (!(cur.title || '').trim() && !(cur.body || '').trim()) return api.del(`/api/notes/${note.id}?forever=1`).then(reload);
-    api.patch(`/api/notes/${note.id}`, p).then(reload); };
+    api.patch(`/api/notes/${note.id}`, p).then(() => { reload(); toast('Sent to Notes. Click to open it.', { route: `/notes?note=${note.id}` }); }); };
   const look = paperLook(n);
   return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
     <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
@@ -114,7 +113,8 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
       <button title="Colour and texture" onClick=${() => setColors(!colors)}>●</button>
       <button title="Open in Notes" onClick=${() => navigate(`/notes?note=${note.id}`)}>↗</button>
       <button title=${at.fold ? 'Unfold' : 'Fold'} onClick=${() => place({ fold: !at.fold })}>${at.fold ? '▾' : '–'}</button>
-      <button title="Close (it stays in your Sticky notes list)" onClick=${off}>×</button>
+      <button class="sticky-send" title="Send to Notes (takes it off the screen; it's kept in Notes)" onClick=${off}>To Notes</button>
+      <button title="Close (it's kept in Notes)" onClick=${off}>×</button>
     </div>
     ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
     ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title (optional)" onInput=${(e) => save({ title: e.target.value })} />

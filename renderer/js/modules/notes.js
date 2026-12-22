@@ -2,7 +2,7 @@
 // list for what's chosen, and the editor (title, Markdown body that saves itself, preview, tags, pin, notebook, client
 // and lead links). NotesPanel is the compact version used on a client's or a lead's page.
 import { html, useState, useEffect, useRef, useApi, useEvent, useStore, useRoute, Button, Modal, Field, act, toast, confirmDialog, promptDialog, navigate, openMenu } from '../lib/ui.js';
-import { PAPERS } from './notepad.js';
+import { PAPERS, paperLook, PaperPicker } from './notepad.js';
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { ago } from '../lib/format.js';
@@ -171,7 +171,7 @@ function Editor({ id, folders, inTrash, onBack, onGone }) {
   const [n, setN] = useState(null);
   const [preview, setPreview] = useState(false);
   const [saved, setSaved] = useState('');
-  const [tagIn, setTagIn] = useState(''); const [hist, setHist] = useState(false);
+  const [tagIn, setTagIn] = useState(''); const [hist, setHist] = useState(false); const [paperOpen, setPaperOpen] = useState(false);
   const { data: backs } = useApi(`/api/notes/${id}/backlinks`, ['notes']);
   const { data: clients } = useApi('/api/clients', []);
   const { data: prospects } = useApi('/api/prospects', []);
@@ -245,11 +245,13 @@ function Editor({ id, folders, inTrash, onBack, onGone }) {
       <${Button} size="sm" kind="ghost" icon="bell" title="Remind me about this note" onClick=${remind} />
       <${Button} size="sm" kind="ghost" icon="clock" title="Earlier versions" onClick=${() => setHist(true)} />
       <${Button} size="sm" kind=${n.sticky ? 'soft' : 'ghost'} title=${n.sticky ? 'On the screen as a sticky note. Click to take it off.' : 'Stick it on the screen as a paper note'} onClick=${(e) => (n.sticky ? change({ sticky: false }, { now: true }) : openMenu(e, [{ heading: 'Stick on the screen' }, ...PAPERS.map(([c, l]) => ({ label: l, onClick: () => stick(c) }))]))}>${n.sticky ? 'On screen' : 'Stick on screen'}</${Button}>
+      <${Button} size="sm" kind=${paperOpen ? 'soft' : 'ghost'} title="Paper colour and texture" onClick=${() => setPaperOpen(!paperOpen)}>● Paper</${Button}>
       <${Button} size="sm" kind=${preview ? 'soft' : 'ghost'} icon="eye" title="Preview (Ctrl+Enter)" onClick=${() => setPreview(!preview)}>${preview ? 'Edit' : 'Preview'}</${Button}>
       ${inTrash ? html`<${Button} size="sm" kind="primary" onClick=${() => act(() => api.post(`/api/notes/${id}/restore`), { ok: 'Restored' }).then(() => onGone(null))}>Restore</${Button}><${Button} size="sm" kind="ghost" icon="trash" title="Delete for good" onClick=${async () => { if (await confirmDialog({ title: 'Delete this note for good?', confirm: 'Delete' })) act(() => api.del(`/api/notes/${id}?forever=1`), { ok: 'Deleted' }).then(() => onGone(null)); }} />`
         : html`<${Button} size="sm" kind="ghost" icon="trash" title="Move to the trash" onClick=${del} />`}
     </header>
-    <div class="nt-ed-body">
+    ${(() => { const look = paperLook(n); return html`<div class=${'nt-ed-body nt-paper ' + look.cls} style=${look.style}>
+      ${paperOpen && !inTrash ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => change(p, { now })} />` : null}
       <input class="nt-title" placeholder="Title" value=${n.title || ''} onInput=${(e) => change({ title: e.target.value })} onBlur=${flush} disabled=${inTrash} />
       <div class="nt-meta">
         <div class="nt-tagrow">
@@ -283,7 +285,7 @@ function Editor({ id, folders, inTrash, onBack, onGone }) {
           <textarea ref=${bodyRef} class="nt-body" placeholder="Write anything. Ctrl+B bold, lists carry on when you press Enter, paste a picture straight in, [[Note title]] links to another note." value=${n.body || ''} onInput=${(e) => change({ body: e.target.value })} onKeyDown=${onKeyBody} onPaste=${(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); attachFiles(fs); } }} onDragOver=${(e) => e.preventDefault()} onDrop=${(e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); attachFiles(e.dataTransfer.files); } }} onBlur=${flush} disabled=${inTrash} />`}
       ${(backs || []).length ? html`<div class="nt-backs"><span class="faint">Linked from</span>${backs.map((b) => html`<button class="nt-chip" onClick=${() => navigate(`/notes?note=${b.id}`)}>${b.title}</button>`)}</div>` : null}
       ${hist ? html`<${History} id=${id} onClose=${() => setHist(false)} onRestored=${(u) => { setN(u); setHist(false); }} />` : null}
-    </div>
+    </div>`; })()}
   </div>`;
 }
 function History({ id, onClose, onRestored }) {
