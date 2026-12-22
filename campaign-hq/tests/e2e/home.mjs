@@ -44,6 +44,7 @@ async function open(role, width, start = '/') {
     fail(`request failed: ${r.url()} ${err}`);
   });
   page.on('response', (r) => {
+    if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/team/')) return; // team chat belongs to Team, which this dev server does not run
     if (r.status() >= 400) fail(`HTTP ${r.status()} for ${r.request().method()} ${r.url()} (${role} ${width}px)`);
   });
   await page.goto(`${BASE}/dev/login?as=${role}&next=${encodeURIComponent(start)}`);

@@ -38,7 +38,7 @@ const check = (cond, m) => (cond ? ok(m) : fail(m));
 async function session(browser, role, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, serviceWorkers: 'block' });
   const page = await ctx.newPage();
-  const allowed = [];
+  const allowed = [/\/api\/team\/chat\/unread$/]; // team chat belongs to Team, which this dev server does not run
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     if (/^Failed to load resource: the server responded with a status of \d+/.test(m.text())) return; // checked below

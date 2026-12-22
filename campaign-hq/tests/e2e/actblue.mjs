@@ -56,7 +56,8 @@ async function newPage(browser, role, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   lastPage = page;
-  const allowed = []; // [regex] of replies we expect to be errors
+  const allowed = [/\/api\/team\/chat\/unread$/]; // team chat belongs to Team, which this dev server does not run
+  // [regex] of replies we expect to be errors
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     // Error replies are already checked one by one below (some are expected, such as a wrong secret).

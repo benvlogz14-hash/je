@@ -37,7 +37,7 @@ async function newPage(browser, role, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   lastPage = page;
-  const allowed = [/\/api\/home\/bell/]; // the bell belongs to Home, which this dev server does not run
+  const allowed = [/\/api\/home\/bell/, /\/api\/team\/chat\/unread$/]; // the bell belongs to Home, which this dev server does not run
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     if (/^Failed to load resource: the server responded with a status of \d+/.test(m.text())) return;

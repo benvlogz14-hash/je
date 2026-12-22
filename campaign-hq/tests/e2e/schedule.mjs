@@ -58,7 +58,7 @@ async function open(role, width, { start = '/schedule' } = {}) {
   if (needShim) {
     await page.route(/\/js\/pages\/settings\/connection\.js(\?.*)?$/, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: SHIM }));
   }
-  page.allowed = [{ path: '/api/home/bell', status: 404 }]; // the bell belongs to Home, which this dev server does not run
+  page.allowed = [{ path: '/api/home/bell', status: 404 }, { path: '/api/team/chat/unread', status: 404 }]; // the bell belongs to Home, which this dev server does not run
   const allowedHit = (url, status) => page.allowed.some((a) => url.includes(a.path) && (!a.status || a.status === status));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;

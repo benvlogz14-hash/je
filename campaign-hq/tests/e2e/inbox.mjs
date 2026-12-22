@@ -37,7 +37,7 @@ async function newPage(browser, role, width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
   lastPage = page;
-  const allowed = [];
+  const allowed = [/\/api\/team\/chat\/unread$/]; // team chat belongs to Team, which this dev server does not run
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     if (/^Failed to load resource: the server responded with a status of \d+/.test(m.text())) return; // replies are checked below
