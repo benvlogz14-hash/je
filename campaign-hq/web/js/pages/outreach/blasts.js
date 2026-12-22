@@ -7,7 +7,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, navigate, Link } from '/js/lib/router.js';
-import { num, pct, dateTime, relTime } from '/js/lib/format.js';
+import { num, money, pct, dateTime, relTime } from '/js/lib/format.js';
 import { SetupStrip, StatusBadge } from './parts.js';
 
 export default function OutreachPage() {
@@ -36,6 +36,7 @@ export default function OutreachPage() {
           <span class="bl-icon"><${Icon} name=${b.channel === 'email' ? 'mail' : b.image_url ? 'image' : 'message-square'} size=${18} /></span>
           <span class="bl-what"><strong>${b.name}</strong><small>${b.channel === 'email' ? b.subject : b.body}</small></span>
           <span class="bl-when"><${StatusBadge} b=${b} /><small>${b.status === 'scheduled' && b.send_at ? dateTime(b.send_at) : relTime(b.started_at || b.created_at)}</small></span>
+          <span class="bl-num"><strong>${st.raised_cents > 0 ? money(st.raised_cents) : ''}</strong><small>${st.raised_cents > 0 ? 'raised' : ''}</small></span>
           <span class="bl-num"><strong>${b.started_at ? num(sent) : ''}</strong><small>${b.started_at ? 'sent' : ''}</small></span>
           <span class="bl-num"><strong>${b.started_at && sent ? pct(good / sent) : ''}</strong><small>${b.started_at ? (b.channel === 'sms' ? 'replied' : 'opened') : ''}</small></span><//></li>`; })}</ul>`}
   <//>`;

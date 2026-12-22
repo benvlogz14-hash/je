@@ -37,6 +37,10 @@ pub fn make(c: &Connection, name: &str, tone: &str, stages: &[(String, String)],
     )?;
     for (i, (n, t)) in stages.iter().enumerate() {
         c.execute("INSERT INTO ppl_stages (id, path_id, name, tone, sort) VALUES (?1, ?2, ?3, ?4, ?5)", params![ids::new_id("stg"), id, n, t, i as i64])?;
+        // "Gave" fills itself on the ready-made donor board.
+        if n == "Gave" {
+            c.execute("UPDATE ppl_stages SET auto_when = 'gift' WHERE path_id = ?1 AND name = 'Gave'", [&id])?;
+        }
     }
     Ok(id)
 }
@@ -93,7 +97,7 @@ async fn board(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id)
         .db
         .call(move |c| {
             let mut p = db::row(c, "SELECT id, name, tone, feed_list_id FROM ppl_paths WHERE id = ?1", [&id])?.ok_or_else(|| not_found("pathway"))?;
-            p["stages"] = json!(db::rows(c, "SELECT id, name, tone, add_tag, sort FROM ppl_stages WHERE path_id = ?1 ORDER BY sort", [&id])?);
+            p["stages"] = json!(db::rows(c, "SELECT id, name, tone, add_tag, auto_when, sort FROM ppl_stages WHERE path_id = ?1 ORDER BY sort", [&id])?);
             p["cards"] = json!(db::rows(
                 c,
                 "SELECT k.id, k.stage_id, k.person_id, k.assigned_to, u.name AS assigned_name, k.moved_at, p.name, p.kind, p.city, p.phone, p.email, COALESCE(d.total_cents, 0) AS total_cents,
@@ -171,6 +175,8 @@ struct StageBody {
     name: Option<String>,
     tone: Option<String>,
     add_tag: Option<String>,
+    /// `gift` or `reply`: cards from earlier stages come here by themselves when that happens; empty = off.
+    auto_when: Option<String>,
     /// Its new place, 0 first.
     sort: Option<i64>,
 }
@@ -216,6 +222,12 @@ async fn update_stage(State(state): State<AppState>, AuthUser(user): AuthUser, P
             }
             if let Some(t) = b.add_tag {
                 c.execute("UPDATE ppl_stages SET add_tag = ?2 WHERE id = ?1", params![id, clean(Some(t), 40)])?;
+            }
+            if let Some(w) = b.auto_when {
+                if !["", "gift", "reply"].contains(&w.as_str()) {
+                    return Err(invalid("Pick when cards should come here."));
+                }
+                c.execute("UPDATE ppl_stages SET auto_when = NULLIF(?2, '') WHERE id = ?1", params![id, w])?;
             }
             if let Some(to) = b.sort {
                 let mut all: Vec<String> = {
@@ -387,6 +399,44 @@ pub fn feed(c: &Connection) -> Result<usize> {
             let fed: i64 = c.query_row("SELECT COUNT(*) FROM ppl_fed WHERE path_id = ?1 AND person_id = ?2", [&path, &p], |r| r.get(0))?;
             if fed == 0 {
                 put_card(c, &first, &p, None, Some("Automatically"))?;
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
+/// Cards that move themselves: from any earlier stage of the board, when the person gives or texts back after they
+/// arrived where they are.
+pub fn auto(c: &Connection) -> Result<usize> {
+    let stages: Vec<(String, String, i64, String)> = {
+        let mut st = c.prepare("SELECT id, path_id, sort, auto_when FROM ppl_stages WHERE auto_when IS NOT NULL ORDER BY path_id, sort")?;
+        let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<hq_core::rusqlite::Result<_>>()?;
+        v
+    };
+    let mut n = 0;
+    for (stage, path, sort, when) in stages {
+        let (table, happened) = match when.as_str() {
+            "gift" => ("ab_contributions", "SELECT 1 FROM ab_contributions x JOIN ppl_people p ON p.donor_id = x.donor_id WHERE p.id = k.person_id AND x.paid_at > k.moved_at AND x.status != 'refunded'"),
+            _ => ("out_messages", "SELECT 1 FROM out_messages x WHERE x.person_id = k.person_id AND x.direction = 'in' AND x.channel = 'sms' AND x.at > k.moved_at"),
+        };
+        let there: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| r.get(0))?;
+        if there == 0 {
+            continue;
+        }
+        let cards: Vec<(String, String)> = {
+            let mut st = c.prepare(&format!("SELECT k.id, k.person_id FROM ppl_cards k JOIN ppl_stages s ON s.id = k.stage_id WHERE k.path_id = ?1 AND s.sort < ?2 AND EXISTS ({happened})"))?;
+            let v = st.query_map(params![path, sort], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<hq_core::rusqlite::Result<_>>()?;
+            v
+        };
+        for (card, person) in cards {
+            // OR IGNORE: someone who already has a card there keeps the one they have.
+            let hit = c.execute(
+                "UPDATE OR IGNORE ppl_cards SET stage_id = ?2, moved_at = ?3, sort = (SELECT COALESCE(MAX(sort), 0) + 1 FROM ppl_cards WHERE stage_id = ?2) WHERE id = ?1",
+                params![card, stage, time::now()],
+            )?;
+            if hit > 0 {
+                moved(c, &person, &path, &stage, Some("Automatically"))?;
                 n += 1;
             }
         }

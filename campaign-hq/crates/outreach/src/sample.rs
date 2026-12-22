@@ -170,9 +170,15 @@ pub async fn seed(state: &AppState) -> Result<()> {
             let mut m = 0;
             let blasts: &[(&str, &str, &str, &str, Value, i64, Option<(&str, &str)>)] = &[
                 ("sms", "Phone bank Thursday", "", "Hi {first_name}! Phone bank Thursday at 6 PM, pizza included. Can we count you in?", json!({ "can": "text" }), 2 * 1440, None),
-                ("email", "December newsletter", "What we did this month", "Hi {first_name},\n\nThank you for a big month. Volunteers knocked doors on four weekends and made calls three nights a week.\n\nHere is what comes next, and how to join us.", json!({ "can": "email" }), 5 * 1440, Some(("Join us", "https://campaign.example/join"))),
+                ("email", "December newsletter", "What we did this month", "Hi {first_name},\n\nThank you for a big month. Volunteers knocked doors on four weekends and made calls three nights a week.\n\nHere is what comes next, and how to join us.", json!({ "can": "email" }), 5 * 1440, Some(("Chip in", "newsletter"))),
                 ("sms", "Saturday canvass", "", "{first_name}, we are knocking doors Saturday at 10 AM. Meet at the office. Coming?", json!({ "tag": "Weekend canvasser" }), 9 * 1440, None),
             ];
+            // The newsletter's link is the one the sample gifts came through, so its results show money raised.
+            let giving: Option<String> = c
+                .query_row("SELECT refcode FROM ab_contributions WHERE refcode LIKE 'email_newsletter_%' ORDER BY paid_at DESC LIMIT 1", [], |r| r.get::<_, String>(0))
+                .optional()
+                .unwrap_or(None)
+                .map(|r| format!("https://secure.actblue.com/donate/sample?refcode={r}"));
             let everyone: Vec<(String, Option<String>, Option<String>, Option<String>)> = {
                 let mut st = c.prepare("SELECT id, first_name, phone, email FROM ppl_people WHERE id LIKE '%5amp1e%' AND source != 'manual' ORDER BY id LIMIT 260")?;
                 let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<hq_core::rusqlite::Result<_>>()?;
@@ -200,7 +206,7 @@ pub async fn seed(state: &AppState) -> Result<()> {
                 c.execute(
                     "INSERT INTO out_blasts (id, channel, name, subject, body, link_label, link_url, filter_json, status, practice, total, created_by, created_at, updated_at, started_at, finished_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'sent', 1, ?9, ?10, ?11, ?11, ?12, ?13)",
-                    params![id, ch, name, (!subject.is_empty()).then_some(*subject), body, link.map(|l| l.0), link.map(|l| l.1), f.to_string(), sent, who(i).0, now.ago(ago + 300), now.ago(*ago), now.ago(ago - 15)],
+                    params![id, ch, name, (!subject.is_empty()).then_some(*subject), body, link.map(|l| l.0), link.and(giving.as_deref()), f.to_string(), sent, who(i).0, now.ago(ago + 300), now.ago(*ago), now.ago(ago - 15)],
                 )?;
             }
             let first = camp.candidate_first_name.trim().to_string();

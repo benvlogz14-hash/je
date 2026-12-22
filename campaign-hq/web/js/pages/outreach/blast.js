@@ -7,7 +7,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, navigate } from '/js/lib/router.js';
-import { num, pct, plural, phone as fmtPhone, dateTime, todayKey } from '/js/lib/format.js';
+import { num, money, pct, plural, phone as fmtPhone, dateTime, todayKey } from '/js/lib/format.js';
 import { localToIso } from '../automations/bc-parts.js';
 import { Filters, tidy } from '../people/shared.js';
 import { SetupStrip, StatusBadge } from './parts.js';
@@ -87,7 +87,7 @@ function Write({ b, setup, reload }) {
           <input ref=${file} type="file" accept="image/png,image/jpeg,image/gif" hidden onChange=${(e) => attach(e.target.files[0])} />
           <${Button} size="sm" icon="image" loading=${busy === 'pic'} onClick=${() => file.current.click()}>${img ? 'Change picture' : 'Add a picture'}<//>
           ${img && html`<${Button} size="sm" variant="ghost" onClick=${async () => { try { await api.patch(`/api/outreach/blasts/${b.id}`, { image_id: '' }); setImg(null); } catch { /* shown */ } }}>Remove picture<//>`}</div>
-        <div class="pp-two"><${Field} label="Link" optional><${Input} value=${f.link_url} onInput=${up('link_url')} placeholder="https://" /><//>
+        <div class="pp-two"><${Field} label="Link" optional hint="Use your ActBlue link and gifts from this message are counted here."><${Input} value=${f.link_url} onInput=${up('link_url')} placeholder="https://" /><//>
           ${!sms && html`<${Field} label="Button words" optional><${Input} value=${f.link_label} onInput=${up('link_label')} placeholder="Chip in" /><//>`}</div></div><//>
       <${Card}><div class="pp-form">
         ${sms && html`<div><${Segmented} full label="How to send" value=${f.mode} onChange=${up('mode')} options=${[{ value: 'all', label: 'All at once' }, { value: 'one', label: 'Person to person' }]} />
@@ -114,7 +114,7 @@ function Result({ b, setup, can, reload }) {
   const act = async (what, ask) => { if (ask && !(await confirm(ask))) return; try { await api.post(`/api/outreach/blasts/${b.id}/${what}`, {}); reload(); } catch { /* shown */ } };
   const copy = async () => { try { const x = await api.post('/api/outreach/blasts', { channel: b.channel, mode: b.mode, name: `${b.name} (copy)`, subject: b.subject || '', body: b.body, image_id: b.image_id || '', link_label: b.link_label || '', link_url: b.link_url || '', filter: b.filter }); navigate(`/outreach/${x.id}`); } catch { /* shown */ } };
   const total = Math.max(1, st.total);
-  const tiles = [['sky', 'Sent', st.sent, st.sent / total], ['mint', 'Delivered', st.delivered, st.delivered / Math.max(1, st.sent)], ...(sms ? [['peach', 'Replied', st.replies, st.replies / Math.max(1, st.sent)]] : [['lavender', 'Opened', st.opened, st.opened / Math.max(1, st.sent)], ['butter', 'Clicked', st.clicked, st.clicked / Math.max(1, st.sent)]]), ['rose', 'Opted out', st.opt_outs, st.opt_outs / Math.max(1, st.sent)], ['slate', 'Not delivered', st.failed, st.failed / total]];
+  const tiles = [['sky', 'Sent', st.sent, st.sent / total], ['mint', 'Delivered', st.delivered, st.delivered / Math.max(1, st.sent)], ...(sms ? [['peach', 'Replied', st.replies, st.replies / Math.max(1, st.sent)]] : [['lavender', 'Opened', st.opened, st.opened / Math.max(1, st.sent)], ['butter', 'Clicked', st.clicked, st.clicked / Math.max(1, st.sent)]]), ...(st.raised_cents != null ? [['mint', 'Raised', money(st.raised_cents), null, plural(st.gifts, 'gift')]] : []), ['rose', 'Opted out', st.opt_outs, st.opt_outs / Math.max(1, st.sent)], ['slate', 'Not delivered', st.failed, st.failed / total]];
   const live = ['sending', 'paused'].includes(b.status);
   return html`<${Page} title=${b.name} subtitle=${b.send_at && !b.started_at ? `Goes out ${dateTime(b.send_at)}` : b.started_at ? `Started ${dateTime(b.started_at)}` : sms ? 'Text' : 'Email'} back="/outreach" wide class="pp" actions=${can && html`
       ${b.status === 'sending' && html`<${Button} icon="pause" onClick=${() => act('pause')}>Pause<//>`}${b.status === 'paused' && html`<${Button} variant="primary" icon="play" onClick=${() => act('resume')}>Resume<//>`}
@@ -126,7 +126,7 @@ function Result({ b, setup, can, reload }) {
       <div class="pp-row"><${StatusBadge} b=${b} />${live && html`<span>${num(st.waiting)} left of ${num(st.total)}</span>`}</div>
       ${live && html`<div class="ls-meter" data-tone="peach"><i style=${{ width: `${100 - (100 * st.waiting) / total}%` }}></i></div>`}
       ${b.mode === 'one' && b.status === 'sending' && can && html`<${OneByOne} b=${b} />`}
-      ${b.started_at && html`<div class="rs">${tiles.map(([t, l, n, part]) => html`<div key=${l} data-tone=${t}><span>${l}</span><strong>${num(n)}</strong><i><u style=${{ width: `${Math.min(100, part * 100)}%` }}></u></i><small>${pct(part, part > 0 && part < 0.01 ? 1 : 0)}</small></div>`)}</div>`}
+      ${b.started_at && html`<div class="rs">${tiles.map(([t, l, n, part, note]) => html`<div key=${l} data-tone=${t}><span>${l}</span><strong>${note ? n : num(n)}</strong>${!note && html`<i><u style=${{ width: `${Math.min(100, part * 100)}%` }}></u></i>`}<small>${note || pct(part, part > 0 && part < 0.01 ? 1 : 0)}</small></div>`)}</div>`}
       ${b.recipients && b.recipients.length > 0 && html`<${Card} title="Who got it" flush><${List} inset=${false}>${b.recipients.slice(0, 60).map((x) => html`<${ListRow} key=${x.id} title=${x.name || x.address} subtitle=${x.error || (sms ? fmtPhone(x.address) : x.address)} trailing=${html`<${Badge} tone=${{ failed: 'rose', blocked: 'slate', opened: 'lavender', clicked: 'butter', delivered: 'mint' }[x.status] || 'sky'}>${{ queued: 'Waiting', sending: 'Sending', sent: 'Sent', delivered: 'Delivered', opened: 'Opened', clicked: 'Clicked', failed: 'Not delivered', blocked: 'Left out' }[x.status]}<//>`} href=${x.person_id ? `/people/${x.person_id}` : undefined} />`)}<//><//>`}
     </div><aside class="wr-see"><${Shot} b=${b} p=${shot.data} img=${b.image_url} /></aside></div>
   <//>`;

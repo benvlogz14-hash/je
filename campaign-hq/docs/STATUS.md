@@ -49,6 +49,8 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   press each), mass email with opened and clicked counts, a phone preview, tests to yourself, scheduling, an approval
   when that is switched on, texting hours, STOP and unsubscribe, and a mobile or landline check. Twilio sends the texts
   and SendGrid the mass email. With the sample data on it is practice only: nothing leaves the computer.
+  An ActBlue link in a message gets its own tag, so its results show the money it raised, and the bell says when it
+  starts raising (then at $250, $1,000, $5,000). Pathway stages can pull a card in when someone gives or texts back.
 - **Emails:** each person's own addresses (up to 10) in one list, answered from the address they were written to.
 - **Calendar** (was Schedule): today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
   move and stretch by dragging, requests that the candidate approves, a day sheet with briefings, and Google Calendar

@@ -15,6 +15,7 @@ pub mod blasts;
 pub mod filter;
 pub mod hooks;
 pub mod lines;
+pub mod money;
 pub mod pathways;
 pub mod people;
 pub mod provider;
@@ -24,8 +25,8 @@ pub mod threads;
 
 use hq_core::prelude::*;
 
-const PEOPLE_MIGRATIONS: &[(&str, &str)] = &[("people_001_people", include_str!("people.sql"))];
-const OUTREACH_MIGRATIONS: &[(&str, &str)] = &[("outreach_001_messages", include_str!("outreach.sql"))];
+const PEOPLE_MIGRATIONS: &[(&str, &str)] = &[("people_001_people", include_str!("people.sql")), ("people_002_stage_auto", "ALTER TABLE ppl_stages ADD COLUMN auto_when TEXT; -- gift | reply")];
+const OUTREACH_MIGRATIONS: &[(&str, &str)] = &[("outreach_001_messages", include_str!("outreach.sql")), ("outreach_002_told", "ALTER TABLE out_blasts ADD COLUMN told_cents INTEGER NOT NULL DEFAULT 0;")];
 
 pub fn people_module() -> ModuleDef {
     ModuleDef::new("people", people::routes).migrations(PEOPLE_MIGRATIONS).jobs(|r| {

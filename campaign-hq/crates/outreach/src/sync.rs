@@ -143,6 +143,7 @@ pub fn copy(tx: &Connection) -> Result<usize> {
         tx.execute(&format!("DELETE FROM {t} WHERE {col} NOT IN (SELECT id FROM ppl_people)"), [])?;
     }
     n += crate::pathways::feed(tx)?;
+    n += crate::pathways::auto(tx)?;
     Ok(n)
 }
 

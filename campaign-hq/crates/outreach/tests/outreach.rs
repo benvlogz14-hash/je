@@ -323,3 +323,65 @@ async fn mobile_or_landline() {
     owner.patch(&format!("/api/people/{land}"), json!({ "phone": "303-555-0174" })).await;
     assert_eq!(owner.get(&format!("/api/people/{land}")).await.1["line_type"], Value::Null, "a new number starts over");
 }
+
+/// A gift as ActBlue's import leaves it, with whatever else the table insists on.
+fn gift(t: &TestApp, id: &str, donor: &str, code: &str, cents: i64) {
+    let c = t.conn();
+    let mut o = serde_json::Map::new();
+    {
+        let mut st = c.prepare("SELECT name, type FROM pragma_table_info('ab_contributions') WHERE \"notnull\" = 1 AND dflt_value IS NULL").unwrap();
+        for x in st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).unwrap() {
+            let (n, ty) = x.unwrap();
+            o.insert(n, if ty == "TEXT" { json!(id) } else { json!(0) });
+        }
+    }
+    for (k, v) in [("lineitem_id", json!(id)), ("donor_id", json!(donor)), ("refcode", json!(code)), ("amount_cents", json!(cents)), ("paid_at", json!(time::now())), ("status", json!("paid"))] {
+        o.insert(k.into(), v);
+    }
+    let names: Vec<&str> = o.keys().map(|k| k.as_str()).collect();
+    let vals: Vec<String> = o.values().map(|v| v.as_str().map(|s| format!("'{s}'")).unwrap_or_else(|| v.to_string())).collect();
+    c.execute(&format!("INSERT INTO ab_contributions ({}) VALUES ({})", names.join(","), vals.join(",")), []).unwrap();
+}
+
+#[tokio::test]
+async fn a_text_shows_what_it_raised_and_cards_move_themselves() {
+    let t = setup().await;
+    let owner = t.as_role(Role::Owner);
+    t.state.settings.set("automations.broadcast_approval", &false, None).await.unwrap();
+    let p = add(&t, json!({ "name": "Gia Giver", "phone": "303-555-0177", "sms_ok": true, "tags": ["G"] })).await;
+    t.conn()
+        .execute(
+            "INSERT INTO ab_donors (id, match_key, email, first_name, last_name, gift_count, total_cents, created_at, updated_at) VALUES ('don_9', 'g', 'g@example.com', 'Gia', 'Giver', 0, 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+    t.conn().execute("UPDATE ppl_people SET donor_id = 'don_9' WHERE id = ?1", [&p]).unwrap();
+    let (_, b) = owner.post("/api/people/paths", json!({ "template": "donors" })).await;
+    let pid = b["id"].as_str().unwrap().to_string();
+    let (_, b) = owner.get(&format!("/api/people/paths/{pid}")).await;
+    let st: Vec<String> = b["stages"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap().to_string()).collect();
+    owner.post("/api/people/cards", json!({ "stage_id": st[0], "person_id": p })).await;
+    assert_eq!(owner.patch(&format!("/api/people/stages/{}", st[2]), json!({ "auto_when": "gift" })).await.0, 200);
+    assert_eq!(owner.patch(&format!("/api/people/stages/{}", st[2]), json!({ "auto_when": "moon" })).await.0, 422);
+
+    let id = make(&t, json!({ "channel": "sms", "name": "Year end", "body": "Can you chip in?", "link_url": "https://secure.actblue.com/donate/sam?amount=25", "filter": { "tag": "G" } })).await;
+    assert_eq!(owner.post(&format!("/api/outreach/blasts/{id}/send"), json!({})).await.0, 200);
+    drain(&t).await;
+    let body = sent("+13035550177")[0]["form"]["Body"].as_str().unwrap().to_string();
+    let code = body.split("refcode=").nth(1).expect("the link carries its own tag").split_whitespace().next().unwrap().to_string();
+    assert!(code.starts_with("text_") && body.contains("amount=25"), "{body}");
+
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    gift(&t, "g1", "don_9", &code, 30_000);
+    gift(&t, "g2", "don_other", "website", 99_900);
+    hq_outreach::money::watch(&t.state).await.unwrap();
+    hq_outreach::money::watch(&t.state).await.unwrap();
+    let told: i64 = t.conn().query_row("SELECT COUNT(*) FROM notifications WHERE title LIKE 'Year end is raising money: $300%' AND user_id = ?1", [&t.user(Role::Owner).id], |r| r.get(0)).unwrap();
+    assert_eq!(told, 1, "told once");
+    let (_, b) = owner.get(&format!("/api/outreach/blasts/{id}")).await;
+    assert_eq!((b["stats"]["raised_cents"].as_i64(), b["stats"]["gifts"].as_i64()), (Some(30_000), Some(1)), "only gifts through its own link: {b}");
+
+    hq_outreach::sync::run(&t.state).await.unwrap();
+    let (_, b) = owner.get(&format!("/api/people/paths/{pid}")).await;
+    assert_eq!(b["cards"][0]["stage_id"], st[2].as_str(), "giving moves the card: {b}");
+}

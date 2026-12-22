@@ -33,6 +33,8 @@ pub fn routes() -> Router<AppState> {
 
 pub fn jobs(r: &mut JobRegistry) {
     r.on("outreach.start", |state: AppState, job: Job| async move { start(&state, job.payload["id"].as_str().unwrap_or("")).await });
+    r.on("outreach.money", |state: AppState, _job: Job| async move { crate::money::watch(&state).await });
+    r.every("outreach.money", Duration::from_secs(60));
     r.on("outreach.batch", |state: AppState, job: Job| async move { batch(&state, job.payload["id"].as_str().unwrap_or("")).await });
     r.on("outreach.approved", |state: AppState, job: Job| async move { decided(&state, job.payload["id"].as_str().unwrap_or(""), true).await });
     r.on("outreach.declined", |state: AppState, job: Job| async move { decided(&state, job.payload["id"].as_str().unwrap_or(""), false).await });
@@ -94,7 +96,7 @@ fn paid(c: &Campaign) -> String {
 
 pub fn sms_text(b: &Blast, c: &Campaign, first: Option<&str>, name: &str) -> String {
     let mut t = fill(b.body.trim(), first, name);
-    if let Some(l) = b.link_url.as_deref().filter(|l| !l.is_empty()) {
+    if let Some(l) = crate::money::link(b) {
         t = format!("{t}\n{l}");
     }
     let p = paid(c);
@@ -121,9 +123,9 @@ pub fn email_text(b: &Blast, c: &Campaign, mailing: &str, first: Option<&str>, n
     for p in body.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
         h.push_str(&format!("<p style=\"margin:0 0 16px\">{}</p>", esc(p).replace('\n', "<br>")));
     }
-    if let Some(l) = b.link_url.as_deref().filter(|l| !l.is_empty()) {
+    if let Some(l) = crate::money::link(b) {
         text.push_str(&format!("\n\n{label}: {l}"));
-        h.push_str(&format!("<p style=\"margin:24px 0\"><a href=\"{}\" style=\"display:inline-block;background:#1f3a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:12px\">{}</a></p>", esc(l), esc(label)));
+        h.push_str(&format!("<p style=\"margin:24px 0\"><a href=\"{}\" style=\"display:inline-block;background:#1f3a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:12px\">{}</a></p>", esc(&l), esc(label)));
     }
     text.push_str(&format!("\n\n--\n{}\nUnsubscribe: {unsub}", foot.join("\n")));
     let html = format!(
@@ -197,7 +199,8 @@ pub fn load(c: &Connection, id: &str) -> Result<Blast> {
     .ok_or_else(|| not_found("message"))
 }
 
-fn stats(c: &Connection, b: &Blast) -> Result<Value> {
+/// `money`: whether this person may see what it raised.
+fn stats(c: &Connection, b: &Blast, money: bool) -> Result<Value> {
     let mut v = db::row(
         c,
         "SELECT COUNT(*) AS total, COALESCE(SUM(status = 'queued'), 0) AS waiting, COALESCE(SUM(status IN ('sent','delivered','opened','clicked')), 0) AS sent,
@@ -219,6 +222,10 @@ fn stats(c: &Connection, b: &Blast) -> Result<Value> {
         params![b.id, since, until],
         |r| r.get::<_, i64>(0),
     )?);
+    if let Some((cents, gifts)) = if money { crate::money::raised(c, b)? } else { None } {
+        v["raised_cents"] = json!(cents);
+        v["gifts"] = json!(gifts);
+    }
     Ok(v)
 }
 
@@ -275,9 +282,10 @@ async fn setup(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resul
 
 async fn list(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     user.need(Perm::ViewInbox)?;
+    let money = user.can(Perm::ViewMoney);
     let items = state
         .db
-        .call(|c| {
+        .call(move |c| {
             let ids: Vec<String> = {
                 let mut st = c.prepare("SELECT id FROM out_blasts ORDER BY COALESCE(started_at, send_at, created_at) DESC LIMIT 200")?;
                 let v = st.query_map([], |r| r.get(0))?.collect::<hq_core::rusqlite::Result<_>>()?;
@@ -287,7 +295,7 @@ async fn list(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result
                 .map(|i| {
                     let b = load(c, i)?;
                     let mut v = json!(b);
-                    v["stats"] = stats(c, &b)?;
+                    v["stats"] = stats(c, &b, money)?;
                     Ok(v)
                 })
                 .collect::<Result<Vec<_>>>()
@@ -391,13 +399,13 @@ async fn get_blast(state: &AppState, id: &str) -> Result<Blast> {
 
 async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
     user.need(Perm::ViewInbox)?;
-    let names = user.can(Perm::ViewDonors);
+    let (names, money) = (user.can(Perm::ViewDonors), user.can(Perm::ViewMoney));
     let v = state
         .db
         .call(move |c| {
             let b = load(c, &id)?;
             let mut v = json!(b);
-            v["stats"] = stats(c, &b)?;
+            v["stats"] = stats(c, &b, money)?;
             if names {
                 v["recipients"] = json!(db::rows(
                     c,

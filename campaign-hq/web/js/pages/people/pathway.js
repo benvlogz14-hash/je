@@ -50,6 +50,8 @@ export default function PathwayPage({ params }) {
   const stageMenu = (st, i) => [
     { label: 'Rename', icon: 'pencil', onClick: async () => { const n = await prompt({ title: 'Rename stage', value: st.name }); if (n && n.trim()) act(() => api.patch(`/api/people/stages/${st.id}`, { name: n })); } },
     { label: st.add_tag ? `Adds the tag "${st.add_tag}"` : 'Add a tag on arrival', icon: 'zap', onClick: async () => { const n = await prompt({ title: 'Tag everyone who arrives here', body: 'Leave it empty to switch this off.', value: st.add_tag || '' }); if (n !== null) act(() => api.patch(`/api/people/stages/${st.id}`, { add_tag: n }), 'Saved'); } },
+    { label: 'Move here when they give', icon: 'hand-coins', checked: st.auto_when === 'gift', onClick: () => act(() => api.patch(`/api/people/stages/${st.id}`, { auto_when: st.auto_when === 'gift' ? '' : 'gift' }), 'Saved') },
+    { label: 'Move here when they text back', icon: 'message-square', checked: st.auto_when === 'reply', onClick: () => act(() => api.patch(`/api/people/stages/${st.id}`, { auto_when: st.auto_when === 'reply' ? '' : 'reply' }), 'Saved') },
     { label: 'Move left', icon: 'arrow-left', disabled: i === 0, onClick: () => act(() => api.patch(`/api/people/stages/${st.id}`, { sort: i - 1 })) },
     { label: 'Move right', icon: 'arrow-right', disabled: i === b.stages.length - 1, onClick: () => act(() => api.patch(`/api/people/stages/${st.id}`, { sort: i + 1 })) },
     'divider', { label: 'Delete stage', icon: 'trash-2', danger: true, onClick: () => act(() => api.del(`/api/people/stages/${st.id}`)) },
@@ -71,7 +73,7 @@ export default function PathwayPage({ params }) {
     <div class=${`kb kb--${view}`}>${b.stages.map((st, n) => { const here = shown.filter((c) => c.stage_id === st.id);
       return html`<section key=${st.id} class="kb-col" data-tone=${st.tone} data-over=${over && over.stage === st.id && drag ? '1' : undefined} aria-label=${st.name}
         onDragOver=${(e) => { if (drag) { e.preventDefault(); setOver({ stage: st.id }); } }} onDrop=${(e) => { e.preventDefault(); if (drag) move(drag, st.id, over && over.before); setDrag(null); setOver(null); }}>
-        <header><h2>${st.name}</h2><b>${num(here.length)}</b>${st.add_tag && html`<${Icon} name="zap" size=${14} label=${`Adds the tag ${st.add_tag}`} />`}<${Menu} align="end" label=${`Options for ${st.name}`} trigger=${html`<${IconButton} size="sm" icon="ellipsis" label=${`Options for ${st.name}`} />`} items=${stageMenu(st, n)} /></header>
+        <header><h2>${st.name}</h2><b>${num(here.length)}</b>${(st.add_tag || st.auto_when) && html`<${Icon} name="zap" size=${14} label=${[st.auto_when === 'gift' && 'Cards come here when they give', st.auto_when === 'reply' && 'Cards come here when they text back', st.add_tag && `Adds the tag ${st.add_tag}`].filter(Boolean).join('. ')} />`}<${Menu} align="end" label=${`Options for ${st.name}`} trigger=${html`<${IconButton} size="sm" icon="ellipsis" label=${`Options for ${st.name}`} />`} items=${stageMenu(st, n)} /></header>
         <div class="kb-cards">${here.map(face)}</div>
         <button type="button" class="kb-add" onClick=${() => setAdding(st.id)}><${Icon} name="plus" size=${15} />Add card</button></section>`; })}
       <button type="button" class="kb-new" onClick=${newStage}><${Icon} name="plus" size=${16} />Stage</button></div>
