@@ -115,7 +115,7 @@
    White type is as easy to read on each of them as it is on the lavender. No data-color: lavender. */
 :root[data-color="sunny"] { --lav: #f5c850; --band: #865c00; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
 /* yellow is the lightest of the five: a faint warm edge keeps white words and icons crisp on it */
-:root[data-color="sunny"] :is(.logo, .nav-link, .trend-label, .trend-links a, .trend-date, .mtabs a, .lang-link, .art-ph, .foot p, .foot h3, .foot-nav a, .foot-legal, .foot .nl-note, .sup h2, .sup p, .pg-hero, .pg-lost, .sx-empty-big, .wb-h, .wb-live-word, .wb .sh-h, .lv-title, .lt-watch, .lv-ev-ended, .lv-ev-strip-title a, .lv-ev-strip-kind, .nl-label, .st-embed-go, .hm-live-mark, .pt-cover > div) { text-shadow: 0 0 1px rgba(134, 92, 0, .55), 0 1px 2px rgba(134, 92, 0, .45); }
+:root[data-color="sunny"] :is(.logo, .nav-link, .trend-label, .trend-links a, .trend-date, .mtabs a, .lang-link, .art-ph, .foot p, .foot h3, .foot-nav a, .foot-legal, .foot .nl-note, .sup h2, .sup p, .pg-hero, .pg-lost, .sx-empty-big, .wb-h, .wb-live-word, .wb .sh-h, .lv-title, .lt-watch, .lv-ev-ended, .lv-ev-strip-title a, .lv-ev-strip-kind, .foot .nl-label, .st-embed-go, .hm-live-mark, .pt-cover > div) { text-shadow: 0 0 1px rgba(134, 92, 0, .55), 0 1px 2px rgba(134, 92, 0, .45); }
 :root[data-color="sunny"] .lt-watch-go { text-shadow: none; }
 :root[data-color="sunny"] :is(.menu-btn, .search-link svg, .theme-btn svg, .art-ph svg) { filter: drop-shadow(0 1px 1px rgba(134, 92, 0, .5)); }
 :root[data-color="breeze"] { --lav: #8bb6e4; --band: #1f5cab; --t-stage: #17345a; --t-frame: #1e242d; } /* blue */
