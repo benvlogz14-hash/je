@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Website settings · zspan</title>
+<meta name="theme-color" content="#b5a4e2">
+<link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<!-- The editor's settings: what can be edited and where each file goes. -->
+<link rel="cms-config-url" type="text/yaml" href="/admin/config.yml">
+<link rel="stylesheet" href="/admin/editor.css">
+</head>
+<body>
+<noscript><p class="zs-boot">The zspan editor needs JavaScript. Turn it on in your browser, then reload this page.</p></noscript>
+<!-- Decap CMS, pinned to one version so the editor never changes under you. Open source, MIT licence. -->
+<script>if (!location.hash || location.hash === '#/') location.replace('#/collections/settings/entries/site');</script>
+<script src="https://unpkg.com/decap-cms@3.19.0/dist/decap-cms.js"></script>
+<script>
+  if (!window.CMS) document.body.insertAdjacentHTML('afterbegin', '<p class="zs-boot">The editor could not load. Check your internet connection, then reload this page.</p>');
+</script>
+<script src="/admin/write/rich.js"></script>
+<script src="/admin/editor.js"></script>
+</body>
+</html>

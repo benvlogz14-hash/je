@@ -55,6 +55,11 @@ body.vt-page { padding-bottom: 0; }
 .vt-range:active::-webkit-slider-thumb { background: var(--lav); outline: 3px solid var(--ink); }
 .vt-range:active::-moz-range-thumb { background: var(--lav); outline: 3px solid var(--ink); }
 
+/* The 8-digit number: the same field, in wide even digits */
+.vt-key { margin-top: 18px; max-width: 400px; }
+.vt-key .vt-label { display: block; margin-bottom: 8px; }
+.vt-digits { font-size: 24px; font-weight: 800; letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+
 /* The passwords: a square field with a Show button joined on */
 .vt-pws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 18px; }
 .vt-pw { min-width: 0; }
@@ -116,3 +121,6 @@ body.vt-page { padding-bottom: 0; }
   .vt-step { width: 44px; height: 44px; }
   .vt-scale { padding: 0 52px; }
 }
+
+/* Website access: six password fields */
+@media (min-width: 761px) { .ac-pws { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

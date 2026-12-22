@@ -1,4 +1,4 @@
-// The vault's check: POST /vault/open with the three dial numbers and the two passwords.
+// The vault's check: POST /vault/open with the three dial numbers, the 8-digit number and the two passwords.
 // It runs on Netlify's servers, never in the browser. The answer is compared with the slow, salted hash
 // in the VAULT_SALT / VAULT_HASH / VAULT_KEY environment variables (see tools/vault-setup.html), and a
 // right answer gets an 8-hour "vault is open" cookie that the edge (netlify/edge-functions/vault-gate.js)
@@ -7,7 +7,7 @@
 // Wrong tries are counted per connection in Netlify Blobs (the @netlify/blobs package in package.json, which
 // Netlify installs on deploy), so the count is shared by every server. Without Blobs (on a computer, or if
 // Blobs is briefly down) the count is kept in this server's memory instead.
-import { handleOpen, memoryStore, withBackup } from '../../lib/vault-core.mjs';
+import { handleOpen, handleSite, memoryStore, withBackup } from '../../lib/vault-core.mjs';
 
 const memory = memoryStore();
 let warned = false;
@@ -30,7 +30,8 @@ async function sharedStore() {
 export default async (request, context) => {
   if (!globalThis.crypto || !globalThis.crypto.subtle) globalThis.crypto = (await import('node:crypto')).webcrypto; // Node 18
   const env = (name) => (globalThis.Netlify && globalThis.Netlify.env ? globalThis.Netlify.env.get(name) : undefined) ?? process.env[name];
-  return handleOpen(request, { env, ip: context && context.ip, store: withBackup(await sharedStore(), memory, warn) });
+  const check = new URL(request.url).pathname === '/vault/site' ? handleSite : handleOpen; // the second lock: website access (6 passwords)
+  return check(request, { env, ip: context && context.ip, store: withBackup(await sharedStore(), memory, warn) });
 };
 
-export const config = { path: '/vault/open', method: 'POST' };
+export const config = { path: ['/vault/open', '/vault/site'], method: 'POST' };

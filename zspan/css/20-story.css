@@ -65,6 +65,19 @@
 .st-fig { margin: 1.7em 0; }
 .st-fig img { width: 100%; height: auto; max-height: 760px; object-fit: contain; background: var(--grey); } /* a tall picture is shown whole, never taller than the screen */
 
+/* Text sizes picked in the live editor: they scale whatever they are in (a headline, a paragraph, a quote). */
+.tx { display: block; }
+.tx-s { font-size: .84em; }
+.tx-l { font-size: 1.2em; line-height: 1.45; }
+.tx-xl { font-size: 1.5em; line-height: 1.3; }
+.tx-xxl { font-size: 2em; line-height: 1.14; font-weight: 700; letter-spacing: -.015em; }
+:is(h1, h2, .st-quote) .tx { font-weight: inherit; line-height: inherit; }
+:is(h1, h2, .st-quote) .tx-l { font-size: 1.15em; }
+:is(h1, h2, .st-quote) .tx-xl { font-size: 1.32em; }
+:is(h1, h2, .st-quote) .tx-xxl { font-size: 1.55em; }
+.st-body :is(p, li) a, .pg-body :is(p, li) a, :is(.st-key, .st-unknowns) li a { font-weight: 600; text-decoration: underline; text-decoration-color: var(--lav); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.st-body :is(p, li) a:hover { text-decoration-color: var(--ink); }
+
 /* Our own video inside a story (lib/watch draws the player; this card stands in without it) */
 .st-watch, .st-video, .st-embed { margin: 1.7em 0; }
 .st-watch > figure { margin: 0; }

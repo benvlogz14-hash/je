@@ -76,3 +76,10 @@ header [class*="AppHeaderSiteLink"] { color: #fff !important; }
   [class*="DateTimeControl"] { flex-wrap: wrap; gap: 8px; }
   [class*="DateTimeControl"] input { min-width: 0; max-width: 100%; }
 }
+
+/* Bottom left: Website access and Lock on the lists, "Write on the page" on a story's settings (admin/editor.js) */
+.zs-links { position: fixed; left: 24px; bottom: 22px; z-index: 310; display: flex; gap: 8px; }
+.zs-links:empty { display: none; }
+.zs-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 2px solid var(--ink); background: #fff; color: var(--ink); font: 800 15px/1 'Archivo', system-ui, sans-serif; text-decoration: none; }
+.zs-links a:hover, .zs-links a:first-child { background: var(--ink); color: #fff; }
+.zs-links a:first-child:hover { background: var(--lav); border-color: var(--lav); }

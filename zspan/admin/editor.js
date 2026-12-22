@@ -327,22 +327,31 @@
   // A line saying what a preview is, above the page.
   var note = function (text) { return h('p', { className: 'zp-note' }, text); };
 
+  // Bold, italics, links and text sizes in stories (the same rules as the site: lib/rich.js).
+  function rich(s, size) {
+    var out = window.zsRich ? window.zsRich.tokens(str(s)).map(function (k, i) {
+      var x = k.text; if (k.i) x = h('em', null, x); if (k.b) x = h('strong', null, x);
+      return k.href ? h('a', { key: i, href: k.href }, x) : h('span', { key: i }, x);
+    }) : str(s);
+    return str(size) ? h('span', { className: 'tx tx-' + str(size) }, out) : out;
+  }
+
   // One part of a story or update body, drawn like the page draws it.
   function part(props, b, i, inEvent) {
     if (!b || typeof b !== 'object') return null;
     var key = 'b' + i;
     switch (b.type) {
       case 'paragraph':
-        return str(b.text).split(/\s*\n\s*/).filter(Boolean).map(function (t, j) { return h('p', { key: key + '-' + j }, t); });
+        return str(b.text).split(/\s*\n\s*/).filter(Boolean).map(function (t, j) { return h('p', { key: key + '-' + j }, inEvent ? t : rich(t, b.size)); });
       case 'subhead':
-        return str(b.text) ? h(inEvent ? 'h5' : 'h2', { key: key, className: inEvent ? 'lv-ev-sub' : '' }, str(b.text)) : null;
+        return str(b.text) ? h(inEvent ? 'h5' : 'h2', { key: key, className: inEvent ? 'lv-ev-sub' : '' }, inEvent ? str(b.text) : rich(b.text, b.size)) : null;
       case 'quote':
         if (!str(b.text)) return null;
         return h('figure', { key: key, className: inEvent ? 'lv-ev-quote' : 'st-quote' },
-          h('blockquote', null, h('p', null, str(b.text))), str(b.by) ? h('figcaption', null, str(b.by)) : null);
+          h('blockquote', null, h('p', null, inEvent ? str(b.text) : rich(b.text, b.size))), str(b.by) ? h('figcaption', null, str(b.by)) : null);
       case 'list': {
         var items = texts(b.items);
-        return items.length ? h('ul', { key: key }, items.map(function (t, j) { return h('li', { key: j }, t); })) : null;
+        return items.length ? h('ul', { key: key }, items.map(function (t, j) { return h('li', { key: j }, inEvent ? t : rich(t, b.size)); })) : null;
       }
       case 'image': {
         var src = pic(props, b.src);
@@ -393,7 +402,7 @@
       h('div', { className: 'wrap st' }, h('div', { className: 'st-grid st-solo' }, h('article', { className: 'st-main' },
         h('header', { className: 'st-head' },
           h('p', { className: 'st-kick' }, kicker(sectionName(props, a.section))),
-          h('h1', { className: 'st-title' }, str(a.title) || 'Your headline'),
+          h('h1', { className: 'st-title' }, str(a.titleSize) ? h('span', { className: 'tx tx-' + str(a.titleSize) }, str(a.title)) : str(a.title) || 'Your headline'),
           fmt ? h('p', { className: 'st-format' }, h('b', null, fmt[0]), ' ', h('span', null, fmt[1])) : null,
           str(a.dek) ? h('p', { className: 'st-dek' }, str(a.dek)) : null,
           h('div', { className: 'st-meta' }, h('p', { className: 'st-by' },
@@ -405,9 +414,9 @@
         image
           ? h('figure', { className: 'st-lead' }, h('span', { className: 'art r-16x9' }, h('img', { src: image, alt: str(a.imageAlt) })), picNote[0] || picNote[1] ? h('figcaption', null, picNote) : null)
           : h('div', { className: 'st-lead st-lead-ph' }, h('span', { className: 'art r-16x9' }, h('span', { className: 'art-ph' }, sectionName(props, a.section) || 'zspan'))),
-        points.length ? h('section', { className: 'st-key' }, h('h2', null, 'What to know'), h('ul', null, points.map(function (p, i) { return h('li', { key: i }, p); }))) : null,
+        points.length ? h('section', { className: 'st-key' }, h('h2', null, 'What to know'), h('ul', null, points.map(function (p, i) { return h('li', { key: i }, rich(p)); }))) : null,
         h('div', { className: 'st-body' }, parts(props, a.body, false)),
-        unknowns.length ? h('section', { className: 'st-after st-unknowns' }, h('h2', null, "What we don't know yet"), h('ul', null, unknowns.map(function (p, i) { return h('li', { key: i }, p); }))) : null,
+        unknowns.length ? h('section', { className: 'st-after st-unknowns' }, h('h2', null, "What we don't know yet"), h('ul', null, unknowns.map(function (p, i) { return h('li', { key: i }, rich(p)); }))) : null,
         sources.length ? h('section', { className: 'st-after st-sources' }, h('h2', null, 'Sources'), h('ul', null, sources.map(function (s, i) {
           return h('li', { key: i }, str(s.url) ? h('a', { href: str(s.url) }, str(s.label)) : str(s.label));
         }))) : null,
@@ -475,6 +484,41 @@
                 str(x.by) ? h('p', { className: 'lv-ev-foot' }, h('span', { className: 'lv-ev-by' }, 'By ' + str(x.by))) : null)));
           })) : h('p', { className: 'lv-ev-none' }, 'No updates yet. Press Add update to write the first one.')))));
   }
+
+  // ------------------------------------------------------------------ 6. The live editor and website access
+  // Clicking a story (or New story) opens it on the page (/admin/write/). These boxes are its Settings: they open from
+  // there with ?boxes=1. Site settings are part of website access (/admin/site/), behind its own six passwords.
+  var SITE = location.pathname.indexOf('/admin/site/') === 0; // the same editor, opened from website access
+  var boxes = /[?&]boxes=1/.test(location.search);
+  var STORY = /^#\/collections\/stories\/(?:entries\/([\w%-]+)|(new))(?:\?.*)?$/;
+  var SETTINGS = /^#\/collections\/settings\/entries\/site\b/;
+  function goWrite(hash) { var m = STORY.exec(hash); if (!m) return false; location.assign('/admin/write/?' + (m[2] ? 'new=1' : 'story=' + m[1])); return true; }
+  document.addEventListener('click', function (e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var a = e.target.closest && e.target.closest('a[href*="#/collections/"]');
+    var hash = a ? a.getAttribute('href').replace(/^[^#]*/, '') : '';
+    if (!hash) return;
+    if (!SITE && (STORY.test(hash) || SETTINGS.test(hash))) { e.preventDefault(); e.stopPropagation(); if (!goWrite(hash)) location.assign('/admin/access/'); }
+  }, true);
+  var bar = document.createElement('div');
+  bar.className = 'zs-links';
+  document.body.appendChild(bar);
+  function links() {
+    var hash = location.hash, m = STORY.exec(hash), signedIn = !!document.querySelector('header[class*="-AppHeader"], [class*="ToolbarContainer"]');
+    if (SITE) { // only the site settings here; anything else is one level up
+      if (signedIn && hash && hash !== '#/' && !SETTINGS.test(hash)) { location.assign('/admin/site/'); return; }
+      bar.innerHTML = signedIn ? '<a href="/admin/site/">\u2039 Back to the website</a>' : '';
+      return;
+    }
+    if (m && !boxes) { goWrite(hash); return; }
+    if (!m && boxes && /^#\/collections\//.test(hash)) { boxes = false; history.replaceState(null, '', '/admin/' + hash); }
+    if (SETTINGS.test(hash)) { location.replace('/admin/access/'); return; }
+    bar.innerHTML = !signedIn ? '' : m ? (m[1] ? '<a href="/admin/write/?story=' + m[1] + '">\u2039 Write on the page</a>' : '')
+      : /\/(entries\/|new)/.test(hash) ? '' : '<a href="/admin/access/">Website access</a><a href="/vault/?lock=1">Lock</a>';
+    if (signedIn) try { var back = sessionStorage.getItem('zs-return'); if (back) { sessionStorage.removeItem('zs-return'); if (back.indexOf(location.origin + '/admin/') === 0) location.assign(back); } } catch (e) { /* fine */ }
+  }
+  window.addEventListener('hashchange', links);
+  setInterval(function () { var k = location.hash + !!document.querySelector('header[class*="-AppHeader"], [class*="ToolbarContainer"]'); if (k !== links.k) { links.k = k; links(); } }, 400);
 
   CMS.registerPreviewTemplate('stories', StoryPreview);
   CMS.registerPreviewTemplate('updates', UpdatePreview);

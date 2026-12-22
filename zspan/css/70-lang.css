@@ -52,7 +52,7 @@ li > a + .en-tag { display: block; justify-self: start; width: max-content; marg
   html[lang="es"] .mast .nav .nav-caret { width: 12px; }
 }
 /* The phone bar: "Al minuto" stays on one line on the narrowest phones. */
-@media (max-width: 360px) { html[lang="es"] .tabbar a span { white-space: nowrap; letter-spacing: .02em; } }
+@media (max-width: 380px) { .tabbar { padding-inline: 6px; } .tabbar a { padding: 0 5px; font-size: 13px; } html[lang="es"] .tabbar a { padding: 0 3px; font-size: 12px; } }
 /* Phones: nearly the English size (the Spanish live button, "En vivo", is shorter and makes up the difference). */
 @media (max-width: 560px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 36px; } }
 @media (max-width: 360px) { html[lang="es"] .mast .logo, html[lang="es"] .mast.is-stuck .logo { font-size: 30px; } }

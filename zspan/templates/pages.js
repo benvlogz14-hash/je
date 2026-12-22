@@ -114,6 +114,7 @@ function sitemap(site) {
     ...site.sections.map((s) => [url.section(s.id), changed(site.bySection(s.id)[0])]),
     ...events.map((e) => [url.event(e), firstDate(e.updated, e.started)]),
     ...site.articles.map((a) => [url.story(a), changed(a)]),
+    ...(site.pages || []).filter((p) => p.slug !== 'about' && p.slug !== 'privacy').map((p) => [`/${p.slug}/`]),
     ...topics.map((t) => [url.topic(t), changed((t.articles || [])[0])]),
     ...site.videos.map((v) => [url.video(v), v.published]),
   ];
@@ -133,5 +134,6 @@ ${all.map(([p, mod]) => `  <url><loc>${xml(site.url + p)}</loc>${day(mod) ? `<la
 const robots = (site) => ({ path: 'robots.txt', html: `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n` });
 
 module.exports = function (site, layout) {
-  return [about(site, layout), notFound(site, layout), feed(site), sitemap(site), robots(site)];
+  const own = new Set((site.pages || []).map((p) => p.slug)); // rewritten in the website editor (templates/custom.js)
+  return [...(own.has('about') ? [] : [about(site, layout)]), notFound(site, layout), feed(site), sitemap(site), robots(site)];
 };

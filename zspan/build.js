@@ -31,6 +31,7 @@ function readList(name) {
   return items;
 }
 const shortHash = (text) => require('crypto').createHash('sha1').update(String(text)).digest('hex').slice(0, 8);
+const TAKEN = new Set(['admin', 'assets', 'corrections', 'data', 'es', 'js', 'latest', 'live', 'live-updates', 'netlify', 'newsletter', 'search', 'section', 'story', 'topic', 'vault', 'video', '404', 'index']);
 const isDraft = (x) => x && (x.draft === true || x.hidden === true);
 
 // The browser editor writes story and live-entry bodies as typed blocks ({ type: 'paragraph', text }).
@@ -38,10 +39,11 @@ const isDraft = (x) => x && (x.draft === true || x.hidden === true);
 function block(b) {
   if (typeof b === 'string' || !b || !b.type) return b;
   switch (b.type) {
-    case 'paragraph': return b.text || '';
-    case 'subhead': return { h: b.text || '' };
-    case 'quote': return { quote: b.text || '', by: b.by || '' };
-    case 'list': return { list: (b.items || []).map((i) => (typeof i === 'string' ? i : i && i.text) || '').filter(Boolean) };
+    case 'paragraph': return b.size && b.text ? { p: b.text, size: b.size } : b.text || '';
+    case 'subhead': return { h: b.text || '', ...(b.size ? { size: b.size } : {}), ...(b.anchor ? { anchor: b.anchor } : {}) };
+    case 'quote': return { quote: b.text || '', by: b.by || '', ...(b.size ? { size: b.size } : {}) };
+    case 'list': return { list: (b.items || []).map((i) => (typeof i === 'string' ? i : i && i.text) || '').filter(Boolean), ...(b.size ? { size: b.size } : {}) };
+    case 'button': return { button: b.label || '', href: b.href || '' };
     case 'video': return { video: b.id || b.video || '' };
     case 'youtube': return { youtube: b.id || '', caption: b.caption || '', poster: b.poster || '' };
     case 'vimeo': return { vimeo: b.id || '', caption: b.caption || '', poster: b.poster || '' };
@@ -153,6 +155,13 @@ function load(lang = 'en') {
   }).filter((e) => !isDraft(e))
     .sort((a, b) => (b.status === 'live') - (a.status === 'live') || new Date(b.updated) - new Date(a.updated));
   site.liveEvents = site.events.filter((e) => e.status === 'live');
+  // Pages written in the website editor: content/pages/<name>.json (templates/custom.js draws them). A name that would
+  // land on one of the site's own addresses is refused.
+  const pgDir = inContent('content/pages');
+  site.pages = (fs.existsSync(pgDir) ? fs.readdirSync(pgDir) : []).filter((f) => /^[a-z0-9][a-z0-9-]*\.json$/.test(f))
+    .map((f) => ({ ...spanish('pages/' + f, JSON.parse(fs.readFileSync(path.join(pgDir, f), 'utf8')), true), slug: f.replace(/\.json$/, '') }))
+    .filter((p) => { if (TAKEN.has(p.slug)) console.warn(`content/pages/${p.slug}.json: /${p.slug}/ is one of the site's own pages, so this one is left out.`); return p.title && !isDraft(p) && !TAKEN.has(p.slug); })
+    .map((p) => ({ ...p, body: blocks(p.body) }));
   site.buildId = Date.now().toString(36);
   // Topics come from each story's tags; a few catch-all tags are not topics.
   const notTopics = new Set(['sample', 'placeholder', 'lead']);
@@ -197,6 +206,7 @@ const ONCE = new Set(['robots.txt', 'sitemap.xml']);
 function build() {
   for (const k of Object.keys(require.cache)) if (k.startsWith(root) && !k.includes('node_modules')) delete require.cache[k];
   const i18n = require('./lib/i18n');
+  i18n.setWords(fs.existsSync(inContent('content/words.json')) ? read('content/words.json') : null); // wording changed in the website editor
   i18n.use('en');
   const site = load();
   fs.rmSync(out, { recursive: true, force: true });
@@ -226,6 +236,9 @@ function build() {
   es.buildId = site.buildId; // one stamp for the files both editions share
   draw(es, 'es/');
   i18n.use('en');
+  // What the website editor works from: every phrase in both languages, and the site's own pages.
+  if (fs.existsSync(path.join(root, 'admin'))) write('admin/site/words.json', JSON.stringify({ words: [...i18n.used].map(([k, v]) => [k, v.en || '', v.es || '']), taken: [...TAKEN] }));
+  if (fs.existsSync(path.join(root, 'admin'))) write('admin/write/rich.js', `window.zsRich = (function () { var module = { exports: {} };\n${fs.readFileSync(path.join(root, 'lib/rich.js'), 'utf8')}\nreturn module.exports; })();\n`);
   if (i18n.missing.size) console.warn(`zspañol: ${i18n.missing.size} interface phrase(s) have no Spanish yet (add them to lib/i18n.js): ${[...i18n.missing].map((s) => JSON.stringify(s)).join(', ')}`);
   console.log(`Built ${pages.length} pages into ${path.relative(root, out) || '.'}/`);
   return pages;
@@ -258,7 +271,7 @@ function serve(port = 4173) {
     fs.createReadStream(f).pipe(res);
   }).listen(port, () => console.log(`zspan is at http://localhost:${port}`));
   let timer;
-  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'content/es', 'content/es/articles', 'content/es/events', 'content/es/briefs', 'content/es/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
+  for (const d of ['content', 'content/articles', 'content/events', 'content/briefs', 'content/videos', 'content/pages', 'content/es', 'content/es/pages', 'content/es/articles', 'content/es/events', 'content/es/briefs', 'content/es/videos', 'templates', 'css', 'js', 'lib'].filter((d) => fs.existsSync(path.join(root, d)))) fs.watch(path.join(root, d), () => { clearTimeout(timer); timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150); });
 }
 
 if (require.main === module) { build(); if (process.argv.includes('--serve')) serve(Number(process.env.PORT) || 4173); }

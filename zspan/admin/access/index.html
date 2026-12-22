@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Website access | zspan</title>
+<meta name="theme-color" content="#b5a4e2">
+<link rel="stylesheet" href="/site.css">
+<link rel="icon" href="/assets/brand/favicon-32.png" sizes="32x32" type="image/png">
+</head>
+<body class="vt-page">
+<header class="vt-band">
+  <div class="vt-band-in">
+    <a class="vt-mark" href="/admin/" aria-label="Back to the stories">zspan<b>.</b></a>
+    <p class="vt-band-label">Website access</p>
+  </div>
+</header>
+<main class="vt-main">
+  <div class="vt-wrap">
+    <h1 class="vt-title">Edit the whole website</h1>
+    <p class="vt-lead">Type all six passwords, in order. Every one has to be right.</p>
+    <div class="vt-note" id="ac-note" hidden><p class="vt-note-h" id="ac-note-h"></p><p id="ac-note-p"></p><p><a class="btn vt-go" id="ac-note-go" href="/admin/site/" hidden>Go to the website editor</a></p></div>
+    <form class="vt-form" id="ac-form" method="post" action="/vault/site" novalidate>
+      <div class="vt-set" role="group" aria-labelledby="ac-h">
+        <h2 class="vt-set-h" id="ac-h">Six passwords</h2>
+        <div class="vt-pws ac-pws" id="ac-pws"></div>
+      </div>
+      <div class="vt-actions">
+        <button class="btn vt-go" type="submit" id="ac-go">Open the website editor</button>
+        <p class="vt-rule">You get 2 guesses. After the second wrong one, website access is shut for everyone for 24 hours.</p>
+      </div>
+      <div class="vt-status" id="ac-status" role="status" aria-live="polite"></div>
+    </form>
+    <section class="vt-foot"><p class="vt-foot-p"><a class="btn btn-ghost" href="/admin/">Back to the stories</a></p></section>
+  </div>
+</main>
+<script src="/admin/access/access.js"></script>
+</body>
+</html>

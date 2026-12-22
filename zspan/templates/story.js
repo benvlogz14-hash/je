@@ -4,6 +4,8 @@
 // any correction, its topics, and "More coverage". A side column carries live updates and one ad slot.
 const h = require('../lib/h');
 const i18n = require('../lib/i18n');
+const R = require('../lib/rich'); // **bold**, *italic*, [words](link) and text sizes
+const words = (s, size) => R.sized(R.rich(s, h.href), size);
 const { esc, url, time, dur, art, kicker, sectionName, storyCard, briefItem, sectionHead, fmtDate, t } = h;
 
 const SHOW_AD_SLOT = true; // the grey "Advertisement" box in the side column. Set to false to take it off story pages.
@@ -119,10 +121,11 @@ function ownVideo(site, v) {
 
 // ---- The story's body: a list of blocks (see content/articles/*.json) ----
 function block(site, b) {
-  if (typeof b === 'string') return b.trim() ? `<p>${esc(b)}</p>` : '';
+  if (typeof b === 'string') return b.trim() ? `<p>${words(b)}</p>` : '';
   if (!b || typeof b !== 'object') return '';
-  if (has(b.h)) return `<h2>${esc(b.h)}</h2>`;
-  if (has(b.quote)) return `<figure class="st-quote"><blockquote><p>${esc(b.quote)}</p></blockquote>${has(b.by) ? `<figcaption>${esc(b.by)}</figcaption>` : ''}</figure>`;
+  if (has(b.p)) return `<p>${words(b.p, b.size)}</p>`;
+  if (has(b.h)) return `<h2>${words(b.h, b.size)}</h2>`;
+  if (has(b.quote)) return `<figure class="st-quote"><blockquote><p>${words(b.quote, b.size)}</p></blockquote>${has(b.by) ? `<figcaption>${esc(b.by)}</figcaption>` : ''}</figure>`;
   if (has(b.youtube)) { const id = youtubeId(b.youtube); return id ? player('youtube', id, b) : ''; }
   if (has(b.vimeo)) { const id = vimeoId(b.vimeo); return id ? player('vimeo', id, b) : ''; }
   if (has(b.embed)) {
@@ -139,7 +142,7 @@ function block(site, b) {
   }
   if (Array.isArray(b.list)) {
     const items = texts(b.list);
-    return items.length ? `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+    return items.length ? `<ul>${items.map((i) => `<li>${words(i, b.size)}</li>`).join('')}</ul>` : '';
   }
   if (has(b.image)) {
     const cap = [has(b.caption) ? `<span>${esc(b.caption)}</span>` : '', has(b.credit) ? `<span class="st-credit">${esc(b.credit)}</span>` : ''].filter(Boolean).join(' ');
@@ -157,7 +160,7 @@ function afterStory(a) {
   const fixes = (Array.isArray(a.correction) ? a.correction : has(a.correction) ? [a.correction] : [])
     .map((c) => (typeof c === 'string' ? { text: c } : c)).filter((c) => c && has(c.text)).map((c) => ({ text: String(c.text), date: okDate(c.date) }));
   const html = [
-    unknowns.length ? `<section class="st-after st-unknowns" aria-labelledby="st-unk-h"><h2 id="st-unk-h">${t("What we don't know yet")}</h2><ul>${unknowns.map((u) => `<li>${esc(u)}</li>`).join('')}</ul></section>` : '',
+    unknowns.length ? `<section class="st-after st-unknowns" aria-labelledby="st-unk-h"><h2 id="st-unk-h">${t("What we don't know yet")}</h2><ul>${unknowns.map((u) => `<li>${words(u)}</li>`).join('')}</ul></section>` : '',
     sources.length ? `<section class="st-after st-sources" aria-labelledby="st-src-h"><h2 id="st-src-h">${t('Sources')}</h2><ul>${sources.map((s) => {
       const host = s.link && s.link.charAt(0) !== '/' ? hostOf(s.link) : ''; // set when the link leaves this site
       return `<li>${s.link ? `<a href="${esc(s.link)}"${host ? ` ${newTab}` : ''}>${esc(s.label)}${host ? opens() : ''}</a>${host && host !== s.label ? ` <span class="st-src-site">${esc(host)}</span>` : ''}` : esc(s.label)}</li>`;
@@ -204,7 +207,7 @@ function page(site, a, layout) {
     : `<div class="st-lead st-lead-ph">${art(a, { label: secName || site.name })}</div>`;
 
   const points = texts(a.keyPoints);
-  const key = points.length ? `<section class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">${t('What to know')}</h2><ul>${points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></section>` : '';
+  const key = points.length ? `<section class="st-key" aria-labelledby="st-key-h"><h2 id="st-key-h">${t('What to know')}</h2><ul>${points.map((p) => `<li>${words(p)}</li>`).join('')}</ul></section>` : '';
   const blocks = Array.isArray(a.body) ? a.body : typeof a.body === 'string' ? a.body.split(/\n\s*\n/) : [];
   const body = blocks.map((b) => block(site, b)).filter(Boolean).join('\n');
   const after = afterStory(a);
@@ -246,10 +249,10 @@ function page(site, a, layout) {
     <article class="st-main"${h.lang(a)}>
       <header class="st-head">
         <p class="st-kick">${kicker(site, a.section)}${ev && url.event ? `<a class="st-live" href="${url.event(ev)}"><i aria-hidden="true"></i>${t('Live updates|event')}<span class="st-sr">: ${esc(ev.shortTitle || ev.title || '')}</span></a>` : ''}</p>
-        <h1 class="st-title">${esc(a.title)}</h1>
+        <h1 class="st-title">${R.sized(esc(a.title), a.titleSize)}</h1>
         ${h.inEnglish(a) ? `<p class="st-format st-en" lang="es"><b>${esc(t('In English'))}</b> <span>${esc(t('This story has no Spanish version yet.'))}</span></p>
         ` : ''}${format ? `<p class="st-format"><b>${esc(format.label)}</b> <span>${esc(format.says)}</span></p>` : ''}
-        ${has(a.dek) ? `<p class="st-dek">${esc(a.dek)}</p>` : ''}
+        ${has(a.dek) ? `<p class="st-dek">${R.sized(esc(a.dek), a.dekSize)}</p>` : ''}
         <div class="st-meta">
           <p class="st-by">${has(a.author) ? `<span class="st-author">${esc(t('By {name}', { name: a.author }))}</span>` : ''}${published || read || fixed ? `<span class="st-times">${published ? `<span>${t('Published')} ${time(published)}</span>` : ''}${updated ? `<span>${t('Updated')} ${time(updated)}</span>` : ''}${read}${fixed}</span>` : ''}</p>
           ${share}
@@ -304,4 +307,5 @@ function page(site, a, layout) {
 module.exports = function (site, layout) {
   return list(site.articles).map((a) => page(site, a, layout));
 };
+module.exports.block = block; // pages written in the website editor use the same parts (templates/custom.js)
 module.exports.FORMATS = FORMATS; // the About page explains the same labels

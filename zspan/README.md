@@ -136,8 +136,8 @@ without signing in, run `node build.js --serve`, then `npx decap-server` in the 
 
 Three things stand between the internet and publishing on zspan:
 
-1. **The vault** at `/vault/`: three dials (each from 1 to 100) and two passwords. The editor at `/admin/` does not even load
-   until all five are right. It never says which part was wrong, and after 5 wrong tries from one connection it locks for
+1. **The vault** at `/vault/`: three dials (each from 1 to 100), an 8-digit number and two passwords. The editor at
+   `/admin/` does not even load until all six are right. It never says which part was wrong, and after 5 wrong tries from one connection it locks for
    15 minutes. Once opened it stays open on that computer for 8 hours, or until you press Lock.
 2. **GitHub sign-in.** The editor then asks you to sign in with GitHub. Turn on two-step verification for your GitHub account
    (GitHub: Settings > Password and authentication).
@@ -147,7 +147,7 @@ Three things stand between the internet and publishing on zspan:
 
 1. Get `tools/vault-setup.html` onto your computer: on GitHub open the zspan folder, then `tools`, then `vault-setup.html`,
    and press "Download raw file". Open it in Chrome, Edge, Firefox or Safari. It sends nothing anywhere.
-2. Pick the three numbers and type the two passwords, each twice. Use at least 12 characters each; six random words are
+2. Pick the three dial numbers, press **Pick a random number** for the 8 digits, and type the two passwords, each twice. Use at least 12 characters each; six random words are
    best ("Suggest one for me" makes them).
 3. Press **Make the codes**. You get `VAULT_SALT`, `VAULT_HASH` and `VAULT_KEY`.
 4. In Netlify open the site, then **Site configuration** (newer screens: **Project configuration**) > **Environment
@@ -163,7 +163,7 @@ A forgotten combination cannot be recovered; just make a new one.
 **Lock:** the **Lock the editor** button (or `/vault/?lock=1`) closes the editor on that computer and makes it forget its
 GitHub sign-in there. On a shared computer, also sign out of github.com.
 
-**An honest word:** nothing online is literally unhackable. The vault is strong because a guesser has to get all five parts
+**An honest word:** nothing online is literally unhackable. The vault is strong because a guesser has to get all six parts
 right at once, with no hint about which part was wrong, at 5 tries every 15 minutes, and the combination is only ever stored
 as a slow, salted scramble. The dials alone are weak (a computer can try a million settings quickly); the long passwords and
 two-step verification on GitHub and on the Netlify account (whoever controls Netlify controls the site) are what make it
@@ -184,11 +184,11 @@ curves). That matters in two places, and zspan is covered in both:
 - **The vault.** It uses no public-key cryptography at all, only hashing and keyed signatures, which a quantum computer can
   only weaken by half. Since December 2026 they are the strongest standard kind: the combination is stored as a
   PBKDF2-SHA512 hash (300,000 rounds), and the "vault is open" cookie is signed with HMAC-SHA512 and a 512-bit key. That's
-  256-bit strength even against a quantum computer, the level of NIST's top post-quantum category. Codes made before
-  still open the vault; to move up, make new codes with `tools/vault-setup.html` and replace all three in Netlify (step 1
-  above). The upgrade signs everyone out of the editor once.
+  256-bit strength even against a quantum computer, the level of NIST's top post-quantum category. Codes made
+  before the 8-digit number was added no longer count (the vault then says it is not set up): make new ones with
+  `tools/vault-setup.html` and replace all three in Netlify.
 
-The weakest link is the combination you pick. Two suggested six-word passwords plus the dials are about 130 bits, still out
+The weakest link is the combination you pick. Two suggested six-word passwords plus the number and the dials are about 155 bits, still out
 of reach of a quantum computer, and online every guesser gets only 5 tries per 15 minutes whatever computer they use.
 
 Every page also gets these headers from `netlify.toml`:

@@ -19,7 +19,7 @@
   --red-text: #d92b3a;   /* red words on the page (Live TV in the bottom bar when on air) */
   --surface: #ffffff;    /* white rectangles and panels on the page */
   --surface-2: #ffffff;  /* menus that open over the page */
-  --stage: #b5a4e2;      /* the big lavender bands: Watch, Live TV, the video stage, live coverage, the footer */
+  --stage: var(--lav);      /* the big lavender bands: Watch, Live TV, the video stage, live coverage, the footer */
   --stage-card: #ffffff; /* the white rectangles on those bands and on lavender blocks */
   --on-ink: #ffffff;     /* text on a solid ink button or block */
   --on-lav: #ffffff;     /* text on lavender, on red and on the ticker band: white in both modes */
@@ -41,7 +41,7 @@
   --trend-h: 40px;
   --logo-w: 216px;
   --tabs-h: 44px;      /* phones and tablets: the swipeable section tabs under the logo */
-  --tabbar-h: 58px;    /* phones: the bar at the bottom */
+  --tabbar-h: 46px;    /* phones: the bar at the bottom */
   --sticky-top: var(--mast-h); /* how much of the top stays stuck: use it for `top` and `scroll-margin-top` */
   --gap: 24px;
   --r: 0px;
@@ -73,10 +73,10 @@
     --red: #dc2e3d;
     --red-text: #ff5a67;
     --on-lav-label: #14121a;
-    --stage: #2f2856;
+    --stage: var(--t-stage, #2f2856);
     --stage-card: #18161e;
-    --frame: #24212d;
-    --frame-edge: #b5a4e2;
+    --frame: var(--t-frame, #24212d);
+    --frame-edge: var(--lav);
     --rule-on-lav: rgba(255, 255, 255, .28);
     --show-light: none;
     --show-dark: block;
@@ -98,10 +98,10 @@
     --red: #dc2e3d;
     --red-text: #ff5a67;
     --on-lav-label: #14121a;
-    --stage: #2f2856;
+    --stage: var(--t-stage, #2f2856);
     --stage-card: #18161e;
-    --frame: #24212d;
-    --frame-edge: #b5a4e2;
+    --frame: var(--t-frame, #24212d);
+    --frame-edge: var(--lav);
     --rule-on-lav: rgba(255, 255, 255, .28);
     --show-light: none;
     --show-dark: block;
@@ -109,6 +109,14 @@
   :root:not([data-theme="light"]):has(> body > .mast) ::selection { background: var(--lav); color: var(--ink-fixed); }
 }
 @media screen { :root[data-theme="dark"] ::selection { background: var(--lav); color: var(--ink-fixed); } }
+
+/* Colour themes: the reader picks one from the menu under the moon (js/theme.js puts data-color on <html>).
+   Each one changes only the logo purple, the darker purple of the ticker band, and in dark mode the big bands.
+   White type is as easy to read on each of them as it is on the lavender. No data-color: lavender. */
+:root[data-color="sunny"] { --lav: #e0b341; --band: #7a5600; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
+:root[data-color="breeze"] { --lav: #8bb6e4; --band: #1f5cab; --t-stage: #17345a; --t-frame: #1e242d; } /* blue */
+:root[data-color="coral"] { --lav: #f2979b; --band: #b0304d; --t-stage: #57222d; --t-frame: #2d2023; } /* pink red */
+:root[data-color="fall"] { --lav: #eda06a; --band: #a34410; --t-stage: #54290f; --t-frame: #2d231d; } /* orange */
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
@@ -185,6 +193,21 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
 :root[data-js] .theme-btn { display: grid; }
 .theme-btn:hover { background: var(--on-lav-hover); }
 .theme-btn svg { width: 22px; height: 22px; }
+.theme-pick { position: relative; display: none; flex: none; }
+:root[data-js] .theme-pick { display: block; }
+/* The menu under the moon: Dark mode, then the colours */
+.theme-pop { position: absolute; right: 0; top: 100%; z-index: 60; width: 232px; padding: 8px 0; background: var(--surface-2); color: var(--ink); border: 2px solid var(--ink); visibility: hidden; opacity: 0; transition: opacity .12s, visibility 0s .12s; }
+.theme-pick.is-open .theme-pop { visibility: visible; opacity: 1; transition: opacity .12s; }
+.theme-pop button, .dr-colors button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 16px; border: 0; background: none; color: var(--ink); font-weight: 800; font-size: 16px; text-align: left; }
+.theme-pop button:hover, .theme-pop button:focus-visible { background: var(--grey); }
+.theme-pop button:focus-visible { outline-offset: -3px; outline-color: var(--ink); }
+.theme-pop .tp-dark { justify-content: space-between; border-bottom: 1px solid var(--line); margin-bottom: 6px; min-height: 50px; }
+.tp-dot { width: 22px; height: 22px; flex: none; background: linear-gradient(90deg, var(--a) 0 50%, var(--b) 50%); }
+.tp-color[aria-checked="true"] span { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; text-decoration-color: var(--lav); }
+.tp-color[aria-checked="true"]::after { content: ''; margin-left: auto; width: 7px; height: 13px; border: solid var(--ink); border-width: 0 3px 3px 0; transform: rotate(42deg) translateY(-2px); }
+.dr-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding-top: 6px; }
+.dr-colors button { padding: 0 12px 0 0; }
+.dr-colors .tp-color[aria-checked="true"]::after { margin-left: 4px; }
 .theme-btn .ic-moon { display: var(--show-light); }
 .theme-btn .ic-sun { display: var(--show-dark); }
 
@@ -426,7 +449,7 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
   /* Phones: tabs on top, the ticker, then the news. The trending topics move into the menu, search into the bottom bar. */
   :root { --pad: 20px; }
   .trend, .search-link { display: none; }
-  :root[data-js] .theme-btn { display: none; } /* phones: the switch is in the menu (Dark mode), like search is in the bottom bar */
+  :root[data-js] .theme-btn, :root[data-js] .theme-pick { display: none; } /* phones: the switch is in the menu (Dark mode), like search is in the bottom bar */
   .dr-trend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 0 12px; border-bottom: 1px solid var(--line); }
   .dr-trend .np-label { width: 100%; padding: 0; }
   .dr-trend { gap: 4px 22px; }
@@ -434,15 +457,11 @@ main { display: block; padding: 28px 0 64px; min-height: 50vh; }
   .dr-trend .trend-live i { outline: 0; }
   body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
   .drawer { max-height: calc(100vh - var(--sticky-top) - var(--tabbar-h)); }
-  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: var(--tabbar-h); font-size: 11px; font-weight: 550; letter-spacing: .005em; line-height: 1.1; }
-  .tabbar svg { width: 25px; height: 25px; }
-  .tabbar a[aria-current] .f { fill: currentColor; }
-  .tabbar a[aria-current] .k { fill: var(--surface); stroke: none; }
-  .tabbar a[aria-current] svg { stroke-width: 1.9; }
-  .tabbar a { color: var(--ink-3); position: relative; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; padding: 0 12px env(safe-area-inset-bottom, 0px); background: var(--surface); border-top: 1px solid var(--line); transition: transform .22s ease, visibility .22s; }
+  .tabbar:not(.is-in) { transform: translateY(105%); visibility: hidden; }
+  .tabbar a { display: flex; align-items: center; height: var(--tabbar-h); padding: 0 8px; font-size: 14px; font-weight: 700; letter-spacing: -.005em; white-space: nowrap; color: var(--ink-2); }
   .tabbar a:hover { text-decoration: none; }
-  .tabbar a[aria-current] { color: var(--ink); font-weight: 700; }
+  .tabbar a[aria-current] { color: var(--ink); font-weight: 800; box-shadow: inset 0 3px 0 var(--lav); }
   .tabbar-live.is-on { color: var(--red-text); }
   main { padding-top: 18px; }
 }

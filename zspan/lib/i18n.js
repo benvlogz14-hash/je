@@ -471,6 +471,12 @@ const SCRIPTS = {
 };
 
 // build.js calls use() before each edition is drawn (site: that edition's content, for the helpers that need it).
+// Wording changed in the website editor (content/words.json: { en: { phrase: new words }, es: { ... } }), and every
+// phrase the site used while it was built, which is the list that editor works from (dist/admin/site/words.json).
+let custom = { en: {}, es: {} };
+const used = new Map();
+function setWords(w) { custom = { en: (w && w.en) || {}, es: (w && w.es) || {} }; }
+
 function use(l, site) { lang = l === 'es' ? 'es' : 'en'; module.exports.site = site || null; }
 const current = () => lang;
 
@@ -482,6 +488,10 @@ function t(key, vars) {
     const es = PAGES[key] != null ? PAGES[key] : SCRIPTS[key];
     if (es != null) s = es; else missing.add(String(key));
   }
+  if (!used.has(String(key))) used.set(String(key), {});
+  used.get(String(key))[lang] = s;
+  const mine = custom[lang][key];
+  if (typeof mine === 'string' && mine.trim()) s = mine;
   return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m)) : s;
 }
 const n = (count, one, many, vars) => t(count === 1 ? one : many, Object.assign({ n: count }, vars));
@@ -504,6 +514,11 @@ const english = (p) => String(p || '/').replace(/^\/es(?=[/?#]|$)/, '') || '/';
 const spanish = (p) => '/es' + english(p);
 
 // The words the browser scripts need, as JSON for a Spanish page (nothing on English pages).
-const forScripts = () => (lang === 'es' ? JSON.stringify(SCRIPTS).replace(/</g, '\\u003c') : '');
+// On English pages: only the ones whose wording was changed in the website editor.
+const forScripts = () => {
+  const mine = Object.fromEntries(Object.entries(custom[lang]).filter(([k, v]) => SCRIPTS[k] != null && typeof v === 'string' && v.trim()));
+  const all = lang === 'es' ? { ...SCRIPTS, ...mine } : mine;
+  return Object.keys(all).length ? JSON.stringify(all).replace(/</g, '\\u003c') : '';
+};
 
-module.exports = { use, current, t, n, locale, base, brand, href, localize, english, spanish, forScripts, missing, PAGES, SCRIPTS, site: null };
+module.exports = { use, setWords, used, current, t, n, locale, base, brand, href, localize, english, spanish, forScripts, missing, PAGES, SCRIPTS, site: null };

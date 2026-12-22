@@ -1,4 +1,5 @@
-// The lock in front of the editor ("the vault"): three dials (1 to 100) and two passwords.
+// The lock in front of the editor ("the vault"): three dials (1 to 100), an 8-digit number
+// and two passwords.
 //
 // Shared by the Netlify Function that checks a combination (netlify/functions/vault-open.mjs) and the
 // Edge Function that keeps /admin/ shut until the vault is opened (netlify/edge-functions/vault-gate.js).
@@ -8,16 +9,20 @@
 // salted hash (PBKDF2-SHA512, 300,000 rounds) in three Netlify environment variables, made on the
 // founders' own computer with tools/vault-setup.html:
 //   VAULT_SALT  random bytes mixed into the hash (32)
-//   VAULT_HASH  "pbkdf2-sha512.<rounds>.<hash>" of the whole combination (codes made before Dec 2026 say
-//               "pbkdf2-sha256..." and still work; making new codes moves them to SHA-512)
+//   VAULT_HASH  "pbkdf2-sha512-n8.<rounds>.<hash>" of the whole combination (n8: with the 8-digit number; codes
+//               made before it was added are refused as "not set up", so make new ones)
 //   VAULT_KEY   random key that signs the "vault is open" cookie (64 bytes)
+//
+// The second lock, "website access" (/admin/site/: pages, menus, wording, settings): six passwords, all right at once.
+// It can only be tried by someone who has already opened the vault, and after 2 wrong guesses (in total, from anywhere)
+// it stays shut for 24 hours. Its own two variables: SITE_SALT and SITE_HASH ("pbkdf2-sha512-s6...."); it opens for an hour.
 //
 // Post-quantum: nothing here uses public-key cryptography (RSA, elliptic curves), the part a quantum computer
 // would break. Everything is hashing and HMAC with secret keys, which a quantum computer only weakens by half
 // at best (Grover's search): HMAC-SHA512 with a 512-bit key and a 512-bit SHA-512 hash keep 256-bit strength
 // against one, the level NIST asks of its strongest post-quantum category (5). The weakest part is the
-// combination itself: with two of the setup page's suggested passwords (six words each) it is about 130 bits,
-// about 65 against a quantum search, with every single guess costing 300,000 rounds of SHA-512. Online, only
+// combination itself: with two of the setup page's suggested passwords (six words each) it is about 155 bits,
+// about 77 against a quantum search, with every single guess costing 300,000 rounds of SHA-512. Online, only
 // 5 tries are allowed every 15 minutes, which no computer, quantum or not, can speed up.
 // The browser never decides whether an answer is right; only the server does, and it never says which
 // part was wrong. tools/vault-setup.html has its own copy of normalizePassword/encodeCombination/the hash:
@@ -26,20 +31,21 @@
 export const COOKIE = '__Host-zspan-vault';   // __Host-: only this exact site can set it, over HTTPS, for the whole site
 export const OPEN_SECONDS = 8 * 60 * 60;      // how long the vault stays open on a computer
 export const ITERATIONS = 300000;             // PBKDF2-SHA512 rounds for new codes (OWASP asks 210,000 or more)
-// The two kinds of code: SHA-512 (made now) and SHA-256 (codes made before; still accepted). Fewer rounds than `min`: refused as "not set up".
-export const HASHES = {
-  sha512: { name: 'SHA-512', bytes: 64, min: 210000 },
-  sha256: { name: 'SHA-256', bytes: 32, min: 310000 },
-};
-export const MIN_ITERATIONS = HASHES.sha512.min;
+export const MIN_ITERATIONS = 210000;         // a code with fewer rounds is refused as "not set up"
+const HASH_BYTES = 64;
 export const MAX_ITERATIONS = 5000000;
 export const MAX_TRIES = 5;                   // wrong tries in a row from one connection...
 export const LOCK_MS = 15 * 60 * 1000;        // ...then that connection is refused for 15 minutes
+export const SITE_COOKIE = '__Host-zspan-site';
+export const SITE_OPEN_SECONDS = 60 * 60;     // website access stays open for an hour
+export const SITE_PASSWORDS = 6;
+export const SITE_TRIES = 2;                  // wrong guesses in total...
+export const SITE_LOCK_MS = 24 * 60 * 60 * 1000; // ...then nobody can try for 24 hours
 export const FLOOR_MS = 1500;                 // every try takes at least this long, right or wrong
 export const DIAL_MIN = 1;
 export const DIAL_MAX = 100;
 export const MAX_PASSWORD = 512;              // characters, after tidying
-const VERSION = 'zspan-vault-1';              // part of the combination's encoding: never changes (or every code stops working)
+const VERSION = 'zspan-vault-n8';             // part of the combination's encoding: never changes (or every code stops working)
 const SIGN = 'zspan-vault-2';                 // part of every signature: version 2 = HMAC-SHA512 (changing it signs everyone out once)
 const enc = new TextEncoder();
 
@@ -91,31 +97,47 @@ export function normalizePassword(value) {
 
 export const validDial = (d) => Number.isInteger(d) && d >= DIAL_MIN && d <= DIAL_MAX;
 
-// All five parts become one piece of text, hashed together. JSON keeps it unambiguous: no two different
+// The number is text, not a sum: 00412377 keeps its zeros. Spaces and dashes typed to group it are ignored.
+export const normalizeNumber = (v) => String(v == null ? '' : v).replace(/[\s-]+/g, '');
+export const validNumber = (v) => /^[0-9]{8}$/.test(v);
+
+// All six parts become one piece of text, hashed together. JSON keeps it unambiguous: no two different
 // combinations can ever produce the same text, whatever characters the passwords contain.
-export function encodeCombination(dials, passwords) {
-  return JSON.stringify([VERSION, dials[0], dials[1], dials[2], normalizePassword(passwords[0]), normalizePassword(passwords[1])]);
+export function encodeCombination(dials, number, passwords) {
+  return JSON.stringify([VERSION, dials[0], dials[1], dials[2], normalizeNumber(number), normalizePassword(passwords[0]), normalizePassword(passwords[1])]);
 }
 
-// A submitted answer, or null when it is not three whole numbers from 1 to 100 and two passwords.
+// A submitted answer, or null when it is not three whole numbers from 1 to 100, eight digits and two passwords.
 export function readAnswer(data) {
   if (!data || typeof data !== 'object') return null;
-  const { dials, passwords } = data;
+  const { dials, number, passwords } = data;
   if (!Array.isArray(dials) || dials.length !== 3 || !dials.every(validDial)) return null;
+  if (typeof number !== 'string' || number.length > 40 || !validNumber(normalizeNumber(number))) return null;
   if (!Array.isArray(passwords) || passwords.length !== 2 || !passwords.every((p) => typeof p === 'string')) return null;
   const tidy = passwords.map(normalizePassword);
   if (tidy.some((p) => !p || p.length > MAX_PASSWORD)) return null;
-  return { dials: dials.slice(), passwords: tidy };
+  return { dials: dials.slice(), number: normalizeNumber(number), passwords: tidy };
 }
 
-export async function hashCombination(dials, passwords, salt, iterations = ITERATIONS, algo = 'sha512') {
-  const kind = HASHES[algo] || HASHES.sha512;
-  const key = await subtle().importKey('raw', enc.encode(encodeCombination(dials, passwords)), 'PBKDF2', false, ['deriveBits']);
-  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: kind.name, salt, iterations }, key, kind.bytes * 8);
+// The six passwords of the second lock, in their order.
+export function readSiteAnswer(data) {
+  const p = data && typeof data === 'object' ? data.passwords : null;
+  if (!Array.isArray(p) || p.length !== SITE_PASSWORDS || !p.every((x) => typeof x === 'string')) return null;
+  const tidy = p.map(normalizePassword);
+  return tidy.some((x) => !x || x.length > MAX_PASSWORD) ? null : { passwords: tidy };
+}
+export const encodeSite = (passwords) => JSON.stringify(['zspan-site-s6', ...passwords.map(normalizePassword)]);
+export const hashSite = (passwords, salt, iterations = ITERATIONS) => slowHash(encodeSite(passwords), salt, iterations);
+
+export const hashCombination = (dials, number, passwords, salt, iterations = ITERATIONS) => slowHash(encodeCombination(dials, number, passwords), salt, iterations);
+
+async function slowHash(text, salt, iterations) {
+  const key = await subtle().importKey('raw', enc.encode(text), 'PBKDF2', false, ['deriveBits']);
+  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt, iterations }, key, HASH_BYTES * 8);
   return new Uint8Array(bits);
 }
 
-export const hashText = (hash, iterations = ITERATIONS, algo = 'sha512') => `pbkdf2-${algo}.${iterations}.${toB64url(hash)}`;
+export const hashText = (hash, iterations = ITERATIONS) => `pbkdf2-sha512-n8.${iterations}.${toB64url(hash)}`;
 
 // ---------------------------------------------------------------- settings (Netlify environment variables)
 
@@ -134,12 +156,26 @@ export function readConfig(env) {
   if (!salt || salt.length < 16 || salt.length > 64) return { ready: false, problem: 'VAULT_SALT' };
   const key = fromB64url(keyText);
   if (!key || key.length < 32 || key.length > 128) return { ready: false, problem: 'VAULT_KEY' };
-  const m = /^pbkdf2-(sha512|sha256)\.(\d{6,7})\.([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})$/.exec(hashTextValue);
-  const algo = m ? m[1] : '';
-  const iterations = m ? Number(m[2]) : 0;
-  const hash = m ? fromB64url(m[3]) : null;
-  if (!hash || hash.length !== HASHES[algo].bytes || iterations < HASHES[algo].min || iterations > MAX_ITERATIONS) return { ready: false, problem: 'VAULT_HASH' };
-  return { ready: true, salt, saltText, hash, hashText: hashTextValue, algo, iterations, key, keyText };
+  const m = /^pbkdf2-sha512-n8\.(\d{6,7})\.([A-Za-z0-9_-]{86})$/.exec(hashTextValue);
+  const iterations = m ? Number(m[1]) : 0;
+  const hash = m ? fromB64url(m[2]) : null;
+  if (!hash || hash.length !== HASH_BYTES || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) return { ready: false, problem: 'VAULT_HASH' };
+  return { ready: true, salt, saltText, hash, hashText: hashTextValue, iterations, key, keyText };
+}
+
+// The second lock's settings, on top of the vault's own (it signs with VAULT_KEY too).
+export function readSiteConfig(env, cfg = readConfig(env)) {
+  if (!cfg.ready) return { ready: false, problem: 'vault' };
+  const get = (k) => tidyValue(typeof env === 'function' ? env(k) : env && env[k]);
+  const saltText = get('SITE_SALT'), text = get('SITE_HASH');
+  if (!saltText || !text) return { ready: false, problem: 'missing' };
+  const salt = fromB64url(saltText);
+  if (!salt || salt.length < 16 || salt.length > 64) return { ready: false, problem: 'SITE_SALT' };
+  const m = /^pbkdf2-sha512-s6\.(\d{6,7})\.([A-Za-z0-9_-]{86})$/.exec(text);
+  const hash = m ? fromB64url(m[2]) : null, iterations = m ? Number(m[1]) : 0;
+  if (!hash || hash.length !== HASH_BYTES || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) return { ready: false, problem: 'SITE_HASH' };
+  // Signed with the vault's key and both locks' codes: changing either lock closes website access everywhere.
+  return { ready: true, salt, saltText: `site|${cfg.saltText}|${saltText}`, hash, hashText: `${cfg.hashText}|${text}`, iterations, key: cfg.key, seconds: SITE_OPEN_SECONDS, cookie: SITE_COOKIE };
 }
 
 // ---------------------------------------------------------------- the "vault is open" cookie
@@ -156,7 +192,7 @@ const sessionMac = async (cfg, exp) => hmac(await sessionKey(cfg), `${SIGN}|open
 
 // The cookie holds only when it stops working, signed: "<expiry in ms>.<signature>".
 export async function signSession(cfg, now = Date.now()) {
-  const exp = now + OPEN_SECONDS * 1000;
+  const exp = now + (cfg.seconds || OPEN_SECONDS) * 1000;
   return `${exp}.${toB64url(await sessionMac(cfg, exp))}`;
 }
 
@@ -167,12 +203,12 @@ export async function verifySession(cfg, value, now = Date.now()) {
   if (!m) return null;
   const exp = Number(m[1]);
   const genuine = equalBytes(await sessionMac(cfg, exp), fromB64url(m[2]));
-  if (!genuine || exp <= now || exp > now + OPEN_SECONDS * 1000 + 60000) return null;
+  if (!genuine || exp <= now || exp > now + (cfg.seconds || OPEN_SECONDS) * 1000 + 60000) return null;
   return exp;
 }
 
-export const sessionCookie = (value) => `${COOKIE}=${value}; Path=/; Max-Age=${OPEN_SECONDS}; HttpOnly; Secure; SameSite=Strict`;
-export const clearCookie = () => `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
+export const sessionCookie = (value, name = COOKIE, seconds = OPEN_SECONDS) => `${name}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; Secure; SameSite=Strict`;
+export const clearCookie = (name = COOKIE) => `${name}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
 
 export function readCookies(header, name = COOKIE) {
   const out = [];
@@ -185,7 +221,7 @@ export function readCookies(header, name = COOKIE) {
 
 // The expiry of a valid vault cookie on this request, or null.
 export async function sessionOf(cfg, request, now = Date.now()) {
-  for (const value of readCookies(request.headers.get('cookie')).slice(0, 4)) {
+  for (const value of readCookies(request.headers.get('cookie'), cfg.cookie || COOKIE).slice(0, 4)) {
     const exp = await verifySession(cfg, value, now);
     if (exp) return exp;
   }
@@ -236,7 +272,7 @@ export const tryKey = async (cfg, ip) => toB64url((await hmac(cfg.key, `${SIGN}|
 // tries sent at the same moment cannot slip past the count: at most 5 can be checked in any window.
 // A right answer clears the connection's entries; the count also starts again 15 minutes after the
 // last wrong try. Store: { set(key, value), list({ prefix }) -> { blobs: [{ key }] }, delete(key) }.
-export async function beginTry(store, who, now) {
+export async function beginTry(store, who, now, { tries = MAX_TRIES, lockMs = LOCK_MS } = {}) {
   const prefix = `tries/${who}/`;
   const mine = `${prefix}${now}-${randomId()}`;
   await store.set(mine, '1');
@@ -248,25 +284,25 @@ export async function beginTry(store, who, now) {
     if (Number.isFinite(t)) others.push({ key: b.key, t });
   }
   const newest = others.reduce((m, x) => Math.max(m, x.t), 0);
-  if (others.length && now - newest >= LOCK_MS) {
+  if (others.length && now - newest >= lockMs) {
     await Promise.all(others.map((x) => store.delete(x.key).catch(() => {})));
     others = [];
   }
-  if (others.length >= MAX_TRIES) {
+  if (others.length >= tries) {
     await store.delete(mine).catch(() => {});
-    return { locked: true, until: newest + LOCK_MS };
+    return { locked: true, until: newest + lockMs };
   }
-  return { locked: false, mine, others, at: now };
+  return { locked: false, mine, others, at: now, tries, lockMs };
 }
 
 // After the answer was checked. The lock runs from the moment the fifth wrong try was recorded.
 export async function endTry(store, attempt, right) {
   if (right) {
     await Promise.all([attempt.mine, ...attempt.others.map((x) => x.key)].map((k) => store.delete(k).catch(() => {})));
-    return { left: MAX_TRIES, until: null };
+    return { left: attempt.tries, until: null };
   }
   const count = attempt.others.length + 1;
-  return { left: Math.max(0, MAX_TRIES - count), until: count >= MAX_TRIES ? attempt.at + LOCK_MS : null };
+  return { left: Math.max(0, attempt.tries - count), until: count >= attempt.tries ? attempt.at + attempt.lockMs : null };
 }
 
 // A store kept in the memory of one server. Netlify Functions use Netlify Blobs (shared by every server);
@@ -276,7 +312,7 @@ export function memoryStore(limit = 20000) {
   return {
     async set(k, v) {
       if (map.size >= limit) { // forget the oldest entries rather than grow without end
-        const cut = Date.now() - LOCK_MS;
+        const cut = Date.now() - SITE_LOCK_MS;
         for (const key of map.keys()) if (Number(key.split('/').pop().split('-')[0]) < cut) map.delete(key);
         while (map.size >= limit) map.delete(map.keys().next().value);
       }
@@ -329,12 +365,38 @@ async function readJson(request, max = 8192) {
   } catch { return null; }
 }
 
-// POST /vault/open with {"dials":[n,n,n],"passwords":["...","..."]}.
+// POST /vault/open with {"dials":[n,n,n],"number":"12345678","passwords":["...","..."]}.
 // deps: { env: name => value, ip, store, now, sleep, floorMs }
 // Answers (all with HTTP 200, so the page's console stays clean): {status:"open", until} with the cookie,
 // {status:"wrong", left[, retryAfter]}, {status:"locked", retryAfter} (and a Retry-After header), or {status:"setup"}
 // when the environment variables are missing. Requests not sent by the vault page get 403, 405 or 415.
-export async function handleOpen(request, deps = {}) {
+export const handleOpen = (request, deps = {}) => handleTry(request, deps, async () => {
+  const cfg = readConfig(deps.env);
+  return {
+    cfg,
+    read: readAnswer,
+    who: () => tryKey(cfg, deps.ip),
+    limits: {},
+    hash: (a) => hashCombination(a.dials, a.number, a.passwords, cfg.salt, cfg.iterations),
+  };
+});
+
+// POST /vault/site with {"passwords":["1".."6"]}: website access. Only for someone who has the vault open; wrong
+// guesses are counted together whoever makes them, so there are 2 in all, not 2 per connection.
+export const handleSite = (request, deps = {}) => handleTry(request, deps, async () => {
+  const vault = readConfig(deps.env);
+  if (!vault.ready || !(await sessionOf(vault, request, (deps.now || Date.now)()))) return { closed: true };
+  const cfg = readSiteConfig(deps.env, vault);
+  return {
+    cfg,
+    read: readSiteAnswer,
+    who: async () => 'site-' + toB64url((await hmac(cfg.key, `${SIGN}|site|${cfg.hashText}`)).slice(0, 12)),
+    limits: { tries: SITE_TRIES, lockMs: SITE_LOCK_MS },
+    hash: (a) => hashSite(a.passwords, cfg.salt, cfg.iterations),
+  };
+});
+
+async function handleTry(request, deps, lockOf) {
   const now = deps.now || Date.now;
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const started = now();
@@ -345,25 +407,27 @@ export async function handleOpen(request, deps = {}) {
   if (request.method !== 'POST') return reply(405, { status: 'method' }, { allow: 'POST' });
   if (!sameOrigin(request)) return reply(403, { status: 'forbidden' });
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') || '')) return reply(415, { status: 'format' });
-  const cfg = readConfig(deps.env);
+  const lock = await lockOf();
+  if (lock.closed) return reply(200, { status: 'closed' }); // the vault itself is not open
+  const { cfg } = lock;
   if (!cfg.ready) { await floor(); return reply(200, { status: 'setup' }); }
 
-  const answer = readAnswer(await readJson(request));
+  const answer = lock.read(await readJson(request));
   const store = deps.store || fallbackMemory;
-  const attempt = await beginTry(store, await tryKey(cfg, deps.ip), started);
+  const attempt = await beginTry(store, await lock.who(), started, lock.limits);
   if (attempt.locked) {
     await floor();
     const retryAfter = Math.max(1, Math.ceil((attempt.until - now()) / 1000));
     return reply(200, { status: 'locked', retryAfter }, { 'retry-after': String(retryAfter) });
   }
   // A malformed answer counts as a wrong try and gets the same reply.
-  const right = answer ? equalBytes(await hashCombination(answer.dials, answer.passwords, cfg.salt, cfg.iterations, cfg.algo), cfg.hash) : false;
+  const right = answer ? equalBytes(await lock.hash(answer), cfg.hash) : false;
   const result = await endTry(store, attempt, right);
   await floor();
   if (right) {
     const value = await signSession(cfg, now());
     const until = new Date(Number(value.split('.')[0])).toISOString();
-    return reply(200, { status: 'open', until }, { 'set-cookie': sessionCookie(value) });
+    return reply(200, { status: 'open', until }, { 'set-cookie': sessionCookie(value, cfg.cookie, cfg.seconds) });
   }
   const data = { status: 'wrong', left: result.left };
   if (result.until) data.retryAfter = Math.max(1, Math.ceil((result.until - now()) / 1000));
@@ -404,8 +468,9 @@ const EDITOR_HEADERS = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, 
 // What the edge does with a request. Returns { response } to answer it, { next: headers } to let it
 // through with extra headers, or {} when it is not a vault or editor path.
 //   /admin and everything under it: only with a valid vault cookie, otherwise to /vault/
+//   /admin/site and everything under it: the second lock's cookie too, otherwise to /admin/access/
 //   /vault/?lock=1: clears the cookie, then back to /vault/?locked=1
-//   /vault/status: { ready, open, until } for the vault page (the cookie cannot be read by scripts)
+//   /vault/status: { ready, open, until, site: { ready, open } } for the vault page (the cookie cannot be read by scripts)
 export async function gate(request, deps = {}) {
   const now = (deps.now || Date.now)();
   const url = new URL(request.url);
@@ -413,7 +478,14 @@ export async function gate(request, deps = {}) {
   const method = request.method;
   if (path === '/admin' || path.startsWith('/admin/')) {
     const cfg = readConfig(deps.env);
-    if (cfg.ready && (await sessionOf(cfg, request, now))) return { next: EDITOR_HEADERS };
+    if (cfg.ready && (await sessionOf(cfg, request, now))) {
+      if (path !== '/admin/site' && !path.startsWith('/admin/site/')) return { next: EDITOR_HEADERS };
+      // Website access: the second lock as well.
+      const site = readSiteConfig(deps.env, cfg);
+      if (site.ready && (await sessionOf(site, request, now))) return { next: EDITOR_HEADERS };
+      if (method === 'GET' || method === 'HEAD') return { response: seeOther('/admin/access/') };
+      return { response: reply(403, { status: 'closed' }) };
+    }
     if (method === 'GET' || method === 'HEAD') return { response: seeOther('/vault/') };
     return { response: reply(403, { status: 'closed' }) };
   }
@@ -421,10 +493,16 @@ export async function gate(request, deps = {}) {
     if (method !== 'GET' && method !== 'HEAD') return { response: reply(405, { status: 'method' }, { allow: 'GET' }) };
     const cfg = readConfig(deps.env);
     const exp = cfg.ready ? await sessionOf(cfg, request, now) : null;
-    return { response: reply(200, { ready: cfg.ready, open: Boolean(exp), until: exp ? new Date(exp).toISOString() : null }) };
+    const site = readSiteConfig(deps.env, cfg);
+    const siteExp = exp && site.ready ? await sessionOf(site, request, now) : null;
+    return { response: reply(200, { ready: cfg.ready, open: Boolean(exp), until: exp ? new Date(exp).toISOString() : null, ...(exp ? { site: { ready: site.ready, open: Boolean(siteExp) } } : {}) }) };
   }
   if (path === '/vault' || path === '/vault/' || path === '/vault/index.html') {
-    if (url.searchParams.has('lock')) return { response: seeOther('/vault/?locked=1', { 'set-cookie': clearCookie() }) };
+    if (url.searchParams.has('lock')) {
+      const res = seeOther('/vault/?locked=1', { 'set-cookie': clearCookie() });
+      res.headers.append('set-cookie', clearCookie(SITE_COOKIE));
+      return { response: res };
+    }
     return { next: PAGE_HEADERS };
   }
   return {};

@@ -19,6 +19,8 @@ const countWords = (text) => (String(text || '').match(WORD) || []).length;
 
 const strings = (x) => (Array.isArray(x) ? x.map((i) => (typeof i === 'string' ? i : i && (i.text || i.point)) || '') : []);
 
+const { plain } = require('./rich'); // the words without their formatting marks
+
 function storyText(a) {
   const parts = [a.dek, ...strings(a.keyPoints), ...strings(a.unknowns)];
   let pictures = a.image ? 1 : 0;
@@ -26,10 +28,10 @@ function storyText(a) {
   for (const b of body) {
     if (typeof b === 'string') { parts.push(b); continue; }
     if (!b || typeof b !== 'object') continue;
-    parts.push(b.text, b.h, b.quote, b.by, b.caption, ...strings(b.list || b.items));
+    parts.push(b.text, b.p, b.h, b.quote, b.by, b.caption, ...strings(b.list || b.items));
     if (b.image || b.type === 'image') pictures++;
   }
-  return { text: parts.filter((p) => typeof p === 'string' && p.trim()).join('\n'), pictures };
+  return { text: parts.filter((p) => typeof p === 'string' && p.trim()).map(plain).join('\n'), pictures };
 }
 
 // { words, seconds, minutes } for a story. lang: the language its words are in ('en' or 'es').

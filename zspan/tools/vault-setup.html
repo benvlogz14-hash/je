@@ -53,6 +53,7 @@
   .btn.big { min-height: 56px; padding: 16px 28px; font-size: 15px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 16px; }
   .dials { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 18px; max-width: 640px; }
+  .dial-num { grid-column: 1 / -1; max-width: 340px; }
   .dial label { display: block; margin-bottom: 6px; }
   .dial input { width: 100%; height: 72px; padding: 0 12px; border: 2px solid var(--ink); background: #fff; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; }
   .pws { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; margin-top: 18px; }
@@ -93,7 +94,7 @@
 <header class="band"><div class="in"><span class="mark">zspan<b>.</b></span><span class="label">Vault setup</span></div></header>
 <main class="in">
   <h1>Make the vault's combination</h1>
-  <p class="lead">The vault is the lock in front of the editor. Choose its combination here: three dial numbers and two passwords. This page turns them into three codes for Netlify.</p>
+  <p class="lead">The vault is the lock in front of the editor. Choose its combination here: three dial numbers, an 8-digit number and two passwords. This page turns them into three codes for Netlify.</p>
   <p class="note"><b>Nothing leaves this page</b> It sends nothing anywhere and works with Wi-Fi turned off. The codes it makes cannot be turned back into your combination, but keep them private anyway.</p>
   <p class="warn" id="old-browser" hidden>This browser cannot make the codes. Open this file in a recent Chrome, Edge, Firefox or Safari.</p>
 
@@ -107,11 +108,18 @@
       <div class="dial"><label class="micro" for="d3">Dial 3</label><input id="d3" type="number" inputmode="numeric" min="1" max="100" step="1" autocomplete="off"></div>
     </div>
     <div class="row"><button class="btn ghost" type="button" id="random-dials">Pick three random numbers</button></div>
-    <p class="hint">The dials add little on their own: there are a million possible settings, which a computer could try quickly. They are an extra layer. The real strength is in the two passwords.</p>
+    <p class="hint">The dials add little on their own: there are a million possible settings, which a computer could try quickly. They are an extra layer. The real strength is in the number and the two passwords.</p>
+  </section>
+
+  <section aria-labelledby="h-num">
+    <h2 id="h-num">2. Get your 8-digit number</h2>
+    <p>Let the page pick it: a random number is far harder to guess than a birthday or a phone number. Write it on paper.</p>
+    <div class="dials"><div class="dial dial-num"><label class="micro" for="num">8-digit number</label><input id="num" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false"></div></div>
+    <div class="row"><button class="btn ghost" type="button" id="random-num">Pick a random number</button></div>
   </section>
 
   <section aria-labelledby="h-pws">
-    <h2 id="h-pws">2. Choose two different passwords</h2>
+    <h2 id="h-pws">3. Choose two different passwords</h2>
     <p>Make each one at least 12 characters. Six random words work best, like <i>velvet ladder orbit cactus mellow sled</i>: long, easy to type and hard to guess, even for the quantum computers of the future. "Suggest one for me" makes them for you. Use passwords you do not use anywhere else, and not the site's name.</p>
     <div class="pws">
       <div class="pw" data-pw="1">
@@ -131,11 +139,11 @@
   </section>
 
   <section aria-labelledby="h-make">
-    <h2 id="h-make">3. Make the codes</h2>
+    <h2 id="h-make">4. Make the codes</h2>
     <div class="row"><button class="btn big" type="submit" id="make">Make the codes</button></div>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
     <div id="out" hidden>
-      <div class="summary"><b>Your combination is ready</b><span id="sum-dials"></span> <span>and your two passwords</span></div>
+      <div class="summary"><b>Your combination is ready</b><span id="sum-dials"></span> <span id="sum-num"></span> <span>and your two passwords</span></div>
       <div class="codes">
         <div class="code-row"><label class="micro" for="o-salt">VAULT_SALT</label><div class="join"><input id="o-salt" readonly><button type="button" data-copy="o-salt">Copy</button></div></div>
         <div class="code-row"><label class="micro" for="o-hash">VAULT_HASH</label><div class="join"><input id="o-hash" readonly><button type="button" data-copy="o-hash">Copy</button></div></div>
@@ -148,7 +156,7 @@
   </form>
 
   <section aria-labelledby="h-netlify">
-    <h2 id="h-netlify">4. Put the codes into Netlify</h2>
+    <h2 id="h-netlify">5. Put the codes into Netlify</h2>
     <ol class="steps">
       <li>Sign in at app.netlify.com and open the zspan site.</li>
       <li>Go to <b>Site configuration</b>, then <b>Environment variables</b>. (Newer screens call it <b>Project configuration</b>.)</li>
@@ -160,21 +168,39 @@
   </section>
 
   <section aria-labelledby="h-safe">
-    <h2 id="h-safe">5. Keep the combination safe</h2>
+    <h2 id="h-safe">6. Keep the combination safe</h2>
     <ul class="plain">
-      <li>Write the three numbers and both passwords on paper and keep it somewhere safe.</li>
+      <li>Write the three dial numbers, the 8-digit number and both passwords on paper and keep it somewhere safe.</li>
       <li>Never send the combination in a chat, text or email, and never type it anywhere except the vault page.</li>
       <li>Close this page when you are done.</li>
       <li>Forgot it, or think someone saw it? Make a new combination here and replace all three values in Netlify. That also closes the editor on every computer that opened it with the old one.</li>
     </ul>
-    <p class="hint">An honest word: nothing online is literally unhackable. The vault is strong because guessing it means getting all five parts right at once, with no hint about which part was wrong, and only 5 tries every 15 minutes. That strength comes from long passwords. Behind the vault, publishing still needs a GitHub sign-in with two-step verification.</p>
+    <p class="hint">An honest word: nothing online is literally unhackable. The vault is strong because guessing it means getting all six parts right at once, with no hint about which part was wrong, and only 5 tries every 15 minutes. That strength comes from long passwords. Behind the vault, publishing still needs a GitHub sign-in with two-step verification.</p>
   </section>
+
+  <form id="site-form" novalidate>
+  <section aria-labelledby="h-site">
+    <h2 id="h-site">7. The second lock: website access</h2>
+    <p>The story editor opens with the combination above. Changing the website itself (its pages, menus, wording and settings) needs these six passwords as well. All six must be right, in order, and there are only 2 guesses: after the second wrong one it shuts for 24 hours. You can set this up later.</p>
+    <div class="row"><button class="btn ghost" type="button" id="site-suggest">Suggest six passwords</button></div>
+    <div class="pws" id="site-pws"></div>
+    <div class="row"><button class="btn big" type="submit" id="site-make">Make the website access codes</button></div>
+    <p class="msg" id="site-msg" role="status" aria-live="polite"></p>
+    <div id="site-out" hidden>
+      <div class="codes">
+        <div class="code-row"><label class="micro" for="s-salt">SITE_SALT</label><div class="join"><input id="s-salt" readonly><button type="button" data-copy="s-salt">Copy</button></div></div>
+        <div class="code-row"><label class="micro" for="s-hash">SITE_HASH</label><div class="join"><input id="s-hash" readonly><button type="button" data-copy="s-hash">Copy</button></div></div>
+      </div>
+      <p>Write the six passwords on paper in this order, away from the first paper. Then add these two codes to Netlify the same way as in step 5, and deploy again. If you ever lock yourself out, make new codes here: they also start the guesses again.</p>
+    </div>
+  </section>
+  </form>
 </main>
 <script>
 (function () {
   'use strict';
   // ---- The same rules as lib/vault-core.mjs (keep them identical) ----
-  var VERSION = 'zspan-vault-1';
+  var VERSION = 'zspan-vault-n8';
   var ITERATIONS = 300000; // PBKDF2-SHA512 rounds (lib/vault-core.mjs ITERATIONS)
   function normalizePassword(value) {
     return String(value == null ? '' : value)
@@ -183,17 +209,19 @@
       .replace(/[\s\u0000-\u001F\u007F-\u009F]+/g, ' ')
       .trim();
   }
-  function encodeCombination(dials, passwords) {
-    return JSON.stringify([VERSION, dials[0], dials[1], dials[2], normalizePassword(passwords[0]), normalizePassword(passwords[1])]);
+  function normalizeNumber(v) { return String(v == null ? '' : v).replace(/[\s-]+/g, ''); }
+  function encodeCombination(dials, number, passwords) {
+    return JSON.stringify([VERSION, dials[0], dials[1], dials[2], normalizeNumber(number), normalizePassword(passwords[0]), normalizePassword(passwords[1])]);
   }
   function toB64url(bytes) {
     var s = '';
     for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
-  function hashCombination(dials, passwords, salt, iterations) {
+  function hashCombination(dials, number, passwords, salt, iterations) { return slowHash(encodeCombination(dials, number, passwords), salt, iterations); }
+  function slowHash(text, salt, iterations) {
     var subtle = window.crypto.subtle;
-    return subtle.importKey('raw', new TextEncoder().encode(encodeCombination(dials, passwords)), 'PBKDF2', false, ['deriveBits'])
+    return subtle.importKey('raw', new TextEncoder().encode(text), 'PBKDF2', false, ['deriveBits'])
       .then(function (key) { return subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: salt, iterations: iterations }, key, 512); })
       .then(function (bits) { return new Uint8Array(bits); });
   }
@@ -216,7 +244,14 @@
     say('');
   });
 
-  // Plain words for suggested passwords: four picked at random from this list
+  $('random-num').addEventListener('click', function () {
+    var s = '';
+    for (var i = 0; i < 8; i++) s += randomBelow(10);
+    $('num').value = s;
+    say('');
+  });
+
+  // Plain words for suggested passwords: six picked at random from this list
   var WORDS = Array.from(new Set(('acorn actor adobe album alley amber anchor angle ankle anvil apple apricot apron arena armor arrow aspen atlas attic autumn avocado ' +
     'badge badger bagel baker balcony ballet bamboo banana banjo barley barrel basil basket beacon beagle beaker beaver bedrock beetle bench beret berry bicycle biscuit bison ' +
     'blanket blender blimp blossom boat bobcat bongo bonnet border bottle boulder bowl branch bread breeze brick bridge brook bronze broom bubble bucket buffalo bugle bundle bunny ' +
@@ -242,7 +277,7 @@
 
   function suggestion() {
     var out = [];
-    // Six words from 548: about 54 bits each, so two suggested passwords and the dials make about 130 bits,
+    // Six words from 548: about 54 bits each, so two suggested passwords, the number and the dials make about 155 bits,
     // enough to stay out of reach even of a quantum computer (see lib/vault-core.mjs).
     for (var i = 0; i < 6; i++) out.push(WORDS[randomBelow(WORDS.length)]);
     return out.join(' ');
@@ -312,6 +347,9 @@
       if (!/^\d{1,3}$/.test(raw) || d < 1 || d > 100) { say('Dial ' + i + ' needs a whole number from 1 to 100.', true); $('d' + i).focus(); return; }
       dials.push(d);
     }
+    var number = normalizeNumber($('num').value);
+    if (!/^[0-9]{8}$/.test(number)) { say('The number needs exactly 8 digits.', true); $('num').focus(); return; }
+    if (/^(\d)\1+$/.test(number) || '01234567890'.indexOf(number) > -1 || '09876543210'.indexOf(number) > -1) { say('That number is too easy to guess. Press "Pick a random number".', true); $('num').focus(); return; }
     for (var n = 1; n <= 2; n++) {
       var p = problem(String(n));
       if (p) { say(p, true); $('p' + n).focus(); return; }
@@ -321,11 +359,12 @@
     var key = window.crypto.getRandomValues(new Uint8Array(64)); // 512 bits: keeps 256-bit strength even against a quantum computer
     $('make').disabled = true;
     say('Making the codes. This takes a moment.');
-    hashCombination(dials, passwords, salt, ITERATIONS).then(function (hash) {
+    hashCombination(dials, number, passwords, salt, ITERATIONS).then(function (hash) {
       $('o-salt').value = toB64url(salt);
-      $('o-hash').value = 'pbkdf2-sha512.' + ITERATIONS + '.' + toB64url(hash);
+      $('o-hash').value = 'pbkdf2-sha512-n8.' + ITERATIONS + '.' + toB64url(hash);
       $('o-key').value = toB64url(key);
       $('sum-dials').textContent = 'Dials ' + dials.join(', ');
+      $('sum-num').textContent = 'number ' + number;
       $('out').hidden = false;
       $('make').disabled = false;
       $('make').textContent = 'Make new codes';
@@ -335,6 +374,38 @@
       $('make').disabled = false;
       say('Something went wrong while making the codes. Reload this page and try again.', true);
     });
+  });
+
+  // The second lock (must match encodeSite and readSiteConfig in lib/vault-core.mjs)
+  var six = $('site-pws');
+  for (var k = 1; k <= 6; k++) {
+    var row = document.createElement('div');
+    row.className = 'field';
+    row.innerHTML = '<label class="micro" for="s' + k + '">Password ' + k + '</label><div class="join"><input id="s' + k + '" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>';
+    six.appendChild(row);
+  }
+  $('site-suggest').addEventListener('click', function () {
+    var seen = {};
+    for (var i = 1; i <= 6; i++) { var w; do { w = suggestion().split(' ').slice(0, 4).join(' '); } while (seen[w]); seen[w] = true; $('s' + i).value = w; }
+  });
+  $('site-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!canHash) return;
+    var m = $('site-msg'), bad = function (t, i) { m.className = 'msg bad'; m.textContent = t; if (i) $('s' + i).focus(); }, list = [];
+    for (var i = 1; i <= 6; i++) {
+      var p = normalizePassword($('s' + i).value);
+      if (p.length < 12) return bad('Password ' + i + ' needs at least 12 characters.', i);
+      if (list.indexOf(p) > -1) return bad('Password ' + i + ' is the same as another one. Use six different ones.', i);
+      if (COMMON.test(p)) return bad('Password ' + i + ': avoid the site\'s name and common words like "password" or "admin".', i);
+      list.push(p);
+    }
+    var salt = window.crypto.getRandomValues(new Uint8Array(32));
+    $('site-make').disabled = true;
+    slowHash(JSON.stringify(['zspan-site-s6'].concat(list)), salt, ITERATIONS).then(function (hash) {
+      $('s-salt').value = toB64url(salt);
+      $('s-hash').value = 'pbkdf2-sha512-s6.' + ITERATIONS + '.' + toB64url(hash);
+      $('site-out').hidden = false; $('site-make').disabled = false; m.className = 'msg'; m.textContent = 'Done.';
+    }).catch(function () { $('site-make').disabled = false; bad('Something went wrong while making the codes. Reload this page and try again.'); });
   });
 
   // Copy buttons

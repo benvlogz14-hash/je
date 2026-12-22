@@ -16,6 +16,21 @@
   // The live data the scripts re-read: the Spanish pages have their own copy under /es/data/.
   function data(p) { return lang === 'es' ? String(p).replace(/^(\/?)data\//, '$1es/data/') : p; }
 
+  // Phones: the line of links at the bottom slides in while you read down the page, and out of the way at the top and
+  // when you scroll back up (the header's own tabs are there then).
+  (function () {
+    var bar = document.querySelector('.tabbar'), was = window.scrollY, turn = was;
+    if (!bar) return;
+    window.addEventListener('scroll', function () {
+      var y = window.scrollY, down = y > was;
+      if (Math.abs(y - was) < 2) return;
+      if (down !== bar.dir) { bar.dir = down; turn = was; }
+      if (y < 160) bar.classList.remove('is-in');
+      else if (Math.abs(y - turn) > 24) bar.classList.toggle('is-in', down);
+      was = y;
+    }, { passive: true });
+  })();
+
   var today = document.querySelector('[data-today]');
   if (today) { var day = new Date().toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric' }); today.textContent = day.charAt(0).toUpperCase() + day.slice(1); }
 

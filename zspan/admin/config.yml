@@ -1,6 +1,9 @@
 # The zspan editor (Decap CMS 3.19.0, https://decapcms.org/docs/).
 # It writes the same files build.js reads, then Netlify rebuilds the site.
 #
+# The live editor (admin/write/) and website access (admin/site/) save the same files. Website access is behind a second
+# lock, so admin/editor.js sends anyone who opens Site settings here to it.
+#
 # For whoever maintains this file:
 # - Every field in every content file is listed below, so nothing is lost when a file is saved here.
 #   If a template starts reading a new field, add it here too.
@@ -146,6 +149,9 @@ collections:
         name: dek
         widget: text
         hint: One or two sentences under the headline. What happened, and why it matters to the people reading.
+      # Sizes picked in the live editor; listed so saving here keeps them.
+      - { label: Headline size, name: titleSize, widget: hidden, required: false }
+      - { label: Summary size, name: dekSize, widget: hidden, required: false }
       - label: Section
         name: section
         widget: relation
@@ -221,13 +227,15 @@ collections:
             widget: object
             summary: '{{fields.text | truncate(90)}}'
             fields:
-              - { label: Paragraph, name: text, widget: text }
+              - { label: Paragraph, name: text, widget: text, hint: '**bold**, *italic* and [words](https://link) work in stories.' }
+              - { label: Text size, name: size, widget: select, required: false, options: &sizes [{ label: Small, value: s }, { label: Large, value: l }, { label: Bigger, value: xl }, { label: Biggest, value: xxl }], hint: Stories only. Easier on the page itself. }
           - label: Subhead
             name: subhead
             widget: object
             summary: '{{fields.text}}'
             fields:
               - { label: Subhead, name: text, widget: string, hint: "A short heading inside the story, like: What happens next" }
+              - { label: Text size, name: size, widget: select, required: false, options: *sizes, hint: Stories only. Easier on the page itself. }
           - label: Quote
             name: quote
             widget: object
@@ -235,6 +243,7 @@ collections:
             fields:
               - { label: What they said, name: text, widget: text, hint: Their exact words. No quote marks needed. }
               - { label: Who said it, name: by, widget: string, required: false, hint: "Their name or their role, like: a city council member" }
+              - { label: Text size, name: size, widget: select, required: false, options: *sizes, hint: Stories only. Easier on the page itself. }
           - label: List
             name: list
             widget: object
@@ -246,6 +255,7 @@ collections:
                 label_singular: point
                 collapsed: false
                 field: { label: Point, name: item, widget: string }
+              - { label: Text size, name: size, widget: select, required: false, options: *sizes, hint: Stories only. Easier on the page itself. }
           - label: Picture
             name: image
             widget: object

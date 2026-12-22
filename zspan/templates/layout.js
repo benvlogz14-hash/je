@@ -26,12 +26,14 @@ module.exports = function layout(site, { title, description, path = '/', body, a
 </div></div>
 </li>`;
   };
+  // Pages made in the website editor that ask for a link in the menu or the footer.
+  const mine = (where) => (site.pages || []).filter((p) => p[where]).map((p) => `<a href="${href(`/${p.slug}/`)}">${esc(p.title)}</a>`).join('');
   const more = `<li class="nav-item nav-more">
 <a class="nav-link" href="${url.videos()}"${cur(active === 'video' || active === 'live')}>${t('More')}</a><button class="nav-caret" type="button" aria-expanded="false" aria-controls="panel-more" aria-label="${esc(t('Open the More menu'))}"></button>
 <div class="nav-panel" id="panel-more"><div class="wrap nav-panel-in np-more">
 <div class="np-topics"><span class="np-label">${t('Watch')}</span><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a></div>
 <div class="np-topics"><span class="np-label">${t('Follow')}</span><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a><a href="${href('/search/')}">${t('Search')}</a></div>
-<div class="np-topics"><span class="np-label">${esc(site.name)}</span><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a></div>
+<div class="np-topics"><span class="np-label">${esc(site.name)}</span><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a>${mine('menu')}</div>
 </div></div>
 </li>`;
 
@@ -48,7 +50,7 @@ module.exports = function layout(site, { title, description, path = '/', body, a
     const topics = site.sectionTopics(s.id).slice(0, 6);
     return `<div class="dr-sec"><div class="dr-head"><a href="${url.section(s.id)}">${esc(s.name)}</a>${topics.length ? `<button class="dr-toggle" type="button" aria-expanded="false" aria-label="${esc(t('Show {name} topics', { name: s.name }))}"></button>` : ''}</div>${topics.length ? `<div class="dr-links">${topics.map((tp) => `<a href="${url.topic(tp)}">${esc(tp.name)}</a>`).join('')}</div>` : ''}</div>`;
   }).join('') + `<div class="dr-sec dr-open"><div class="dr-head"><a href="${url.videos()}">${t('Watch')}</a></div><div class="dr-links"><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a></div></div>
-<div class="dr-sec dr-open"><div class="dr-head"><a href="${href('/about/')}">${esc(site.name)}</a></div><div class="dr-links"><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a><a href="${href('/search/')}">${t('Search')}</a></div></div>
+<div class="dr-sec dr-open"><div class="dr-head"><a href="${href('/about/')}">${esc(site.name)}</a></div><div class="dr-links"><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards and corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a>${mine('menu')}<a href="${href('/search/')}">${t('Search')}</a></div></div>
 <div class="dr-sec dr-lang-sec"><div class="dr-head"><a class="dr-lang" href="${esc(other)}" ${otherAttrs}>${es ? 'English' : 'Español'}</a></div></div>`;
 
   const nav = site.sections.map((s) => `<a href="${url.section(s.id)}">${esc(s.name)}</a>`).join('');
@@ -59,16 +61,14 @@ module.exports = function layout(site, { title, description, path = '/', body, a
     ...(site.liveEvents || []).map((e) => `<a class="mtab-live" href="${url.event(e)}"${cur(path === url.event(e))}><i aria-hidden="true"></i>${esc(t('Live: {name}', { name: e.short || e.title }))}</a>`),
     ...site.sections.map((s) => `<a href="${url.section(s.id)}"${cur(active === s.id)}>${esc(s.name)}</a>`),
   ].join('');
-  // Phones: an app-style bar at the thumb. One tap to the news, the updates, video, live TV and search.
+  // Phones: a slim line of words at the thumb. It slides in while you scroll down and is away otherwise (js/site.js).
   const at = (...starts) => cur(starts.some((p) => (p === '/' ? enPath === '/' : enPath.startsWith(p))));
-  // Thin, round outlines; the page you are on gets the solid version (.f fills in, .k is cut out of it; css/00-base.css).
-  const icon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const tabbar = `<nav class="tabbar" aria-label="${esc(t('Quick links'))}">
-<a href="${url.home()}"${at('/')}>${icon('<path class="f" d="M4 10.6c0-.6.3-1.1.7-1.5l6-5.1a2 2 0 0 1 2.6 0l6 5.1c.4.4.7.9.7 1.5V18a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18z"/><path class="k" d="M9.7 20.3v-4.6a2.3 2.3 0 0 1 4.6 0v4.6"/>')}<span>${t('Home')}</span></a>
-<a href="${url.latest()}"${at('/latest/', '/live-updates/')}>${icon('<path class="f" d="M13.2 3.4 5.3 13a.8.8 0 0 0 .6 1.3h5l-1 6.1c-.1.7.8 1.1 1.2.6l7.7-9.5a.8.8 0 0 0-.6-1.3h-4.9l1-6.2c.2-.7-.7-1.1-1.1-.6z"/>')}<span>${t('Updates')}</span></a>
-<a href="${url.videos()}"${at('/video/')}>${icon('<circle class="f" cx="12" cy="12" r="8.8"/><path class="k" d="M10.2 9.1v5.8c0 .4.4.6.7.4l4.6-2.9a.5.5 0 0 0 0-.8l-4.6-2.9c-.3-.2-.7 0-.7.4z"/>')}<span>${t('Watch|tab')}</span></a>
-<a class="tabbar-live${live.on ? ' is-on' : ''}" href="${url.live()}"${at('/live/')}>${icon('<circle class="f" cx="12" cy="12" r="1.9"/><path d="M8.3 8.3a5.2 5.2 0 0 0 0 7.4M15.7 8.3a5.2 5.2 0 0 1 0 7.4M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>')}<span>${t('Live TV|tab')}</span></a>
-<a href="${href('/search/')}"${at('/search/')}>${icon('<circle cx="11" cy="11" r="6.8"/><path d="m20 20-4.1-4.1"/>')}<span>${t('Search')}</span></a>
+<a href="${url.home()}"${at('/')}><span>${t('Home')}</span></a>
+<a href="${url.latest()}"${at('/latest/', '/live-updates/')}><span>${t('Updates')}</span></a>
+<a href="${url.videos()}"${at('/video/')}><span>${t('Watch|tab')}</span></a>
+<a class="tabbar-live${live.on ? ' is-on' : ''}" href="${url.live()}"${at('/live/')}><span>${t('Live TV|tab')}</span></a>
+<a href="${href('/search/')}"${at('/search/')}><span>${t('Search')}</span></a>
 </nav>`;
   // Search engines: the same page in both languages (x-default: the English one, where the home page sends everyone else).
   const alternates = `<link rel="alternate" hreflang="en" href="${esc(site.url + enPath)}">
@@ -94,7 +94,7 @@ ${alternates}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: dark)">
-<script>(function(r){r.setAttribute('data-js','');try{var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#e0b341',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
 <script src="/js/theme.js?v=${site.buildId}" defer></script>
 <link rel="preload" href="/assets/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css?v=${site.buildId}">
@@ -104,7 +104,7 @@ ${alternates}
 <link rel="manifest" href="/assets/brand/site.webmanifest">
 <meta name="apple-mobile-web-app-title" content="${esc(site.name)}">
 <link rel="alternate" type="application/rss+xml" title="${esc(site.name)}" href="${href('/feed.xml')}">
-${es ? `<script type="application/json" id="zspan-words">${i18n.forScripts()}</script>\n` : ''}${head}
+${i18n.forScripts() ? `<script type="application/json" id="zspan-words">${i18n.forScripts()}</script>\n` : ''}${head}
 </head>
 <body>
 <a class="skip" href="#main">${t('Skip to the news')}</a>
@@ -114,7 +114,7 @@ ${es ? `<script type="application/json" id="zspan-words">${i18n.forScripts()}</s
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="drawer" aria-label="${esc(t('All sections'))}"><i></i><i></i><i></i></button>
     <nav class="nav" aria-label="${esc(t('Sections'))}"><ul>${site.sections.map(tab).join('')}${more}</ul></nav>
     <div class="mast-tools">
-      <button class="theme-btn" type="button" aria-pressed="false" aria-label="${esc(t('Switch to dark mode'))}" data-theme-toggle><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.4 8.4 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.4 5.4 7 7M17 17l1.6 1.6M5.4 18.6 7 17M17 7l1.6-1.6"/></svg></button>
+      <div class="theme-pick" data-theme-pick><button class="theme-btn" type="button" aria-pressed="false" aria-label="${esc(t('Switch to dark mode'))}" data-theme-toggle><svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.4 8.4 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6z"/></svg><svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.3M12 19.1v2.3M2.6 12h2.3M19.1 12h2.3M5.4 5.4 7 7M17 17l1.6 1.6M5.4 18.6 7 17M17 7l1.6-1.6"/></svg></button></div>
       <a class="lang-link" href="${esc(other)}" ${otherAttrs} title="${es ? 'Read in English' : 'Leer en español'}"><span aria-hidden="true">${es ? 'EN' : 'ES'}</span><span class="lang-sr">${es ? 'English' : 'Español'}</span></a>
       <a class="search-link" href="${href('/search/')}" aria-label="${esc(t('Search'))}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></a>
       <a class="live-pill${live.on ? ' is-on' : ''}" href="${url.live()}"${cur(active === 'live')} data-on="${esc(t('Watch live|pill'))}" data-off="${esc(t('Live TV|pill'))}"><i aria-hidden="true"></i>${live.on ? t('Watch live|pill') : t('Live TV|pill')}</a>
@@ -146,7 +146,7 @@ ${body}
     <nav class="foot-nav" aria-label="${esc(t('Footer'))}">
       <div><h3>${t('Sections')}</h3>${nav}</div>
       <div><h3>${t('Watch and follow')}</h3><a href="${url.live()}">${t('Live TV')}</a><a href="${url.videos()}">${t('Video')}</a><a href="${url.latest()}">${t('Live updates')}</a><a href="${url.events()}">${t('Live coverage')}</a></div>
-      <div><h3>${esc(i18n.brand())}</h3><a href="${href('/newsletter/')}">${t('Newsletter')}</a><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards')}</a><a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a><a href="${href('/feed.xml')}">RSS</a></div>
+      <div><h3>${esc(i18n.brand())}</h3><a href="${href('/newsletter/')}">${t('Newsletter')}</a><a href="${href('/about/')}">${t('About')}</a><a href="${href('/about/#standards')}">${t('Standards')}</a><a href="${href('/corrections/')}">${t('Corrections')}</a><a href="${href('/about/#contact')}">${t('Contact and tips')}</a><a href="${href('/privacy/')}">${t('Privacy')}</a>${mine('footer')}<a href="${href('/feed.xml')}">RSS</a></div>
     </nav>
   </div>
   <div class="wrap foot-legal">© ${new Date().getFullYear()} ${esc(site.name)}. ${t('All rights reserved.')}</div>

@@ -1,4 +1,4 @@
-// The vault: /vault/, the lock in front of the editor at /admin/. Three dials (1 to 100) and two passwords.
+// The vault: /vault/, the lock in front of the editor at /admin/. Three dials (1 to 100), an 8-digit number and two passwords.
 // Its own small page, not the site's frame: no header, footer, ticker or links in. It is not in the sitemap or
 // the search, and it tells search engines to stay away. The page only collects the answer; the check is done on
 // Netlify's servers (netlify/functions/vault-open.mjs), and the editor's files are only served once the vault
@@ -53,7 +53,7 @@ module.exports = function (site) {
 <main class="vt-main" id="vault">
   <div class="vt-wrap">
     <h1 class="vt-title">Open the editor</h1>
-    <p class="vt-lead">Set the three dials and type both passwords. All five have to be right, and the vault never says which part was wrong.</p>
+    <p class="vt-lead">Set the three dials, type your 8-digit number and both passwords. All of it has to be right, and the vault never says which part was wrong.</p>
     <noscript><div class="vt-note"><p class="vt-note-h">Turn on JavaScript</p><p>The vault needs it. Turn it on in your browser, then reload this page.</p></div></noscript>
     <div class="vt-note" id="vt-notice" role="status" hidden><p class="vt-note-h" id="vt-notice-h"></p><p id="vt-notice-p"></p></div>
     <div class="vt-note" id="vt-setup" hidden><p class="vt-note-h">Not set up yet</p><p>The vault has no combination yet, so the editor stays closed to everyone. To set it up, open tools/vault-setup.html from the site's files on your computer and follow the steps.</p></div>
@@ -71,6 +71,16 @@ module.exports = function (site) {
         ${[1, 2, 3].map(dial).join('\n        ')}
         </div>
         <p class="vt-help" id="vt-dial-help">Each dial goes from 1 to 100. Drag it, or press &minus; and + (hold to go faster). On a keyboard, click a dial, then use the arrow keys, Page Up and Page Down for 10 at a time, or type its number.</p>
+      </div>
+      <div class="vt-set" role="group" aria-labelledby="vt-key-h">
+        <h2 class="vt-set-h" id="vt-key-h">Number</h2>
+        <div class="vt-key">
+          <label class="vt-label" for="vt-n">8-digit number</label>
+          <div class="vt-pw-row">
+            <input class="vt-input vt-digits" type="password" id="vt-n" name="n" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="12">
+            <button class="vt-show" type="button" data-show aria-controls="vt-n"><span data-show-word>Show</span><span class="vt-sr"> the number</span></button>
+          </div>
+        </div>
       </div>
       <div class="vt-set" role="group" aria-labelledby="vt-pws-h">
         <h2 class="vt-set-h" id="vt-pws-h">Passwords</h2>

@@ -6,8 +6,9 @@ const SIDE_BRIEFS = 6; // live updates in the side column (js/ticker.js keeps th
 
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') : s; };
 const list = (x) => (Array.isArray(x) ? x : []);
+const { plain } = require('../lib/rich');
 // The words of a story body or a live update: paragraphs, subheads, quotes and list items.
-const words = (body) => list(typeof body === 'string' ? [body] : body).map((p) => (typeof p === 'string' ? p : p && [p.h, p.quote, p.text, ...list(p.list)].filter((x) => typeof x === 'string').join(' '))).filter(Boolean).join(' ');
+const words = (body) => list(typeof body === 'string' ? [body] : body).map((p) => (typeof p === 'string' ? plain(p) : p && [p.p, p.h, p.quote, p.text, ...list(p.list)].filter((x) => typeof x === 'string').map(plain).join(' '))).filter(Boolean).join(' ');
 
 module.exports = function (site, layout) {
   const es = i18n.current() === 'es';
@@ -17,7 +18,7 @@ module.exports = function (site, layout) {
   const index = {
     stories: list(site.articles).filter((a) => a && a.title && a.slug).map((a) => ({
       t: a.title, d: a.dek || '', s: sec(a.section), k: [].concat(a.tags || [], a.author || [], es ? list(a.topics).map((tp) => tp.name) : []).join(' '),
-      b: clip(list(a.keyPoints).join(' ') + ' ' + words(a.body), 600), at: a.updated || a.published || '', u: url.story(a), ...(a.inEnglish ? { l: 'en' } : {}),
+      b: clip(plain(list(a.keyPoints).join(' ')) + ' ' + words(a.body), 600), at: a.updated || a.published || '', u: url.story(a), ...(a.inEnglish ? { l: 'en' } : {}),
     })),
     // Live coverage: pages that follow one event (/live-updates/<name>/).
     events: (typeof url.event === 'function' ? list(site.events) : []).filter((e) => e && e.title && e.slug).map((e) => ({

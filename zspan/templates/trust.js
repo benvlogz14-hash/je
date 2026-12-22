@@ -37,4 +37,4 @@ ${sec(t('Your choices'), [
   return { path: 'privacy/index.html', html: layout(site, { title: t('Privacy'), description: t('How {site} handles your information.', { site: site.name }), path: href('/privacy/'), body }) };
 }
 
-module.exports = function (site, layout) { return [corrections(site, layout), privacy(site, layout)]; };
+module.exports = function (site, layout) { return [corrections(site, layout), ...((site.pages || []).some((p) => p.slug === 'privacy') ? [] : [privacy(site, layout)])]; };

@@ -1,5 +1,5 @@
 // The vault page (/vault/): the dials, the passwords, the answer from the server, and Lock.
-// Nothing here knows the combination or decides whether an answer is right: the page sends the five parts
+// Nothing here knows the combination or decides whether an answer is right: the page sends the six parts
 // to /vault/open (a Netlify Function) and shows what the server says. Nothing is remembered between visits.
 (function () {
   'use strict';
@@ -14,6 +14,7 @@
 
     var status = document.getElementById('vt-status');
     var submit = document.getElementById('vt-submit');
+    var num = document.getElementById('vt-n');
     var pw = [document.getElementById('vt-p1'), document.getElementById('vt-p2')];
     var dials = Array.prototype.map.call(form.querySelectorAll('[data-dial]'), setupDial);
     var busy = false;
@@ -55,7 +56,7 @@
       });
     });
     function hidePasswords(clear) {
-      pw.forEach(function (input) {
+      [num].concat(pw).forEach(function (input) {
         input.type = 'password';
         if (clear) input.value = '';
       });
@@ -112,6 +113,12 @@
       if (busy) return;
       if (lockedUntil > Date.now()) { tick(); reveal(); return; }
       if (submit.getAttribute('aria-disabled') === 'true') return;
+      var digits = num.value.replace(/[\s-]+/g, '');
+      if (!/^[0-9]{8}$/.test(digits)) {
+        say(digits ? 'The number has 8 digits. You typed ' + digits.length + (/^[0-9]+$/.test(digits) ? '.' : ', and some are not digits.') : 'Type your 8-digit number.');
+        num.focus();
+        return;
+      }
       for (var i = 0; i < pw.length; i++) {
         if (!pw[i].value.trim()) {
           say('Type password ' + (i + 1) + '.');
@@ -124,7 +131,7 @@
       submit.textContent = 'Checking';
       say('Checking the combination. This takes a moment.');
       reveal();
-      var body = JSON.stringify({ dials: dials.map(function (d) { return d.value(); }), passwords: pw.map(function (p) { return p.value; }) });
+      var body = JSON.stringify({ dials: dials.map(function (d) { return d.value(); }), number: digits, passwords: pw.map(function (p) { return p.value; }) });
       fetch('/vault/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, credentials: 'same-origin', cache: 'no-store' })
         .then(function (res) {
           return res.json().catch(function () { return {}; }).then(function (data) { answer(res.status, data || {}); });
