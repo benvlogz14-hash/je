@@ -26,6 +26,8 @@ pub fn modules() -> Vec<ModuleDef> {
         hq_broadcasts::module(),
         hq_growth::module(),
         hq_schedule::module(),
+        hq_mail::module(),
+        hq_brief::module(),
         hq_ai::module(),
         hq_home::module(),
     ]
@@ -316,6 +318,8 @@ pub async fn seed_demo(state: &AppState) -> Result<Vec<(String, String, String)>
     hq_imports::sample::seed(state).await?;
     tracing::info!(millis = report.millis as u64, "sample campaign added");
     let people = app::ensure_sample_people(state).await?;
+    hq_mail::sample::seed(state).await?;
+    hq_brief::sample::seed(state).await?;
     let mut out = Vec::new();
     for u in people {
         let uid = u.id.clone();

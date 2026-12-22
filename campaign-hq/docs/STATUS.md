@@ -204,3 +204,31 @@ one-time sign-in links refused in a real browser, team chat paging that failed n
 candidate's phone, and test set-up problems in the module scripts (missing Home bell on their dev servers, sample data
 added after the page opened, scripts written before the shared sample data existed). `meta-screencast.mjs` (the
 screen recording for Meta's App Review) was not run; it makes a video, not a check.
+
+## Your own email and the morning brief (2026-12-22)
+
+- **Email, private to each person** (`crates/mail`, Inbox, **Email** at `/inbox/email`; also Settings, Connections,
+  Email for owners and admins). Each person connects their own mailbox, read only: an **app password** over IMAP
+  (Gmail with the link to myaccount.google.com/apppasswords and the note that 2-Step Verification must be on;
+  Outlook, iCloud, Yahoo or any other provider), or **Google sign-in** with Gmail's read-only permission through the
+  campaign's own Google project (the page says it needs a campaign-owned project: Workspace "Internal", or "Testing"
+  with sign-ins ending every 7 days; a public one needs Google's review). The last 30 days are copied, then new mail
+  every 5 minutes, each email sealed with that person's own key. **Nobody else can read it, the owner included**: the
+  candidate can share one conversation with the whole team or chosen people (Shared with me), and stop sharing.
+  Search; All / Unread / Needs a reply / Shared by me; mark "needs a reply"; make a to-do from an email; add it to the
+  schedule. Bodies are plain text (HTML is turned into text in Rust; scripts, styles and pictures dropped; only
+  http, https and mailto links are clickable). Nothing is ever sent, deleted or marked read in the mailbox.
+  **Disconnect** deletes the copy here (and the shares). Not built: replying from the app (by design in this build).
+- **Morning brief** (`crates/brief`, a big card at the top of Home): "Good morning, <name>. Here is your day." in
+  Schedule / People to get back to / Money / To-dos / Heads-up, from facts the app counts (today's events, the
+  person's own email, money since 5 PM yesterday, the goal, pledges due, the call-time sheet, their to-dos, unread
+  announcements, door knocks, days to election). Claude writes it when connected and may only use those facts
+  (every number is checked; otherwise the plain version is used); without Claude a template from the same facts,
+  marked "written without Claude". Ready at the person's chosen time (default 7:00 in the campaign's time zone; on by
+  default for the candidate, anyone can turn theirs on), once a day; Refresh / Brief me now (at most every 10
+  minutes), "What this is based on", the last 14 kept. Only the person can read their own brief.
+- Home for owners, admins and staff also shows the compact **Field** card.
+- Sample: about 25 made-up emails in the candidate's mailbox (two conversations shared with the team) and today's
+  brief written by the template. Nothing in them is about the real candidate (`crates/server/tests/mail_brief_sample.rs`).
+- Not tested here: a real Gmail / Outlook / iCloud / Yahoo mailbox and Google's real sign-in (tested against a local
+  IMAP stand-in and a Gmail stand-in), and a real Claude reply (a stand-in AI).

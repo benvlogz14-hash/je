@@ -78,6 +78,8 @@ const MODULE_SCRIPTS = [
   // connector may read a page this script serves on 127.0.0.1, with Playwright's Chromium, headless.
   { script: 'imports', bin: 'campaign-hq', args: ['--dev', '--demo'],
     env: { HQ_SIGNIN_ALLOW_LOCAL: '1', HQ_SIGNIN_HEADLESS: '1', HQ_BROWSER_PATH: process.env.HQ_BROWSER_PATH || chromium.executablePath() } },
+  // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
+  { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
 ];
 
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];

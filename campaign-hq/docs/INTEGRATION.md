@@ -262,3 +262,24 @@ invite or email anyone (`sendUpdates=none`, no attendees).
 - Tests: `crates/schedule/tests/routines.rs` (6), the recurring part of `crates/schedule/tests/google.rs`, new unit
   tests in `repeat.rs` and `quick.rs`, and `tests/e2e/schedule-routines.mjs` (run by `all.mjs`).
 
+## Email and the morning brief (2026-12-22)
+
+Modules `hq-mail` (`crates/mail`) and `hq-brief` (`crates/brief`), wired after `hq_schedule` in `modules()`; their
+samples run at the end of `seed_demo`. Pages: `web/js/pages/mail/` (tab **Email** under Inbox, connection card
+`email`), `web/js/pages/brief/card.js` on Home (`BriefCard`), plus `FieldCard compact` on the full Home.
+
+- Tables `mail_accounts`, `mail_messages` (each email sealed with XChaCha20-Poly1305 under the secret
+  `mail.<user>.key`, bound to the user and message), `mail_threads`, `mail_shares`, `mail_share_people`; `briefs`
+  (sealed with `brief.<user>.key`), `brief_prefs`. Every query is by the signed-in user's id; shared threads are read
+  through `store::shared_with` (team audience needs `use_team`; never the mailbox owner). Disconnect deletes the rows and
+  every `mail.<user>.*` secret.
+- IMAP: async-imap over tokio-rustls (webpki roots, no OpenSSL), `EXAMINE` only and `BODY.PEEK`, so nothing changes in
+  the mailbox. Private addresses and plain connections are refused except the dev practice mailbox (`HQ_MAIL_STANDIN=1`
+  with `--dev` starts it). Gmail: the Schedule module's Google client (`schedule.google.client_id` /
+  `client_secret`), scope `gmail.readonly`, redirect `/oauth/mail/google/callback`; endpoints overridable with
+  `HQ_URL_GOOGLE_ACCOUNTS`, `HQ_URL_GOOGLE_OAUTH`, `HQ_URL_GOOGLE_API`.
+- Jobs: `mail.tick` (every minute; queues `mail.sync:<user>` when due, every 5 minutes, 15 after an error), `brief.tick`
+  (every minute; queues `brief:<user>:<date>` once the person's time has passed in the campaign's zone), `brief.write`.
+- `hq_mail::facts_for(state, user, n)` gives a person's own unread / needs-reply email for their brief; the brief's
+  AI feature is `morning_brief` (Fast tier). Live topics: `mail.inbox.changed`, `mail.shared.changed`, `brief.changed`.
+- To-dos from email carry `ref_type email`; schedule items are pushed with key `email:<thread>`.

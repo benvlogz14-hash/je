@@ -53,6 +53,8 @@ export const AREAS = [
       tab('inbox', 'Inbox', '/inbox', P('inbox', 'inbox'), 'view_inbox', {
         details: [{ path: '/inbox/:contactId', file: P('inbox', 'conversation') }],
       }),
+      // Your own email, private to you (crates/mail). Listed before ':contactId' wins because fixed segments sort first.
+      tab('email', 'Email', '/inbox/email', P('mail', 'inbox'), 'use_team', { simple: true }),
     ],
   },
   {
@@ -128,6 +130,7 @@ export const CONNECTIONS = [
   { id: 'imports', label: 'Import files', tone: 'sky', icon: 'file-up', file: '/js/pages/imports/conn-imports.js' },
   { id: 'van', label: 'VAN (official connection)', tone: 'butter', icon: 'key-round', file: '/js/pages/imports/conn-van.js' },
   { id: 'signin', label: 'Sign-in and sync', tone: 'slate', icon: 'log-in', file: '/js/pages/imports/conn-signin.js' },
+  { id: 'email', label: 'Email', tone: 'peach', icon: 'mail', file: '/js/pages/mail/conn-email.js' },
 ];
 
 /** The phone tab bar, in order. "More" opens the rest of the areas. */

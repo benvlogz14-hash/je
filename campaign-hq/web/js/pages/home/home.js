@@ -18,6 +18,8 @@ import {
 import { installShellHooks } from './shell-hooks.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
+import { BriefCard } from '/js/pages/brief/card.js';
+import { FieldCard } from '/js/pages/imports/field.js';
 
 installShellHooks();
 
@@ -75,6 +77,7 @@ function FullHome({ d, session, reload, board }) {
   const canDonors = session.can('view_donors');
   return html`
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
+    <${BriefCard} />
     <div class="home-board">
       <${TodoCard} board=${board} />
       <${AnnouncementsCard} board=${board} />
@@ -106,6 +109,7 @@ function FullHome({ d, session, reload, board }) {
       <div class="home-side">
         <${Needs} needs=${d.needs} reload=${reload} />
         <${Today} s=${d.schedule} />
+        ${session.user && ['owner', 'admin', 'staff'].includes(session.user.role) && html`<${FieldCard} compact />`}
         ${d.inbox && html`<${InboxCard} inbox=${d.inbox} />`}
         ${d.activity && html`<${Activity} items=${d.activity} />`}
       </div>
@@ -365,6 +369,7 @@ function Activity({ items }) {
 function SimpleHome({ d, reload, board }) {
   const m = d.money;
   return html`<div class="home-simple">
+    <${BriefCard} big />
     <${TodoCard} board=${board} big />
     <${AnnouncementsCard} board=${board} big />
     <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"

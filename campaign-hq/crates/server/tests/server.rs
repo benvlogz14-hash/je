@@ -165,6 +165,8 @@ async fn every_module_is_mounted_behind_sign_in() {
             "broadcasts",
             "growth",
             "schedule",
+            "mail",
+            "brief",
             "ai",
             "home"
         ]
@@ -182,6 +184,8 @@ async fn every_module_is_mounted_behind_sign_in() {
         ("broadcasts", "/api/broadcasts"),
         ("growth", "/api/growth/tools"),
         ("schedule", "/api/schedule/events"),
+        ("mail", "/api/mail/account"),
+        ("brief", "/api/brief"),
         ("ai", "/api/ai/status"),
         ("home", "/api/home/overview"),
     ];

@@ -1,0 +1,24 @@
+[package]
+name = "hq-brief"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Campaign HQ module: the morning brief, written by Claude from the day's facts (or from a template)"
+
+[dependencies]
+hq-core.workspace = true
+hq-mail.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+base64.workspace = true
+rand.workspace = true
+chacha20poly1305.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+hq-devkit.workspace = true
+hq-schedule.workspace = true
+async-trait.workspace = true

@@ -17,6 +17,7 @@ const ABOUT = {
   imports: 'Exports from NGP, VAN, Switchboard and Scale to Win: door knocks, calls, texts and gifts on each person\'s timeline.',
   van: 'Optional: VAN\'s own connection, with a key from your VAN administrator. Read only.',
   signin: 'For a tool with no export: sign in once and Campaign HQ reads its table every day. Not for VAN or NGP.',
+  email: 'Your own email, read only and private to you. Each person connects their own on Inbox, Email.',
 };
 
 // Where each connection stands, read from the module that owns it. Returns { tone, label } or null while loading.
@@ -69,6 +70,14 @@ const STATUS = {
       if (!items.length) return { tone: 'neutral', label: 'No sources' };
       const bad = items.filter((x) => x.status !== 'ready').length;
       return bad ? { tone: 'warn', label: `${bad} need${bad === 1 ? 's' : ''} a look` } : { tone: 'good', label: `${items.length} ready` };
+    },
+  },
+  email: {
+    path: '/api/mail/account',
+    read: (d) => {
+      if (!d || !d.connected) return { tone: 'neutral', label: 'Not connected' };
+      if (d.account && d.account.status === 'error') return { tone: 'warn', label: 'Needs a look' };
+      return { tone: 'good', label: d.account && d.account.sample ? 'Sample mailbox' : 'Connected' };
     },
   },
   ai: {

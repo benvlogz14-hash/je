@@ -40,6 +40,8 @@ campaign-hq/
     schedule/    hq-schedule     events, requests, briefings, Google Calendar and iCal
     ai/          hq-ai           Claude: replies from approved answers, drafts, summaries, the monthly budget
     home/        hq-home         the Home overview, search, the bell
+    mail/        hq-mail         each person's own email, read only and private (IMAP app password or Gmail read-only)
+    brief/       hq-brief        the morning brief: facts counted by the app, written by Claude or a template
     server/      hq-server       the program people run: every module, the web files, one binary
   web/                    the screen layer: plain ES modules (Preact + htm), plain CSS, no build step
   docs/                   research, guides, the Meta app review kit, UI-KIT.md
