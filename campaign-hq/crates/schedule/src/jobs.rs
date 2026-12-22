@@ -9,6 +9,9 @@ use crate::routes;
 pub fn register(r: &mut JobRegistry) {
     crate::requests::register(r);
     crate::google::register(r);
+    crate::series::register(r);
+    crate::routines::register(r);
+    crate::rules::register(r);
     r.on("schedule.reminders", |state: AppState, _job: Job| async move { reminders(&state).await });
     r.every("schedule.reminders", Duration::from_secs(60));
     r.on("schedule.ical.sync", |state: AppState, job: Job| async move {

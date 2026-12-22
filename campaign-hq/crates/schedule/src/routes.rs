@@ -10,7 +10,7 @@ use hq_core::prelude::*;
 use serde_json::Map;
 
 use crate::model::{self, EventRow, SchedSettings};
-use crate::{google, ical, quick, requests};
+use crate::{google, ical, push, quick, requests, routines, rules, series};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -35,6 +35,14 @@ pub fn routes() -> Router<AppState> {
         .route("/settings", get(get_settings).patch(update_settings))
         .route("/people", get(people))
         .route("/call-sheets", get(call_sheets))
+        .route("/push", post(push::push_route))
+        .route("/todos", get(push::todos))
+        .route("/series/{id}", get(get_series))
+        .route("/series/{id}/restore", post(restore_series))
+        .route("/series/{id}/skip", post(skip_day))
+        .route("/series/{id}/unskip", post(unskip_day))
+        .merge(routines::routes())
+        .merge(rules::routes())
         .merge(google::routes())
 }
 
@@ -60,7 +68,9 @@ pub async fn views(state: &AppState, user: &User, events: Vec<EventRow>) -> Resu
         .db
         .call(move |c| {
             let cx = model::ctx(c)?;
-            Ok(events.iter().map(|e| model::view(e, &u, &cx, &s, tz)).collect())
+            let mut v: Vec<Value> = events.iter().map(|e| model::view(e, &u, &cx, &s, tz)).collect();
+            series::decorate(c, &mut v, &events, tz)?;
+            Ok(v)
         })
         .await
 }
@@ -376,6 +386,7 @@ fn default_range(tz: Tz) -> (String, String) {
 }
 
 async fn list_events(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<RangeQ>) -> Result<Json<Value>> {
+    series::ensure_filled(&state).await?;
     let tz = tz(&state);
     let (df, dt) = default_range(tz);
     let from = q.from.clone().filter(|s| !s.is_empty()).unwrap_or(df);
@@ -385,6 +396,7 @@ async fn list_events(State(state): State<AppState>, AuthUser(user): AuthUser, Qu
         return Err(invalid("Please pick a range of at most 400 days."));
     }
     let (f, t) = time::range_bounds_utc(&from, &to, tz)?;
+    let broadcasts = push::broadcasts(&state, &user, &f, &t).await?;
     let include_req = q.include.as_deref() == Some("requests") && user.can(Perm::EditSchedule);
     let shown = shown_calendars(&state).await?;
     let all = state.db.call(move |c| model::in_range(c, &f, &t, include_req)).await?;
@@ -409,7 +421,7 @@ async fn list_events(State(state): State<AppState>, AuthUser(user): AuthUser, Qu
     let ids: std::collections::HashSet<String> = items.iter().map(|e| e.id.clone()).collect();
     let items = views(&state, &user, items).await?;
     let warnings: Vec<_> = warnings.into_iter().filter(|w| ids.contains(&w.event_id)).collect();
-    Ok(Json(json!({ "items": items, "warnings": warnings, "day_warnings": day_warnings, "from": from, "to": to })))
+    Ok(Json(json!({ "items": items, "warnings": warnings, "day_warnings": day_warnings, "from": from, "to": to, "broadcasts": broadcasts })))
 }
 
 async fn shown_calendars(state: &AppState) -> Result<std::collections::HashSet<String>> {
@@ -500,6 +512,13 @@ pub async fn after_save(state: &AppState, e: &EventRow) -> Result<()> {
 async fn create_event(State(state): State<AppState>, AuthUser(user): AuthUser, Json(body): Json<Value>) -> Result<(StatusCode, Json<Value>)> {
     user.need(Perm::EditSchedule)?;
     let m = body.as_object().cloned().ok_or_else(|| invalid("Please send the event's details."))?;
+    if m.get("repeat").is_some_and(|r| !r.is_null() && r != "") {
+        // A repeating event: the series makes its days; the first one comes back.
+        let s = series::create(&state, &user, "event", &m).await?;
+        let e = series::first_event(&state, &s.id).await?.ok_or_else(|| invalid("That repeat rule has no days coming up."))?;
+        let v = view_one(&state, &user, e).await?;
+        return Ok((StatusCode::CREATED, Json(v)));
+    }
     let e = create_from(&state, &user, &m).await?;
     let v = view_one(&state, &user, e).await?;
     Ok((StatusCode::CREATED, Json(v)))
@@ -533,6 +552,7 @@ pub async fn create_from(state: &AppState, user: &User, m: &Map<String, Value>) 
             Ok(())
         })
         .await?;
+    set_extras(state, &e.id, m).await?;
     audit::log(
         state,
         Some(user),
@@ -558,6 +578,16 @@ async fn update_event(
     let mut e = load(&state, &id).await?;
     if e.deleted_at.is_some() {
         return Err(conflict("This event was deleted. Restore it first."));
+    }
+    // A repeating event: "this and following" or "all" change the series; "this one" (the default) carries on below.
+    let i2 = id.clone();
+    let in_series = state.db.call(move |c| series::of_event(c, &i2)).await?;
+    let scope = m.get("scope").and_then(Value::as_str).unwrap_or("one").to_string();
+    if let Some((_, _, detached)) = &in_series {
+        if matches!(scope.as_str(), "following" | "all") && !*detached {
+            let e = series::change(&state, &user, &id, &scope, &m).await?;
+            return Ok(Json(view_one(&state, &user, e).await?));
+        }
     }
     if e.read_only || e.busy {
         return Err(conflict("This event lives in another calendar; change it there."));
@@ -608,12 +638,30 @@ async fn update_event(
     )
     .await?;
     after_save(&state, &e).await?;
+    set_extras(&state, &e.id, &m).await?;
+    if in_series.as_ref().is_some_and(|(_, _, d)| !*d) {
+        // Changed on its own: it becomes its own event and the series skips that day.
+        series::detach(&state, &e.id).await?;
+    }
     changed(&state, &e.id);
+    let e = load(&state, &e.id).await?;
     Ok(Json(view_one(&state, &user, e).await?))
 }
 
-async fn delete_event(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
+#[derive(Deserialize, Default)]
+struct ScopeQ {
+    scope: Option<String>,
+}
+
+async fn delete_event(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Query(sq): Query<ScopeQ>) -> Result<Json<Value>> {
     user.need(Perm::EditSchedule)?;
+    let i2 = id.clone();
+    if let Some((_, _, detached)) = state.db.call(move |c| series::of_event(c, &i2)).await? {
+        let scope = sq.scope.unwrap_or_else(|| "one".into());
+        if !detached || matches!(scope.as_str(), "following" | "all") {
+            return Ok(Json(series::delete(&state, &user, &id, &scope).await?));
+        }
+    }
     let mut e = load(&state, &id).await?;
     if e.read_only || e.busy {
         return Err(conflict("This event lives in another calendar; delete it there."));
@@ -717,6 +765,7 @@ async fn event_history(State(state): State<AppState>, AuthUser(user): AuthUser, 
 }
 
 async fn today(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+    series::ensure_filled(&state).await?;
     let tz = tz(&state);
     let date = time::today(tz);
     let d = time::parse_date(&date)?;
@@ -847,10 +896,14 @@ async fn quick_add(State(state): State<AppState>, AuthUser(user): AuthUser, Json
     }
     let tz = tz(&state);
     let today = Utc::now().with_timezone(&tz).date_naive();
-    let p = quick::parse(&q.text, today);
+    if let Some((who, when, what)) = quick::split_remind(&q.text) {
+        return quick_remind(&state, &user, &who, &when, &what, today, q.preview).await;
+    }
+    let (rest, rep) = quick::split_repeat(&q.text, today);
+    let p = quick::parse(&rest, today);
     let types = type_minutes(&state).await?;
     let type_key = p.type_key.clone().filter(|k| types.contains_key(k)).unwrap_or_else(|| "other".into());
-    let date = p.date.unwrap_or(today);
+    let date = rep.as_ref().map(|r| r.first).or(p.date).unwrap_or(today);
     let mut m = Map::new();
     m.insert("title".into(), json!(if p.title.is_empty() { "New event".to_string() } else { p.title.clone() }));
     m.insert("type_key".into(), json!(type_key));
@@ -874,6 +927,22 @@ async fn quick_add(State(state): State<AppState>, AuthUser(user): AuthUser, Json
         m.insert("location".into(), json!(l));
         understood.push(format!("at {l}"));
     }
+    if let Some(r) = &rep {
+        let rr = crate::repeat::Repeat::parse(&r.rrule)?;
+        understood.push(rr.describe(r.first).to_lowercase());
+        m.insert("repeat".into(), json!(r.rrule));
+        if q.preview {
+            let mut e = blank(Some(&user));
+            apply(&mut e, &m, tz, &types, true)?;
+            let mut v = view_one(&state, &user, e).await?;
+            v["recurring"] = json!(true);
+            v["repeat_text"] = json!(rr.describe(r.first));
+            return Ok(Json(json!({ "preview": v, "understood": understood })));
+        }
+        let s = series::create(&state, &user, "event", &m).await?;
+        let e = series::first_event(&state, &s.id).await?.ok_or_else(|| invalid("That repeat rule has no days coming up."))?;
+        return Ok(Json(json!({ "event": view_one(&state, &user, e).await?, "understood": understood })));
+    }
     if q.preview {
         let mut e = blank(Some(&user));
         apply(&mut e, &m, tz, &types, true)?;
@@ -893,6 +962,7 @@ struct DateQ {
 }
 
 async fn daysheet(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<DateQ>) -> Result<Json<Value>> {
+    series::ensure_filled(&state).await?;
     let tz = tz(&state);
     let date = q.date.filter(|s| !s.is_empty()).unwrap_or_else(|| time::today(tz));
     let d = time::parse_date(&date)?;
@@ -1271,4 +1341,148 @@ async fn call_sheets(State(state): State<AppState>, AuthUser(user): AuthUser) ->
         .call(|c| db::rows(c, "SELECT id, name, event_id, created_at FROM fr_call_sheets WHERE archived = 0 ORDER BY created_at DESC LIMIT 200", []))
         .await?;
     Ok(Json(json!({ "items": items })))
+}
+
+// ------------------------------------------------------------------------------------------------------------
+// Repeating events: the series behind a day, skip and bring back a day, undo a delete
+
+async fn get_series(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
+    let s = series::load(&state, &id).await?;
+    let today = time::parse_date(&time::today(tz(&state)))?;
+    let u = user.clone();
+    Ok(Json(state.db.call(move |c| Ok(series::view(&s, &u, today, &series::names(c)?))).await?))
+}
+
+#[derive(Deserialize)]
+struct DayIn {
+    date: Option<String>,
+}
+
+async fn skip_day(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Json(b): Json<DayIn>) -> Result<Json<Value>> {
+    let d = b.date.ok_or_else(|| invalid("Please pick the day to skip."))?;
+    let s = series::skip(&state, &user, &id, &d, true).await?;
+    audit::log(&state, Some(&user), "schedule.series.skipped", &format!("{} skipped {} of \u{201c}{}\u{201d}", user.first_name(), d, if s.private { "a private event" } else { &s.title }), Some(("series", &s.id)), json!({})).await?;
+    Ok(Json(json!({ "ok": true, "undo": format!("/api/schedule/series/{}/unskip?date={d}", s.id) })))
+}
+
+async fn unskip_day(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Query(q): Query<DayIn>, body: Option<Json<DayIn>>) -> Result<Json<Value>> {
+    let d = q.date.or(body.and_then(|b| b.0.date)).ok_or_else(|| invalid("Please pick the day to bring back."))?;
+    series::skip(&state, &user, &id, &d, false).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn restore_series(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
+    user.need(Perm::EditSchedule)?;
+    let mut s = series::load(&state, &id).await?;
+    s.deleted_at = None;
+    s.updated_at = time::now();
+    if s.calendar_id.is_some() {
+        s.sync_state = "dirty".into();
+    }
+    let s = series::store(&state, s).await?;
+    audit::log(&state, Some(&user), "schedule.series.restored", &format!("{} brought back \u{201c}{}\u{201d}", user.first_name(), if s.private { "a private event" } else { &s.title }), Some(("series", &s.id)), json!({})).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// "remind Jackie Thursday 9am to call the union": a short block on that person's schedule (with its bell reminder).
+async fn quick_remind(state: &AppState, user: &User, who: &str, when: &str, what: &str, today: NaiveDate, preview: bool) -> Result<Json<Value>> {
+    let w = who.to_lowercase();
+    let me = user.id.clone();
+    let person: Option<(String, String)> = state
+        .db
+        .call(move |c| {
+            if w == "me" || w == "myself" {
+                return Ok(c.query_row("SELECT id, name FROM users WHERE id = ?1", [me], |r| Ok((r.get(0)?, r.get(1)?))).optional()?);
+            }
+            let mut st = c.prepare("SELECT id, name FROM users WHERE disabled_at IS NULL ORDER BY role = 'candidate' DESC, created_at")?;
+            let all = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            // A first name, a full name, or a short form ("Jackie" for "Jacque"/"Jacqueline").
+            let first = |n: &str| n.split_whitespace().next().unwrap_or("").to_lowercase();
+            Ok(all
+                .iter()
+                .find(|(_, n)| first(n) == w || n.to_lowercase() == w)
+                .or_else(|| all.iter().find(|(_, n)| { let f = first(n); f.len() >= 4 && w.len() >= 4 && f[..4] == w[..4] }))
+                .cloned())
+        })
+        .await?;
+    let (pid, pname) = person.ok_or_else(|| invalid(format!("There is nobody called {who} on the team. Use their first name, like \u{201c}remind Sam Friday 9am to call the union\u{201d}.")))?;
+    let p = quick::parse(when, today);
+    let date = p.date.unwrap_or(today);
+    let start = p.start.map(|t| t.format("%H:%M").to_string()).unwrap_or_else(|| "09:00".into());
+    let first = pname.split_whitespace().next().unwrap_or(&pname).to_string();
+    let understood = vec![
+        format!("a reminder for {first}"),
+        format!("on {}", date.format("%A, %B %-d")),
+        format!("at {}", model::parse_hm(&start)?.format("%-I:%M %p")),
+    ];
+    if preview {
+        let mut e = blank(Some(user));
+        let mut m = Map::new();
+        m.insert("title".into(), json!(what));
+        m.insert("date".into(), json!(date.to_string()));
+        m.insert("start_time".into(), json!(start));
+        m.insert("end_time".into(), json!((model::parse_hm(&start)? + CDuration::minutes(15)).format("%H:%M").to_string()));
+        apply(&mut e, &m, tz(state), &type_minutes(state).await?, true)?;
+        let mut v = view_one(state, user, e).await?;
+        v["for_name"] = json!(first);
+        return Ok(Json(json!({ "preview": v, "understood": understood })));
+    }
+    let (e, _) = push::push(
+        state,
+        Some(user),
+        push::Push {
+            key: format!("remind:{}", ids::new_id("rmd")),
+            title: what.to_string(),
+            date: date.to_string(),
+            start_time: Some(start),
+            minutes: 15,
+            type_key: None,
+            tone: Some("butter".into()),
+            for_user_id: Some(pid),
+            notes: Some(format!("A reminder for {first} from {}.", user.first_name())),
+            ref_type: "reminder".into(),
+            ref_id: None,
+            ref_route: None,
+            ref_label: None,
+        },
+    )
+    .await?;
+    audit::log(state, Some(user), "schedule.reminder.added", &format!("{} added a reminder for {first}: \u{201c}{what}\u{201d}", user.first_name()), Some(("event", &e.id)), json!({})).await?;
+    Ok(Json(json!({ "event": view_one(state, user, e).await?, "understood": understood })))
+}
+
+/// An event's own colour and whose schedule it is on (kept beside the event's row).
+pub async fn set_extras(state: &AppState, id: &str, m: &Map<String, Value>) -> Result<()> {
+    let tone = match m.get("tone") {
+        Some(Value::Null) => Some(None),
+        Some(v) => Some(series::clean_tone(v.as_str().filter(|t| !t.is_empty()))?),
+        None => None,
+    };
+    let who = match m.get("for_user_id") {
+        Some(v) => Some(v.as_str().filter(|t| !t.is_empty()).map(str::to_string)),
+        None => None,
+    };
+    if tone.is_none() && who.is_none() {
+        return Ok(());
+    }
+    if let Some(Some(u)) = &who {
+        let u2 = u.clone();
+        let ok = state.db.call(move |c| Ok(c.query_row("SELECT 1 FROM users WHERE id = ?1 AND disabled_at IS NULL", [u2], |_| Ok(())).optional()?.is_some())).await?;
+        if !ok {
+            return Err(invalid("That person is not on the team."));
+        }
+    }
+    let id = id.to_string();
+    state
+        .db
+        .call(move |c| {
+            if let Some(t) = tone {
+                c.execute("UPDATE sch_events SET tone = ?2 WHERE id = ?1", params![id, t])?;
+            }
+            if let Some(w) = who {
+                c.execute("UPDATE sch_events SET for_user_id = ?2 WHERE id = ?1", params![id, w])?;
+            }
+            Ok(())
+        })
+        .await
 }

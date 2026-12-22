@@ -5,7 +5,11 @@
 //! - [`requests`]: scheduling requests that go through the shared approvals list;
 //! - [`google`]: sign-in, two-way sync, push channels and the `/hooks/schedule/google` webhook;
 //! - [`jobs`]: reminders under the bell and reading other calendars by their iCal address;
-//! - [`model`], [`quick`], [`ical`]: the rows, quick add's reader, the iCal writer and reader.
+//! - [`model`], [`quick`], [`ical`]: the rows, quick add's reader, the iCal writer and reader;
+//! - [`repeat`], [`series`]: repeat rules and repeating events (made as ordinary rows; this one, following or all);
+//! - [`routines`]: named repeating blocks with a checklist that becomes that day's to-dos;
+//! - [`push`]: putting to-dos, pledges, call-sheet people and conversations on the schedule (`push::push`);
+//! - [`rules`]: schedule automations ("when this happens, put this on the schedule").
 //!
 //! See `README.md` in this crate.
 
@@ -15,12 +19,20 @@ pub mod google;
 pub mod ical;
 pub mod jobs;
 pub mod model;
+pub mod push;
 pub mod quick;
+pub mod repeat;
 pub mod requests;
 pub mod routes;
+pub mod routines;
+pub mod rules;
+pub mod series;
 pub mod standin;
 
-pub const MIGRATIONS: &[(&str, &str)] = &[("schedule_001_schedule", include_str!("../migrations/001_schedule.sql"))];
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    ("schedule_001_schedule", include_str!("../migrations/001_schedule.sql")),
+    ("schedule_002_series", include_str!("../migrations/002_series.sql")),
+];
 
 /// The module, as the server and the dev kit mount it.
 pub fn module() -> ModuleDef {
@@ -31,6 +43,8 @@ pub fn module() -> ModuleDef {
         .start(|state| {
             Box::pin(async move {
                 model::seed_types(&state).await?;
+                rules::seed(&state).await?;
+                series::fill_all(&state).await?;
                 Ok(())
             })
         })

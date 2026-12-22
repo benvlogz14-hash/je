@@ -78,6 +78,8 @@ export const AREAS = [
     tabs: [
       tab('calendar', 'Calendar', '/schedule', P('schedule', 'calendar'), null, { simple: true }),
       tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
+      tab('routines', 'Routines', '/schedule/routines', P('schedule', 'routines'), null),
+      tab('automations', 'Automations', '/schedule/automations', P('schedule', 'automations'), 'edit_schedule'),
       tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null, { simple: true }),
     ],
   },

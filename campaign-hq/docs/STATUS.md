@@ -40,7 +40,11 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   replies from.
 - **Schedule:** today, day, week, month and agenda views, add by typing ("Lunch Friday 1pm") or by clicking or dragging,
   move and stretch by dragging, requests that the candidate approves, a day sheet with briefings, and Google Calendar
-  kept the same both ways (plus read-only calendar links).
+  kept the same both ways (plus read-only calendar links). Repeating events (weekdays, chosen days, every N weeks,
+  "2nd Tuesday", until a date or N times; change just one day, the days after, or all), routines whose checklists
+  become that day's to-dos, to-dos dragged onto the week, pledges, call-backs and inbox follow-ups put on the
+  schedule from their pages, scheduled broadcasts shown read only, and schedule automations ("when a pledge is due,
+  block 15 minutes to call") with Try it now.
 - **To-dos and announcements on Home:** your own to-dos (tick in place, due dates in words, late ones marked), and
   for owners, admins and staff a "Send to <candidate>" button for a to-do or an announcement. Big announcements sit at
   the top of Home until "Got it", and the sender sees who has read them. Everything stays inside Campaign HQ.
@@ -190,6 +194,7 @@ Monday 21 December 2026, on the release build, after every fix above.
 | flow-builder | Passed, 40 s |
 | broadcasts | Passed, 58 s |
 | schedule | Passed, 82 s |
+| schedule-routines | Passed (added 2026-12-21: routines, a changed day, a dragged to-do, typed repeats and reminders, an automation's dry run) |
 | ai | Passed, 26 s |
 | home | Passed, 26 s |
 | kit | Passed, 52 s |

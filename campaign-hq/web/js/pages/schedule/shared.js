@@ -8,8 +8,9 @@ import { Link, navigate } from '/js/lib/router.js';
 import { money, relTime, dateTime, todayKey, plural, getTimeZone } from '/js/lib/format.js';
 import {
   Sheet, Button, IconButton, Badge, Callout, Field, Input, Textarea, Select, DateInput, TimeInput, MoneyInput, Toggle,
-  Segmented, Icon, Skeleton, GoalBar, KeyValue, Timeline, Stack, toast, confirm, cx, usePhone,
+  Segmented, Icon, Skeleton, GoalBar, KeyValue, Timeline, Stack, TonePicker, toast, confirm, cx, usePhone,
 } from '/js/ui/index.js';
+import { RepeatPicker, askScope } from './repeat.js';
 
 export const LIVE = ['schedule.event.changed'];
 
@@ -148,12 +149,28 @@ export function EventSheet({ id, onClose, onEdit }) {
     if (e && isCandidate && !e.seen_at && !e.hidden) api.post(`/api/schedule/events/${e.id}/seen`, {}, { quiet: true }).catch(() => {});
   }, [e?.id]);
 
+  const inSeries = e?.series && !e.series.detached && !e.series.read_only;
   async function del() {
+    if (inSeries) {
+      const scope = await askScope({ verb: 'delete' });
+      if (!scope) return;
+      const r = await api.del(`/api/schedule/events/${e.id}?scope=${scope}`);
+      onClose();
+      toast(scope === 'one' ? 'That day is skipped' : scope === 'all' ? 'Deleted every day of it' : 'Deleted from this day on', {
+        action: r?.undo ? { label: 'Undo', onClick: () => api.post(r.undo).then(() => toast('Brought back', { tone: 'good' })) } : undefined,
+      });
+      return;
+    }
     const ok = await confirm({ title: 'Delete this event?', body: e.calendar_id ? 'It is also deleted from Google Calendar.' : 'You can undo this right after.', confirmLabel: 'Delete', danger: true });
     if (!ok) return;
     await api.del(`/api/schedule/events/${e.id}`);
     onClose();
     toast('Event deleted', { action: { label: 'Undo', onClick: () => api.post(`/api/schedule/events/${e.id}/restore`).then(() => toast('Event restored', { tone: 'good' })) } });
+  }
+  async function skipDay() {
+    const r = await api.post(`/api/schedule/series/${e.series.id}/skip`, { date: e.series.occurrence_date });
+    onClose();
+    toast('Skipped that day', { action: { label: 'Undo', onClick: () => api.post(r.undo).then(() => toast('Brought back', { tone: 'good' })) } });
   }
   async function restore() {
     await api.post(`/api/schedule/events/${e.id}/restore`);
@@ -168,6 +185,10 @@ export function EventSheet({ id, onClose, onEdit }) {
       ${e.deleted_at && e.source === 'hq' && session.can('edit_schedule') ? html`<${Button} variant="primary" icon="rotate-ccw" onClick=${restore}>Restore<//>` : null}
       <${Button} icon="printer" href=${`/schedule/day?date=${e.start_date}`}>Day sheet<//>
       ${e.html_link ? html`<${Button} variant="ghost" icon="external-link" href=${e.html_link} target="_blank" rel="noopener">Open in Google<//>` : null}
+      ${e.pushed?.route ? html`<${Button} variant="ghost" icon="arrow-up-right" href=${e.pushed.route}>${e.pushed.label || 'Open where it came from'}<//>` : null}
+      ${e.series?.link_route ? html`<${Button} variant="ghost" icon="arrow-up-right" href=${e.series.link_route}>${e.series.link_label || 'Open'}<//>` : null}
+      ${e.series?.kind === 'routine' ? html`<${Button} variant="ghost" icon="repeat" href="/schedule/routines">Routines<//>` : null}
+      ${inSeries && session.can('edit_schedule') ? html`<${Button} variant="ghost" icon="calendar-x" onClick=${skipDay}>Skip this day<//>` : null}
       ${e.can_edit && !e.deleted_at ? html`<${Button} variant="danger" icon="trash-2" onClick=${del}>Delete<//>` : null}
     <//>` : null;
 
@@ -181,9 +202,15 @@ export function EventSheet({ id, onClose, onEdit }) {
           <${StatusBadge} e=${e} />
           ${e.private ? html`<${Badge} tone="info"><${Icon} name="lock" size=${12} /> Private<//>` : null}
           ${e.deleted_at ? html`<${Badge} tone="bad">Deleted<//>` : null}
+          ${e.kind === 'routine' ? html`<${Badge} tone="accent"><${Icon} name="repeat" size=${12} /> Routine<//>` : null}
+          ${e.kind === 'pushed' ? html`<${Badge} tone="info"><${Icon} name="calendar-plus" size=${12} /> Put on the schedule<//>` : null}
           ${isCandidate || !e.seen_at ? null : html`<span class="sch-muted">Read by the candidate ${relTime(e.seen_at)}</span>`}
         </div>
         <${Warnings} items=${e.warnings} />
+        ${e.series?.repeat_text ? html`<p class="sch-repeatline"><${Icon} name="repeat" size=${16} /> ${e.series.repeat_text}${e.series.detached ? '. This day was changed on its own.' : ''}${e.series.read_only ? '. Change it in Google Calendar.' : ''}</p>` : null}
+        ${e.series?.checklist?.length ? html`<div class="sch-brief"><h3 class="sch-h">Checklist</h3>
+            <ul class="sch-checklist">${e.series.checklist.map((l) => html`<li><${Icon} name="square-check" size=${16} /> ${l}</li>`)}</ul>
+            <p class="sch-muted">On the day, each line is a to-do on the Team page.</p></div>` : null}
         <div class="sch-facts">
           ${e.leave_by ? html`<div class="sch-fact sch-fact--leave"><${Icon} name="car" size=${18} /><div><b>Leave by ${leaveText(e)}</b><span>${mins(e.travel_before_min)} drive</span></div></div>` : null}
           ${e.location || e.address ? html`<div class="sch-fact"><${Icon} name="map-pin" size=${18} /><div><b>${e.location || e.address}</b>
@@ -241,7 +268,7 @@ function blankForm(init = {}) {
     title: '', type_key: 'other', date: init.date || todayKey(), all_day: false, start_time: init.start_time || '09:00',
     end_time: init.end_time || '', end_date: '', status: 'confirmed', location: '', address: '', link: '', notes: '',
     travel_before_min: 0, travel_after_min: 0, goal_cents: null, refcode: '', form_name: '', call_sheet_id: '', staff_lead_id: '',
-    private: false, briefing: {}, calendar_id: '', ...init,
+    private: false, briefing: {}, calendar_id: '', repeat: null, tone: '', for_user_id: '', ...init,
   };
 }
 
@@ -253,6 +280,7 @@ function fromEvent(e) {
     travel_before_min: e.travel_before_min || 0, travel_after_min: e.travel_after_min || 0, goal_cents: e.goal_cents,
     refcode: e.refcode || '', form_name: e.form_name || '', call_sheet_id: e.call_sheet_id || '', staff_lead_id: e.staff_lead_id || '',
     private: e.private, briefing: { ...(e.briefing || {}) },
+    repeat: e.series && !e.series.detached ? e.series.repeat : null, tone: e.own_tone || '', for_user_id: e.for_user_id || '',
   });
 }
 
@@ -288,8 +316,16 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
   }
 
   async function save() {
-    setBusy(true); setErr(null);
     const body = { ...f };
+    const inSeries = event?.series && !event.series.detached;
+    if (inSeries) {
+      const scope = await askScope({ verb: 'change' });
+      if (!scope) return;
+      body.scope = scope;
+      if (scope === 'one') delete body.repeat;
+    } else if (event) delete body.repeat;
+    if (!body.repeat) delete body.repeat;
+    setBusy(true); setErr(null);
     if (!body.end_time) delete body.end_time;
     if (!body.end_date) body.end_date = '';
     if (body.all_day) { delete body.start_time; delete body.end_time; }
@@ -324,6 +360,11 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
           ${f.all_day ? null : html`<${Field} label="Ends"><${TimeInput} value=${f.end_time} onChange=${set('end_time')} step=${900} /><//>`}
         </div>
         <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="All day" />
+        ${!event || event.series?.read_only === false ? html`<${RepeatPicker} value=${f.repeat} onChange=${set('repeat')} date=${f.date} />` : null}
+        <div class="sch-grid2">
+          <${Field} label="On whose schedule" optional><${Select} value=${f.for_user_id} onChange=${set('for_user_id')} options=${[{ value: '', label: 'The campaign' }, ...people.map((p) => ({ value: p.id, label: p.name }))]} /><//>
+          <${Field} label="Colour" optional hint=${f.tone ? '' : "Using the type's colour."}><${TonePicker} value=${f.tone || t?.tone} onChange=${set('tone')} /><//>
+        </div>
         <div class="sch-grid2">
           <${Field} label="Place" optional><${Input} value=${f.location} onInput=${set('location')} placeholder="Corner Cafe" maxLength=${200} /><//>
           <${Field} label="Address" optional hint="For directions and drive time warnings."><${Input} value=${f.address} onInput=${set('address')} placeholder="12 Main St" maxLength=${300} /><//>
@@ -389,7 +430,7 @@ export function QuickAdd({ onAdded, compact }) {
         aria-label="Add by typing" placeholder=${phone ? 'Type to add: Lunch Friday 1pm' : "Type to add: Lunch with the teachers union Friday 1pm for 30 min at Luigi's"} />
       <${Button} type="submit" size="sm" variant="primary" disabled=${busy || !text.trim()}>Add<//>
     </div>
-    ${p ? html`<p class="sch-quick__preview" aria-live="polite"><${Meta} parts=${[html`<b>${p.title}</b>`, whenText(p), p.location, p.type_label]} /></p>` : null}
+    ${p ? html`<p class="sch-quick__preview" aria-live="polite"><${Meta} parts=${[html`<b>${p.title}</b>`, p.repeat_text || null, p.repeat_text ? `Starting ${whenText(p)}` : whenText(p), p.for_name ? `For ${p.for_name}` : null, p.location, p.type_label]} /></p>` : null}
   </form>`;
 }
 

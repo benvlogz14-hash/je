@@ -277,6 +277,7 @@ async fn list(State(s): State<StandIn>, h: HeaderMap, Path(cal): Path<String>, Q
                 .collect()
         })
         .unwrap_or_default();
+    let items = if q.get("singleEvents").map(String::as_str) == Some("true") { items.iter().flat_map(instances).collect() } else { items };
     Json(json!({ "kind": "calendar#events", "items": items, "nextSyncToken": format!("st-{}", i.seq) })).into_response()
 }
 
@@ -376,4 +377,45 @@ async fn stop(State(s): State<StandIn>, h: HeaderMap, Json(b): Json<Value>) -> R
     }
     s.0.lock().expect("lock").channels.retain(|c| c["id"] != b["id"]);
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// A repeating event as Google lists it with singleEvents=true: one item per day (the next 10), ids `<id>_<yyyymmdd>`,
+/// skipped days left out. Anything else comes back as it is.
+fn instances(ev: &Value) -> Vec<Value> {
+    let Some(lines) = ev["recurrence"].as_array() else { return vec![ev.clone()] };
+    if ev["status"] == "cancelled" {
+        return vec![ev.clone()];
+    }
+    let rule = lines.iter().filter_map(Value::as_str).find(|l| l.starts_with("RRULE:")).unwrap_or("");
+    let Ok(r) = crate::repeat::Repeat::parse(rule) else { return vec![ev.clone()] };
+    let ex: Vec<chrono::NaiveDate> = lines
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|l| l.starts_with("EXDATE"))
+        .flat_map(|l| l.split(':').nth(1).unwrap_or("").split(',').map(str::to_string).collect::<Vec<_>>())
+        .filter_map(|d| chrono::NaiveDate::parse_from_str(d.get(..8).unwrap_or(""), "%Y%m%d").ok())
+        .collect();
+    let start_s = ev["start"]["dateTime"].as_str().or(ev["start"]["date"].as_str()).unwrap_or("");
+    let end_s = ev["end"]["dateTime"].as_str().or(ev["end"]["date"].as_str()).unwrap_or("");
+    let Ok(first) = chrono::NaiveDate::parse_from_str(start_s.get(..10).unwrap_or(""), "%Y-%m-%d") else { return vec![ev.clone()] };
+    let end_d = chrono::NaiveDate::parse_from_str(end_s.get(..10).unwrap_or(""), "%Y-%m-%d").unwrap_or(first);
+    let span = end_d - first;
+    let id = ev["id"].as_str().unwrap_or("");
+    r.dates(first, first, first + chrono::Duration::days(400), &ex)
+        .into_iter()
+        .take(10)
+        .map(|d| {
+            let mut x = ev.clone();
+            if let Some(o) = x.as_object_mut() {
+                o.remove("recurrence");
+            }
+            let key = if ev["start"]["date"].is_string() { "date" } else { "dateTime" };
+            x["start"][key] = json!(format!("{}{}", d, start_s.get(10..).unwrap_or("")));
+            x["end"][key] = json!(format!("{}{}", d + span, end_s.get(10..).unwrap_or("")));
+            x["originalStartTime"] = x["start"].clone();
+            x["id"] = json!(format!("{id}_{}", d.format("%Y%m%d")));
+            x["recurringEventId"] = json!(id);
+            x
+        })
+        .collect()
 }

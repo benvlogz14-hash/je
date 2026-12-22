@@ -200,3 +200,65 @@ texted or sent by DM.
 - Sample campaign: six to-dos sent to the candidate (one late, one due today, one done), four announcements (a big
   unread one for the candidate and a big one already read), eight notes, some as stickies (`crates/demo/src/board.rs`).
 - Tests: `crates/home/tests/board.rs` (6), `crates/team/tests/notes.rs` (6), `tests/e2e/notes.mjs` (run by `all.mjs`).
+
+## Repeating events, routines, pushed items and schedule automations (2026-12-21)
+
+The founders asked to "push things and automations and routines to our schedule, all super malleable". Everything
+stays inside Campaign HQ; the only thing written outside is Google Calendar (when connected), and those writes never
+invite or email anyone (`sendUpdates=none`, no attendees).
+
+- **Repeating events** (`crates/schedule/src/repeat.rs`, `series.rs`, migration `002_series.sql`): every day,
+  weekdays, weekly on chosen days, every N weeks, monthly by date or "2nd Tuesday", yearly; ending on a date or after N
+  times. Stored once in `sch_series` as an RRULE; its days are ordinary `sch_events` rows (`series_id`,
+  `occurrence_date`) made about four months ahead, so Today, the day sheet, reminders, conflicts and the feed see them
+  with no changes. Changing or deleting a day asks "Just this day / This and the days after / Every day of it" (drags
+  and stretches too). Just this day: the day is detached (its own row, an EXDATE on the series). Skip a single day and
+  undo it. Google: the series is one real recurring event (RRULE + EXDATE, local times with TZID, so 6 PM stays 6 PM
+  across the clock change); a detached day is its own Google event. Repeating events made in Google come back as
+  read-only series. Old rows keep working (every new column is optional).
+- **Routines** (Schedule → Routines, `routines.rs`, `web/js/pages/schedule/routines.js`): ready-made ones (Call time,
+  Morning brief, Social posts review, Weekly finance check, Staff meeting, Door knocking, Plan next week) or your own:
+  schedule, length, who it is for, colour, a checklist whose lines become that day's to-dos in Team tasks (made once a
+  day by the `schedule.routines` job), a page it opens. Change, Skip next, Pause/Resume, Delete. Dashed edge and a
+  repeat mark on the calendar.
+- **Push anything onto the schedule** (`push.rs`): the week has a To-dos side list (drag one onto the grid; on a phone a
+  Schedule button), a donor's open pledge has "Schedule a call", a call-time person with a call-back date has "Put the
+  call back on the schedule", an inbox conversation's More menu has "Follow up on the schedule". Scheduled broadcasts
+  show read-only on the calendar (Broadcasts filter). The same thing pushed again moves its block.
+
+  Other modules call it from Rust:
+
+  ```rust
+  let (event, new) = hq_schedule::push::push(&state, Some(&user), hq_schedule::push::Push {
+      key: format!("task:{id}"),          // the same key again moves the block instead of adding one
+      title: "Call the union".into(),
+      date: "2027-01-04".into(),          // local date
+      start_time: Some("10:00".into()),   // None = all day
+      minutes: 30,
+      ref_type: "task".into(), ref_id: Some(id.clone()),
+      ref_route: Some("/team/tasks".into()), ref_label: Some("Open the to-do".into()),
+      ..Default::default()                // type_key, tone, for_user_id (whose schedule), notes
+  }).await?;
+  ```
+
+  or over HTTP: `POST /api/schedule/push { kind: task|pledge|call_item|conversation, id, date?, start_time?, minutes?,
+  title?, for_user_id? }` (needs `edit_schedule`; the thing is looked up as the person may see it). `GET
+  /api/schedule/todos` lists open to-dos with where they are on the schedule.
+- **Schedule automations** (Schedule → Automations, `rules.rs`, `web/js/pages/schedule/automations.js`): a plain
+  "When / Then / Limits" builder. When: a pledge falls due, a gift over an amount, someone asks for the candidate's
+  time, a to-do gets a due date, every day (or weekday) at a time, a conversation tagged "Follow up". Then: a block on
+  the schedule, a to-do, or a note under the bell (inside the app). On/off, last ran and what it made, Try it now (a
+  dry run that makes nothing), a daily cap, never twice on the same thing (`sch_rule_runs`), and what automations make
+  never sets off another one. Checked every minute by the `schedule.automations` job; only things after it was switched
+  on count. Three examples are added once, all off except "Look at tomorrow at 4 PM" (a bell note).
+- **Easier changes:** a quick-edit pencil on each block (or right-click) for name, time and colour; colour and "on
+  whose schedule" on every event; filters for whose schedule, routines, broadcasts and the to-do list (remembered per
+  browser). Typing understands "call time every weekday 10-12", "standup every monday and thursday 8:30am for 15 min
+  until March 1", "every 2nd tuesday of the month", "N times", and "remind Riley Thursday 9am to call the union" (on
+  Riley's schedule).
+- **Sample campaign** (`crates/demo/src/routines.rs`): Call time on weekdays, a Morning brief, a Friday finance check,
+  a weekly volunteer check-in call, two automations switched on, and a pledge and a to-do already on the week.
+  Campaign logistics only; nothing about the candidate's positions, office or record.
+- Tests: `crates/schedule/tests/routines.rs` (6), the recurring part of `crates/schedule/tests/google.rs`, new unit
+  tests in `repeat.rs` and `quick.rs`, and `tests/e2e/schedule-routines.mjs` (run by `all.mjs`).
+

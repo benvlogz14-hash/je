@@ -19,6 +19,7 @@ use sha2::Digest;
 
 use crate::model::{self, EventRow};
 use crate::routes::{self, changed};
+use crate::series;
 
 pub const SCOPES: &str =
     "https://www.googleapis.com/auth/calendar.events.owned https://www.googleapis.com/auth/calendar.calendarlist.readonly";
@@ -821,6 +822,12 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                     let Some(gid) = item["id"].as_str() else { continue };
                     seen.push(gid.to_string());
                     let ours = item["extendedProperties"]["private"]["hqEventId"].as_str().map(str::to_string);
+                    // Our own repeating events: their days are made here from the series, not read back one by one.
+                    if ours.as_deref().is_some_and(|o| o.starts_with("ser_"))
+                        || item["recurringEventId"].as_str().map(|r| series::is_ours(tx, &c2.id, r)).transpose()?.unwrap_or(false)
+                    {
+                        continue;
+                    }
                     let existing = match model::by_external(tx, &c2.id, gid)? {
                         Some(e) => Some(e),
                         None => match &ours {
@@ -898,6 +905,7 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
             })
             .await?;
         changed_n += n;
+        adopt_repeating(state, &c, tz).await?;
         for id in ids.iter().take(50) {
             changed(state, id);
         }
@@ -907,6 +915,37 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
         break;
     }
     Ok(changed_n)
+}
+
+/// Repeating events made in Google: read each one's rule once, so the page can say how it repeats.
+async fn adopt_repeating(state: &AppState, c: &Cal, tz: Tz) -> Result<()> {
+    let cid = c.id.clone();
+    let missing: Vec<String> = state
+        .db
+        .call(move |db| {
+            let mut st = db.prepare(
+                "SELECT DISTINCT e.recurring_id FROM sch_events e WHERE e.calendar_id = ?1 AND e.source = 'google'
+                   AND e.recurring_id IS NOT NULL AND e.series_id IS NULL AND e.deleted_at IS NULL LIMIT 20",
+            )?;
+            let v = st.query_map([cid], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(v)
+        })
+        .await?;
+    let ext = urlencoding::encode(&c.ext).to_string();
+    for rid in missing {
+        let (st, v) = api(state, reqwest::Method::GET, &format!("/calendars/{ext}/events/{}", urlencoding::encode(&rid)), None, None).await?;
+        let cid = c.id.clone();
+        if st.is_success() {
+            state.db.tx(move |tx| series::adopt_google(tx, &cid, &v, tz)).await?;
+        } else {
+            // Not readable: link nothing, but do not ask again on every sync.
+            state
+                .db
+                .call(move |db| Ok(db.execute("UPDATE sch_events SET series_id = '' WHERE calendar_id = ?1 AND recurring_id = ?2", params![cid, rid])?))
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 async fn cal_error(state: &AppState, id: &str, msg: &str) -> Result<()> {

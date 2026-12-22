@@ -71,6 +71,7 @@ const MODULE_SCRIPTS = [
   { script: 'flow-builder', example: 'flows-dev' },
   { script: 'broadcasts', example: 'broadcasts-dev' },
   { script: 'schedule', example: 'schedule-dev' },
+  { script: 'schedule-routines', example: 'schedule-dev' }, // repeats, routines, pushed to-dos, automations
   { script: 'ai', example: 'ai-dev' },
   { script: 'home', example: 'home-dev' },
   // The Connections hub's imports run on the full server (they need the sample campaign's donors); the sign-in

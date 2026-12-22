@@ -181,6 +181,55 @@ async fn google_calendar_both_ways() {
     let (_, v) = staff.get("/api/schedule/events?from=2027-01-09&to=2027-01-09").await;
     assert_eq!(v["items"].as_array().unwrap().len(), 1);
 
+    // Repeating events: ours goes up as one Google event with an RRULE (never attendees, never emails), its days
+    // are not read back as copies; a day changed on its own goes up as its own event and the series skips it.
+    let (st, first) = staff
+        .post("/api/schedule/events", json!({ "title": "Field team check-in", "type_key": "staff", "date": "2027-02-01",
+            "start_time": "09:00", "end_time": "09:30", "repeat": { "every": "week", "days": ["mon", "thu"], "count": 6 } }))
+        .await;
+    assert_eq!(st, 201, "{first}");
+    assert_eq!(first["recurring"], true);
+    assert_eq!(first["series"]["repeat_text"], "Every Monday and Thursday, 6 times, 9:00 AM to 9:30 AM");
+    let sid = first["series"]["id"].as_str().unwrap().to_string();
+    app.run_jobs().await;
+    let gid = hq_schedule::google::google_id(&sid);
+    let master = g.event(PRIMARY, &gid).expect("the series is in Google");
+    assert_eq!(master["recurrence"][0], "RRULE:FREQ=WEEKLY;BYDAY=MO,TH;COUNT=6");
+    assert!(master.get("attendees").is_none());
+    assert_eq!(master["start"]["dateTime"], "2027-02-01T09:00:00");
+    assert!(g.log().iter().filter(|l| l.path.ends_with("/events") && l.method == "POST").all(|l| l.query.contains("sendUpdates=none")));
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    let (_, v) = staff.get("/api/schedule/events?from=2027-02-01&to=2027-02-14").await;
+    let days: Vec<&Value> = v["items"].as_array().unwrap().iter().filter(|e| e["title"] == "Field team check-in").collect();
+    assert_eq!(days.len(), 4, "made here once, not copied back from Google: {v}");
+    // Move the second day by itself: it becomes its own Google event and the series skips that day.
+    let second = days[1]["id"].as_str().unwrap().to_string();
+    let (st, moved) = staff.patch(&format!("/api/schedule/events/{second}"), json!({ "start_time": "11:00", "end_time": "11:30", "scope": "one" })).await;
+    assert_eq!(st, 200, "{moved}");
+    assert_eq!(moved["series"]["detached"], true);
+    app.run_jobs().await;
+    let master = g.event(PRIMARY, &gid).unwrap();
+    assert!(master["recurrence"].as_array().unwrap().iter().any(|l| l.as_str().unwrap().starts_with("EXDATE;TZID=") && l.as_str().unwrap().contains("20270204T0900")), "{master}");
+    assert!(g.event(PRIMARY, &hq_schedule::google::google_id(&second)).is_some());
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    let (_, v) = staff.get("/api/schedule/events?from=2027-02-01&to=2027-02-14").await;
+    assert_eq!(v["items"].as_array().unwrap().iter().filter(|e| e["title"] == "Field team check-in").count(), 4);
+    // Delete the whole series: it leaves Google too.
+    let (st, _) = staff.delete(&format!("/api/schedule/events/{}?scope=all", days[0]["id"].as_str().unwrap())).await;
+    assert_eq!(st, 200);
+    app.run_jobs().await;
+    assert_eq!(g.event(PRIMARY, &gid).unwrap()["status"], "cancelled");
+    // A repeating event made in Google comes back as its days, read only, saying how it repeats.
+    g.put(PRIMARY, json!({ "id": "gweekly", "summary": "Rotary lunch", "recurrence": ["RRULE:FREQ=WEEKLY;BYDAY=TU"],
+        "start": { "dateTime": "2027-03-02T12:00:00-05:00" }, "end": { "dateTime": "2027-03-02T13:00:00-05:00" } }));
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    let (_, v) = staff.get("/api/schedule/events?from=2027-03-01&to=2027-03-14").await;
+    let rotary: Vec<&Value> = v["items"].as_array().unwrap().iter().filter(|e| e["title"] == "Rotary lunch").collect();
+    assert_eq!(rotary.len(), 2, "{v}");
+    assert_eq!(rotary[0]["read_only"], true);
+    assert_eq!(rotary[0]["series"]["repeat_text"], "Every Tuesday, 12:00 PM to 1:00 PM");
+    assert_eq!(rotary[0]["series"]["read_only"], true);
+
     // Live push: the tick watches the calendar (https address); the webhook checks the token before anything.
     hq_schedule::google::tick(&app.state).await.unwrap();
     let ch = g.channels().into_iter().find(|c| c["calendar"] == PRIMARY).expect("watching");

@@ -6,15 +6,17 @@
 import { html, useState, useEffect, useMemo, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
-import { useRoute, setQuery } from '/js/lib/router.js';
+import { useRoute, setQuery, navigate } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { todayKey, relTime, getTimeZone } from '/js/lib/format.js';
 import {
-  Page, Button, IconButton, Segmented, Select, SearchInput, Banner, EmptyState, Skeleton, Icon, Badge, Callout, usePhone, cx, toast,
+  Page, Button, IconButton, Segmented, Select, SearchInput, Banner, EmptyState, Skeleton, Icon, Badge, Callout, Chip, Sheet, Field, Input,
+  TimeInput, TonePicker, Stack, usePhone, cx, toast,
 } from '/js/ui/index.js';
+import { askScope, AddToSchedule } from './repeat.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
-  toneStyle, mins, useTypes, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta,
+  toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta,
 } from './shared.js';
 
 const HOUR = 48;
@@ -50,11 +52,21 @@ export default function CalendarPage() {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [quick, setQuick] = useState(null);
   const canEdit = session.can('edit_schedule');
   const types = useTypes();
+  const people = usePeople();
+  // Filters, remembered on this device.
+  const [who, setWho] = useStored('hq.sch.who', '');
+  const [showRoutines, setShowRoutines] = useStored('hq.sch.routines', true);
+  const [showBroadcasts, setShowBroadcasts] = useStored('hq.sch.broadcasts', true);
+  const [cal, setCal] = useState('');
+  const [todosOpen, setTodosOpen] = useStored('hq.sch.todos', true);
+  const cals = useApi('/api/schedule/calendars', { quiet: true });
+  const calOpts = (cals.data?.items || []).filter((c) => c.provider === 'google' || c.provider === 'ical');
   const g = useApi('/api/schedule/google', { live: LIVE, quiet: true });
 
-  const params = view === 'today' ? null : { from, to, type: type || undefined, q: search.trim() || undefined };
+  const params = view === 'today' ? null : { from, to, type: type || undefined, q: search.trim() || undefined, calendar: cal || undefined };
   const list = useApi(view === 'today' ? null : '/api/schedule/events', { params, live: LIVE, skip: view === 'today' });
   const openId = q.event || null;
   const open = (e) => setQuery({ event: e.id });
@@ -66,7 +78,10 @@ export default function CalendarPage() {
     return go({ date: addDays(date, n), view: view === 'today' ? 'day' : view });
   };
 
-  const items = list.data?.items || [];
+  const items = (list.data?.items || []).filter((e) => (showRoutines || e.kind !== 'routine') && (!who || e.for_user_id === who || (!e.for_user_id && who === 'campaign')));
+  const broadcasts = showBroadcasts ? (list.data?.broadcasts || []).map(bcast) : [];
+  const grid = view === 'week' || view === 'day';
+  const showTodos = grid && canEdit && !phone && todosOpen;
   const warnings = list.data?.warnings || [];
   const bad = warnings.filter((w) => w.level === 'bad');
   const conflictIds = new Set(bad.map((w) => w.event_id));
@@ -103,18 +118,28 @@ export default function CalendarPage() {
       </div>
       ${view !== 'today' ? html`<div class="sch-filters">
           <${Select} aria-label="Type" value=${type} onChange=${setType} options=${[{ value: '', label: 'Every type' }, ...types.items.map((t) => ({ value: t.key, label: t.label }))]} />
+          <${Select} aria-label="Whose schedule" value=${who} onChange=${setWho} options=${[{ value: '', label: 'Everyone' }, { value: 'campaign', label: 'The campaign' }, ...people.map((p) => ({ value: p.id, label: p.name }))]} />
+          ${calOpts.length ? html`<${Select} aria-label="Calendar" value=${cal} onChange=${setCal} options=${[{ value: '', label: 'Every calendar' }, { value: 'hq', label: 'Only in Campaign HQ' }, ...calOpts.map((c) => ({ value: c.id, label: c.name }))]} />` : null}
           <${SearchInput} value=${search} onInput=${setSearch} placeholder="Search events" aria-label="Search events" />
+          <${Chip} icon="repeat" selected=${showRoutines} onClick=${() => setShowRoutines(!showRoutines)}>Routines<//>
+          ${session.can('view_inbox') ? html`<${Chip} icon="megaphone" selected=${showBroadcasts} onClick=${() => setShowBroadcasts(!showBroadcasts)}>Broadcasts<//>` : null}
+          ${grid && canEdit && !phone ? html`<${Chip} icon="list-todo" selected=${todosOpen} onClick=${() => setTodosOpen(!todosOpen)}>To-dos<//>` : null}
           ${conflictIds.size ? html`<${Badge} tone="bad" dot>${conflictIds.size} events overlap<//>` : null}
         </div>` : null}
       ${view !== 'today' && (list.data?.day_warnings || []).length ? html`<div class="sch-warns">${list.data.day_warnings.map((w) => html`<div class="sch-warn" role="status"><${Icon} name="clock-alert" size=${16} /><span>${w}</span></div>`)}</div>` : null}
       ${view === 'today' ? html`<${TodayView} onOpen=${open} canEdit=${canEdit} onAdd=${() => setAdding({ date: todayKey() })} />`
       : !list.data ? html`<div class="sch-skel"><${Skeleton} h=${48} /><${Skeleton} h=${360} /></div>`
-      : view === 'month' ? html`<${MonthView} date=${date} from=${from} items=${items} onOpen=${open} canEdit=${canEdit}
+      : view === 'month' ? html`<${MonthView} date=${date} from=${from} items=${items} broadcasts=${broadcasts} onOpen=${open} canEdit=${canEdit}
           onAdd=${(d) => setAdding({ date: d })} onDay=${(d) => go({ view: 'day', date: d })} conflicts=${conflictIds} />`
       : view === 'agenda' ? html`<${AgendaView} from=${from} to=${to} items=${items} onOpen=${open} warnings=${warnings} canEdit=${canEdit} onAdd=${() => setAdding({ date })} />`
-      : html`<${TimeGrid} days=${view === 'day' ? [date] : Array.from({ length: 7 }, (_, i) => addDays(from, i))} items=${items}
-          onOpen=${open} canEdit=${canEdit} onAdd=${setAdding} conflicts=${conflictIds} onDay=${(d) => go({ view: 'day', date: d })} />`}
+      : html`<div class=${cx('sch-withside', showTodos && 'has-side')}>
+          <${TimeGrid} days=${view === 'day' ? [date] : Array.from({ length: 7 }, (_, i) => addDays(from, i))} items=${items} broadcasts=${broadcasts}
+            onOpen=${open} canEdit=${canEdit} onAdd=${setAdding} conflicts=${conflictIds} onDay=${(d) => go({ view: 'day', date: d })} onQuick=${setQuick} />
+          ${showTodos ? html`<${TodoSide} />` : null}
+        </div>`}
+      ${grid && canEdit && phone ? html`<${TodoSide} phone />` : null}
     </div>
+    <${QuickEdit} e=${quick} onClose=${() => setQuick(null)} onMore=${(e) => { setQuick(null); open(e); }} />
     <${EventSheet} id=${openId} onClose=${() => setQuery({ event: undefined })} onEdit=${(e) => { setEditing(e); }} />
     <${EventForm} open=${!!adding} initial=${adding || undefined} onClose=${() => setAdding(null)} onSaved=${(e) => open(e)} />
     <${EventForm} open=${!!editing} event=${editing || undefined} onClose=${() => setEditing(null)} />
@@ -179,7 +204,8 @@ function layout(events) {
   return out;
 }
 
-function TimeGrid({ days, items, onOpen, canEdit, onAdd, conflicts, onDay }) {
+function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, conflicts, onDay, onQuick }) {
+  const [dropAt, setDropAt] = useState(null);
   const scroller = useRef(null);
   const cols = useRef(null);
   const [drag, setDrag] = useState(null);
@@ -260,23 +286,42 @@ function TimeGrid({ days, items, onOpen, canEdit, onAdd, conflicts, onDay }) {
     if (s < 0) { en -= s; s = 0; }
     if (en > 24 * 60 - 1) { s -= en - (24 * 60 - 1); en = 24 * 60 - 1; }
     const nd = addDays(e.start_date, d.dd || 0);
+    let scope;
+    if (e.series && !e.series.detached && !e.series.read_only) {
+      scope = await askScope({ verb: d.kind === 'move' ? 'move' : 'change' });
+      if (!scope) return;
+    }
     try {
-      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en), end_date: nd, all_day: false });
+      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en), end_date: nd, all_day: false, ...(scope ? { scope } : {}) });
       toast(d.kind === 'move' ? `Moved to ${niceDay(nd)}, ${hm(hmOf(s))}` : `Now ends at ${hm(hmOf(en))}`, { tone: 'good' });
     } catch { /* the request already told the person why */ }
   }
 
+  async function dropTask(ev, d) {
+    const id = ev.dataTransfer.getData('text/x-hq-task');
+    setDropAt(null);
+    if (!id) return;
+    ev.preventDefault();
+    const m = minuteAt(ev.clientY);
+    try {
+      const r = await api.post('/api/schedule/push', { kind: 'task', id, date: d, start_time: hmOf(m) });
+      toast(`${r.event.title}: ${niceDay(d)}, ${hm(hmOf(m))}`, { tone: 'good' });
+    } catch { /* told already */ }
+  }
+
   const hours = Array.from({ length: 24 }, (_, h) => h);
   const nCols = days.length;
+  const bOn = (d) => broadcasts.filter((b) => b.date === d);
   return html`<div class=${cx('sch-grid', nCols === 1 && 'sch-grid--day')} style=${`--days:${nCols}`}>
     <div class="sch-grid__head">
       <div class="sch-grid__corner"></div>
       ${days.map((d) => html`<button type="button" class=${cx('sch-grid__day', d === today && 'is-today')} onClick=${() => onDay(d)}>
         <span>${dayName(d, true)}</span><b>${dayNum(d)}</b></button>`)}
     </div>
-    ${allDay.length ? html`<div class="sch-grid__allday">
+    ${allDay.length || days.some((d) => bOn(d).length) ? html`<div class="sch-grid__allday">
         <div class="sch-grid__corner sch-muted">All day</div>
-        ${days.map((d) => html`<div class="sch-grid__allcell">${allDay.filter((e) => e.start_date <= d && e.end_date >= d).map((e) => html`<${EventChip} e=${e} onOpen=${onOpen} />`)}</div>`)}
+        ${days.map((d) => html`<div class="sch-grid__allcell">${allDay.filter((e) => e.start_date <= d && e.end_date >= d).map((e) => html`<${EventChip} e=${e} onOpen=${onOpen} />`)}
+          ${bOn(d).map((b) => html`<${BroadcastChip} b=${b} />`)}</div>`)}
       </div>` : null}
     <div class="sch-grid__scroll" ref=${scroller}>
       <div class="sch-grid__body" style=${`height:${24 * HOUR}px`}>
@@ -285,7 +330,11 @@ function TimeGrid({ days, items, onOpen, canEdit, onAdd, conflicts, onDay }) {
           ${days.map((d, di) => {
             const evs = layout(timed.filter((e) => e.start_date === d));
             return html`<div class=${cx('sch-grid__col', d === today && 'is-today', canEdit && 'can-add')} onPointerDown=${(ev) => downEmpty(ev, di)}
-                aria-label=${`${dayName(d)} ${dayNum(d)}`}>
+                aria-label=${`${dayName(d)} ${dayNum(d)}`} data-date=${d}
+                onDragOver=${(ev) => { if (canEdit && [...ev.dataTransfer.types].includes('text/x-hq-task')) { ev.preventDefault(); setDropAt({ day: di, m: minuteAt(ev.clientY) }); } }}
+                onDragLeave=${() => setDropAt(null)}
+                onDrop=${(ev) => dropTask(ev, d)}>
+              ${dropAt && dropAt.day === di ? html`<div class="sch-ghost" style=${`top:${(dropAt.m * HOUR) / 60}px;height:${HOUR}px`}>${hm(hmOf(dropAt.m))}</div>` : null}
               ${hours.map((h) => html`<div class="sch-grid__line" style=${`top:${h * HOUR}px`}></div>`)}
               ${d === today ? html`<div class="sch-grid__now" style=${`top:${(now * HOUR) / 60}px`}></div>` : null}
               ${drag?.kind === 'new' && drag.day === di ? html`<div class="sch-ghost" style=${`top:${(drag.a * HOUR) / 60}px;height:${((drag.b - drag.a) * HOUR) / 60}px`}>
@@ -302,13 +351,14 @@ function TimeGrid({ days, items, onOpen, canEdit, onAdd, conflicts, onDay }) {
                 const travel = e.travel_before_min ? (e.travel_before_min * HOUR) / 60 : 0;
                 return html`
                   ${travel && !active ? html`<div class="sch-travel" style=${`top:${((s - e.travel_before_min) * HOUR) / 60}px;height:${travel}px;left:calc(${x.col * w}%);width:calc(${w}% - 3px)`} title=${`${mins(e.travel_before_min)} drive`}></div>` : null}
-                  <div role="button" tabindex="0" class=${cx('sch-ev', e.status === 'tentative' && 'sch-ev--hold', e.hidden && 'sch-ev--busy', conflicts.has(e.id) && 'sch-ev--conflict', en - s < 45 && 'sch-ev--short', active && 'is-dragging', e.can_edit && 'can-drag')}
+                  <div role="button" tabindex="0" onContextMenu=${(ev) => { if (e.can_edit && onQuick) { ev.preventDefault(); onQuick(e); } }} class=${cx('sch-ev', e.kind === 'routine' && 'sch-ev--routine', e.kind === 'pushed' && 'sch-ev--pushed', e.status === 'tentative' && 'sch-ev--hold', e.hidden && 'sch-ev--busy', conflicts.has(e.id) && 'sch-ev--conflict', en - s < 45 && 'sch-ev--short', active && 'is-dragging', e.can_edit && 'can-drag')}
                     style=${style} onPointerDown=${(ev) => downEvent(ev, e, 'move')} onKeyDown=${(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onOpen(e); } }}
                     aria-label=${`${e.title}, ${hm(e.start_time)} to ${hm(e.end_time)}`}>
-                    <span class="sch-ev__title">${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</span>
+                    <span class="sch-ev__title">${e.recurring ? html`<${Icon} name="repeat" size=${11} class="sch-ev__rep" />` : null}${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</span>
                     <span class="sch-ev__time">${active ? `${hm(hmOf(s))} to ${hm(hmOf(en))}` : `${hm(e.start_time)} to ${hm(e.end_time)}`}</span>
                     ${e.location && en - s >= 60 ? html`<span class="sch-ev__place">${e.location}</span>` : null}
                     ${conflicts.has(e.id) ? html`<span class="sch-ev__flag" title="Overlaps another confirmed event"><${Icon} name="circle-alert" size=${12} /></span>` : null}
+                    ${e.can_edit && onQuick && en - s >= 30 ? html`<button type="button" class="sch-ev__qe" aria-label=${`Quick edit ${e.title}`} onPointerDown=${(ev) => ev.stopPropagation()} onClick=${(ev) => { ev.stopPropagation(); onQuick(e); }}><${Icon} name="pencil" size=${12} /></button>` : null}
                     ${e.can_edit ? html`<span class="sch-ev__resize" aria-hidden="true" onPointerDown=${(ev) => downEvent(ev, e, 'resize')}></span>` : null}
                   </div>`;
               })}
@@ -328,7 +378,7 @@ function nowMinutes() {
 // ---------------------------------------------------------------------------------------------------------------
 // Month
 
-function MonthView({ date, from, items, onOpen, canEdit, onAdd, onDay, conflicts }) {
+function MonthView({ date, from, items, broadcasts = [], onOpen, canEdit, onAdd, onDay, conflicts }) {
   const days = Array.from({ length: 42 }, (_, i) => addDays(from, i));
   const month = date.slice(0, 7);
   const today = todayKey();
@@ -341,6 +391,11 @@ function MonthView({ date, from, items, onOpen, canEdit, onAdd, onDay, conflicts
     if (!e || e.start_date === d) return;
     const span = Math.round((Date.parse(e.end_date) - Date.parse(e.start_date)) / 86400000);
     const body = e.all_day ? { date: d, end_date: addDays(d, span), all_day: true } : { date: d, start_time: e.start_time, end_time: e.end_time, end_date: addDays(d, span), all_day: false };
+    if (e.series && !e.series.detached && !e.series.read_only) {
+      const scope = await askScope({ verb: 'move' });
+      if (!scope) return;
+      body.scope = scope;
+    }
     try { await api.patch(`/api/schedule/events/${e.id}`, body); toast(`Moved to ${niceDay(d)}`, { tone: 'good' }); } catch { /* told already */ }
   }
   return html`<div class="sch-month">
@@ -355,6 +410,7 @@ function MonthView({ date, from, items, onOpen, canEdit, onAdd, onDay, conflicts
           ${evs.slice(0, 3).map((e) => html`<div draggable=${e.can_edit ? 'true' : 'false'} class=${cx(conflicts.has(e.id) && 'sch-conflict')}
               onDragStart=${(ev) => { ev.dataTransfer.setData('text/x-hq-event', e.id); ev.dataTransfer.effectAllowed = 'move'; }}>
               <${EventChip} e=${e} onOpen=${onOpen} /></div>`)}
+          ${broadcasts.filter((b) => b.date === d).slice(0, 2).map((b) => html`<${BroadcastChip} b=${b} />`)}
           ${evs.length > 3 ? html`<button type="button" class="sch-month__more" onClick=${(ev) => { ev.stopPropagation(); onDay(d); }}>${evs.length - 3} more</button>` : null}
         </div>
       </div>`;
@@ -392,4 +448,79 @@ function AgendaView({ from, to, items, onOpen, warnings, canEdit, onAdd }) {
         </button></li>`)}</ul>
     </section>`)}
   </div>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Filters kept on this device, broadcasts, the to-do list beside the week, quick edit
+
+function useStored(key, init) {
+  const [v, setV] = useState(() => {
+    try { const x = localStorage.getItem(key); return x === null ? init : JSON.parse(x); } catch { return init; }
+  });
+  const set = (x) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* private mode */ } };
+  return [v, set];
+}
+
+/** A broadcast row with its day and time in the campaign's time zone. */
+function bcast(b) {
+  const tz = getTimeZone() || undefined;
+  const d = new Date(b.scheduled_at);
+  const date = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: tz }).format(d);
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).format(d);
+  return { ...b, date, time };
+}
+
+function BroadcastChip({ b }) {
+  return html`<button type="button" class="sch-chip sch-chip--bcast" onClick=${(ev) => { ev.stopPropagation(); navigate(b.route); }}
+      title=${`Broadcast: ${b.name}. Opens the broadcast.`}>
+    <${Icon} name="megaphone" size=${12} /><span class="sch-chip__time">${hm(b.time)}</span>
+    <span class="sch-chip__title">${b.status === 'needs_approval' ? 'Waiting for approval: ' : ''}${b.name}</span>
+  </button>`;
+}
+
+/** Open to-dos: drag one onto the week to block time for it (or, on a phone, use its button). */
+function TodoSide({ phone }) {
+  const r = useApi('/api/schedule/todos', { live: [...LIVE, 'team.task.changed'], quiet: true });
+  const items = r.data?.items || [];
+  if (!r.data) return null;
+  return html`<aside class=${cx('sch-todos', phone && 'sch-todos--phone')} aria-label="To-dos">
+    <h3 class="sch-h">To-dos</h3>
+    <p class="sch-muted">${phone ? 'Put a to-do on the schedule to block time for it.' : 'Drag a to-do onto the week to block time for it.'}</p>
+    ${!items.length ? html`<p class="sch-muted">No open to-dos.</p>` : html`<ul class="sch-todos__list">
+      ${items.map((t) => html`<li draggable=${phone ? 'false' : 'true'} class="sch-todo" data-task=${t.id}
+          onDragStart=${(ev) => { ev.dataTransfer.setData('text/x-hq-task', t.id); ev.dataTransfer.effectAllowed = 'copy'; }}>
+        ${phone ? null : html`<${Icon} name="grip-vertical" size=${14} class="sch-todo__grip" />`}
+        <span class="sch-todo__body"><b>${t.title}</b>
+          <${Meta} class="sch-muted" parts=${[t.due_date ? `Due ${niceDay(t.due_date)}` : null, t.assignee_name, t.scheduled_on ? `On the schedule ${niceDay(t.scheduled_on)}` : null]} /></span>
+        ${phone ? html`<${AddToSchedule} kind="task" id=${t.id} label="Schedule" />` : null}
+      </li>`)}
+    </ul>`}
+  </aside>`;
+}
+
+/** A small window to change the name, time and colour without opening the whole form. */
+function QuickEdit({ e, onClose, onMore }) {
+  const [f, setF] = useState(null);
+  useEffect(() => { if (e) setF({ title: e.title, start_time: e.start_time || '09:00', end_time: e.end_time || '10:00', tone: e.own_tone || '' }); }, [e?.id]);
+  if (!e || !f) return null;
+  async function save() {
+    const body = e.all_day ? { title: f.title, tone: f.tone || null } : { title: f.title, date: e.start_date, start_time: f.start_time, end_time: f.end_time, end_date: e.start_date, all_day: false, tone: f.tone || null };
+    if (e.series && !e.series.detached && !e.series.read_only) {
+      const scope = await askScope({ verb: 'change' });
+      if (!scope) return;
+      body.scope = scope;
+    }
+    try { await api.patch(`/api/schedule/events/${e.id}`, body); toast('Saved', { tone: 'good' }); onClose(); } catch { /* told already */ }
+  }
+  return html`<${Sheet} open=${!!e} onClose=${onClose} size="sm" title="Quick edit"
+      footer=${html`<${Stack} row gap=${2}><${Button} variant="primary" onClick=${save} disabled=${!f.title.trim()}>Save<//><${Button} variant="ghost" onClick=${() => onMore(e)}>Open everything<//><//>`}>
+    <div class="sch-form">
+      <${Field} label="What is it?"><${Input} value=${f.title} onInput=${(v) => setF({ ...f, title: v })} maxLength=${200} autofocus onEnter=${save} /><//>
+      ${e.all_day ? null : html`<div class="sch-grid2">
+        <${Field} label="Starts"><${TimeInput} value=${f.start_time} step=${900} onChange=${(v) => setF({ ...f, start_time: v })} /><//>
+        <${Field} label="Ends"><${TimeInput} value=${f.end_time} step=${900} onChange=${(v) => setF({ ...f, end_time: v })} /><//>
+      </div>`}
+      <${Field} label="Colour"><${TonePicker} value=${f.tone || e.tone} onChange=${(v) => setF({ ...f, tone: v })} /><//>
+    </div>
+  <//>`;
 }

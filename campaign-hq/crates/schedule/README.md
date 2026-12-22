@@ -97,6 +97,10 @@ Mounted at `/api/schedule` (signed in; every non-GET needs `X-HQ-Request: 1`).
 | `GET /people`, `GET /call-sheets` | everyone / `edit_schedule` | pickers |
 | `GET /google`, `POST /google/client\|connect\|disconnect\|calendars` | `manage_connections` | the connection |
 | `POST /google/sync` | `edit_schedule` | read now |
+| `GET /series/{id}`, `POST /series/{id}/skip\|unskip {date}`, `POST /series/{id}/restore` | everyone / `edit_schedule` | a repeating event or routine; `PATCH/DELETE /events/{id}` take `scope: one\|following\|all` (`?scope=` on DELETE) and `POST /events` takes `repeat` (RRULE or the picker's form) |
+| `GET /routines`, `POST /routines {template_key \| ...}`, `PATCH /routines/{id}`, `DELETE /routines/{id}`, `POST /routines/{id}/skip-next` | everyone / `edit_schedule` | routines and the ready-made ones |
+| `POST /push {kind, id, date?, start_time?, minutes?, title?, for_user_id?}`, `GET /todos` | `edit_schedule` | put a to-do, pledge, call-time person or conversation on the schedule (see `src/push.rs`) |
+| `GET /automations`, `POST /automations`, `PATCH /automations/{id}`, `DELETE /automations/{id}`, `POST /automations/{id}/try`, `GET /automations/{id}/runs` | `edit_schedule` | schedule automations; `try` is a dry run |
 
 Public: `GET /ical/{token}.ics`, `GET /oauth/schedule/google/callback`, `POST /hooks/schedule/google`.
 
@@ -118,6 +122,11 @@ on **Today**: the next stop large with Leave by, place and why we go, then the r
 `web/js/pages/settings/connections/google.js` (also the calendar links and the phone feed). Styles:
 `web/css/pages/schedule.css` (`sch-`).
 
+Repeats, routines, pushed items and automations: `src/repeat.rs` (RRULE in and out, plain words), `src/series.rs`
+(days made as rows, this one / following / all, Google as one recurring event), `src/routines.rs`, `src/push.rs`,
+`src/rules.rs`; screens `routines.js`, `automations.js`, `repeat.js` (the repeat picker, the this-one-or-all question,
+the Add to schedule button other pages use). More in `docs/INTEGRATION.md`.
+
 ## Sample data and tests
 
 - `examples/schedule-dev.rs` runs the dev server (`HQ_PORT=4319 HQ_DEMO=1 cargo run -p hq-schedule --example
@@ -131,6 +140,10 @@ on **Today**: the next stop large with Leave by, place and why we go, then the r
   reminders sent once. `tests/google.rs`: the whole Google flow against the stand-in (connect with PKCE and state,
   calendars, reading with sync tokens and a 410, pushing with If-Match and a 412, deleting both ways, a dead token, the
   hook's token check, no secret anywhere). Unit tests in `quick.rs`, `ical.rs`, `google.rs`.
+- `tests/routines.rs` (6 tests): this one / following / all, a weekly series across the clock change, routines from
+  templates making that day's to-dos once, to-dos pushed once, automations' dry run, caps and no repeats, typed repeats
+  and reminders. `tests/e2e/schedule-routines.mjs`: a routine from a ready-made one on the week, one day changed, a
+  to-do dragged onto the grid, typed repeats and reminders, an automation built and tried, 1440 and 390 px.
 - `tests/e2e/schedule.mjs`: every page at 1440 and 390 px, adding by typing, clicking and dragging, moving and
   stretching by drag, editing, delete and Undo, filters, live updates between two browsers, a request asked and
   answered, what a viewer and a signed-out visitor can't see, connecting the stand-in Google, the phone feed, the
@@ -138,7 +151,11 @@ on **Today**: the next stop large with Leave by, place and why we go, then the r
 
 ## Not done yet
 
-- Reading uses Google's `singleEvents=true`; a repeating event changed here changes only that day in Google.
-- Repeating events can't be made in Campaign HQ yet (they come in from Google and calendar links).
+- Repeating events made in Google come in read only (change them in Google); ones made here are fully editable.
+- Things pushed from other pages (to-dos, pledges, conversations) and automation blocks stay in Campaign HQ; they are
+  not written to Google Calendar.
+- A routine's checklist to-dos are made the morning of each day; ticking them does not tick anything on the calendar.
+- Schedule automations look at fundraising, inbox and team data only when those modules are installed; they cannot
+  send anything outside the app (on purpose).
 - Drive times are typed in; nothing estimates them from the addresses.
 - The real Google sign-in and Calendar API were only tested against the stand-in.

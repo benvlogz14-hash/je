@@ -427,6 +427,238 @@ pub fn parse(text: &str, today: NaiveDate) -> Quick {
     q
 }
 
+// ------------------------------------------------------------------------------------------------------------
+// Repeats and reminders in quick add: "call time every weekday 10-12", "remind Jackie Thursday 9am to call the union"
+
+/// A repeat found in a quick-add line: the rule, and the first day it happens (on or after the day typed, or today).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct QuickRepeat {
+    pub rrule: String,
+    pub first: NaiveDate,
+}
+
+fn plural_day(w: &str) -> Option<Weekday> {
+    matches!(w, "mondays" | "tuesdays" | "wednesdays" | "thursdays" | "fridays" | "saturdays" | "sundays").then(|| weekday(w)).flatten()
+}
+
+fn nth_word(w: &str) -> Option<i32> {
+    Some(match w {
+        "1st" | "first" => 1,
+        "2nd" | "second" => 2,
+        "3rd" | "third" => 3,
+        "4th" | "fourth" => 4,
+        "last" => -1,
+        _ => return None,
+    })
+}
+
+fn small_num(w: &str) -> Option<u32> {
+    Some(match w {
+        "two" => 2,
+        "three" => 3,
+        "four" => 4,
+        "five" => 5,
+        "six" => 6,
+        "other" => 2,
+        _ => return w.parse::<u32>().ok().filter(|n| (1..=52).contains(n)),
+    })
+}
+
+/// Takes the repeat words out of a quick-add line. Returns the rest of the line (to read as usual) and the rule.
+pub fn split_repeat(text: &str, today: NaiveDate) -> (String, Option<QuickRepeat>) {
+    use crate::repeat::{Freq, Repeat, WEEKDAYS};
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let low: Vec<String> = words.iter().map(|w| clean(w)).collect();
+    let n = words.len();
+    let mut used = vec![false; n];
+    let mut rule: Option<Repeat> = None;
+    let mut until: Option<NaiveDate> = None;
+    let mut count: Option<u32> = None;
+    let mut weeks_for: Option<i64> = None;
+    let at = |i: usize| low.get(i).map(|s| s.as_str()).unwrap_or("");
+    // Weekday lists: "monday and wednesday", "mon, wed & fri".
+    let days_from = |mut i: usize| -> (Vec<Weekday>, usize) {
+        let mut v = Vec::new();
+        while i < n {
+            let w = at(i);
+            if let Some(d) = weekday(w) {
+                v.push(d);
+                i += 1;
+            } else if matches!(w, "and" | "&" | "," | "or") && i + 1 < n && weekday(at(i + 1)).is_some() {
+                i += 1;
+            } else {
+                break;
+            }
+        }
+        (v, i)
+    };
+    let mut i = 0;
+    while i < n {
+        let w = at(i);
+        let next = at(i + 1);
+        let mark = |used: &mut Vec<bool>, a: usize, b: usize| {
+            for u in used.iter_mut().take(b.min(n)).skip(a) {
+                *u = true;
+            }
+        };
+        if rule.is_none() {
+            let found: Option<(Repeat, usize)> = match w {
+                "daily" => Some((Repeat::daily(), i + 1)),
+                "weekdays" => Some((Repeat::weekly(&WEEKDAYS), i + 1)),
+                "weekly" => Some((Repeat::weekly(&[]), i + 1)),
+                "monthly" => Some((Repeat { freq: Freq::Monthly, ..Repeat::daily() }, i + 1)),
+                "every" | "each" => match next {
+                    "day" => Some((Repeat::daily(), i + 2)),
+                    "weekday" | "weekdays" => Some((Repeat::weekly(&WEEKDAYS), i + 2)),
+                    "week" => Some((Repeat::weekly(&[]), i + 2)),
+                    "month" => Some((Repeat { freq: Freq::Monthly, ..Repeat::daily() }, i + 2)),
+                    "year" => Some((Repeat { freq: Freq::Yearly, ..Repeat::daily() }, i + 2)),
+                    x if nth_word(x).is_some() && weekday(at(i + 2)).is_some() => {
+                        let k = nth_word(x).unwrap_or(1);
+                        let wd = weekday(at(i + 2)).unwrap_or(Weekday::Mon);
+                        let mut end = i + 3;
+                        if at(end) == "of" && matches!(at(end + 1), "the" | "every" | "each") && at(end + 2) == "month" {
+                            end += 3;
+                        }
+                        Some((Repeat { freq: Freq::Monthly, nth: Some((k, wd)), ..Repeat::daily() }, end))
+                    }
+                    x if small_num(x).is_some() && matches!(at(i + 2), "weeks" | "week") => {
+                        let mut r = Repeat::weekly(&[]);
+                        r.interval = small_num(x).unwrap_or(1);
+                        let mut end = i + 3;
+                        if at(end) == "on" {
+                            let (d, e) = days_from(end + 1);
+                            if !d.is_empty() {
+                                r.days = d;
+                                end = e;
+                            }
+                        }
+                        Some((r, end))
+                    }
+                    x if small_num(x).is_some() && matches!(at(i + 2), "days" | "day") => {
+                        let mut r = Repeat::daily();
+                        r.interval = small_num(x).unwrap_or(1);
+                        Some((r, i + 3))
+                    }
+                    x if small_num(x).is_some() && matches!(at(i + 2), "months" | "month") => {
+                        let mut r = Repeat { freq: Freq::Monthly, ..Repeat::daily() };
+                        r.interval = small_num(x).unwrap_or(1);
+                        Some((r, i + 3))
+                    }
+                    _ => {
+                        let (d, e) = days_from(i + 1);
+                        (!d.is_empty()).then(|| (Repeat::weekly(&d), e))
+                    }
+                },
+                "on" | "the" if nth_word(next).is_some() && weekday(at(i + 2)).is_some() && at(i + 3) == "of" => {
+                    let k = nth_word(next).unwrap_or(1);
+                    let wd = weekday(at(i + 2)).unwrap_or(Weekday::Mon);
+                    let mut end = i + 4;
+                    if matches!(at(end), "the" | "every" | "each") && at(end + 1) == "month" {
+                        end += 2;
+                    } else if at(end) == "month" {
+                        end += 1;
+                    }
+                    Some((Repeat { freq: Freq::Monthly, nth: Some((k, wd)), ..Repeat::daily() }, end))
+                }
+                x if plural_day(x).is_some() => {
+                    let (mut d, mut e) = (vec![plural_day(x).unwrap_or(Weekday::Mon)], i + 1);
+                    while matches!(at(e), "and" | "&") && plural_day(at(e + 1)).is_some() {
+                        d.push(plural_day(at(e + 1)).unwrap_or(Weekday::Mon));
+                        e += 2;
+                    }
+                    Some((Repeat::weekly(&d), e))
+                }
+                _ => None,
+            };
+            if let Some((r, end)) = found {
+                let from = if i > 0 && !used[i - 1] && at(i - 1) == "on" { i - 1 } else { i };
+                mark(&mut used, from, end);
+                rule = Some(r);
+                i = end;
+                continue;
+            }
+        }
+        // "until jan 30", "until 1/30/27", "6 times", "for 6 weeks"
+        if w == "until" || w == "till" {
+            let rest = words[i + 1..(i + 4).min(n)].join(" ");
+            let q = parse(&rest, today);
+            if let Some(d) = q.date {
+                // How many words were the date: try 1..3.
+                let mut k = 1;
+                while k <= 3 && i + 1 + k <= n {
+                    if parse(&words[i + 1..i + 1 + k].join(" "), today).date == Some(d) {
+                        break;
+                    }
+                    k += 1;
+                }
+                until = Some(d);
+                mark(&mut used, i, i + 1 + k.min(3));
+                i += 1 + k.min(3);
+                continue;
+            }
+        }
+        if let (Some(c), "times") = (small_num(w).filter(|_| w != "other"), next) {
+            count = Some(c);
+            mark(&mut used, i, i + 2);
+            i += 2;
+            continue;
+        }
+        if w == "for" && matches!(at(i + 2), "weeks" | "week") {
+            if let Some(c) = small_num(next) {
+                weeks_for = Some(c as i64);
+                mark(&mut used, i, i + 3);
+                i += 3;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let Some(mut r) = rule else {
+        return (text.to_string(), None);
+    };
+    let rest: Vec<&str> = words.iter().enumerate().filter(|(k, _)| !used[*k]).map(|(_, w)| *w).collect();
+    let rest = rest.join(" ");
+    // The first day: the day typed, else today; moved to the first day the rule really has.
+    let start = parse(&rest, today).date.unwrap_or(today);
+    if r.freq == Freq::Weekly && r.days.is_empty() {
+        r.days = vec![start.weekday()];
+    }
+    if r.freq == Freq::Monthly && r.nth.is_none() {
+        r.month_day = Some(start.day() as i32);
+    }
+    let probe = r.dates(start, start, start + Duration::days(800), &[]);
+    let first = probe.first().copied().unwrap_or(start);
+    if let Some(w) = weeks_for {
+        until = Some(first + Duration::weeks(w) - Duration::days(1));
+    }
+    r.until = until.filter(|u| *u >= first);
+    r.count = count;
+    (rest, Some(QuickRepeat { rrule: r.to_rrule(), first }))
+}
+
+/// "remind Jackie Thursday 9am to call the union" gives ("Jackie", "Thursday 9am", "Call the union").
+pub fn split_remind(text: &str) -> Option<(String, String, String)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() < 4 || clean(words[0]) != "remind" {
+        return None;
+    }
+    let name = words[1].trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '-').to_string();
+    let to = words.iter().skip(2).position(|w| clean(w) == "to")? + 2;
+    let when = words[2..to].join(" ");
+    let what = words[to + 1..].join(" ");
+    let what = what.trim().trim_end_matches(['.', '!']).to_string();
+    if name.is_empty() || what.is_empty() {
+        return None;
+    }
+    let mut c = what.chars();
+    let what = match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => what,
+    };
+    Some((name, when, what))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -499,5 +731,50 @@ mod tests {
         for s in ["", "   ", "at", "for", "1-", "-2pm", "99:99pm", "12/40", "@ @ @", "for half an", "next", "dec"] {
             let _ = parse(s, d(TODAY));
         }
+    }
+
+    #[test]
+    fn repeats_in_plain_words() {
+        // 2026-12-21 is a Monday.
+        let (rest, r) = split_repeat("call time every weekday 10-12", d(TODAY));
+        assert_eq!(rest, "call time 10-12");
+        let r = r.unwrap();
+        assert_eq!(r.rrule, "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+        assert_eq!(r.first, d(TODAY));
+        let q = parse(&rest, d(TODAY));
+        assert_eq!((q.start, q.end), (t(10, 0), t(12, 0)));
+        assert_eq!(q.type_key.as_deref(), Some("call_time"));
+
+        let (rest, r) = split_repeat("Staff meeting every Monday and Thursday at 9am until Jan 30", d(TODAY));
+        assert_eq!(rest, "Staff meeting at 9am");
+        assert_eq!(r.unwrap().rrule, "FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=20270130");
+
+        let (_, r) = split_repeat("Coffee with Sam fridays 8am", d(TODAY));
+        let r = r.unwrap();
+        assert_eq!((r.rrule.as_str(), r.first), ("FREQ=WEEKLY;BYDAY=FR", d("2026-12-25")));
+
+        let (rest, r) = split_repeat("Finance check every 2nd Tuesday of the month 3pm", d(TODAY));
+        assert_eq!(rest, "Finance check 3pm");
+        let r = r.unwrap();
+        assert_eq!((r.rrule.as_str(), r.first), ("FREQ=MONTHLY;BYDAY=2TU", d("2027-01-12")));
+
+        let (_, r) = split_repeat("Door knocking every other week Saturday 10am 6 times", d(TODAY));
+        let r = r.unwrap();
+        assert_eq!(r.rrule, "FREQ=WEEKLY;INTERVAL=2;BYDAY=SA;COUNT=6");
+        assert_eq!(r.first, d("2026-12-26"));
+
+        let (rest, r) = split_repeat("Lunch with Ben Friday 1pm for 30 min", d(TODAY));
+        assert!(r.is_none());
+        assert_eq!(rest, "Lunch with Ben Friday 1pm for 30 min");
+    }
+
+    #[test]
+    fn reminders_for_a_person() {
+        let (who, when, what) = split_remind("remind Jackie Thursday 9am to call the union").unwrap();
+        assert_eq!((who.as_str(), when.as_str(), what.as_str()), ("Jackie", "Thursday 9am", "Call the union"));
+        let q = parse(&when, d(TODAY));
+        assert_eq!((q.date, q.start), (Some(d("2026-12-24")), t(9, 0)));
+        assert!(split_remind("remind me").is_none());
+        assert!(split_remind("Reminder call").is_none());
     }
 }

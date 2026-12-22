@@ -300,7 +300,7 @@ async function calendarFlows() {
   check(rows === 1, `search narrows the agenda to the one event (${rows})`);
   await page.locator('.sch-filters input[type="search"]').fill('');
   await settle(page, 500);
-  await page.locator('.sch-filters select').selectOption('call_time').catch(() => {});
+  await page.locator('.sch-filters select[aria-label="Type"]').selectOption('call_time').catch(() => {});
   await settle(page, 700);
   const types = await page.locator('.sch-arow .sch-muted').allTextContents();
   check(types.every((t) => /Call time/.test(t)), `type filter shows only that type (${types.length} rows)`);

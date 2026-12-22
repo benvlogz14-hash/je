@@ -354,6 +354,7 @@ export function Thread({ id, onBack, onPerson, personOpen }) {
             { label: 'Snooze for a number of hours', icon: 'alarm-clock', onClick: customSnooze },
             paused ? { label: 'Resume automation', icon: 'play', onClick: resume } : { label: 'Pause automation for this person', icon: 'pause', onClick: pause },
             { label: 'Open their profile', icon: 'user', href: `/automations/people/${id}` },
+            ...(session.can('edit_schedule') ? [{ label: 'Follow up on the schedule', icon: 'calendar-plus', onClick: () => api.post('/api/schedule/push', { kind: 'conversation', id }).then((r) => toast(`Follow-up on the schedule for ${r.event.start_date}, ${r.event.start_time}`, { tone: 'good' })) }] : []),
           ]} />
         ${onPerson && !personOpen && !onBack && html`<${IconButton} icon="panel-left" label="About this person" onClick=${onPerson} />`}
       </div>

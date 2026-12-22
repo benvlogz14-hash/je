@@ -19,6 +19,7 @@ mod finance;
 mod fundraising;
 mod messaging;
 pub mod names;
+mod routines;
 mod schedule;
 mod team;
 pub mod util;
@@ -256,6 +257,7 @@ pub async fn seed(state: &AppState) -> Result<SeedReport> {
             automation::seed(tx, &mut cx)?;
             schedule::seed(tx, &mut cx)?;
             team::seed(tx, &mut cx)?;
+            routines::seed(tx, &mut cx)?;
             board::seed(tx, &mut cx)?;
             Ok(cx.report)
         })
