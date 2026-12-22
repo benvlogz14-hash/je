@@ -125,7 +125,7 @@ async function main() {
     for (const [w, h, tag] of sizes) {
       for (const theme of ['light', 'gray']) {
         console.log(`Gallery at ${w} px, ${theme}`);
-        const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme, serviceWorkers: 'block', hasTouch: tag === 'phone' });
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme === 'gray' ? 'dark' : 'light', serviceWorkers: 'block', hasTouch: tag === 'phone' });
         const page = await ctx.newPage();
         const done = watch(page, `gallery ${tag} ${theme}`);
         await page.goto(`${BASE}/dev/kit.html`);
@@ -189,7 +189,7 @@ async function main() {
     for (const [w, h, tag] of sizes) {
       for (const theme of ['light', 'gray']) {
         console.log(`Shell at ${w} px, ${theme}`);
-        const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme, serviceWorkers: 'block', hasTouch: tag === 'phone' });
+        const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: theme === 'gray' ? 'dark' : 'light', serviceWorkers: 'block', hasTouch: tag === 'phone' });
         const page = await ctx.newPage();
         await stub(page, { ...BOOT, appearance: { theme, text_size: 0 } });
         const done = watch(page, `shell ${tag} ${theme}`);
