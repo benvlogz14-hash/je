@@ -112,7 +112,7 @@
 
   <section aria-labelledby="h-pws">
     <h2 id="h-pws">2. Choose two different passwords</h2>
-    <p>Make each one at least 12 characters. A few random words work best, like <i>velvet ladder orbit cactus</i>: long, easy to type and hard to guess. Use passwords you do not use anywhere else, and not the site's name.</p>
+    <p>Make each one at least 12 characters. Six random words work best, like <i>velvet ladder orbit cactus mellow sled</i>: long, easy to type and hard to guess, even for the quantum computers of the future. "Suggest one for me" makes them for you. Use passwords you do not use anywhere else, and not the site's name.</p>
     <div class="pws">
       <div class="pw" data-pw="1">
         <div class="field"><label class="micro" for="p1">Password 1</label><div class="join"><input id="p1" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" data-show="p1">Show</button></div></div>
@@ -175,7 +175,7 @@
   'use strict';
   // ---- The same rules as lib/vault-core.mjs (keep them identical) ----
   var VERSION = 'zspan-vault-1';
-  var ITERATIONS = 600000;
+  var ITERATIONS = 300000; // PBKDF2-SHA512 rounds (lib/vault-core.mjs ITERATIONS)
   function normalizePassword(value) {
     return String(value == null ? '' : value)
       .normalize('NFC')
@@ -194,7 +194,7 @@
   function hashCombination(dials, passwords, salt, iterations) {
     var subtle = window.crypto.subtle;
     return subtle.importKey('raw', new TextEncoder().encode(encodeCombination(dials, passwords)), 'PBKDF2', false, ['deriveBits'])
-      .then(function (key) { return subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iterations }, key, 256); })
+      .then(function (key) { return subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-512', salt: salt, iterations: iterations }, key, 512); })
       .then(function (bits) { return new Uint8Array(bits); });
   }
   // --------------------------------------------------------------------
@@ -242,7 +242,9 @@
 
   function suggestion() {
     var out = [];
-    for (var i = 0; i < 4; i++) out.push(WORDS[randomBelow(WORDS.length)]);
+    // Six words from 548: about 54 bits each, so two suggested passwords and the dials make about 130 bits,
+    // enough to stay out of reach even of a quantum computer (see lib/vault-core.mjs).
+    for (var i = 0; i < 6; i++) out.push(WORDS[randomBelow(WORDS.length)]);
     return out.join(' ');
   }
 
@@ -315,13 +317,13 @@
       if (p) { say(p, true); $('p' + n).focus(); return; }
     }
     var passwords = [$('p1').value, $('p2').value];
-    var salt = window.crypto.getRandomValues(new Uint8Array(16));
-    var key = window.crypto.getRandomValues(new Uint8Array(32));
+    var salt = window.crypto.getRandomValues(new Uint8Array(32));
+    var key = window.crypto.getRandomValues(new Uint8Array(64)); // 512 bits: keeps 256-bit strength even against a quantum computer
     $('make').disabled = true;
     say('Making the codes. This takes a moment.');
     hashCombination(dials, passwords, salt, ITERATIONS).then(function (hash) {
       $('o-salt').value = toB64url(salt);
-      $('o-hash').value = 'pbkdf2-sha256.' + ITERATIONS + '.' + toB64url(hash);
+      $('o-hash').value = 'pbkdf2-sha512.' + ITERATIONS + '.' + toB64url(hash);
       $('o-key').value = toB64url(key);
       $('sum-dials').textContent = 'Dials ' + dials.join(', ');
       $('out').hidden = false;

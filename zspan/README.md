@@ -32,6 +32,18 @@ Then open http://localhost:4173. It rebuilds when a file changes.
 Everything in `content/` right now is sample filler, marked "Sample", and the pictures are stand-ins
 (credits in `assets/photos/CREDITS.md`). Replace both before launch.
 
+## Reading time and word count
+
+Nobody types these. Every story's word count and reading time are worked out from its own text when the site is built
+(`lib/reading.js`), so they change by themselves when a story is edited. The story page shows both, side by
+side ("4 min read", "950 words"). Cards show the minutes, and holding the mouse over them shows the words. Both also go to search engines.
+
+- **What counts:** the summary, "What to know", the body (paragraphs, subheads, quotes, lists, captions) and "What we don't
+  know yet". The headline, sources and corrections don't.
+- **Speed:** 238 words a minute in English and 218 in zspañol (adults' average reading speed for non-fiction), plus 10
+  seconds per picture. Videos show their own length.
+- Rounded to the nearest minute, never under 1.
+
 ## A story
 
 ```json
@@ -135,8 +147,8 @@ Three things stand between the internet and publishing on zspan:
 
 1. Get `tools/vault-setup.html` onto your computer: on GitHub open the zspan folder, then `tools`, then `vault-setup.html`,
    and press "Download raw file". Open it in Chrome, Edge, Firefox or Safari. It sends nothing anywhere.
-2. Pick the three numbers and type the two passwords, each twice. Use at least 12 characters each; a few random words are
-   best ("Suggest one for me" makes some).
+2. Pick the three numbers and type the two passwords, each twice. Use at least 12 characters each; six random words are
+   best ("Suggest one for me" makes them).
 3. Press **Make the codes**. You get `VAULT_SALT`, `VAULT_HASH` and `VAULT_KEY`.
 4. In Netlify open the site, then **Site configuration** (newer screens: **Project configuration**) > **Environment
    variables**, and add each code under its name. Tick "Contains secret values" if offered, and keep the Functions scope.
@@ -157,6 +169,34 @@ as a slow, salted scramble. The dials alone are weak (a computer can try a milli
 two-step verification on GitHub and on the Netlify account (whoever controls Netlify controls the site) are what make it
 strong. Never share the combination in a chat, text or email, and never type it anywhere except the vault page. On your own
 computer (`node build.js --serve`) the vault does nothing: the lock only exists once the site is on Netlify.
+
+## Security and quantum computers
+
+Quantum computers, once they are big enough, will break the kind of encryption that uses public keys (RSA and elliptic
+curves). That matters in two places, and zspan is covered in both:
+
+- **The connection between a reader and the site.** This is the host's job, not the site's code. Netlify's edge uses
+  hybrid post-quantum key exchange (ML-KEM, added to the usual X25519) for every site by default, in browsers that support
+  it (current Chrome, Edge, Firefox and Safari). So what readers and editors send today can't be recorded and read later.
+  The certificate that proves the site is really zspan is still the classic kind everywhere on the web; Netlify plans to
+  switch when post-quantum certificates come out, and nothing needs doing here. On Squarespace, check with Squarespace;
+  the kit doesn't change it.
+- **The vault.** It uses no public-key cryptography at all, only hashing and keyed signatures, which a quantum computer can
+  only weaken by half. Since December 2026 they are the strongest standard kind: the combination is stored as a
+  PBKDF2-SHA512 hash (300,000 rounds), and the "vault is open" cookie is signed with HMAC-SHA512 and a 512-bit key. That's
+  256-bit strength even against a quantum computer, the level of NIST's top post-quantum category. Codes made before
+  still open the vault; to move up, make new codes with `tools/vault-setup.html` and replace all three in Netlify (step 1
+  above). The upgrade signs everyone out of the editor once.
+
+The weakest link is the combination you pick. Two suggested six-word passwords plus the dials are about 130 bits, still out
+of reach of a quantum computer, and online every guesser gets only 5 tries per 15 minutes whatever computer they use.
+
+Every page also gets these headers from `netlify.toml`:
+- HTTPS only, remembered for two years.
+- No other site can show zspan inside a frame.
+- Browsers can't guess file types.
+- Links don't pass the full page address to other sites.
+- No access to the camera, microphone or location.
 
 ## zspañol: the Spanish edition
 

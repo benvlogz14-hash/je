@@ -213,7 +213,8 @@ function page(site, a, layout) {
   const topics = Array.isArray(a.topics) && url.topic
     ? a.topics.filter((t) => t && has(t.slug)).map((t) => ({ name: t.name || t.slug, href: url.topic(t) }))
     : tags.map((tg) => ({ name: tg, href: `${h.href('/search/')}?q=${q(tg)}` }));
-  const read = !(Number(a.readMins) > 0) ? '' : typeof h.readTime === 'function' ? h.readTime(a) : `<span class="read">${Math.round(a.readMins)} min read</span>`; // the same "3 min read" the cards show
+  const read = (!(Number(a.readMins) > 0) ? '' : typeof h.readTime === 'function' ? h.readTime(a) : `<span class="read">${Math.round(a.readMins)} min read</span>`) // the same "3 min read" the cards show
+    + (Number(a.words) > 0 ? `<span class="words">${esc(h.n(a.words, '1 word', '{n} words', { n: h.num ? h.num(a.words) : a.words }))}</span>` : ''); // and how long it is
   const fixed = after.fixes.length ? `<a class="st-fixed" href="#correction">${after.fixes[0].date ? esc(t('Corrected {date}', { date: fmtDate(after.fixes[0].date) })) : t('Corrected')}</a>` : '';
 
   // "More coverage": stories that share a topic, then the same section, then the top stories, so the row is always full.
@@ -283,6 +284,7 @@ function page(site, a, layout) {
   if (secName) ld.articleSection = secName;
   if (topics.length) ld.keywords = topics.map((t) => t.name).join(', ');
   if (Number(a.readMins) > 0) ld.timeRequired = `PT${Math.round(a.readMins)}M`;
+  if (Number(a.words) > 0) ld.wordCount = a.words;
   if (has(a.author)) ld.author = { '@type': /\b(staff|newsroom|team|desk|redacci\u00f3n|equipo)\b/i.test(a.author) || a.author === site.name ? 'Organization' : 'Person', name: a.author };
   if (after.fixes.length) ld.correction = after.fixes.map((c) => ({ '@type': 'CorrectionComment', text: c.text, ...(c.date ? { datePublished: c.date } : {}) }));
   const head = [

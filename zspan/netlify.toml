@@ -6,6 +6,20 @@
   command = "node build.js"
   publish = "dist"
 
+# Security on every page. The connection itself is Netlify's: its edge uses hybrid post-quantum key exchange
+# (ML-KEM with X25519) by default for browsers that support it, so traffic recorded today can't be read later by a
+# quantum computer. These headers add: HTTPS only for two years (HSTS), no guessing file types, no framing by other
+# sites, links that don't leak full addresses, and no camera, microphone or location access.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Strict-Transport-Security = "max-age=63072000"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+
 # Live data the open pages re-read: never kept.
 [[headers]]
   for = "/data/*"

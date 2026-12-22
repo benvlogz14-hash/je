@@ -161,8 +161,11 @@ function load(lang = 'en') {
   const names = Array.isArray(site.topicNames) ? Object.fromEntries(site.topicNames.map((t) => [slugify(t.slug || t.name), t.name])) : site.topicNames || {};
   site.topics = {};
   for (const a of site.articles) {
-    const words = (a.body || []).map((b) => (typeof b === 'string' ? b : [b.h, b.quote, ...(b.list || [])].filter(Boolean).join(' '))).join(' ').split(/\s+/).filter(Boolean).length;
-    a.readMins = Math.max(1, Math.round(words / 220));
+    // Word count and reading time from the story's own text (lib/reading.js); a story shown in English in zspañol reads at English speed.
+    const reading = require('./lib/reading').readingTime(a, site.lang === 'es' && !a.inEnglish ? 'es' : 'en');
+    a.words = reading.words;
+    a.readSecs = reading.seconds;
+    a.readMins = reading.minutes;
     a.topics = [];
     for (const tag of a.tags || []) {
       const slug = slugify(tag);

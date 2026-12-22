@@ -5,19 +5,33 @@
 // It runs on Node 18+ and on Deno (Netlify's edge) with Web Crypto only: no packages.
 //
 // Nothing secret lives in this file or anywhere in the site. The combination is stored only as a slow,
-// salted hash (PBKDF2-SHA256, 600,000 rounds) in three Netlify environment variables, made on the
+// salted hash (PBKDF2-SHA512, 300,000 rounds) in three Netlify environment variables, made on the
 // founders' own computer with tools/vault-setup.html:
-//   VAULT_SALT  random bytes mixed into the hash
-//   VAULT_HASH  "pbkdf2-sha256.<rounds>.<hash>" of the whole combination
-//   VAULT_KEY   random key that signs the "vault is open" cookie
+//   VAULT_SALT  random bytes mixed into the hash (32)
+//   VAULT_HASH  "pbkdf2-sha512.<rounds>.<hash>" of the whole combination (codes made before Dec 2026 say
+//               "pbkdf2-sha256..." and still work; making new codes moves them to SHA-512)
+//   VAULT_KEY   random key that signs the "vault is open" cookie (64 bytes)
+//
+// Post-quantum: nothing here uses public-key cryptography (RSA, elliptic curves), the part a quantum computer
+// would break. Everything is hashing and HMAC with secret keys, which a quantum computer only weakens by half
+// at best (Grover's search): HMAC-SHA512 with a 512-bit key and a 512-bit SHA-512 hash keep 256-bit strength
+// against one, the level NIST asks of its strongest post-quantum category (5). The weakest part is the
+// combination itself: with two of the setup page's suggested passwords (six words each) it is about 130 bits,
+// about 65 against a quantum search, with every single guess costing 300,000 rounds of SHA-512. Online, only
+// 5 tries are allowed every 15 minutes, which no computer, quantum or not, can speed up.
 // The browser never decides whether an answer is right; only the server does, and it never says which
 // part was wrong. tools/vault-setup.html has its own copy of normalizePassword/encodeCombination/the hash:
 // keep the two in step (the tests check that the setup page makes codes this file accepts).
 
 export const COOKIE = '__Host-zspan-vault';   // __Host-: only this exact site can set it, over HTTPS, for the whole site
 export const OPEN_SECONDS = 8 * 60 * 60;      // how long the vault stays open on a computer
-export const ITERATIONS = 600000;             // PBKDF2 rounds for new codes (OWASP's figure for PBKDF2-SHA256)
-export const MIN_ITERATIONS = 310000;         // codes with fewer rounds are refused as "not set up"
+export const ITERATIONS = 300000;             // PBKDF2-SHA512 rounds for new codes (OWASP asks 210,000 or more)
+// The two kinds of code: SHA-512 (made now) and SHA-256 (codes made before; still accepted). Fewer rounds than `min`: refused as "not set up".
+export const HASHES = {
+  sha512: { name: 'SHA-512', bytes: 64, min: 210000 },
+  sha256: { name: 'SHA-256', bytes: 32, min: 310000 },
+};
+export const MIN_ITERATIONS = HASHES.sha512.min;
 export const MAX_ITERATIONS = 5000000;
 export const MAX_TRIES = 5;                   // wrong tries in a row from one connection...
 export const LOCK_MS = 15 * 60 * 1000;        // ...then that connection is refused for 15 minutes
@@ -25,7 +39,8 @@ export const FLOOR_MS = 1500;                 // every try takes at least this l
 export const DIAL_MIN = 1;
 export const DIAL_MAX = 100;
 export const MAX_PASSWORD = 512;              // characters, after tidying
-const VERSION = 'zspan-vault-1';
+const VERSION = 'zspan-vault-1';              // part of the combination's encoding: never changes (or every code stops working)
+const SIGN = 'zspan-vault-2';                 // part of every signature: version 2 = HMAC-SHA512 (changing it signs everyone out once)
 const enc = new TextEncoder();
 
 const subtle = () => {
@@ -93,13 +108,14 @@ export function readAnswer(data) {
   return { dials: dials.slice(), passwords: tidy };
 }
 
-export async function hashCombination(dials, passwords, salt, iterations = ITERATIONS) {
+export async function hashCombination(dials, passwords, salt, iterations = ITERATIONS, algo = 'sha512') {
+  const kind = HASHES[algo] || HASHES.sha512;
   const key = await subtle().importKey('raw', enc.encode(encodeCombination(dials, passwords)), 'PBKDF2', false, ['deriveBits']);
-  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  const bits = await subtle().deriveBits({ name: 'PBKDF2', hash: kind.name, salt, iterations }, key, kind.bytes * 8);
   return new Uint8Array(bits);
 }
 
-export const hashText = (hash, iterations = ITERATIONS) => `pbkdf2-sha256.${iterations}.${toB64url(hash)}`;
+export const hashText = (hash, iterations = ITERATIONS, algo = 'sha512') => `pbkdf2-${algo}.${iterations}.${toB64url(hash)}`;
 
 // ---------------------------------------------------------------- settings (Netlify environment variables)
 
@@ -118,24 +134,25 @@ export function readConfig(env) {
   if (!salt || salt.length < 16 || salt.length > 64) return { ready: false, problem: 'VAULT_SALT' };
   const key = fromB64url(keyText);
   if (!key || key.length < 32 || key.length > 128) return { ready: false, problem: 'VAULT_KEY' };
-  const m = /^pbkdf2-sha256\.(\d{6,7})\.([A-Za-z0-9_-]{43})$/.exec(hashTextValue);
-  const iterations = m ? Number(m[1]) : 0;
-  const hash = m ? fromB64url(m[2]) : null;
-  if (!hash || hash.length !== 32 || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) return { ready: false, problem: 'VAULT_HASH' };
-  return { ready: true, salt, saltText, hash, hashText: hashTextValue, iterations, key, keyText };
+  const m = /^pbkdf2-(sha512|sha256)\.(\d{6,7})\.([A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{86})$/.exec(hashTextValue);
+  const algo = m ? m[1] : '';
+  const iterations = m ? Number(m[2]) : 0;
+  const hash = m ? fromB64url(m[3]) : null;
+  if (!hash || hash.length !== HASHES[algo].bytes || iterations < HASHES[algo].min || iterations > MAX_ITERATIONS) return { ready: false, problem: 'VAULT_HASH' };
+  return { ready: true, salt, saltText, hash, hashText: hashTextValue, algo, iterations, key, keyText };
 }
 
 // ---------------------------------------------------------------- the "vault is open" cookie
 
 async function hmac(keyBytes, text) {
-  const key = await subtle().importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await subtle().importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-512' }, false, ['sign']);
   return new Uint8Array(await subtle().sign('HMAC', key, enc.encode(text)));
 }
 
 // The signing key is made from VAULT_KEY and the combination's codes, so changing any of the three
 // values (a new combination) closes the vault on every computer at once.
-const sessionKey = (cfg) => hmac(cfg.key, `${VERSION}|session|${cfg.saltText}|${cfg.hashText}`);
-const sessionMac = async (cfg, exp) => hmac(await sessionKey(cfg), `${VERSION}|open-until|${exp}`);
+const sessionKey = (cfg) => hmac(cfg.key, `${SIGN}|session|${cfg.saltText}|${cfg.hashText}`);
+const sessionMac = async (cfg, exp) => hmac(await sessionKey(cfg), `${SIGN}|open-until|${exp}`);
 
 // The cookie holds only when it stops working, signed: "<expiry in ms>.<signature>".
 export async function signSession(cfg, now = Date.now()) {
@@ -146,7 +163,7 @@ export async function signSession(cfg, now = Date.now()) {
 // The expiry time when the value is genuine and still valid, otherwise null.
 export async function verifySession(cfg, value, now = Date.now()) {
   if (!cfg || !cfg.ready) return null;
-  const m = /^(\d{13,15})\.([A-Za-z0-9_-]{43})$/.exec(String(value || ''));
+  const m = /^(\d{13,15})\.([A-Za-z0-9_-]{86})$/.exec(String(value || '')); // an HMAC-SHA512 signature
   if (!m) return null;
   const exp = Number(m[1]);
   const genuine = equalBytes(await sessionMac(cfg, exp), fromB64url(m[2]));
@@ -212,7 +229,7 @@ function expandIPv6(s) {
 }
 
 // The connection's name in the store: a keyed hash, so no IP address is ever stored.
-export const tryKey = async (cfg, ip) => toB64url((await hmac(cfg.key, `${VERSION}|ip|${ipBucket(ip)}`)).slice(0, 16));
+export const tryKey = async (cfg, ip) => toB64url((await hmac(cfg.key, `${SIGN}|ip|${ipBucket(ip)}`)).slice(0, 16));
 
 // Each try is written as its own new entry ("tries/<connection>/<time>-<random>") BEFORE the answer is
 // checked, then the connection's entries are listed. Nothing is ever read, changed and written back, so
@@ -340,7 +357,7 @@ export async function handleOpen(request, deps = {}) {
     return reply(200, { status: 'locked', retryAfter }, { 'retry-after': String(retryAfter) });
   }
   // A malformed answer counts as a wrong try and gets the same reply.
-  const right = answer ? equalBytes(await hashCombination(answer.dials, answer.passwords, cfg.salt, cfg.iterations), cfg.hash) : false;
+  const right = answer ? equalBytes(await hashCombination(answer.dials, answer.passwords, cfg.salt, cfg.iterations, cfg.algo), cfg.hash) : false;
   const result = await endTry(store, attempt, right);
   await floor();
   if (right) {

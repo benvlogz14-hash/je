@@ -27,7 +27,9 @@ const fmtTime = (iso) => d(iso).toLocaleTimeString(i18n.locale(), { hour: 'numer
 // <time> that js/time.js turns into "12 min ago" in the browser.
 const time = (iso, cls = '') => (iso && !isNaN(d(iso)) ? `<time class="${cls}" datetime="${esc(iso)}" data-ago>${esc(fmtTime(iso))} ET · ${esc(fmtDate(iso))}</time>` : '');
 // "3 min read", AP style.
-const readTime = (a) => (a.readMins ? `<span class="read">${esc(t('{n} min read', { n: a.readMins }))}</span>` : '');
+const readTime = (a) => (a.readMins ? `<span class="read"${a.readSecs ? ` title="${esc(t('About {n} words', { n: num(a.words || 0) }))}"` : ''}>${esc(t('{n} min read', { n: a.readMins }))}</span>` : '');
+// 1,240 in English, 1240 / 12.400 in Spanish: numbers written the way the edition's readers write them.
+const num = (x) => new Intl.NumberFormat(i18n.locale ? i18n.locale() : 'en-US').format(x);
 const dur = (sec) => { sec = Math.round(sec || 0); const m = Math.floor(sec / 60); return `${m}:${String(sec % 60).padStart(2, '0')}`; };
 
 const sectionName = (site, id) => (site.sections.find((s) => s.id === id) || { name: id }).name;
@@ -76,4 +78,4 @@ function briefItem(site, b) {
 
 const sectionHead = (title, href, more = t('See all')) => `<header class="sec-head"><h2>${esc(title)}</h2>${href ? `<a class="more" href="${esc(href)}">${esc(more)} <span aria-hidden="true">→</span></a>` : ''}</header>`;
 
-module.exports = { esc, url, href, fmtDate, fmtTime, time, dur, readTime, art, sectionName, kicker, storyCard, videoCard, briefItem, sectionHead, t, n: i18n.n, inEnglish, lang, enTag, brand: i18n.brand };
+module.exports = { esc, url, href, fmtDate, fmtTime, time, dur, readTime, num, art, sectionName, kicker, storyCard, videoCard, briefItem, sectionHead, t, n: i18n.n, inEnglish, lang, enTag, brand: i18n.brand };

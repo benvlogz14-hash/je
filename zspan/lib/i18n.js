@@ -54,6 +54,9 @@ const PAGES = {
 
   // Cards, section heads, side columns (lib/h.js and the page templates)
   '{n} min read': '{n} min de lectura',
+  '1 word': '1 palabra', // story pages: how long the story is, beside the reading time (lib/reading.js)
+  '{n} words': '{n} palabras',
+  'About {n} words': 'Unas {n} palabras',
   'See all': 'Ver todo',
   'All': 'Todo',
   'Photo here': 'Foto aquí', // the block shown where a picture will go (lib/h.js art())
