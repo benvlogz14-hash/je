@@ -92,6 +92,7 @@ function cleanNote(b) {
   if (b.sticky !== undefined) p.sticky = !!b.sticky;
   if (b.paperColor !== undefined) p.paperColor = /^#[0-9a-f]{6}$/i.test(String(b.paperColor || '')) ? String(b.paperColor).toLowerCase() : null;
   if (b.texture !== undefined) p.texture = ['lined', 'wool', 'photo', 'plain'].includes(b.texture) ? b.texture : null;
+  if (b.textSize !== undefined) p.textSize = ['s', 'm', 'l', 'xl'].includes(b.textSize) ? b.textSize : null;
   if (b.folderId !== undefined) { const f = b.folderId ? ctx.store.get('noteFolders', b.folderId) : null; if (b.folderId && !f) throw new HttpError(400, 'That notebook is gone.'); p.folderId = f ? f.id : inbox().id; }
   if (b.clientId !== undefined) { if (b.clientId && !ctx.store.get('clients', b.clientId)) throw new HttpError(400, 'That client is gone.'); p.clientId = b.clientId || null; }
   if (b.prospectId !== undefined) { if (b.prospectId && !ctx.store.get('prospects', b.prospectId)) throw new HttpError(400, 'That lead is gone.'); p.prospectId = b.prospectId || null; }

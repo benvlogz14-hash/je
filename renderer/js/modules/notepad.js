@@ -12,28 +12,94 @@ export const TEXTURES = [['lined', 'Lined paper'], ['wool', 'Wool'], ['photo', '
 const HEX = { yellow: '#fff59a', pink: '#ffd3e2', blue: '#cfe8ff', green: '#d4f5c9', purple: '#e6dcff', orange: '#ffe0c2', white: '#fffdf7' };
 const lum = (hex) => { const v = parseInt(hex.slice(1), 16); const c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 /** The look of a sticky note: its paper class, texture and (for a custom colour) the colours worked out from it. */
-// Lists on a sticky note (Dec 22, Ryan: "ability to add bullet points and stuff"): the buttons under the title start or
-// stop a list on the lines picked, Enter carries the list on (Enter on an empty item ends it), and double-clicking a
-// ☐ / ☑ line ticks it.
+// Writing on a sticky note (Dec 22, Ryan: "bullet points and stuff", "change text size and add bold and everything"):
+// the note's words are kept as plain Markdown (the same as Notes: **bold**, *italic*, "## " for a big line, •/1./☐ lists),
+// shown in an editable box with real bold and big lines. The formatting button in the top bar opens a row of
+// B / I / big line / • / 1. / ☐ / A− A+. Enter carries a list on (Enter on an empty item ends it); double-clicking a
+// ☐ / ☑ line ticks it; Ctrl+B / Ctrl+I work as everywhere.
 const LIST = /^(\s*)(•\s+|☐\s+|☑\s+|[-*]\s+\[[ x]\]\s|[-*]\s+|(\d+)[.)]\s+)(.*)$/i;
-function listLines(t, kind, set) {
-  const body = t.value; const a = body.lastIndexOf('\n', t.selectionStart - 1) + 1; let b = body.indexOf('\n', t.selectionEnd); if (b < 0) b = body.length;
-  const rows = body.slice(a, b).split('\n'); const has = rows.every((r) => { const m = LIST.exec(r); return m && (kind === 'num' ? m[3] : kind === 'check' ? /[☐☑\[]/.test(m[2]) : /^[•*-]\s+$/.test(m[2])); });
-  const out = rows.map((r, i) => { const plain = r.replace(LIST, '$1$4'); return has ? plain : (kind === 'num' ? `${i + 1}. ` : kind === 'check' ? '☐ ' : '• ') + plain.trimStart(); }).join('\n');
-  t.value = body.slice(0, a) + out + body.slice(b); t.focus(); t.selectionStart = t.selectionEnd = a + out.length; set(t.value);
+const SIZES = { s: [13, 22], m: [14.5, 26], l: [18, 30], xl: [22, 36] };
+const SIZE_ORDER = ['s', 'm', 'l', 'xl'];
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const inlineHtml = (t) => esc(t).replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<i>$2</i>');
+const lineHtml = (md) => (/^##?#?\s/.test(md) ? `<div class="sh">${inlineHtml(md.replace(/^#+\s/, '')) || '<br>'}</div>` : `<div>${inlineHtml(md) || '<br>'}</div>`);
+const toHtml = (body) => String(body || '').split('\n').map(lineHtml).join('');
+/** One element's words back to Markdown (bold / italic kept). */
+function inlineMd(node) {
+  let out = '';
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) { out += c.nodeValue.replace(/\u00a0/g, ' '); continue; }
+    if (c.nodeType !== 1 || c.tagName === 'BR') continue;
+    const inner = inlineMd(c); if (!inner) continue;
+    const st = c.style || {}; const bold = /^(B|STRONG)$/.test(c.tagName) || /bold|[6-9]00/.test(st.fontWeight || ''); const ital = /^(I|EM)$/.test(c.tagName) || st.fontStyle === 'italic';
+    const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0], core = inner.trim();
+    out += !core ? inner : lead + (bold ? '**' : '') + (ital ? '*' : '') + core + (ital ? '*' : '') + (bold ? '**' : '') + trail;
+  }
+  return out;
 }
-function listKey(e, set) {
-  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey) return;
-  const t = e.currentTarget; const body = t.value; const at = t.selectionStart; const ls = body.lastIndexOf('\n', at - 1) + 1;
-  const m = LIST.exec(body.slice(ls, at)); if (!m) return; e.preventDefault();
-  if (!m[4].trim()) { t.value = body.slice(0, ls) + body.slice(at); t.selectionStart = t.selectionEnd = ls; return set(t.value); }
+const lineMd = (div) => (div.classList?.contains('sh') ? '## ' : '') + inlineMd(div);
+/** The whole box back to Markdown: one line per block, stray text and <br> at the top level make lines too. */
+function toMd(root) {
+  const lines = []; let cur = null;
+  const flush = () => { if (cur) { lines.push(lineMd(cur)); cur = null; } };
+  for (const c of root.childNodes) {
+    if (c.nodeType === 1 && /^(DIV|P|H\d|LI)$/.test(c.tagName)) {
+      flush();
+      if ([...c.children].some((k) => /^(DIV|P)$/.test(k.tagName))) lines.push(...toMd(c).split('\n')); else lines.push(lineMd(c));
+    } else if (c.nodeType === 1 && c.tagName === 'BR') { if (cur) flush(); else lines.push(''); }
+    else { if (!cur) cur = document.createElement('div'); cur.appendChild(c.cloneNode(true)); }
+  }
+  flush();
+  return lines.join('\n').replace(/\n+$/, '');
+}
+/** The line (a block right under the box) that holds a node. */
+function lineOf(root, node) { while (node && node.parentNode !== root) node = node.parentNode; return node && node.nodeType === 1 ? node : null; }
+function ensureLines(root) { if ([...root.childNodes].some((c) => c.nodeType !== 1 || !/^(DIV|P)$/.test(c.tagName))) root.innerHTML = toHtml(toMd(root)); }
+function caretEnd(el) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+/** The lines the selection covers. */
+function pickedLines(root) {
+  ensureLines(root); const s = getSelection(); if (!s.rangeCount || !root.contains(s.anchorNode)) return [root.lastElementChild].filter(Boolean);
+  const a = lineOf(root, s.anchorNode) || root.firstElementChild, b = lineOf(root, s.focusNode) || a; const all = [...root.children];
+  const i = all.indexOf(a), j = all.indexOf(b); return all.slice(Math.min(i, j), Math.max(i, j) + 1);
+}
+function listLines(root, kind) {
+  const rows = pickedLines(root); if (!rows.length) { root.innerHTML = '<div><br></div>'; return listLines(root, kind); }
+  const md = rows.map((d) => inlineMd(d)); // a list item is never a big line
+  const has = md.every((r) => { const m = LIST.exec(r); return m && (kind === 'num' ? m[3] : kind === 'check' ? /[☐☑[]/.test(m[2]) : /^[•*-]\s+$/.test(m[2])); });
+  rows.forEach((div, i) => { const plain = md[i].replace(LIST, '$1$4'); const next = has ? plain : (kind === 'num' ? `${i + 1}. ` : kind === 'check' ? '☐ ' : '• ') + plain.trimStart(); const n = document.createElement('div'); n.innerHTML = lineHtml(next); div.replaceWith(n.firstChild); });
+  root.focus(); const last = [...root.children][[...root.children].length - 1]; const s = getSelection(); const end = s.rangeCount ? lineOf(root, s.anchorNode) : null; caretEnd(end || last);
+}
+function bigLine(root) {
+  const rows = pickedLines(root); const on = !rows.every((d) => d.classList.contains('sh'));
+  rows.forEach((d) => d.classList.toggle('sh', on)); root.focus(); caretEnd(rows[rows.length - 1]);
+}
+function listKey(e, root) {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey) return false;
+  ensureLines(root); const s = getSelection(); if (!s.rangeCount) return false; const div = lineOf(root, s.anchorNode); if (!div) return false;
+  const r = document.createRange(); r.selectNodeContents(div); r.setStart(s.anchorNode, s.anchorOffset); if (r.toString().length) return false; // only at the end of a line
+  if (div.classList.contains('sh')) { e.preventDefault(); const n = document.createElement('div'); n.innerHTML = '<br>'; div.after(n); caretEnd(n); return true; } // a big line is followed by normal text
+  const m = LIST.exec(lineMd(div)); if (!m) return false; e.preventDefault();
+  if (!m[4].trim()) { div.innerHTML = '<br>'; caretEnd(div); return true; }
   const next = m[1] + (m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace('☑', '☐').replace(/\[x\]/i, '[ ]'));
-  t.value = body.slice(0, at) + '\n' + next + body.slice(at); t.selectionStart = t.selectionEnd = at + 1 + next.length; set(t.value);
+  const n = document.createElement('div'); n.textContent = next; div.after(n); caretEnd(n); return true;
 }
-function tickLine(e, set) {
-  const t = e.currentTarget; const body = t.value; const ls = body.lastIndexOf('\n', t.selectionStart - 1) + 1; const c = body.slice(ls).match(/^\s*/)[0].length + ls;
-  const ch = body[c]; if (ch !== '☐' && ch !== '☑') return; e.preventDefault();
-  t.value = body.slice(0, c) + (ch === '☐' ? '☑' : '☐') + body.slice(c + 1); set(t.value);
+function tickLine(e, root) {
+  const div = lineOf(root, e.target); if (!div) return false;
+  const w = document.createTreeWalker(div, NodeFilter.SHOW_TEXT); let t;
+  while ((t = w.nextNode())) { const i = t.nodeValue.search(/\S/); if (i < 0) continue; const ch = t.nodeValue[i]; if (ch !== '☐' && ch !== '☑') return false; e.preventDefault(); getSelection().removeAllRanges(); t.nodeValue = t.nodeValue.slice(0, i) + (ch === '☐' ? '☑' : '☐') + t.nodeValue.slice(i + 1); return true; }
+  return false;
+}
+/** The writing area of a sticky note. Its words are set once when it opens, so typing never jumps. */
+function StickyText({ note, size, onChange, onReady }) {
+  const ref = useRef(null);
+  const sync = () => { const r = ref.current; const md = toMd(r); r.classList.toggle('empty', !md.trim()); onChange(md); };
+  useEffect(() => { const r = ref.current; r.innerHTML = toHtml(note.body || ''); r.classList.toggle('empty', !(note.body || '').trim()); onReady?.(r); }, [note.id]);
+  const [fs, lh] = SIZES[size] || SIZES.m;
+  return html`<div ref=${ref} class="sticky-body" contenteditable="true" spellcheck="true" data-ph="Take a note…" style=${{ '--fs': fs + 'px', '--lh': lh + 'px' }}
+    onInput=${sync}
+    onKeyDown=${(e) => { const mod = e.ctrlKey || e.metaKey; if (mod && e.key.toLowerCase() === 'u') e.preventDefault(); else if (listKey(e, ref.current)) sync(); }}
+    onDblClick=${(e) => { if (tickLine(e, ref.current)) sync(); }}
+    onPaste=${(e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); }} />`;
 }
 
 export function paperLook(n) {
@@ -107,7 +173,7 @@ export function NotepadDock() {
 }
 
 function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
-  const [n, setN] = useState(note); const [colors, setColors] = useState(false); const [fmt, setFmt] = useState(() => { try { return localStorage.getItem('eu.stickyFmt') === '1'; } catch { return false; } }); const [saved, setSaved] = useState('');
+  const [n, setN] = useState(note); const bodyEl = useRef(null); const [colors, setColors] = useState(false); const [fmt, setFmt] = useState(() => { try { return localStorage.getItem('eu.stickyFmt') === '1'; } catch { return false; } }); const [saved, setSaved] = useState('');
   const timer = useRef(null); const box = useRef(null); const pending = useRef({});
   useEffect(() => { if (!Object.keys(pending.current).length) setN(note); }, [note.updatedAt]);
   useEffect(() => { if (focus) box.current?.querySelector('.sticky-body')?.focus(); }, []);
@@ -128,7 +194,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
     const cur = { ...n, ...p };
     if (!(cur.title || '').trim() && !(cur.body || '').trim()) return api.del(`/api/notes/${note.id}?forever=1`).then(reload);
     api.patch(`/api/notes/${note.id}`, p).then(() => { reload(); toast('Sent to Notes. Click to open it.', { route: `/notes?note=${note.id}` }); }); };
-  const look = paperLook(n);
+  const look = paperLook(n); const size = SIZES[n.textSize] ? n.textSize : 'm';
   return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
     <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
       <button title="New sticky note" onClick=${onNew}>+</button>
@@ -143,7 +209,16 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
     </div>
     ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
     ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title (optional)" onInput=${(e) => save({ title: e.target.value })} />
-      ${fmt ? html`<div class="sticky-fmt">${[['bullet', '•', 'Bullet points'], ['num', '1.', 'Numbered list'], ['check', '☐', 'Checklist (double-click a line to tick it)']].map(([k, label, tip]) => html`<button title=${tip} onPointerDown=${(e) => e.preventDefault()} onClick=${(e) => { const t = e.currentTarget.parentNode.nextElementSibling; listLines(t, k, (v) => save({ body: v })); }}>${label}</button>`)}</div>` : null}
-      <textarea class="sticky-body" value=${n.body || ''} placeholder="Take a note…" onInput=${(e) => save({ body: e.target.value })} onKeyDown=${(e) => listKey(e, (v) => save({ body: v }))} onDblClick=${(e) => tickLine(e, (v) => save({ body: v }))} />`}
+      ${fmt ? html`<div class="sticky-fmt" onPointerDown=${(e) => e.preventDefault()}>
+        <button title="Bold (Ctrl+B)" onClick=${() => { document.execCommand('bold'); bodyEl.current && save({ body: toMd(bodyEl.current) }); }}><b>B</b></button>
+        <button title="Italic (Ctrl+I)" onClick=${() => { document.execCommand('italic'); bodyEl.current && save({ body: toMd(bodyEl.current) }); }}><i>I</i></button>
+        <button title="Big line (a heading)" onClick=${() => { bigLine(bodyEl.current); save({ body: toMd(bodyEl.current) }); }}>H</button>
+        <span class="sticky-fmt-sep"></span>
+        ${[['bullet', '•', 'Bullet points'], ['num', '1.', 'Numbered list'], ['check', '☐', 'Checklist (double-click a line to tick it)']].map(([k, label, tip]) => html`<button title=${tip} onClick=${() => { listLines(bodyEl.current, k); save({ body: toMd(bodyEl.current) }); }}>${label}</button>`)}
+        <span class="sticky-fmt-sep"></span>
+        <button title="Smaller text" disabled=${size === 's'} onClick=${() => save({ textSize: SIZE_ORDER[Math.max(0, SIZE_ORDER.indexOf(size) - 1)] }, true)}><span style="font-size:11px">A</span>−</button>
+        <button title="Bigger text" disabled=${size === 'xl'} onClick=${() => save({ textSize: SIZE_ORDER[Math.min(3, SIZE_ORDER.indexOf(size) + 1)] }, true)}><span style="font-size:15px">A</span>+</button>
+      </div>` : null}
+      <${StickyText} note=${note} size=${size} onChange=${(v) => save({ body: v })} onReady=${(el) => { bodyEl.current = el; }} />`}
   </div>`;
 }

@@ -357,8 +357,13 @@ td.num .editv { justify-content: flex-end; }
 .sticky-colors .p-yellow { --paper: #fff59a; } .sticky-colors .p-pink { --paper: #ffd3e2; } .sticky-colors .p-blue { --paper: #cfe8ff; } .sticky-colors .p-green { --paper: #d4f5c9; } .sticky-colors .p-purple { --paper: #e6dcff; } .sticky-colors .p-orange { --paper: #ffe0c2; } .sticky-colors .p-white { --paper: #fffdf7; }
 .sticky-title { border: 0; background: transparent; outline: none; color: inherit; font: 700 19px/1.2 "Kalam", cursive; padding: 10px 16px 0; }
 .sticky-title::placeholder, .sticky-body::placeholder { color: var(--ink-p); opacity: .38; }
-.sticky-body { flex: 1; border: 0; outline: none; resize: none; color: inherit; font: inherit; font-size: 14.5px; line-height: 26px; padding: 2px 16px 16px; background: transparent;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 25px, var(--rule) 25px 26px); background-attachment: local; background-position: 0 2px; }
+.sticky-body { --fs: 14.5px; --lh: 26px; flex: 1; border: 0; outline: none; resize: none; color: inherit; font: inherit; font-size: var(--fs); line-height: var(--lh); padding: 2px 16px 16px; background: transparent; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--lh) - 1px), var(--rule) calc(var(--lh) - 1px) var(--lh)); background-attachment: local; background-position: 0 2px; }
+.sticky-body > div { min-height: var(--lh); }
+.sticky-body > .sh { font-family: 'Kalam', var(--font, inherit); font-weight: 700; font-size: calc(var(--fs) * 1.45); line-height: calc(var(--lh) * 1.5); }
+.sticky-body.empty::before { content: attr(data-ph); position: absolute; color: var(--ink-p); opacity: .38; pointer-events: none; }
+.sticky-fmt-sep { width: 1px; height: 16px; background: color-mix(in srgb, var(--ink-p, #3a3320) 25%, transparent); margin: 4px 4px 0; }
+.sticky-fmt button:disabled { opacity: .3; cursor: default; }
 html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; --rule: rgba(255, 60, 80, .18); border: 1px solid #7a1622; }
 
 /* Notes: Evernote-style additions (toolbar groups, to-dos, links between notes, pictures, sticky-note colours in the list). */
