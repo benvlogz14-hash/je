@@ -12,6 +12,30 @@ export const TEXTURES = [['lined', 'Lined paper'], ['wool', 'Wool'], ['photo', '
 const HEX = { yellow: '#fff59a', pink: '#ffd3e2', blue: '#cfe8ff', green: '#d4f5c9', purple: '#e6dcff', orange: '#ffe0c2', white: '#fffdf7' };
 const lum = (hex) => { const v = parseInt(hex.slice(1), 16); const c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 /** The look of a sticky note: its paper class, texture and (for a custom colour) the colours worked out from it. */
+// Lists on a sticky note (Dec 22, Ryan: "ability to add bullet points and stuff"): the buttons under the title start or
+// stop a list on the lines picked, Enter carries the list on (Enter on an empty item ends it), and double-clicking a
+// ☐ / ☑ line ticks it.
+const LIST = /^(\s*)(•\s+|☐\s+|☑\s+|[-*]\s+\[[ x]\]\s|[-*]\s+|(\d+)[.)]\s+)(.*)$/i;
+function listLines(t, kind, set) {
+  const body = t.value; const a = body.lastIndexOf('\n', t.selectionStart - 1) + 1; let b = body.indexOf('\n', t.selectionEnd); if (b < 0) b = body.length;
+  const rows = body.slice(a, b).split('\n'); const has = rows.every((r) => { const m = LIST.exec(r); return m && (kind === 'num' ? m[3] : kind === 'check' ? /[☐☑\[]/.test(m[2]) : /^[•*-]\s+$/.test(m[2])); });
+  const out = rows.map((r, i) => { const plain = r.replace(LIST, '$1$4'); return has ? plain : (kind === 'num' ? `${i + 1}. ` : kind === 'check' ? '☐ ' : '• ') + plain.trimStart(); }).join('\n');
+  t.value = body.slice(0, a) + out + body.slice(b); t.focus(); t.selectionStart = t.selectionEnd = a + out.length; set(t.value);
+}
+function listKey(e, set) {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey) return;
+  const t = e.currentTarget; const body = t.value; const at = t.selectionStart; const ls = body.lastIndexOf('\n', at - 1) + 1;
+  const m = LIST.exec(body.slice(ls, at)); if (!m) return; e.preventDefault();
+  if (!m[4].trim()) { t.value = body.slice(0, ls) + body.slice(at); t.selectionStart = t.selectionEnd = ls; return set(t.value); }
+  const next = m[1] + (m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace('☑', '☐').replace(/\[x\]/i, '[ ]'));
+  t.value = body.slice(0, at) + '\n' + next + body.slice(at); t.selectionStart = t.selectionEnd = at + 1 + next.length; set(t.value);
+}
+function tickLine(e, set) {
+  const t = e.currentTarget; const body = t.value; const ls = body.lastIndexOf('\n', t.selectionStart - 1) + 1; const c = body.slice(ls).match(/^\s*/)[0].length + ls;
+  const ch = body[c]; if (ch !== '☐' && ch !== '☑') return; e.preventDefault();
+  t.value = body.slice(0, c) + (ch === '☐' ? '☑' : '☐') + body.slice(c + 1); set(t.value);
+}
+
 export function paperLook(n) {
   const tex = n.texture || 'lined';
   if (!n.paperColor) return { cls: `p-${n.paper || 'yellow'} tex-${tex}`, style: {} };
@@ -118,6 +142,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
     </div>
     ${colors ? html`<${PaperPicker} n=${n} onPick=${(p, now = true) => save(p, now)} />` : null}
     ${at.fold ? null : html`<input class="sticky-title" value=${n.title || ''} placeholder="Title (optional)" onInput=${(e) => save({ title: e.target.value })} />
-      <textarea class="sticky-body" value=${n.body || ''} placeholder="Take a note…" onInput=${(e) => save({ body: e.target.value })} />`}
+      <div class="sticky-fmt">${[['bullet', '• List', 'Bullet points'], ['num', '1. List', 'Numbered list'], ['check', '☐ To-do', 'Checklist (double-click a line to tick it)']].map(([k, label, tip]) => html`<button title=${tip} onPointerDown=${(e) => e.preventDefault()} onClick=${(e) => { const t = e.currentTarget.parentNode.nextElementSibling; listLines(t, k, (v) => save({ body: v })); }}>${label}</button>`)}</div>
+      <textarea class="sticky-body" value=${n.body || ''} placeholder="Take a note…" onInput=${(e) => save({ body: e.target.value })} onKeyDown=${(e) => listKey(e, (v) => save({ body: v }))} onDblClick=${(e) => tickLine(e, (v) => save({ body: v }))} />`}
   </div>`;
 }

@@ -445,3 +445,9 @@ html[data-night] .sticky { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; 
 .nt-row[class*="paper-"]:hover, .nt-row[class*="paper-"].on { background: color-mix(in srgb, var(--rowp, #fff59a) 80%, transparent); }
 html[data-night] .nt-paper { --paper: #120406; --edge: #3a0910; --ink-p: #ffd6da; --rule: rgba(255, 60, 80, .18); }
 .sticky-bar button.sticky-send { width: auto; padding: 0 8px; font: 700 12px var(--font-ui); border-radius: 999px; background: rgba(255,255,255,.4); opacity: .85; }
+
+/* Sticky note list buttons (bullets, numbers, to-dos) */
+.sticky-fmt { display: flex; gap: 4px; padding: 2px 10px 4px; position: relative; z-index: 1; }
+.sticky-fmt button { border: 0; background: color-mix(in srgb, var(--ink-p, #3a3320) 8%, transparent); color: var(--ink-p, #3a3320); font: 600 11px/1 inherit; padding: 4px 8px; border-radius: 999px; cursor: pointer; opacity: .75; }
+.sticky-fmt button:hover { opacity: 1; background: color-mix(in srgb, var(--ink-p, #3a3320) 16%, transparent); }
+.sticky.fold .sticky-fmt { display: none; }
