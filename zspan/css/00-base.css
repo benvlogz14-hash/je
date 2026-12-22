@@ -61,20 +61,20 @@
   /* screens only: paper is white, so print always uses the light colours */
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0f0e13;
-    --surface: #18161e;
-    --surface-2: #211e29;
+    --bg: #17151c;
+    --surface: #201d27;
+    --surface-2: #2a2633;
     --ink: #f2f0f7;
     --ink-2: #c9c4d4;
-    --ink-3: #9c96aa;
-    --line: #2c2935;
-    --grey: #1d1b23;
-    --on-ink: #0f0e13;
+    --ink-3: #a59fb3;
+    --line: #393543;
+    --grey: #26232d;
+    --on-ink: #17151c;
     --red: #dc2e3d;
     --red-text: #ff5a67;
     --on-lav-label: #14121a;
     --stage: var(--t-stage, #2f2856);
-    --stage-card: #18161e;
+    --stage-card: #201d27;
     --frame: var(--t-frame, #24212d);
     --frame-edge: var(--lav);
     --rule-on-lav: rgba(255, 255, 255, .28);
@@ -86,20 +86,20 @@
   /* Only on the site's own pages (the ones with the zspan header): the vault and the editor's preview stay light. */
   :root:not([data-theme="light"]):has(> body > .mast) {
     color-scheme: dark;
-    --bg: #0f0e13;
-    --surface: #18161e;
-    --surface-2: #211e29;
+    --bg: #17151c;
+    --surface: #201d27;
+    --surface-2: #2a2633;
     --ink: #f2f0f7;
     --ink-2: #c9c4d4;
-    --ink-3: #9c96aa;
-    --line: #2c2935;
-    --grey: #1d1b23;
-    --on-ink: #0f0e13;
+    --ink-3: #a59fb3;
+    --line: #393543;
+    --grey: #26232d;
+    --on-ink: #17151c;
     --red: #dc2e3d;
     --red-text: #ff5a67;
     --on-lav-label: #14121a;
     --stage: var(--t-stage, #2f2856);
-    --stage-card: #18161e;
+    --stage-card: #201d27;
     --frame: var(--t-frame, #24212d);
     --frame-edge: var(--lav);
     --rule-on-lav: rgba(255, 255, 255, .28);
