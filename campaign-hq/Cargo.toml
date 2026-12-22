@@ -30,6 +30,7 @@ hq-brief = { path = "crates/brief" }
 hq-connections = { path = "crates/connections" }
 hq-ai = { path = "crates/ai" }
 hq-home = { path = "crates/home" }
+hq-outreach = { path = "crates/outreach" }
 
 axum = { version = "0.8", features = ["macros", "multipart"] }
 tokio = { version = "1", features = ["full"] }
@@ -71,6 +72,7 @@ async-imap = { version = "0.12", default-features = false, features = ["runtime-
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 webpki-roots = "1"
 mail-parser = "0.11"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
 
 # Faster day-to-day builds: our own code unoptimised, outside packages (SQLite, Argon2) optimised once.
 [profile.dev]

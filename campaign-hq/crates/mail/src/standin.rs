@@ -1,6 +1,7 @@
 //! Stand-ins for tests and the practice mailbox: a tiny IMAP server (plain TCP on 127.0.0.1, read only, enough of
-//! IMAP4rev1 for what Campaign HQ asks: CAPABILITY, LOGIN, EXAMINE/SELECT, UID SEARCH, UID FETCH, NOOP, LOGOUT) and
-//! a stand-in for Google's sign-in and the Gmail API. Neither is used by the real program unless dev mode and
+//! IMAP4rev1 for what Campaign HQ asks: CAPABILITY, LOGIN, EXAMINE/SELECT, UID SEARCH, UID FETCH, NOOP, LOGOUT), a
+//! tiny SMTP server that keeps what it was given and sends nothing on, and a stand-in for Google's sign-in and the
+//! Gmail API. None of them is used by the real program unless dev mode and
 //! `HQ_MAIL_STANDIN=1` ask for the practice mailbox.
 
 use std::collections::HashMap;
@@ -33,6 +34,8 @@ pub struct Mailbox {
     pub log: Vec<String>,
     /// Hang up instead of answering a search (a connection that drops at a bad moment).
     pub drop_on_search: bool,
+    /// More addresses on the same server, each with its own password and inbox.
+    pub others: Vec<(String, String, Vec<StandinMail>)>,
 }
 
 pub type Shared = Arc<Mutex<Mailbox>>;
@@ -120,6 +123,7 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
     let mut r = BufReader::new(r);
     w.write_all(b"* OK [CAPABILITY IMAP4rev1] Campaign HQ stand-in ready\r\n").await?;
     let mut authed = false;
+    let mut mails: Vec<StandinMail> = Vec::new();
     loop {
         let mut line = String::new();
         if r.read_line(&mut line).await? == 0 {
@@ -141,11 +145,16 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
             "LOGIN" => {
                 let (u, rest) = unquote(args);
                 let (p, _) = unquote(rest);
-                let ok = {
+                let inbox = {
                     let m = mb.lock().unwrap();
-                    u == m.user && p == m.password
+                    if u == m.user && p == m.password {
+                        Some(m.mails.clone())
+                    } else {
+                        m.others.iter().find(|o| o.0 == u && o.1 == p).map(|o| o.2.clone())
+                    }
                 };
-                if ok {
+                if let Some(i) = inbox {
+                    mails = i;
                     authed = true;
                     out.push_str(&format!("{tag} OK [CAPABILITY IMAP4rev1] signed in\r\n"));
                 } else {
@@ -154,10 +163,10 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
             }
             "EXAMINE" | "SELECT" if authed => {
                 let m = mb.lock().unwrap();
-                let next = m.mails.iter().map(|x| x.uid).max().unwrap_or(0) + 1;
+                let next = mails.iter().map(|x| x.uid).max().unwrap_or(0) + 1;
                 out.push_str(&format!(
                     "* FLAGS (\\Seen \\Answered \\Flagged \\Deleted \\Draft)\r\n* {} EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY {}] ok\r\n* OK [UIDNEXT {next}] ok\r\n{tag} OK [READ-ONLY] done\r\n",
-                    m.mails.len(),
+                    mails.len(),
                     m.validity
                 ));
             }
@@ -166,8 +175,7 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
                 if sub.eq_ignore_ascii_case("SEARCH") && mb.lock().unwrap().drop_on_search {
                     return Ok(());
                 }
-                let m = mb.lock().unwrap().mails.clone();
-                let mut sorted = m.clone();
+                let mut sorted = mails.clone();
                 sorted.sort_by_key(|x| x.uid);
                 let uids: Vec<u32> = sorted.iter().map(|x| x.uid).collect();
                 match sub.to_ascii_uppercase().as_str() {
@@ -239,6 +247,112 @@ async fn serve(sock: tokio::net::TcpStream, mb: Shared) -> std::io::Result<()> {
             _ => out.push_str(&format!("{tag} BAD not here\r\n")),
         }
         w.write_all(out.as_bytes()).await?;
+    }
+}
+
+// ----------------------------------------------------------------------------------- SMTP
+
+/// One email the stand-in SMTP server took.
+#[derive(Clone, Debug)]
+pub struct Taken {
+    pub user: String,
+    pub password: String,
+    pub from: String,
+    pub to: Vec<String>,
+    pub data: String,
+}
+
+#[derive(Default)]
+pub struct Outbox {
+    pub taken: Vec<Taken>,
+    /// The addresses and passwords it lets in (none listed: any).
+    pub accept: Vec<(String, String)>,
+}
+
+pub type SharedOutbox = Arc<Mutex<Outbox>>;
+
+/// Starts the stand-in SMTP server on 127.0.0.1 (a free port) and returns its address. It keeps the last 200 emails in memory and passes nothing on.
+pub async fn smtp(out: SharedOutbox) -> std::io::Result<SocketAddr> {
+    let l = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = l.local_addr()?;
+    crate::smtp::allow_practice(addr);
+    tokio::spawn(async move {
+        loop {
+            let Ok((sock, _)) = l.accept().await else { break };
+            let out = out.clone();
+            tokio::spawn(async move {
+                let _ = serve_smtp(sock, out).await;
+            });
+        }
+    });
+    Ok(addr)
+}
+
+async fn serve_smtp(sock: tokio::net::TcpStream, out: SharedOutbox) -> std::io::Result<()> {
+    let (r, mut w) = sock.into_split();
+    let mut r = BufReader::new(r);
+    w.write_all(b"220 Campaign HQ stand-in ready\r\n").await?;
+    let (mut user, mut password, mut from, mut to) = (String::new(), String::new(), String::new(), Vec::new());
+    let path = |s: &str| s.split('<').nth(1).and_then(|x| x.split('>').next()).unwrap_or("").to_string();
+    loop {
+        let mut line = String::new();
+        if r.read_line(&mut line).await? == 0 {
+            return Ok(());
+        }
+        let line = line.trim_end().to_string();
+        let up = line.to_ascii_uppercase();
+        let say: &str = if up.starts_with("EHLO") || up.starts_with("HELO") {
+            "250-standin\r\n250-8BITMIME\r\n250 AUTH PLAIN\r\n"
+        } else if up.starts_with("AUTH PLAIN ") {
+            let raw = base64::engine::general_purpose::STANDARD.decode(&line[11..]).unwrap_or_default();
+            let raw = String::from_utf8_lossy(&raw).to_string();
+            let mut parts = raw.split('\0').skip(1);
+            user = parts.next().unwrap_or("").to_string();
+            password = parts.next().unwrap_or("").to_string();
+            let accept = &out.lock().unwrap().accept;
+            if !accept.is_empty() && !accept.iter().any(|(u, p)| *u == user && *p == password) {
+                user.clear();
+                "535 5.7.8 no\r\n"
+            } else {
+                "235 ok\r\n"
+            }
+        } else if up.starts_with("QUIT") {
+            w.write_all(b"221 bye\r\n").await?;
+            return Ok(());
+        } else if up.starts_with("NOOP") || up.starts_with("RSET") {
+            "250 ok\r\n"
+        } else if user.is_empty() {
+            "530 sign in first\r\n"
+        } else if up.starts_with("MAIL FROM:") {
+            from = path(&line);
+            to.clear();
+            "250 ok\r\n"
+        } else if up.starts_with("RCPT TO:") {
+            to.push(path(&line));
+            "250 ok\r\n"
+        } else if up == "DATA" {
+            w.write_all(b"354 go on\r\n").await?;
+            let mut data = String::new();
+            loop {
+                let mut l = String::new();
+                if r.read_line(&mut l).await? == 0 {
+                    return Ok(());
+                }
+                if l == ".\r\n" {
+                    break;
+                }
+                data.push_str(l.strip_prefix('.').unwrap_or(&l));
+            }
+            let mut o = out.lock().unwrap();
+            if o.taken.len() >= 200 {
+                o.taken.remove(0);
+            }
+            o.taken.push(Taken { user: user.clone(), password: password.clone(), from: from.clone(), to: to.clone(), data });
+            "250 taken\r\n"
+        } else {
+            "502 not here\r\n"
+        };
+        w.write_all(say.as_bytes()).await?;
     }
 }
 

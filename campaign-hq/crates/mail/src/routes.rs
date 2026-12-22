@@ -1,7 +1,9 @@
-//! `/api/mail/...`: a person's own mailbox (only theirs), the threads others shared with them, and connecting.
+//! `/api/mail/...`: a person's own mailboxes (only theirs), answering from them, the threads others shared with them,
+//! and connecting.
 //!
-//! Every route reads the signed-in person's own rows only (`user.id`). There is no route that takes another
-//! person's id, and no role (owner included) can open someone else's mailbox. A shared thread is reached only by its
+//! Every route reads the signed-in person's own mailboxes only. A mailbox id from outside goes through [`boxes::one`]
+//! and a thread through [`own_thread`]; both answer 404 for anything that is not this person's, and no role (owner
+//! included) can open or send from someone else's mailbox. A shared thread is reached only by its
 //! share id, and only by the people it was shared with; anything else answers 404.
 
 use std::collections::BTreeMap;
@@ -12,7 +14,7 @@ use hq_core::prelude::*;
 
 use crate::store::{self, Mail};
 use crate::sync::{self, Account};
-use crate::{gmail, imap};
+use crate::{boxes, gmail, imap, send, smtp};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -25,6 +27,8 @@ pub fn routes() -> Router<AppState> {
         .route("/threads/{key}/share", post(share).delete(unshare))
         .route("/threads/{key}/todo", post(todo))
         .route("/threads/{key}/schedule", post(schedule))
+        .route("/threads/{key}/reply", post(reply))
+        .route("/send", post(send_new))
         .route("/shared", get(shared_list))
         .route("/shared/{id}", get(shared_one))
         .route("/people", get(people))
@@ -49,6 +53,17 @@ fn valid_key(k: &str) -> Result<()> {
     }
 }
 
+/// Which of the person's own mailboxes this conversation is in; a 404 when it is in none of them.
+async fn own_thread(state: &AppState, user: &User, key: &str) -> Result<String> {
+    valid_key(key)?;
+    store::mailbox_of_thread(state, &user.id, key).await?.ok_or_else(|| not_found("email"))
+}
+
+#[derive(Deserialize)]
+struct BoxQ {
+    mailbox: Option<String>,
+}
+
 fn account_json(a: &Account) -> Value {
     json!({
         "kind": a.kind, "address": a.address, "provider": a.provider, "status": a.status, "last_error": a.last_error,
@@ -59,16 +74,22 @@ fn account_json(a: &Account) -> Value {
 
 async fn get_account(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     need(&user)?;
-    let a = sync::account(&state, &user.id).await?;
-    let uid = user.id.clone();
-    let (unread, needs) = state
+    let all = sync::accounts(&state, &user.id).await?;
+    let ids: Vec<String> = all.iter().map(|a| a.user_id.clone()).collect();
+    let counts: Vec<(i64, i64)> = state
         .db
         .call(move |c| {
-            let u: i64 = c.query_row("SELECT COUNT(*) FROM mail_messages WHERE user_id = ?1 AND unread = 1 AND read_here = 0", [&uid], |r| r.get(0))?;
-            let n: i64 = c.query_row("SELECT COUNT(*) FROM mail_threads WHERE user_id = ?1 AND needs_reply = 1", [&uid], |r| r.get(0))?;
-            Ok((u, n))
+            let mut out = Vec::new();
+            for id in &ids {
+                let u: i64 = c.query_row("SELECT COUNT(*) FROM mail_messages WHERE user_id = ?1 AND unread = 1 AND read_here = 0", [id], |r| r.get(0))?;
+                let n: i64 = c.query_row("SELECT COUNT(*) FROM mail_threads WHERE user_id = ?1 AND needs_reply = 1", [id], |r| r.get(0))?;
+                out.push((u, n));
+            }
+            Ok(out)
         })
         .await?;
+    let mailboxes: Vec<Value> = all.iter().zip(&counts).map(|(a, (u, _))| boxes::json(a, *u)).collect();
+    let (unread, needs) = counts.iter().fold((0, 0), |(u, n), (a, b)| (u + a, n + b));
     let client = gmail::client(&state).await?.is_some();
     let practice = if state.cfg.dev { imap::practice() } else { None };
     let presets: Vec<Value> = imap::PRESETS
@@ -76,8 +97,10 @@ async fn get_account(State(state): State<AppState>, AuthUser(user): AuthUser) ->
         .map(|p| json!({ "id": p.id, "label": p.label, "host": p.host, "port": p.port, "help": p.help, "link": p.link }))
         .collect();
     Ok(Json(json!({
-        "connected": a.is_some(),
-        "account": a.as_ref().map(account_json),
+        "connected": !all.is_empty(),
+        "account": all.first().map(account_json),
+        "mailboxes": mailboxes,
+        "max_mailboxes": boxes::MAX,
         "unread": unread,
         "needs_reply": needs,
         "presets": presets,
@@ -94,19 +117,21 @@ struct ImapIn {
     password: String,
     host: Option<String>,
     port: Option<u16>,
+    /// The sending server, for "another provider" (left out: worked out from the IMAP server).
+    smtp_host: Option<String>,
+    smtp_port: Option<u16>,
 }
 
-fn clean_address(a: &str) -> Result<String> {
-    let a = a.trim().to_string();
-    if a.len() > 254 || !a.contains('@') || a.contains(char::is_whitespace) || a.starts_with('@') || a.ends_with('@') {
-        return Err(invalid("Please type the whole email address, like name@gmail.com."));
+fn server_name(h: &str, example: &str) -> Result<String> {
+    if h.len() > 200 || !h.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')) {
+        return Err(invalid(format!("Type only the server name, like {example}.")));
     }
-    Ok(a)
+    Ok(h.to_ascii_lowercase())
 }
 
 async fn connect_imap(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<ImapIn>) -> Result<Json<Value>> {
     need(&user)?;
-    let address = clean_address(&b.address)?;
+    let address = send::address(&b.address).map_err(|_| invalid("Please type the whole email address, like name@gmail.com."))?;
     // App passwords are often shown with spaces ("abcd efgh ijkl mnop"): Google accepts them without.
     let password: String = if b.provider == "gmail" { b.password.chars().filter(|c| !c.is_whitespace()).collect() } else { b.password.trim().to_string() };
     if password.is_empty() || password.len() > 300 {
@@ -119,37 +144,46 @@ async fn connect_imap(State(state): State<AppState>, AuthUser(user): AuthUser, J
         }
         "other" => {
             let h = b.host.as_deref().map(str::trim).filter(|h| !h.is_empty()).ok_or_else(|| invalid("Please type the mail server's name (your provider lists it as the IMAP server)."))?;
-            if h.len() > 200 || h.contains(['/', ' ', ':', '@']) {
-                return Err(invalid("Type only the server name, like imap.example.com."));
-            }
-            (h.to_ascii_lowercase(), b.port.unwrap_or(993), true, "other".to_string())
+            (server_name(h, "imap.example.com")?, b.port.unwrap_or(993), true, "other".to_string())
         }
         id => {
             let p = imap::preset(id).ok_or_else(|| invalid("Pick your email provider."))?;
             (p.host.to_string(), p.port, true, p.id.to_string())
         }
     };
+    let (mut smtp_host, mut smtp_port) = (None, None);
+    if provider == "other" {
+        let h = b.smtp_host.as_deref().map(str::trim).filter(|h| !h.is_empty());
+        smtp_host = Some(match h {
+            Some(h) => server_name(h, "smtp.example.com")?,
+            None => smtp::guess(&host),
+        });
+        let p = b.smtp_port.unwrap_or(465);
+        if !smtp::PORTS.contains(&p) {
+            return Err(invalid("The sending port is usually 465 or 587."));
+        }
+        smtp_port = Some(p as i64);
+    }
+    // Said before the mail server is asked anything.
+    boxes::check(&sync::accounts(&state, &user.id).await?, "imap", &address)?;
     let server = imap::Server { host: host.clone(), port, tls };
     imap::test(&server, &address, &password).await?;
-    // A new connection starts clean: anything from an earlier mailbox goes first.
-    store::wipe(&state, &user.id).await?;
-    state.secrets.set(&sync::password_key(&user.id), &password).await?;
-    let (uid, a2, h2, p2) = (user.id.clone(), address.clone(), host.clone(), provider.clone());
-    state
-        .db
-        .call(move |c| {
-            c.execute(
-                "INSERT INTO mail_accounts (user_id, kind, address, provider, host, port, tls, status, connected_at)
-                 VALUES (?1, 'imap', ?2, ?3, ?4, ?5, ?6, 'connected', ?7)",
-                params![uid, a2, p2, h2, port as i64, tls as i64, time::now()],
-            )?;
-            Ok(())
-        })
-        .await?;
-    audit::log(&state, Some(&user), "mail.connected", &format!("{} connected their email", user.first_name()), None, json!({})).await?;
-    sync::queue(&state, &user.id).await?;
+    let id = boxes::add(
+        &state,
+        &user,
+        boxes::New { kind: "imap", address: address.clone(), provider, host: Some(host), port: Some(port as i64), tls, smtp_host, smtp_port },
+    )
+    .await?;
+    state.secrets.set(&sync::password_key(&id), &password).await?;
+    connected(&state, &user, &id, "their email").await?;
+    Ok(Json(json!({ "ok": true, "address": address, "mailbox_id": id })))
+}
+
+async fn connected(state: &AppState, user: &User, mailbox: &str, what: &str) -> Result<()> {
+    audit::log(state, Some(user), "mail.connected", &format!("{} connected {what}", user.first_name()), None, json!({})).await?;
+    sync::queue(state, mailbox).await?;
     state.bus.publish("mail.inbox.changed", json!({}));
-    Ok(Json(json!({ "ok": true, "address": address })))
+    Ok(())
 }
 
 async fn connect_gmail(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
@@ -166,32 +200,17 @@ struct CallbackQ {
 
 async fn gmail_callback(State(state): State<AppState>, MaybeUser(user): MaybeUser, Query(q): Query<CallbackQ>) -> Response {
     let r = async {
-        let (user, address) = gmail::finish(&state, user, q.state, q.code, q.error).await?;
-        need(&user)?;
-        let rt = state.secrets.get(&gmail::refresh_key(&user.id)).await?;
-        let at = state.secrets.get(&format!("mail.{}.gmail_access", user.id)).await?;
-        store::wipe(&state, &user.id).await?;
-        // Put the sign-in back after the wipe (it removes every mail secret of this person).
-        if let Some(rt) = rt {
-            state.secrets.set(&gmail::refresh_key(&user.id), &rt).await?;
-        }
-        if let Some(at) = at {
-            state.secrets.set(&format!("mail.{}.gmail_access", user.id), &at).await?;
-        }
-        let (uid, a2) = (user.id.clone(), address.clone());
-        state
-            .db
-            .call(move |c| {
-                c.execute(
-                    "INSERT INTO mail_accounts (user_id, kind, address, provider, tls, status, connected_at) VALUES (?1, 'gmail', ?2, 'gmail', 1, 'connected', ?3)",
-                    params![uid, a2, time::now()],
-                )?;
-                Ok(())
-            })
-            .await?;
-        audit::log(&state, Some(&user), "mail.connected", &format!("{} connected their Gmail", user.first_name()), None, json!({})).await?;
-        sync::queue(&state, &user.id).await?;
-        state.bus.publish("mail.inbox.changed", json!({}));
+        let signed = gmail::finish(&state, user, q.state, q.code, q.error).await?;
+        need(&signed.user)?;
+        // The address decides: a new one is one more mailbox, one that stopped working is signed in to again.
+        let id = boxes::add(
+            &state,
+            &signed.user,
+            boxes::New { kind: "gmail", address: signed.address.clone(), provider: "gmail".into(), host: None, port: None, tls: true, smtp_host: None, smtp_port: None },
+        )
+        .await?;
+        signed.keep(&state, &id).await?;
+        connected(&state, &signed.user, &id, "their Gmail").await?;
         Ok::<(), AppError>(())
     }
     .await;
@@ -207,45 +226,74 @@ async fn gmail_callback(State(state): State<AppState>, MaybeUser(user): MaybeUse
     }
 }
 
-async fn sync_now(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+/// Checks for new email: one mailbox (`?mailbox=`), or all of them.
+async fn sync_now(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<BoxQ>) -> Result<Json<Value>> {
     need(&user)?;
-    let a = sync::account(&state, &user.id).await?.ok_or_else(|| invalid("Connect your email first."))?;
-    if a.sample {
+    let list = match &q.mailbox {
+        Some(id) => vec![boxes::one(&state, &user, id).await?],
+        None => sync::accounts(&state, &user.id).await?,
+    };
+    if list.is_empty() {
+        return Err(invalid("Connect your email first."));
+    }
+    let real: Vec<&Account> = list.iter().filter(|a| !a.sample).collect();
+    if real.is_empty() {
         return Ok(Json(json!({ "ok": true, "sample": true })));
     }
-    if let Some(last) = a.last_sync_at.as_deref().and_then(time::parse) {
-        if time::now_utc() - last < CDuration::seconds(30) && a.status != "error" {
-            return Err(AppError::TooMany("It just checked. Please wait half a minute.".into()));
-        }
+    let just = |a: &Account| a.status != "error" && a.last_sync_at.as_deref().and_then(time::parse).is_some_and(|l| time::now_utc() - l < CDuration::seconds(30));
+    let due: Vec<&&Account> = real.iter().filter(|a| !just(a)).collect();
+    if due.is_empty() {
+        return Err(AppError::TooMany("It just checked. Please wait half a minute.".into()));
     }
-    sync::queue(&state, &user.id).await?;
+    for a in due {
+        sync::queue(&state, &a.user_id).await?;
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+/// Disconnects one mailbox (`?mailbox=`, or the first one) and deletes its copy here. The others stay.
+async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<BoxQ>) -> Result<Json<Value>> {
     need(&user)?;
-    if let Some(a) = sync::account(&state, &user.id).await? {
-        if a.kind == "gmail" {
-            gmail::revoke(&state, &user.id).await;
-        }
+    let a = match &q.mailbox {
+        Some(id) => boxes::one(&state, &user, id).await?,
+        None => match sync::accounts(&state, &user.id).await?.into_iter().next() {
+            Some(a) => a,
+            None => return Ok(Json(json!({ "ok": true }))),
+        },
+    };
+    if a.kind == "gmail" {
+        gmail::revoke(&state, &a.user_id).await;
     }
-    let _ = state.jobs.cancel_key(&format!("mail.sync:{}", user.id)).await;
-    store::wipe(&state, &user.id).await?;
+    let _ = state.jobs.cancel_key(&format!("mail.sync:{}", a.user_id)).await;
+    store::wipe(&state, &a.user_id).await?;
     audit::log(&state, Some(&user), "mail.disconnected", &format!("{} disconnected their email and its copy here was deleted", user.first_name()), None, json!({})).await?;
     state.bus.publish("mail.inbox.changed", json!({}));
+    state.bus.publish("mail.shared.changed", json!({}));
     Ok(Json(json!({ "ok": true })))
 }
 
 // ----------------------------------------------------------------------------------- threads
 
-/// A thread as a list row.
-fn summary(key: &str, mails: &[&Mail], needs: bool, shared: bool) -> Value {
+/// The newest email someone else wrote (the newest of all when the person wrote every one).
+pub fn newest_in<'a>(mails: &[&'a Mail]) -> &'a Mail {
+    mails.iter().find(|m| !m.p.sent).unwrap_or(&mails[0])
+}
+
+fn name_of(m: &Mail) -> String {
+    if m.p.from_name.is_empty() { m.p.from_addr.clone() } else { m.p.from_name.clone() }
+}
+
+/// A thread as a list row. `own` is false for someone it was shared with, who sees the owner's name instead of "You".
+fn summary(key: &str, mails: &[&Mail], needs: bool, shared: bool, own: bool) -> Value {
     let newest = mails[0];
     let oldest = mails[mails.len() - 1];
-    let people: Vec<String> = {
+    let from = newest_in(mails);
+    let people: Vec<String> = if own && from.p.sent {
+        vec![format!("To {}", from.p.to)]
+    } else {
         let mut v: Vec<String> = Vec::new();
         for m in mails.iter().rev() {
-            let n = if m.p.from_name.is_empty() { m.p.from_addr.clone() } else { m.p.from_name.clone() };
+            let n = if own && m.p.sent { "You".to_string() } else { name_of(m) };
             if !n.is_empty() && !v.contains(&n) {
                 v.push(n);
             }
@@ -255,10 +303,10 @@ fn summary(key: &str, mails: &[&Mail], needs: bool, shared: bool) -> Value {
     json!({
         "key": key,
         "subject": oldest.p.subject,
-        "from_name": newest.p.from_name,
-        "from_addr": newest.p.from_addr,
+        "from_name": from.p.from_name,
+        "from_addr": from.p.from_addr,
         "people": people,
-        "snippet": newest.p.snippet,
+        "snippet": if own && newest.p.sent { format!("You: {}", newest.p.snippet) } else { newest.p.snippet.clone() },
         "last_at": newest.received_at,
         "count": mails.len(),
         "unread": mails.iter().filter(|m| m.unread).count(),
@@ -277,14 +325,15 @@ pub fn group(mails: &[Mail]) -> Vec<(String, Vec<&Mail>)> {
     v
 }
 
-async fn flags(state: &AppState, uid: &str) -> Result<(std::collections::HashSet<String>, std::collections::HashSet<String>)> {
+/// The keys of the person's threads that need a reply, and of the ones they shared, over all their mailboxes.
+pub async fn flags(state: &AppState, uid: &str) -> Result<(std::collections::HashSet<String>, std::collections::HashSet<String>)> {
     let uid = uid.to_string();
     state
         .db
         .call(move |c| {
-            let mut st = c.prepare("SELECT thread_key FROM mail_threads WHERE user_id = ?1 AND needs_reply = 1")?;
+            let mut st = c.prepare(&format!("SELECT thread_key FROM mail_threads WHERE {} = ?1 AND needs_reply = 1", store::owner_sql("user_id")))?;
             let needs = st.query_map([&uid], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
-            let mut st = c.prepare("SELECT thread_key FROM mail_shares WHERE owner_id = ?1")?;
+            let mut st = c.prepare(&format!("SELECT thread_key FROM mail_shares WHERE {} = ?1", store::owner_sql("owner_id")))?;
             let shared = st.query_map([&uid], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
             Ok((needs, shared))
         })
@@ -296,6 +345,8 @@ struct ListQ {
     q: Option<String>,
     show: Option<String>,
     limit: Option<usize>,
+    /// Only this one of the person's mailboxes.
+    mailbox: Option<String>,
 }
 
 fn matches(m: &Mail, q: &str) -> bool {
@@ -305,7 +356,12 @@ fn matches(m: &Mail, q: &str) -> bool {
 
 async fn threads(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<ListQ>) -> Result<Json<Value>> {
     need(&user)?;
-    let mails = store::mine(&state, &user.id, None).await?;
+    let only = q.mailbox.as_deref().filter(|m| !m.is_empty());
+    if let Some(m) = only {
+        boxes::one(&state, &user, m).await?;
+    }
+    let addresses: BTreeMap<String, String> = sync::accounts(&state, &user.id).await?.into_iter().map(|a| (a.user_id, a.address)).collect();
+    let mails = store::mine_all(&state, &user.id, only).await?;
     let (needs, shared) = flags(&state, &user.id).await?;
     let query = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(100).collect::<String>());
     let show = q.show.as_deref().unwrap_or("all");
@@ -325,7 +381,10 @@ async fn threads(State(state): State<AppState>, AuthUser(user): AuthUser, Query(
             _ => true,
         };
         if ok {
-            items.push(summary(&key, &ms, nr, shared.contains(&key)));
+            let mut v = summary(&key, &ms, nr, shared.contains(&key), true);
+            v["mailbox_id"] = json!(ms[0].mailbox);
+            v["mailbox_address"] = json!(addresses.get(&ms[0].mailbox));
+            items.push(v);
         }
     }
     let total = items.len();
@@ -338,6 +397,7 @@ fn message_json(m: &Mail) -> Value {
         "id": m.id, "from_name": m.p.from_name, "from_addr": m.p.from_addr, "to": m.p.to, "cc": m.p.cc,
         "subject": m.p.subject, "body": m.p.body, "received_at": m.received_at, "unread": m.unread,
         "truncated": m.p.truncated, "attachments": m.p.attachments,
+        "sent": m.p.sent,
     })
 }
 
@@ -362,12 +422,14 @@ async fn share_info(state: &AppState, owner: &str, key: &str) -> Result<Option<V
 
 async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>) -> Result<Json<Value>> {
     need(&user)?;
-    valid_key(&key)?;
-    let mails = store::mine(&state, &user.id, Some(&key)).await?;
+    let mb = own_thread(&state, &user, &key).await?;
+    let acct = boxes::one(&state, &user, &mb).await?;
+    let own: Vec<String> = sync::accounts(&state, &user.id).await?.into_iter().map(|a| a.address).collect();
+    let mails = store::mine(&state, &mb, Some(&key)).await?;
     if mails.is_empty() {
         return Err(not_found("email"));
     }
-    let (uid, k) = (user.id.clone(), key.clone());
+    let (uid, k) = (mb.clone(), key.clone());
     let needs: bool = state
         .db
         .call(move |c| {
@@ -378,7 +440,8 @@ async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(ke
                 != 0)
         })
         .await?;
-    let share = share_info(&state, &user.id, &key).await?;
+    let share = share_info(&state, &mb, &key).await?;
+    let can = send::can_send(&acct);
     // Oldest first, like a conversation.
     let msgs: Vec<Value> = mails.iter().rev().map(message_json).collect();
     Ok(Json(json!({
@@ -387,7 +450,59 @@ async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(ke
         "needs_reply": needs,
         "share": share,
         "messages": msgs,
+        "mailbox_id": mb,
+        "mailbox_address": acct.address,
+        "can_send": can.is_ok(),
+        "why_not_send": can.err(),
+        "practice": send::is_practice(&acct),
+        // Who an answer would go to, so the person sees it before pressing Send.
+        "reply": send::plan(&mails, &own).map(|p| json!({ "to": p.to, "all_to": p.all_to, "all_cc": p.all_cc })),
     })))
+}
+
+// ----------------------------------------------------------------------------------- sending
+
+#[derive(Deserialize)]
+struct ReplyIn {
+    body: String,
+    #[serde(default)]
+    all: bool,
+}
+
+/// Answers a conversation from the address it came to.
+async fn reply(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<ReplyIn>) -> Result<Json<Value>> {
+    need(&user)?;
+    let mb = own_thread(&state, &user, &key).await?;
+    let acct = boxes::one(&state, &user, &mb).await?;
+    let own: Vec<String> = sync::accounts(&state, &user.id).await?.into_iter().map(|a| a.address).collect();
+    let mails = store::mine(&state, &mb, Some(&key)).await?;
+    let p = send::plan(&mails, &own).ok_or_else(|| not_found("email"))?;
+    if p.to.is_empty() {
+        return Err(invalid("This email has no address to answer."));
+    }
+    let (to, cc) = if b.all { (p.all_to, p.all_cc) } else { (p.to, Vec::new()) };
+    let out = send::Outgoing { to, cc, subject: p.subject, body: b.body, in_reply_to: p.in_reply_to, refs: p.refs, thread: Some(key) };
+    let d = send::send(&state, &user, &acct, out).await?;
+    Ok(Json(json!({ "ok": true, "key": d.thread, "mailbox_id": mb, "practice": d.practice })))
+}
+
+#[derive(Deserialize)]
+struct SendIn {
+    mailbox_id: String,
+    to: String,
+    #[serde(default)]
+    subject: String,
+    body: String,
+}
+
+/// A new email from one of the person's own addresses.
+async fn send_new(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<SendIn>) -> Result<Json<Value>> {
+    need(&user)?;
+    let acct = boxes::one(&state, &user, &b.mailbox_id).await?;
+    let to = send::recipients(&b.to)?;
+    let out = send::Outgoing { to, cc: Vec::new(), subject: b.subject, body: b.body, in_reply_to: None, refs: Vec::new(), thread: None };
+    let d = send::send(&state, &user, &acct, out).await?;
+    Ok(Json(json!({ "ok": true, "key": d.thread, "mailbox_id": acct.user_id, "practice": d.practice })))
 }
 
 #[derive(Deserialize)]
@@ -398,8 +513,8 @@ struct MarkIn {
 
 async fn mark(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<MarkIn>) -> Result<Json<Value>> {
     need(&user)?;
-    valid_key(&key)?;
-    let (uid, k) = (user.id.clone(), key.clone());
+    let mb = own_thread(&state, &user, &key).await?;
+    let (uid, k) = (mb, key.clone());
     let found = state
         .db
         .call(move |c| {
@@ -418,7 +533,7 @@ async fn mark(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key)
                 c.execute("UPDATE mail_messages SET read_here = ?3 WHERE user_id = ?1 AND thread_key = ?2", params![uid, k, (!u) as i64])?;
                 if u {
                     c.execute(
-                        "UPDATE mail_messages SET unread = 1 WHERE id = (SELECT id FROM mail_messages WHERE user_id = ?1 AND thread_key = ?2 ORDER BY received_at DESC LIMIT 1)",
+                        "UPDATE mail_messages SET unread = 1 WHERE id = (SELECT id FROM mail_messages WHERE user_id = ?1 AND thread_key = ?2 AND external_id NOT LIKE 'sent:%' ORDER BY received_at DESC LIMIT 1)",
                         params![uid, k],
                     )?;
                 }
@@ -445,14 +560,14 @@ struct ShareIn {
 
 async fn share(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<ShareIn>) -> Result<Json<Value>> {
     need(&user)?;
-    valid_key(&key)?;
-    let mails = store::mine(&state, &user.id, Some(&key)).await?;
+    let mb = own_thread(&state, &user, &key).await?;
+    let mails = store::mine(&state, &mb, Some(&key)).await?;
     let subject = mails.last().map(|m| m.p.subject.clone()).ok_or_else(|| not_found("email"))?;
     if b.audience != "team" && b.audience != "people" {
         return Err(invalid("Share it with the whole team or with chosen people."));
     }
     let note = b.note.map(|n| n.trim().chars().take(500).collect::<String>()).filter(|n| !n.is_empty());
-    let (uid, k, aud, people) = (user.id.clone(), key.clone(), b.audience.clone(), b.people.clone());
+    let (uid, owner, k, aud, people) = (user.id.clone(), mb.clone(), key.clone(), b.audience.clone(), b.people.clone());
     let (share_id, recipients) = state
         .db
         .tx(move |tx| {
@@ -470,7 +585,7 @@ async fn share(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key
                     return Err(invalid("Pick at least one person to share it with."));
                 }
             }
-            let existing: Option<String> = tx.query_row("SELECT id FROM mail_shares WHERE owner_id = ?1 AND thread_key = ?2", params![uid, k], |r| r.get(0)).optional()?;
+            let existing: Option<String> = tx.query_row("SELECT id FROM mail_shares WHERE owner_id = ?1 AND thread_key = ?2", params![owner, k], |r| r.get(0)).optional()?;
             let id = match existing {
                 Some(id) => {
                     tx.execute("UPDATE mail_shares SET audience = ?2, note = ?3 WHERE id = ?1", params![id, aud, note])?;
@@ -481,7 +596,7 @@ async fn share(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key
                     let id = ids::new_id("shr");
                     tx.execute(
                         "INSERT INTO mail_shares (id, owner_id, thread_key, audience, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                        params![id, uid, k, aud, note, time::now()],
+                        params![id, owner, k, aud, note, time::now()],
                     )?;
                     id
                 }
@@ -515,13 +630,13 @@ async fn share(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key
     )
     .await?;
     state.bus.publish("mail.shared.changed", json!({ "id": share_id }));
-    Ok(Json(json!({ "id": share_id, "share": share_info(&state, &user.id, &key).await? })))
+    Ok(Json(json!({ "id": share_id, "share": share_info(&state, &mb, &key).await? })))
 }
 
 async fn unshare(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>) -> Result<Json<Value>> {
     need(&user)?;
-    valid_key(&key)?;
-    let (uid, k) = (user.id.clone(), key.clone());
+    let mb = own_thread(&state, &user, &key).await?;
+    let (uid, k) = (mb, key.clone());
     let n = state
         .db
         .tx(move |tx| {
@@ -548,11 +663,14 @@ async fn shared_list(State(state): State<AppState>, AuthUser(user): AuthUser) ->
         .call(move |c| {
             db::rows(
                 c,
-                "SELECT s.id, s.owner_id, s.thread_key, s.audience, s.note, s.created_at, u.name AS owner_name
-                 FROM mail_shares s LEFT JOIN users u ON u.id = s.owner_id
-                 WHERE s.owner_id <> ?1
+                &format!(
+                    "SELECT s.id, s.owner_id, s.thread_key, s.audience, s.note, s.created_at, u.name AS owner_name
+                 FROM mail_shares s LEFT JOIN users u ON u.id = {owner}
+                 WHERE {owner} <> ?1
                    AND (s.audience = 'team' OR EXISTS (SELECT 1 FROM mail_share_people p WHERE p.share_id = s.id AND p.user_id = ?1))
                  ORDER BY s.created_at DESC LIMIT 200",
+                    owner = store::owner_sql("s.owner_id")
+                ),
                 [&uid],
             )
         })
@@ -562,7 +680,7 @@ async fn shared_list(State(state): State<AppState>, AuthUser(user): AuthUser) ->
         let id = s["id"].as_str().unwrap_or("");
         if let Some((_, mails)) = store::shared_with(&state, &user, id).await? {
             let refs: Vec<&Mail> = mails.iter().collect();
-            let mut v = summary(s["thread_key"].as_str().unwrap_or(""), &refs, false, true);
+            let mut v = summary(s["thread_key"].as_str().unwrap_or(""), &refs, false, true, false);
             v["key"] = json!(null);
             v["unread"] = json!(0);
             v["needs_reply"] = json!(null);
@@ -608,10 +726,13 @@ struct TodoIn {
 
 async fn todo(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<TodoIn>) -> Result<Json<Value>> {
     need(&user)?;
-    valid_key(&key)?;
-    let mails = store::mine(&state, &user.id, Some(&key)).await?;
-    let newest = mails.first().ok_or_else(|| not_found("email"))?;
-    let who = if newest.p.from_name.is_empty() { newest.p.from_addr.clone() } else { newest.p.from_name.clone() };
+    let mb = own_thread(&state, &user, &key).await?;
+    let mails = store::mine(&state, &mb, Some(&key)).await?;
+    if mails.is_empty() {
+        return Err(not_found("email"));
+    }
+    let newest = newest_in(&mails.iter().collect::<Vec<_>>());
+    let who = if newest.p.sent { newest.p.to.clone() } else { name_of(newest) };
     let title = b
         .title
         .map(|t| t.trim().chars().take(200).collect::<String>())
@@ -645,9 +766,12 @@ struct ScheduleIn {
 async fn schedule(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<ScheduleIn>) -> Result<Json<Value>> {
     need(&user)?;
     user.need(Perm::EditSchedule)?;
-    valid_key(&key)?;
-    let mails = store::mine(&state, &user.id, Some(&key)).await?;
-    let newest = mails.first().ok_or_else(|| not_found("email"))?;
+    let mb = own_thread(&state, &user, &key).await?;
+    let mails = store::mine(&state, &mb, Some(&key)).await?;
+    if mails.is_empty() {
+        return Err(not_found("email"));
+    }
+    let newest = newest_in(&mails.iter().collect::<Vec<_>>());
     let title = b
         .title
         .map(|t| t.trim().chars().take(200).collect::<String>())

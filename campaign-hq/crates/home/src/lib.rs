@@ -4,7 +4,8 @@
 //! works whichever other modules are running, and shows a calm empty part when an area has no data yet.
 //!
 //! Routes (mounted at `/api/home`, signed-in people only):
-//! - `GET  /overview`                     everything the Home screen shows, in one reply
+//! - `GET  /overview?period=`             everything the Home screen shows, in one reply (week, month, quarter, year)
+//! - `GET  /analytics?period=`            the Analytics page: money, doors, calls, messages and audience, as counts
 //! - `GET  /search?q=`                    people, donors, events, flows, tasks and pages, grouped
 //! - `GET  /bell?limit=`                  the bell: `{ items, unread }`
 //! - `POST /bell/read` with `{ ids }`     marks those read
@@ -17,9 +18,11 @@
 
 use hq_core::prelude::*;
 
+pub mod analytics;
 pub mod bell;
 pub mod board;
 pub mod overview;
+pub mod period;
 pub mod search;
 
 /// The module, as the server and the dev kit mount it.
@@ -31,6 +34,7 @@ pub fn module() -> ModuleDef {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/overview", get(overview::handler))
+        .route("/analytics", get(analytics::handler))
         .route("/search", get(search::handler))
         .route("/bell", get(bell::list))
         .route("/bell/read", post(bell::read))

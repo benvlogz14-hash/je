@@ -1,4 +1,4 @@
-// End-to-end check for each person's own email (Inbox, Email) and the morning brief on Home, against the full server
+// End-to-end check for each person's own email (the Emails page) and the morning brief on Home, against the full server
 // with the sample campaign and the practice mailbox (all.mjs runs it):
 //
 //   export CARGO_TARGET_DIR=$PWD/target/overnight
@@ -7,8 +7,9 @@
 //   HQ_E2E_URL=http://localhost:4800 node tests/e2e/mail-brief.mjs
 //
 // The candidate's sample mailbox is private (staff see only its two shared conversations; the owner has none). The
-// candidate disconnects it (the copy is deleted, so the shares go too), connects the practice mailbox with an app
-// password, reads an email (the HTML one shows as plain text, its script never runs), shares one conversation with
+// candidate answers one (a sample address never really sends), disconnects both addresses (the copies are deleted, so
+// the shares go too), connects the practice mailbox with an app password, adds a second address (one list, a filter, a
+// label per row), replies and writes a new email from each (to the stand-in sending server), reads an email (the HTML one shows as plain text, its script never runs), shares one conversation with
 // one staff member; that person sees only that one; the candidate makes a to-do from an email and stops sharing.
 // The brief card is at the top of the candidate's Home with "What this is based on"; the owner's Home shows the
 // Field card. Pages are checked at 1440 and 390 px for console errors and sideways scrolling. Screenshots go to
@@ -113,6 +114,13 @@ async function main() {
     await cand.locator('.mail-row').first().click();
     await waitFor(cand, '.mail-msg .mail-body', 'candidate: a conversation opens as plain text');
     await shot(cand, 'inbox-candidate');
+    check((await cand.locator('h1').first().innerText()).trim() === 'Emails', 'candidate: the page is called Emails');
+    check(!/read only|own email app/i.test(await cand.locator('main').first().innerText()), 'candidate: nothing says read only any more');
+    check(await cand.locator('.mail-boxes .hq-chip').count() === 3, 'candidate: All addresses and the two sample addresses to pick from');
+    await cand.locator('.mail-write textarea').fill('Thank you, I will look at this today.');
+    await cand.locator('.mail-write button:has-text("Send")').click();
+    await waitFor(cand, 'text=Practice: nothing was really sent', 'candidate: a sample address says nothing was really sent');
+    await waitFor(cand, '.mail-msg .hq-badge:has-text("Sent")', 'candidate: the answer is in the conversation, marked Sent');
     await noOverflow(cand, 'candidate /inbox/email 1440');
 
     const staff = await open('staff', 1440, '/inbox/email');
@@ -135,8 +143,14 @@ async function main() {
 
     // ------------------------------------------------------------------ connecting the practice mailbox
     console.log('\n== Disconnect and connect with an app password');
-    await cand.locator('button:has-text("Disconnect")').click();
-    await cand.locator('.hq-sheet button:has-text("Disconnect and delete"), [role="dialog"] button:has-text("Disconnect and delete")').click();
+    await cand.locator('button:has-text("Your addresses")').click();
+    for (let n = 2; n > 0; n -= 1) {
+      await cand.locator('.mail-conn button:has-text("Disconnect")').first().click();
+      await cand.locator('button:has-text("Disconnect and delete")').click();
+      const down = await until(async () => (await api(cand, 'GET', '/api/mail/account')).body?.mailboxes?.length === n - 1, 8000);
+      check(!!down, `candidate: ${n - 1} address(es) left after a disconnect`);
+      await settle(cand);
+    }
     await waitFor(cand, 'text=Connect your email', 'candidate: after Disconnect the page offers to connect again');
     const gone = await until(async () => (await api(staff, 'GET', '/api/mail/shared')).body?.items?.length === 0, 8000);
     const left = (await api(cand, 'GET', '/api/mail/account')).body;
@@ -155,6 +169,46 @@ async function main() {
     check(!/<[a-z]/i.test(body), 'candidate: the HTML email shows as text, no tags');
     check(body.includes('Saturday') && body.includes('https://example.org/photos'), 'candidate: its words and link are kept (the alert in its script never ran: no dialog opened)');
     check(await cand.locator('.mail-body script, .mail-body img, .mail-body iframe').count() === 0, 'candidate: nothing from the email is drawn as HTML');
+
+    // ------------------------------------------------------------------ a second address, answering, a new email
+    console.log('\n== A second address, reply and new email');
+    await cand.locator('button:has-text("Add another address")').click();
+    await cand.locator('.hq-sheet select.mail-select').selectOption('practice');
+    await cand.locator('.hq-sheet input[type="email"]').fill('practice.two@example.org');
+    await cand.locator('.hq-sheet input[type="password"]').fill('practice-password-two');
+    await shot(cand, 'add-address');
+    await cand.locator('.hq-sheet button:has-text("Connect my email")').click();
+    const five = await until(async () => (await cand.locator('.mail-row').count()) === 5);
+    check(!!five, 'candidate: both addresses are in one list (5 conversations)');
+    check(await cand.locator('.mail-row__box').count() === 5, 'candidate: every row says which address it came to');
+    await cand.locator('.mail-boxes .hq-chip', { hasText: 'practice.two@example.org' }).click();
+    check(!!(await until(async () => (await cand.locator('.mail-row').count()) === 2)), 'candidate: the filter shows one address');
+    await cand.locator('.mail-row', { hasText: 'Volunteer shifts' }).click();
+    await waitFor(cand, '.mail-write', 'candidate: the Reply box is under the conversation');
+    check((await cand.locator('.mail-write__who').innerText()).includes('practice.two@example.org'), 'candidate: the answer goes out from the address that got the email');
+    await cand.locator('.mail-write button:has-text("Reply all")').click();
+    check((await cand.locator('.mail-write__who').innerText()).includes('casey.brooks@example.org'), 'candidate: Reply all names everyone on it');
+    await cand.locator('.mail-write textarea').fill('Yes, I will ask my list tonight.');
+    await shot(cand, 'reply');
+    await cand.locator('.mail-write button:has-text("Send")').last().click();
+    await waitFor(cand, '.mail-msg .hq-badge:has-text("Sent")', 'candidate: the answer went to the stand-in server and is in the conversation');
+    check((await cand.locator('.mail-write textarea').inputValue()) === '', 'candidate: the box is empty after sending');
+    await cand.locator('button:has-text("New email")').click();
+    await cand.locator('.hq-sheet select').selectOption({ label: 'practice@example.org' });
+    await cand.locator('.hq-sheet input').nth(0).fill('not an address');
+    await cand.locator('.hq-sheet input').nth(1).fill('Hello from the new window');
+    await cand.locator('.hq-sheet textarea').fill('Just saying hello.');
+    cand.__expect4xx = true;
+    await cand.locator('.hq-sheet button:has-text("Send")').click();
+    await waitFor(cand, '.hq-sheet :text("does not look like an email address")', 'candidate: a wrong address is explained and nothing is lost');
+    cand.__expect4xx = false;
+    await cand.locator('.hq-sheet input').nth(0).fill('sam.ortiz@example.org');
+    await shot(cand, 'new-email');
+    await cand.locator('.hq-sheet button:has-text("Send")').click();
+    await waitFor(cand, '.mail-reader__subj:has-text("Hello from the new window")', 'candidate: the new email opens as a conversation');
+    check((await api(staff, 'GET', '/api/mail/threads')).body?.items?.length === 0, 'staff: sees none of it');
+    await cand.locator('.mail-boxes .hq-chip', { hasText: 'All addresses' }).click();
+    await settle(cand);
 
     // ------------------------------------------------------------------ share one with one person
     console.log('\n== Share one conversation');
@@ -233,7 +287,8 @@ async function main() {
         }
         if (role === 'candidate' && width === 390) {
           await p.goto(`${BASE}/inbox/email`); await settle(p);
-          if (await p.locator('.mail-row').count()) { await p.locator('.mail-row').first().click(); await settle(p); await noOverflow(p, 'candidate reading 390'); }
+          if (await p.locator('.mail-row').count()) { await p.locator('.mail-row').first().click(); await settle(p); await noOverflow(p, 'candidate reading 390'); await shot(p, 'reading-candidate-390'); await p.goto(`${BASE}/inbox/email`); await settle(p);
+            await p.locator('button:has-text("New email")').first().click(); await settle(p); await noOverflow(p, 'candidate new email 390'); await shot(p, 'new-email-390'); await p.keyboard.press('Escape'); await settle(p); }
           await shot(p, 'inbox-candidate-390');
         }
         await p.context().close();

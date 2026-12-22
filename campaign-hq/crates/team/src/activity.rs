@@ -24,7 +24,7 @@ pub fn area_label(prefix: &str) -> &'static str {
         "flows" => "Flows",
         "broadcasts" => "Broadcasts",
         "growth" => "Growth tools",
-        "schedule" => "Schedule",
+        "schedule" => "Calendar",
         "ai" => "Assistant",
         "home" => "Home",
         "data" => "Data",

@@ -50,7 +50,7 @@ export function GoogleConnection({ embedded }) {
         <${ClientCard} c=${c} reload=${g.reload} />
         <${IcalCard} />
         <${FeedCard} />
-        <p class="sch-muted sch-center">See it all on the <${Link} href="/schedule" class="sch-link">Schedule<//>.</p>
+        <p class="sch-muted sch-center">See it all on the <${Link} href="/schedule" class="sch-link">Calendar<//>.</p>
       </div>`;
   if (embedded) return body;
   return html`<${Page} title="Google Calendar" subtitle="Keep the campaign schedule and the candidate's Google Calendar the same, both ways."

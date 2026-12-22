@@ -1,11 +1,14 @@
 //! `GET /api/home/overview`: everything Home shows, computed with direct SQL over the other areas' tables.
 //!
 //! All money is integer cents. "Raised" is a gift's amount less anything refunded, counted on its `local_date`
-//! (the campaign's own time zone). Month numbers compare this month so far with the same stretch of last month.
+//! (the campaign's own time zone). `?period=week|month|quarter|year` (month when left out) picks what the money numbers
+//! add up: that period so far, next to the same stretch of the one before. The `month_*` names carry the chosen period.
 
 use hq_core::chrono::{DateTime, Datelike, Duration as CDuration, NaiveDate, Timelike, Utc};
 use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
+
+use crate::period::{Period, PeriodQuery, Span};
 
 /// Days of "raised per day" sent to the page (it shows 7, 30 or 90).
 pub const SERIES_DAYS: i64 = 90;
@@ -24,8 +27,9 @@ pub struct CampaignInfo {
     pub sample: bool,
 }
 
-pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<PeriodQuery>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
+    let period = q.read()?;
     let c = Campaign::load(&state).await?;
     let sample: bool = state.settings.get_or("campaign.sample_data", false).await?;
     let info = CampaignInfo {
@@ -39,7 +43,7 @@ pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser) ->
     };
     let tz = time::tz(&state);
     let now = time::now_utc();
-    let out = state.db.call(move |conn| build(conn, &user, now, tz, &info)).await?;
+    let out = state.db.call(move |conn| build_for(conn, &user, now, tz, &info, period)).await?;
     Ok(Json(out))
 }
 
@@ -78,16 +82,31 @@ pub fn part_of_day(hour: u32) -> &'static str {
     }
 }
 
-const NET: &str = "(c.amount_cents - COALESCE(c.refund_cents, 0))";
+pub(crate) const NET: &str = "(c.amount_cents - COALESCE(c.refund_cents, 0))";
 /// A donor's identity for counting: the donor id, else the email, else the line item (one gift, one person).
-const WHO: &str = "COALESCE(c.donor_id, LOWER(c.email), c.lineitem_id)";
+pub(crate) const WHO: &str = "COALESCE(c.donor_id, LOWER(c.email), c.lineitem_id)";
 
-fn sum_between(conn: &Connection, from: &str, to: &str) -> Result<(i64, i64, i64)> {
+pub(crate) fn sum_between(conn: &Connection, from: &str, to: &str) -> Result<(i64, i64, i64)> {
     let sql = format!(
         "SELECT COALESCE(SUM({NET}), 0), COUNT(*), COUNT(DISTINCT {WHO}) FROM ab_contributions c
          WHERE c.local_date >= ?1 AND c.local_date <= ?2 AND c.status != 'refunded'"
     );
     Ok(conn.query_row(&sql, params![from, to], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
+}
+
+/// The money chart for a period: one point per day, week or month so far (zeros filled in).
+pub(crate) fn chart(conn: &Connection, period: Period, span: &Span) -> Result<Value> {
+    let days = daily(conn, span.to, (span.to - span.from).num_days() + 1)?;
+    let mut points: Vec<(NaiveDate, i64)> = Vec::new();
+    for (i, (_, cents, _, _)) in days.iter().enumerate() {
+        let start = period.bucket_start(span.from + CDuration::days(i as i64));
+        match points.last_mut() {
+            Some(p) if p.0 == start => p.1 += cents,
+            _ => points.push((start, *cents)),
+        }
+    }
+    let points: Vec<Value> = points.iter().map(|(x, y)| json!({ "x": d(*x), "y": y, "label": period.bucket_label(*x) })).collect();
+    Ok(json!({ "bucket": period.bucket(), "points": points }))
 }
 
 /// Daily raised, gifts and donors for `days` days ending today (zeros filled in).
@@ -254,8 +273,8 @@ fn channel_label(ch: &str) -> &'static str {
     }
 }
 
-/// This month's money by ref code (the top six plus "other"), and the same money by channel.
-fn sources(conn: &Connection, from: &str, to: &str) -> Result<(Vec<Value>, Vec<Value>)> {
+/// The stretch's money by ref code (the top six plus "other"), and the same money by channel.
+pub(crate) fn sources(conn: &Connection, from: &str, to: &str) -> Result<(Vec<Value>, Vec<Value>)> {
     let sql = format!(
         "SELECT COALESCE(NULLIF(TRIM(c.refcode), ''), '') AS code, MAX(r.label), MAX(r.channel),
                 COALESCE(SUM({NET}), 0) AS cents, COUNT(*)
@@ -528,13 +547,20 @@ fn needs(conn: &Connection, user: &User, today: NaiveDate) -> Result<Value> {
     }))
 }
 
-/// Everything Home shows. `now` is a parameter so it can be tested.
+/// Everything Home shows, for this month.
 pub fn build(conn: &Connection, user: &User, now: DateTime<Utc>, tz: Tz, info: &CampaignInfo) -> Result<Value> {
+    build_for(conn, user, now, tz, info, Period::Month)
+}
+
+/// Everything Home shows, with the money added up over `period`. `now` is a parameter so it can be tested.
+pub fn build_for(conn: &Connection, user: &User, now: DateTime<Utc>, tz: Tz, info: &CampaignInfo, period: Period) -> Result<Value> {
     let local = now.with_timezone(&tz);
     let today = local.date_naive();
     let t = d(today);
-    let month_from = d(first_of_month(today));
-    let (lf, lt) = last_month_span(today);
+    // Named for the month because that is what they are by default; they hold the chosen period's figures.
+    let span = period.span(today);
+    let month_from = d(span.from);
+    let (lf, lt) = (span.prev_from, span.prev_to);
 
     let (today_cents, today_gifts, _) = sum_between(conn, &t, &t)?;
     let (month_cents, month_gifts, month_donors) = sum_between(conn, &month_from, &t)?;
@@ -584,13 +610,15 @@ pub fn build(conn: &Connection, user: &User, now: DateTime<Utc>, tz: Tz, info: &
             "has_data": all_gifts > 0,
             "today_cents": today_cents, "today_gifts": today_gifts,
             "month_cents": month_cents, "last_month_cents": last_cents, "month_delta": change(month_cents, last_cents),
-            "month_gifts": month_gifts,
+            "month_gifts": month_gifts, "gifts_last": last_gifts, "gifts_delta": change(month_gifts, last_gifts),
             "donors": month_donors, "donors_last": last_donors, "donors_delta": change(month_donors, last_donors),
             "avg_cents": avg, "avg_last_cents": last_avg, "avg_delta": change(avg, last_avg),
             "recurring_monthly_cents": rec_now, "recurring_count": rec_count, "recurring_delta": change(rec_now, rec_then),
             "compare": { "from": d(lf), "to": d(lt) },
             "trend": { "raised": trend_raised, "donors": trend_donors, "avg": trend_avg },
         },
+        "period": period.json(&span),
+        "chart": chart(conn, period, &span)?,
         "bank": bank(conn, &t)?,
         "goal": active_goal(conn, today, info)?,
         "days": days,

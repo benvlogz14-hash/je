@@ -58,11 +58,11 @@ async fn the_hub_lists_every_connector() {
     let got = ids(&v);
     for want in [
         "actblue", "pingdex", "meta", "twilio", "switchboard", "scaletowin", "callhub", "google", "email", "zoom", "van",
-        "voterfile", "mobilize", "actionnetwork", "imports", "folder", "signin", "daisychain", "ai", "slack", "openfec",
+        "voterfile", "mobilize", "actionnetwork", "imports", "folder", "signin", "daisychain", "ai", "slack", "openfec", "sendgrid",
     ] {
         assert!(got.iter().any(|g| g == want), "missing {want} in {got:?}");
     }
-    assert_eq!(got.len(), 21, "{got:?}");
+    assert_eq!(got.len(), 22, "{got:?}");
     // Every registered connector, in the groups the founders asked for.
     let groups: Vec<&str> = v["groups"].as_array().unwrap().iter().map(|g| g["id"].as_str().unwrap()).collect();
     assert_eq!(groups, ["money", "messaging", "calendar", "voters", "data", "ai", "team", "compliance"]);
@@ -70,7 +70,7 @@ async fn the_hub_lists_every_connector() {
     assert_eq!(find(&v, "openfec")["tested_with_real_account"], false);
     assert!(find(&v, "openfec")["steps"].as_array().unwrap().len() >= 3);
     assert_eq!(find(&v, "email")["per_person"], true);
-    assert_eq!(t.state.services.connectors().len(), 15);
+    assert_eq!(t.state.services.connectors().len(), 16);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -88,7 +88,7 @@ async fn keys_are_never_sent_back() {
     let twilio_token = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6";
     let sid = fake_sid();
     let (s, v) = owner
-        .put("/api/connections/twilio", json!({ "values": { "account_sid": sid.as_str(), "auth_token": twilio_token } }))
+        .put("/api/connections/twilio", json!({ "values": { "account_sid": sid.as_str(), "auth_token": twilio_token, "sender": "+13035550100" } }))
         .await;
     assert_eq!(s, 200, "{v}");
     for path in ["/api/connections", "/api/connections/openfec", "/api/connections/actblue", "/api/connections/ai", "/api/connections/twilio", "/api/connections/health"] {
@@ -159,9 +159,11 @@ async fn each_new_connector_tests_against_the_stand_in() {
         ("openfec", json!({ "api_key": "goodkeyFEC0123456789" }), json!({ "api_key": "badkeyFEC0123456789" }), json!({ "api_key": "slowkeyFEC0123456789" }), "candidate search"),
         ("mobilize", json!({ "org_id": "1234", "api_key": "goodkeyMOB0123" }), json!({ "org_id": "1234", "api_key": "badkeyMOB0123" }), json!({ "org_id": "1234", "api_key": "slowkeyMOB0123" }), "2 upcoming events"),
         ("actionnetwork", json!({ "api_key": "goodkeyAN0123456789" }), json!({ "api_key": "badkeyAN0123456789" }), json!({ "api_key": "slowkeyAN0123456789" }), "1234 people"),
-        ("twilio", json!({ "account_sid": sid.as_str(), "auth_token": "goodtoken0123456789abcdef" }),
-            json!({ "account_sid": sid.as_str(), "auth_token": "badtoken0123456789abcdef" }),
-            json!({ "account_sid": sid.as_str(), "auth_token": "slowtoken0123456789abcdef" }), "Nothing was sent"),
+        ("sendgrid", json!({ "api_key": "SG.goodkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }), json!({ "api_key": "SG.badkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }),
+            json!({ "api_key": "SG.slowkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }), "accepted"),
+        ("twilio", json!({ "account_sid": sid.as_str(), "auth_token": "goodtoken0123456789abcdef", "sender": "+13035550100" }),
+            json!({ "account_sid": sid.as_str(), "auth_token": "badtoken0123456789abcdef", "sender": "+13035550100" }),
+            json!({ "account_sid": sid.as_str(), "auth_token": "slowtoken0123456789abcdef", "sender": "+13035550100" }), "Nothing was sent"),
     ];
     for (id, good, bad, slow, said) in cases {
         let path = format!("/api/connections/{id}");
@@ -188,7 +190,7 @@ async fn each_new_connector_tests_against_the_stand_in() {
         assert!(card["last_checked_at"].is_string());
     }
     // Plain answers for things typed wrong, before anything is asked.
-    let (s, v) = owner.put("/api/connections/twilio", json!({ "values": { "account_sid": "nope", "auth_token": "x" } })).await;
+    let (s, v) = owner.put("/api/connections/twilio", json!({ "values": { "account_sid": "nope", "auth_token": "x", "sender": "+13035550100" } })).await;
     assert_eq!(s, 422);
     assert!(v["error"]["message"].as_str().unwrap().contains("starts with AC"), "{v}");
     let (s, v) = owner.put("/api/connections/mobilize", json!({ "values": { "org_id": "404", "api_key": "goodkeyMOB0123" } })).await;

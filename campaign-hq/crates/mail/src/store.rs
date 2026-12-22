@@ -1,6 +1,10 @@
 //! Where each person's email is kept, and the one rule about it: it is theirs.
 //!
-//! Every email is sealed (XChaCha20-Poly1305) with a key that belongs to that one person (`mail.<user id>.key`,
+//! A person can connect several addresses. Each one is a mailbox with its own id, which is what the `user_id` column
+//! of the `mail_*` tables holds: the person's user id for the first, `<user id>~<short random>` for the others.
+//! [`owns`] is the one rule for whose mailbox an id is, and [`mailboxes_of`] lists a person's.
+//!
+//! Every email is sealed (XChaCha20-Poly1305) with a key that belongs to that one mailbox (`mail.<mailbox id>.key`,
 //! kept in the encrypted secrets store). Only the time it arrived, whether it is unread and a hashed thread key stay
 //! in the clear, so the list can be sorted without opening anything. Disconnecting deletes the key with the rows,
 //! so a copy of the database made before then cannot be read either.
@@ -16,6 +20,48 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 
 use crate::text::Parsed;
+
+/// Between the user id and the random part in an extra mailbox's id (never part of a user id).
+pub const SEP: char = '~';
+
+/// Whether this mailbox is this person's. Every route that is given a mailbox id asks here first.
+pub fn owns(user_id: &str, mailbox: &str) -> bool {
+    !user_id.is_empty() && (mailbox == user_id || mailbox.strip_prefix(user_id).is_some_and(|r| r.len() > 1 && r.starts_with(SEP)))
+}
+
+/// The user id of a mailbox's owner.
+pub fn owner_of(mailbox: &str) -> &str {
+    mailbox.split(SEP).next().unwrap_or(mailbox)
+}
+
+/// SQL for the owner's user id of the mailbox id in `col` (a column name written in the code, never outside text).
+pub fn owner_sql(col: &str) -> String {
+    format!("(CASE WHEN instr({col}, '~') > 0 THEN substr({col}, 1, instr({col}, '~') - 1) ELSE {col} END)")
+}
+
+/// An id for one more mailbox of this person.
+pub fn new_mailbox_id(user_id: &str) -> String {
+    format!("{user_id}{SEP}{}", ids::short_code(10))
+}
+
+/// The ids of a person's mailboxes, the first one connected first.
+pub async fn mailboxes_of(state: &AppState, user_id: &str) -> Result<Vec<String>> {
+    Ok(crate::sync::accounts(state, user_id).await?.into_iter().map(|a| a.user_id).collect())
+}
+
+/// Which of this person's mailboxes a thread is in. None when it is in none of them (the caller answers 404).
+pub async fn mailbox_of_thread(state: &AppState, user_id: &str, thread: &str) -> Result<Option<String>> {
+    let (uid, t) = (user_id.to_string(), thread.to_string());
+    let found: Vec<String> = state
+        .db
+        .call(move |c| {
+            let mut st = c.prepare(&format!("SELECT DISTINCT user_id FROM mail_messages WHERE thread_key = ?1 AND {} = ?2", owner_sql("user_id")))?;
+            let v = st.query_map(params![t, uid], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()?;
+            Ok(v)
+        })
+        .await?;
+    Ok(found.into_iter().find(|m| owns(user_id, m)))
+}
 
 pub fn key_name(user_id: &str) -> String {
     format!("mail.{user_id}.key")
@@ -103,6 +149,9 @@ pub fn conversation_of(p: &Parsed, external_id: &str) -> String {
 #[derive(Clone, Debug, Serialize)]
 pub struct Mail {
     pub id: String,
+    /// The id of the mailbox it is in.
+    #[serde(skip)]
+    pub mailbox: String,
     pub thread_key: String,
     pub received_at: String,
     pub unread: bool,
@@ -146,8 +195,8 @@ fn rows(c: &Connection, user_id: &str, thread: Option<&str>) -> Result<Vec<Row>>
     Ok(out)
 }
 
-/// The person's own email (all of it, or one thread), opened with their own key. Nobody else's key is ever used,
-/// so this cannot return anyone else's mail.
+/// The email in one mailbox (all of it, or one thread), opened with that mailbox's own key. No other key is ever used,
+/// so this cannot return anyone else's mail. The caller has checked whose mailbox it is ([`owns`]).
 pub async fn mine(state: &AppState, user_id: &str, thread: Option<&str>) -> Result<Vec<Mail>> {
     let Some(k) = key_if_any(state, user_id).await? else {
         return Ok(Vec::new());
@@ -159,9 +208,21 @@ pub async fn mine(state: &AppState, user_id: &str, thread: Option<&str>) -> Resu
         .into_iter()
         .filter_map(|r| {
             let p = open(&k, &aad(user_id, &r.external_id), &r.nonce, &r.sealed)?;
-            Some(Mail { id: r.id, thread_key: r.thread_key, received_at: r.received_at, unread: r.unread, p })
+            Some(Mail { id: r.id, mailbox: user_id.to_string(), thread_key: r.thread_key, received_at: r.received_at, unread: r.unread, p })
         })
         .collect())
+}
+
+/// The email in all of a person's own mailboxes, or in one of them (`only`, which must be theirs).
+pub async fn mine_all(state: &AppState, user_id: &str, only: Option<&str>) -> Result<Vec<Mail>> {
+    let mut out = Vec::new();
+    for mb in mailboxes_of(state, user_id).await? {
+        if only.is_none_or(|o| o == mb) {
+            out.extend(mine(state, &mb, None).await?);
+        }
+    }
+    out.sort_by(|a, b| b.received_at.cmp(&a.received_at).then_with(|| b.id.cmp(&a.id)));
+    Ok(out)
 }
 
 /// A shared thread, opened for someone it was shared with. None (a 404 to the caller) when the share does not
@@ -175,11 +236,14 @@ pub async fn shared_with(state: &AppState, viewer: &User, share_id: &str) -> Res
         .call(move |c| {
             db::row(
                 c,
-                "SELECT s.id, s.owner_id, s.thread_key, s.audience, s.note, s.created_at, u.name AS owner_name
-                 FROM mail_shares s LEFT JOIN users u ON u.id = s.owner_id
-                 WHERE s.id = ?1 AND s.owner_id <> ?2
+                &format!(
+                    "SELECT s.id, s.owner_id, s.thread_key, s.audience, s.note, s.created_at, u.name AS owner_name
+                 FROM mail_shares s LEFT JOIN users u ON u.id = {owner}
+                 WHERE s.id = ?1 AND {owner} <> ?2
                    AND ((s.audience = 'team' AND ?3 = 1)
                         OR EXISTS (SELECT 1 FROM mail_share_people p WHERE p.share_id = s.id AND p.user_id = ?2))",
+                    owner = owner_sql("s.owner_id")
+                ),
                 params![sid, vid, team_ok as i64],
             )
         })
@@ -194,11 +258,16 @@ pub async fn shared_with(state: &AppState, viewer: &User, share_id: &str) -> Res
     Ok(Some((share, mails)))
 }
 
-/// Saves one email for its owner (sealed). Returns false when it was already there.
+/// Saves one email in a mailbox (sealed). Returns false when it was already there.
 pub async fn save(state: &AppState, user_id: &str, external_id: &str, conversation: &str, received_at: &str, unread: bool, p: &Parsed, sample: bool) -> Result<bool> {
+    save_in(state, user_id, external_id, &thread_key(user_id, conversation), received_at, unread, p, sample).await
+}
+
+/// The same, into a thread whose key is already known (an answer goes into the thread it answers).
+pub async fn save_in(state: &AppState, user_id: &str, external_id: &str, thread: &str, received_at: &str, unread: bool, p: &Parsed, sample: bool) -> Result<bool> {
     let k = key(state, user_id).await?;
     let (nonce, sealed) = seal(&k, &aad(user_id, external_id), p)?;
-    let tk = thread_key(user_id, conversation);
+    let tk = thread.to_string();
     let (uid, ext, at) = (user_id.to_string(), external_id.to_string(), received_at.to_string());
     state
         .db
@@ -214,7 +283,7 @@ pub async fn save(state: &AppState, user_id: &str, external_id: &str, conversati
         .await
 }
 
-/// Removes everything about a person's email: their messages, threads, shares, account and every secret
+/// Removes everything about one mailbox: its messages, threads, shares, account and every secret
 /// (password, sign-in, the key that opens the sealed rows).
 pub async fn wipe(state: &AppState, user_id: &str) -> Result<()> {
     let uid = user_id.to_string();

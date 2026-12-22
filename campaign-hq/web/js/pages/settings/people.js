@@ -100,7 +100,7 @@ export default function PeopleSettings() {
     </div>
   </li>`;
 
-  return html`<${Page} title="People" subtitle="Who is on the team and what each person can do"
+  return html`<${Page} title="Team members" subtitle="Who is on the team and what each person can do"
       actions=${html`<${Button} variant="primary" icon="user-plus" onClick=${() => setInviting(true)}>Invite someone<//>`}>
     <div class="set-page">
       ${data.loading && !data.data ? html`<${Card}><${Skeleton} lines=${5} /><//>`

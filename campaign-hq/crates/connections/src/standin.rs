@@ -21,7 +21,7 @@ static BASE: OnceLock<String> = OnceLock::new();
 static SENT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-pub const NAMES: &[&str] = &["OPENFEC", "MOBILIZE_API", "ACTION_NETWORK", "SLACK_HOOKS", "TWILIO_API"];
+pub const NAMES: &[&str] = &["OPENFEC", "MOBILIZE_API", "ACTION_NETWORK", "SLACK_HOOKS", "TWILIO_API", "TWILIO_LOOKUP", "SENDGRID_API"];
 
 /// The base address for a service: the stand-in when one was started in this program, else `HQ_URL_<NAME>`, else the
 /// real address.
@@ -97,6 +97,10 @@ fn router() -> Router {
         .route("/api/v2/people", get(action_network))
         .route("/services/{*rest}", post(slack))
         .route("/2010-04-01/Accounts/{sid}", get(twilio))
+        .route("/2010-04-01/Accounts/{sid}/Messages.json", post(twilio_send))
+        .route("/v2/PhoneNumbers/{number}", get(twilio_lookup))
+        .route("/v3/scopes", get(sendgrid_scopes))
+        .route("/v3/mail/send", post(sendgrid_send))
 }
 
 async fn fec(AQuery(q): AQuery<BTreeMap<String, String>>) -> Response {
@@ -157,6 +161,64 @@ async fn slack(APath(rest): APath<String>, Json(b): Json<Value>) -> Response {
     }
     SENT.lock().unwrap().push(b["text"].as_str().unwrap_or("").to_string());
     (StatusCode::OK, "ok").into_response()
+}
+
+/// What the stand-in Twilio and SendGrid were asked to send, oldest first.
+pub fn messages_sent() -> Vec<Value> {
+    MESSAGES.lock().unwrap().clone()
+}
+
+static MESSAGES: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+
+/// Numbers ending in 0199 have opted out at Twilio, 0198 can't get texts.
+async fn twilio_send(h: HeaderMap, body: String) -> Response {
+    let auth = h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Basic ")).unwrap_or("");
+    let token = base64_lite::decode(auth).split_once(':').map(|x| x.1.to_string()).unwrap_or_default();
+    if mode(&token).await != Mode::Ok {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "code": 20003, "message": "Authenticate" }))).into_response();
+    }
+    let f: BTreeMap<String, String> = reqwest::Url::parse(&format!("http://x/?{body}")).map(|u| u.query_pairs().into_owned().collect()).unwrap_or_default();
+    let to = f.get("To").cloned().unwrap_or_default();
+    if to.ends_with("0199") {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "code": 21610, "message": "Attempt to send to unsubscribed recipient" }))).into_response();
+    }
+    if to.ends_with("0198") {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "code": 21614, "message": "not a mobile number" }))).into_response();
+    }
+    let mut m = MESSAGES.lock().unwrap();
+    m.push(json!({ "via": "twilio", "form": f }));
+    (StatusCode::CREATED, Json(json!({ "sid": format!("SM{:032}", m.len()), "status": "queued" }))).into_response()
+}
+
+/// Numbers ending in 0197 or 0198 are landlines, 0196 internet numbers, the rest mobiles.
+async fn twilio_lookup(APath(n): APath<String>, h: HeaderMap) -> Response {
+    let auth = h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Basic ")).unwrap_or("");
+    let token = base64_lite::decode(auth).split_once(':').map(|x| x.1.to_string()).unwrap_or_default();
+    if mode(&token).await != Mode::Ok {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "code": 20003 }))).into_response();
+    }
+    let kind = match &n[n.len().saturating_sub(4)..] {
+        "0197" | "0198" => "landline",
+        "0196" => "nonFixedVoip",
+        _ => "mobile",
+    };
+    Json(json!({ "phone_number": n, "valid": true, "line_type_intelligence": { "type": kind, "carrier_name": "Sample Wireless", "error_code": null } })).into_response()
+}
+
+async fn sendgrid_scopes(h: HeaderMap) -> Response {
+    if mode(&bearer(&h)).await != Mode::Ok {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    Json(json!({ "scopes": ["mail.send"] })).into_response()
+}
+
+async fn sendgrid_send(h: HeaderMap, Json(b): Json<Value>) -> Response {
+    if mode(&bearer(&h)).await != Mode::Ok {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let mut m = MESSAGES.lock().unwrap();
+    m.push(json!({ "via": "sendgrid", "mail": b }));
+    (StatusCode::ACCEPTED, [("x-message-id", format!("sg{}", m.len()))], "").into_response()
 }
 
 async fn twilio(APath(sid): APath<String>, h: HeaderMap) -> Response {

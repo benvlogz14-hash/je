@@ -27,7 +27,25 @@ pub struct Parsed {
     pub date: i64,
     pub truncated: bool,
     pub attachments: usize,
+    /// Written and sent from Campaign HQ by the mailbox's owner.
+    #[serde(default)]
+    pub sent: bool,
+    /// Where the sender asked for replies (Reply-To), when that is not the From address.
+    #[serde(default)]
+    pub reply_to: Vec<String>,
+    /// Every To and Cc address (the `to` and `cc` texts are cut for showing), for Reply all.
+    #[serde(default)]
+    pub to_addrs: Vec<String>,
+    #[serde(default)]
+    pub cc_addrs: Vec<String>,
+    /// The message ids this one answers, oldest first (References).
+    #[serde(default)]
+    pub refs: Vec<String>,
 }
+
+/// The most addresses kept from one header, and the most message ids kept from References.
+const ADDRS_MAX: usize = 200;
+const REFS_MAX: usize = 20;
 
 /// Reads a raw RFC 5322 message. Never fails: a message that cannot be read becomes "(This email could not be read)".
 pub fn parse(raw: &[u8]) -> Parsed {
@@ -54,6 +72,10 @@ pub fn parse(raw: &[u8]) -> Parsed {
         })
         .unwrap_or_default()
     };
+    let addrs = |a: Option<&mail_parser::Address>| -> Vec<String> {
+        a.map(|a| a.iter().filter_map(|x| x.address()).map(clean_line).filter(|s| !s.is_empty()).take(ADDRS_MAX).collect()).unwrap_or_default()
+    };
+    let (reply_to, to_addrs, cc_addrs) = (addrs(m.reply_to()), addrs(m.to()), addrs(m.cc()));
     let to = cap(&list(m.to()), 500);
     let cc = cap(&list(m.cc()), 500);
     let subject = {
@@ -61,14 +83,16 @@ pub fn parse(raw: &[u8]) -> Parsed {
         if s.is_empty() { "(No subject)".to_string() } else { cap(&s, 300) }
     };
     let message_id = clean_line(m.message_id().unwrap_or(""));
-    let first_ref = |v: &mail_parser::HeaderValue| -> Option<String> {
-        v.as_text().map(str::to_string).or_else(|| v.as_text_list().and_then(|l| l.first().map(|s| s.to_string())))
-    };
-    let root_id = first_ref(m.references())
-        .or_else(|| first_ref(m.in_reply_to()))
-        .map(|s| clean_line(&s))
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| message_id.clone());
+    let mut refs: Vec<String> = [m.references(), m.in_reply_to()]
+        .into_iter()
+        .find_map(|v| v.as_text_list().map(|l| l.iter().map(|s| clean_line(s)).filter(|s| !s.is_empty()).collect::<Vec<_>>()))
+        .unwrap_or_default();
+    if refs.len() > REFS_MAX {
+        // The first one names the conversation; the rest are the newest.
+        refs.drain(1..refs.len() - REFS_MAX + 1);
+    }
+    // The oldest one names the conversation, so a whole back-and-forth stays together.
+    let root_id = refs.first().cloned().unwrap_or_else(|| message_id.clone());
     let date = m.date().map(|d| d.to_timestamp()).unwrap_or(0);
 
     // Prefer the plain-text part; if there is only HTML, turn it into text ourselves.
@@ -110,6 +134,11 @@ pub fn parse(raw: &[u8]) -> Parsed {
         date,
         truncated,
         attachments: m.attachment_count(),
+        sent: false,
+        reply_to,
+        to_addrs,
+        cc_addrs,
+        refs,
     }
 }
 

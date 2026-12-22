@@ -264,6 +264,7 @@ impl Candidate {
                 s = s.replace(from, to);
             }
         }
+        s = to_colorado(s);
         if !(s.contains("Jane") || s.contains("jane") || s.contains("State Senate")) {
             return s;
         }
@@ -288,6 +289,38 @@ impl Candidate {
         replace_word(&s, "jane", &first_lower)
     }
 }
+
+/// The founders' campaign is in Colorado, so a named candidate's sample people live there: towns, state, ZIP and area
+/// codes. Longer names come first ("North Branford" before "Branford"). No first or last name in the lists is a town.
+fn to_colorado(mut s: String) -> String {
+    if s == "CT" {
+        return "CO".into();
+    }
+    for (from, to) in PLACES {
+        if s.contains(from) {
+            s = s.replace(from, to);
+        }
+    }
+    for (from, to) in ZIPS {
+        if s.contains(from) {
+            s = replace_word(&s, from, to);
+        }
+    }
+    s
+}
+
+const PLACES: &[(&str, &str)] = &[
+    ("Guilford Green", "Olde Town Square"), ("North Branford", "Wheat Ridge"), ("Branford", "Arvada"), ("Guilford", "Lakewood"), ("Madison", "Golden"), ("Durham", "Littleton"),
+    ("Killingworth", "Morrison"), ("New Haven", "Denver"), ("East Haven", "Englewood"), ("West Hartford", "Boulder"), ("Hartford", "Aurora"), ("Hamden", "Thornton"),
+    ("Middletown", "Longmont"), ("Old Saybrook", "Castle Rock"), ("Wallingford", "Fort Collins"), ("Clinton", "Pueblo"), ("Stamford", "Greeley"),
+    ("Shoreline", "Front Range"), ("shoreline", "Front Range"), ("Bayview", "Foothills"), ("Connecticut", "Colorado"), (", CT", ", CO"), ("\"CT\"", "\"CO\""),
+    ("(203) 555", "(303) 555"), ("(860) 555", "(720) 555"), ("+1203555", "+1303555"), ("+1860555", "+1720555"), ("Foxon Road", "Ward Road"), ("Route 81", "Bear Creek Road"),
+];
+
+const ZIPS: &[(&str, &str)] = &[
+    ("06405", "80002"), ("06437", "80226"), ("06443", "80401"), ("06471", "80033"), ("06422", "80120"), ("06419", "80465"), ("06511", "80203"), ("06517", "80229"), ("06103", "80012"),
+    ("06457", "80501"), ("06512", "80110"), ("06413", "81003"), ("06475", "80104"), ("06492", "80521"), ("06107", "80302"), ("06901", "80631"),
+];
 
 /// Things the sample data says about Jane Doe's record, positions and endorsements. For a real person we know
 /// nothing about, each becomes plain sample wording (`Jane` is then swapped for their first name).

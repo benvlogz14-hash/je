@@ -425,7 +425,7 @@ export default function PeoplePage() {
   useCss('/css/pages/inbox.css');
   const route = useRoute();
   const tab = TABS.some((t) => t.value === route.query.tab) ? route.query.tab : 'people';
-  return html`<${Page} title="People" subtitle="Everyone who has talked to the campaign on Instagram or Facebook" wide>
+  return html`<${Page} title="Followers" subtitle="Everyone who has talked to the campaign on Instagram or Facebook" wide>
     <div class="inb-subtabs"><${Segmented} value=${tab} onChange=${(v) => setQuery({ tab: v === 'people' ? null : v }, { replace: true })} options=${TABS} label="Show" /></div>
     ${tab === 'people' ? html`<${PeopleTab} />` : tab === 'tags' ? html`<${TagsTab} />` : tab === 'fields' ? html`<${FieldsTab} />` : tab === 'segments' ? html`<${SegmentsTab} />` : html`<${RepliesTab} />`}
   <//>`;

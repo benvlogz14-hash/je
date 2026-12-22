@@ -5,7 +5,7 @@
 //   node campaign-hq/tests/e2e/home.mjs                                  (HQ_E2E_URL changes the address)
 //
 // Opens Home and the tour at 1440 and 390 px wide (Home also at 834), fails on any console error, page error, failed
-// request or unexpected error reply, switches the chart range, approves something from Needs you, opens the bell and
+// request or unexpected error reply, switches week, month, quarter and year, approves something from Needs you, opens the bell and
 // marks alerts read, searches with Ctrl+K, checks a gift shows up live, checks the candidate's simple view and that a
 // viewer never sees donor names, and saves screenshots to tests/e2e/shots/home/.
 
@@ -87,12 +87,27 @@ async function main() {
   check(firstName && /\w+ \w\./.test(firstName), `owner sees donor names ("${(firstName || '').trim()}")`);
   await shot(page, 'home-owner-1440');
 
-  // The range switch changes the chart.
-  const before = await page.$$eval('.home-chart svg path', (p) => p.map((x) => x.getAttribute('d')).join('|'));
-  await page.click('.home-chart [role="radio"]:has-text("90 days"), .home-chart button:has-text("90 days")');
-  await page.waitForTimeout(500);
-  const after = await page.$$eval('.home-chart svg path', (p) => p.map((x) => x.getAttribute('d')).join('|'));
-  check(before !== after, 'switching to 90 days redraws the chart');
+  // Week / Month / Quarter / Year moves the cards, the chart and the sources together, with no empty flash.
+  check((await page.textContent('.home-hero')).includes('Raised this month'), 'Home opens on this month');
+  await page.evaluate(() => {
+    window.__gone = false;
+    new MutationObserver(() => { if (!document.querySelector('.home-hero')) window.__gone = true; }).observe(document.body, { childList: true, subtree: true });
+  });
+  for (const [name, bucket] of [['Week', 'day'], ['Quarter', 'week'], ['Year', 'month']]) {
+    await page.click(`.home-period [role="radio"]:has-text("${name}")`);
+    const word = `this ${name.toLowerCase()}`;
+    const moved = await page.waitForFunction(([w, b]) => document.querySelector('.home-hero')?.textContent.includes(`Raised ${w}`)
+      && document.querySelector('.home-chart')?.textContent.includes(`Raised per ${b}`)
+      && [...document.querySelectorAll('.hq-donut__center, .hq-empty, .hq-card__sub')].some((e) => e.textContent.toLowerCase().includes(w)), [word, bucket], { timeout: 6000 }).then(() => true, () => false);
+    check(moved, `${name} moves the cards, the chart and the sources`);
+  }
+  check(!(await page.evaluate(() => window.__gone)), 'the page never empties while switching');
+  await shot(page, 'home-owner-1440-year');
+  await page.reload();
+  await waitFor(page, '.home-hero:has-text("Raised this year")', 'the choice is remembered');
+  await page.click('.home-period [role="radio"]:has-text("Month")');
+  await waitFor(page, '.home-hero:has-text("Raised this month")', 'back to this month');
+  check(!!(await page.$('.home-today a:has-text("Calendar"), .home-today button:has-text("Calendar")')), 'the Today card opens the Calendar');
 
   // Approve from Needs you.
   const needs = await page.$$('.home-need');
@@ -177,6 +192,25 @@ async function main() {
     await page.context().close();
   }
 
+  // ------------------------------------------------------------------ Analytics
+  for (const [role, width] of [['owner', 1440], ['viewer', 1440], ['owner', 834], ['owner', 390]]) {
+    console.log(`Analytics, ${role} at ${width}`);
+    page = await open(role, width, '/analytics');
+    if (!(await waitFor(page, '.an-stats', 'Analytics loads'))) { await page.context().close(); continue; }
+    await noOverflow(page, `Analytics at ${width}px`);
+    await shot(page, `analytics-${role}-${width}`);
+    if (role === 'owner' && width === 1440) {
+      const bottom = await page.$eval('.an-row--money', (e) => e.getBoundingClientRect().bottom);
+      check(bottom <= 900, `headline numbers and main charts fit a 900px screen (${Math.round(bottom)}px)`);
+      await page.click('.an-period [role="radio"]:has-text("Year")');
+      await waitFor(page, '.an-stats:has-text("Raised this year")', 'the switch works on Analytics');
+      await page.hover('.an-col >> nth=0');
+      check(/\$/.test(await page.textContent('.an-read')), 'pointing at a bar shows its value');
+      await shot(page, 'analytics-owner-1440-year');
+    }
+    await page.context().close();
+  }
+
   // ------------------------------------------------------------------ Viewer: no donor details
   console.log('Viewer');
   page = await open('viewer', 1440);
@@ -198,6 +232,7 @@ async function main() {
   const simple = await page.$('.home-simple');
   if (simple) {
     ok('candidate gets the simple view');
+    check(!(await page.$('.home-period')), 'simple view has no period switch');
     check(!(await page.$('.home-chart')), 'simple view leaves out the chart');
   } else {
     // Simple view is a choice the candidate can switch on; switch it on from the session to check it.

@@ -89,7 +89,7 @@ trait Stream: AsyncRead + AsyncWrite + Unpin + Send + Debug {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send + Debug> Stream for T {}
 
 /// Plain-English reasons for the things that usually go wrong.
-fn reach(host: &str) -> AppError {
+pub(crate) fn reach(host: &str) -> AppError {
     invalid(format!("We could not reach {host}. Check the server name and the internet connection, then try again."))
 }
 
@@ -109,18 +109,19 @@ fn is_practice(addr: &std::net::SocketAddr) -> bool {
     PRACTICE.lock().unwrap().contains(addr)
 }
 
-/// Refuses servers on this computer or a private network (except the stand-in mailbox).
-async fn check_host(host: &str, port: u16) -> Result<std::net::SocketAddr> {
+/// Finds a mail server's address, refusing ones on this computer or a private network (except a stand-in: `practice`
+/// says which those are). The connection goes to the address checked here, so a name cannot change in between.
+pub(crate) async fn check_host(host: &str, port: u16, practice: fn(&std::net::SocketAddr) -> bool) -> Result<std::net::SocketAddr> {
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port)).await.map_err(|_| reach(host))?.collect();
-    let first = *addrs.iter().find(|a| is_practice(a)).or(addrs.first()).ok_or_else(|| reach(host))?;
-    if !is_practice(&first) && addrs.iter().any(|a| http::is_private_ip(a.ip())) {
+    let first = *addrs.iter().find(|a| practice(a)).or(addrs.first()).ok_or_else(|| reach(host))?;
+    if !practice(&first) && addrs.iter().any(|a| http::is_private_ip(a.ip())) {
         return Err(invalid("That mail server is on a private network. Use your provider's public server name."));
     }
     Ok(first)
 }
 
 async fn open(server: &Server) -> Result<Box<dyn Stream>> {
-    let addr = check_host(&server.host, server.port).await?;
+    let addr = check_host(&server.host, server.port, is_practice).await?;
     if !server.tls && !is_practice(&addr) {
         return Err(invalid("Email has to use a secure connection (port 993)."));
     }

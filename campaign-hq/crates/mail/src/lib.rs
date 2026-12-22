@@ -1,19 +1,25 @@
-//! The candidate's own email, read only, private to them.
+//! Each person's own email, private to them, answered from here.
 //!
-//! Each person connects their own mailbox (Settings, Connections, Email): an app password over IMAP (the default;
-//! Gmail, Outlook, iCloud, Yahoo or any IMAP server) or Google sign-in with the `gmail.readonly` scope through the
-//! campaign's own Google project. The last 30 days of the inbox are copied here, then new mail every few minutes.
-//! Every email is sealed with that person's own key ([`store`]); no route takes another person's id, so nobody else,
-//! the campaign's owner included, can read it. The person can share one thread with the team or chosen people, and
-//! take it back. Nothing is ever sent from here: this build only reads.
+//! A person connects their own mailboxes, up to ten (the Emails page): an app password over IMAP (the default; Gmail,
+//! Outlook, iCloud, Yahoo or any IMAP server) or Google sign-in with the `gmail.readonly` scope through the campaign's
+//! own Google project. The last 30 days of each inbox are copied here, then new mail every few minutes, all in one list.
+//! Every email is sealed with that mailbox's own key ([`store`]); every route reaches the signed-in person's own
+//! mailboxes only, so nobody else, the campaign's owner included, can read them. The person can share one thread with
+//! the team or chosen people, and take it back.
+//!
+//! An answer or a new email goes out ([`send`], [`smtp`]) only when the mailbox's owner presses Send, from the address
+//! they chose, with that mailbox's app password. Reading never changes anything in the mailbox itself.
 //!
 //! Other parts of Campaign HQ use [`facts_for`] (the morning brief, for the person's own brief only).
 
+pub mod boxes;
 pub mod connector;
 pub mod gmail;
 pub mod imap;
 mod routes;
 pub mod sample;
+pub mod send;
+pub mod smtp;
 pub mod standin;
 pub mod store;
 pub mod sync;
@@ -79,6 +85,12 @@ pub const MIGRATIONS: &[(&str, &str)] = &[(
         user_id TEXT NOT NULL,
         PRIMARY KEY (share_id, user_id)
     );",
+), (
+    // `user_id` in these tables is the mailbox's id: the person's user id for their first address, `<user id>~<random>`
+    // for the others (see `store::owns`). The sending server is only kept for "another provider".
+    "mail_002_sending",
+    "ALTER TABLE mail_accounts ADD COLUMN smtp_host TEXT;
+     ALTER TABLE mail_accounts ADD COLUMN smtp_port INTEGER;",
 )];
 
 pub fn module() -> ModuleDef {
@@ -92,6 +104,9 @@ pub fn module() -> ModuleDef {
                 // The practice mailbox: dev mode only, when asked for (the browser tests connect to it).
                 if state.cfg.dev && std::env::var("HQ_MAIL_STANDIN").map(|v| v == "1").unwrap_or(false) && imap::practice().is_none() {
                     let mb = std::sync::Arc::new(std::sync::Mutex::new(sample::practice_mailbox()));
+                    if let Err(e) = standin::smtp(Default::default()).await {
+                        tracing::warn!(error = %e, "practice sending could not start");
+                    }
                     match standin::imap(mb).await {
                         Ok(a) => tracing::info!(%a, "practice mailbox ready"),
                         Err(e) => tracing::warn!(error = %e, "practice mailbox could not start"),
@@ -116,21 +131,14 @@ fn jobs(r: &mut JobRegistry) {
     });
 }
 
-/// What the morning brief may say about a person's own email: whether it is connected, how many are unread, and the
-/// threads that need a reply or are unread (newest first, at most `limit`). Only ever called for that person's own
+/// What the morning brief may say about a person's own email, over all their addresses: whether it is connected, how
+/// many are unread, and the threads that need a reply or are unread (newest first, at most `limit`). Only ever called for that person's own
 /// brief: `user_id` is the brief's owner.
 pub async fn facts_for(state: &AppState, user_id: &str, limit: usize) -> Result<Option<Value>> {
-    let Some(acct) = sync::account(state, user_id).await? else { return Ok(None) };
-    let mails = store::mine(state, user_id, None).await?;
-    let uid = user_id.to_string();
-    let needs: std::collections::HashSet<String> = state
-        .db
-        .call(move |c| {
-            let mut st = c.prepare("SELECT thread_key FROM mail_threads WHERE user_id = ?1 AND needs_reply = 1")?;
-            let v = st.query_map([&uid], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
-            Ok(v)
-        })
-        .await?;
+    let accts = sync::accounts(state, user_id).await?;
+    let Some(first) = accts.first() else { return Ok(None) };
+    let mails = store::mine_all(state, user_id, None).await?;
+    let (needs, _) = routes::flags(state, user_id).await?;
     let groups = routes::group(&mails);
     let unread = mails.iter().filter(|m| m.unread).count();
     let mut list = Vec::new();
@@ -140,8 +148,12 @@ pub async fn facts_for(state: &AppState, user_id: &str, limit: usize) -> Result<
         if !(nr || un) {
             continue;
         }
-        let m = ms[0];
-        let who = if m.p.from_name.is_empty() { m.p.from_addr.clone() } else { m.p.from_name.clone() };
+        let m = routes::newest_in(ms);
+        let who = match (&m.p.sent, m.p.from_name.is_empty()) {
+            (true, _) => m.p.to.clone(),
+            (_, true) => m.p.from_addr.clone(),
+            _ => m.p.from_name.clone(),
+        };
         list.push(json!({
             "from": who,
             "subject": ms[ms.len() - 1].p.subject,
@@ -158,8 +170,9 @@ pub async fn facts_for(state: &AppState, user_id: &str, limit: usize) -> Result<
     let needs_count = list.iter().filter(|v| v["needs_reply"] == json!(true)).count();
     list.truncate(limit);
     Ok(Some(json!({
-        "address": acct.address,
-        "status": acct.status,
+        "address": first.address,
+        "addresses": accts.iter().map(|a| &a.address).collect::<Vec<_>>(),
+        "status": accts.iter().find(|a| a.status == "error").unwrap_or(first).status,
         "unread": unread,
         "needs_reply": needs_count,
         "threads": list,

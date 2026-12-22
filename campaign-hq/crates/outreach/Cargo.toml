@@ -1,0 +1,28 @@
+[package]
+name = "hq-outreach"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Campaign HQ modules: People (contacts, notes, lists, pathways) and Outreach (texts, picture texts, email)"
+
+[dependencies]
+hq-core.workspace = true
+hq-connections.workspace = true
+axum.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+reqwest.workspace = true
+tracing.workspace = true
+base64.workspace = true
+hmac.workspace = true
+sha1 = "0.10"
+csv.workspace = true
+url.workspace = true
+urlencoding.workspace = true
+
+[dev-dependencies]
+hq-devkit.workspace = true

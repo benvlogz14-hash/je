@@ -87,6 +87,37 @@ async fn gmail_sign_in_and_read() {
     let cand_id = t.user(Role::Candidate).id.clone();
     assert!(t.state.secrets.get(&format!("mail.{cand_id}.gmail_refresh")).await.unwrap().is_some());
 
+    // Google's permission only reads: no answer goes out, and the reason is plain.
+    let (_, v) = cand.get("/api/mail/account").await;
+    let mb = v["mailboxes"][0].clone();
+    assert_eq!(mb["can_send"], false);
+    assert!(mb["why_not_send"].as_str().unwrap().contains("app password"), "{mb}");
+    let key = items[0]["key"].as_str().unwrap();
+    let (st, v) = cand.post(&format!("/api/mail/threads/{key}/reply"), json!({ "body": "Hi" })).await;
+    assert_eq!(st, 422, "{v}");
+    let (st, _) = cand.post("/api/mail/send", json!({ "mailbox_id": mb["id"], "to": "sam@example.org", "body": "Hi" })).await;
+    assert_eq!(st, 422);
+
+    // The same address again is refused; another Google address becomes a second mailbox with its own sign-in.
+    let sign_in = || async {
+        let (_, v) = cand.post("/api/mail/account/gmail", json!({})).await;
+        let url = v["url"].as_str().unwrap().to_string();
+        let s = urlencoding_decode(url.split("state=").nth(1).unwrap().split('&').next().unwrap());
+        let r = cand.send(axum::http::Method::GET, &format!("/oauth/mail/google/callback?code=c&state={s}"), None).await;
+        r.header("location").unwrap().to_string()
+    };
+    assert!(sign_in().await.contains("error="));
+    g.lock().unwrap().address = "second.gmail@example.org".into();
+    assert_eq!(sign_in().await, "/inbox/email?connected=1");
+    let (_, v) = cand.get("/api/mail/account").await;
+    assert_eq!(v["mailboxes"].as_array().unwrap().len(), 2, "{v}");
+    let second = v["mailboxes"][1]["id"].as_str().unwrap().to_string();
+    assert!(second.starts_with(&format!("{cand_id}~")));
+    assert!(t.state.secrets.get(&format!("mail.{second}.gmail_refresh")).await.unwrap().is_some());
+    let (st, _) = cand.delete(&format!("/api/mail/account?mailbox={second}")).await;
+    assert_eq!(st, 200);
+    assert!(t.state.secrets.get(&format!("mail.{cand_id}.gmail_refresh")).await.unwrap().is_some(), "the first one stays");
+
     // When Google ends the sign-in, the account says so in plain words and the bell tells her once.
     {
         let mut m = g.lock().unwrap();

@@ -3,7 +3,7 @@ name = "hq-mail"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-description = "Campaign HQ module: each person's own email (read only), private to them, with single threads shared on purpose"
+description = "Campaign HQ module: each person's own email (one or several addresses), private to them, answered from here, with single threads shared on purpose"
 
 [dependencies]
 hq-core.workspace = true
@@ -27,6 +27,7 @@ async-imap.workspace = true
 tokio-rustls.workspace = true
 webpki-roots.workspace = true
 mail-parser.workspace = true
+lettre.workspace = true
 
 [dev-dependencies]
 hq-devkit.workspace = true

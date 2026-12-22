@@ -18,7 +18,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let todos: &[(&str, &str, &Person, Option<i64>, Option<&str>, i64, bool)] = &[
         (
             "Look over Sunday's forum briefing",
-            "It's in Schedule, under Sunday. Ten minutes is plenty.",
+            "It's in Calendar, under Sunday. Ten minutes is plenty.",
             &p.staff,
             Some(0),
             Some("18:00"),

@@ -1,4 +1,4 @@
-//! The connectors that are only a key and a Test button: OpenFEC, Mobilize, Action Network, Slack and Twilio.
+//! The connectors that are only a key and a Test button: OpenFEC, Mobilize, Action Network, Slack, Twilio and SendGrid.
 //!
 //! NOT TESTED WITH REAL ACCOUNTS. Each request was written from the service's public documentation
 //! (`docs/research/integrations.md`) and tested only against the stand-in in `standin.rs`.
@@ -35,6 +35,7 @@ pub enum Kind {
     ActionNetwork,
     Slack,
     Twilio,
+    SendGrid,
 }
 
 pub struct Def {
@@ -177,16 +178,17 @@ pub static DEFS: &[Def] = &[
             id: "twilio",
             group: "messaging",
             name: "Text messages (Twilio)",
-            about: "The campaign's Twilio account, checked and ready. Campaign HQ does not send texts yet.",
+            about: "Texts and picture texts from the campaign's own number: mass, one to one, and replies.",
             icon: "smartphone",
             tone: "peach",
             page: None,
             per_person: false,
             steps: &[
-                "Sign in to the Twilio Console with the campaign's account.",
+                "Sign in to the Twilio Console with the campaign's account and buy a local phone number.",
+                "Register the campaign for texting there (Messaging, Regulatory compliance: A2P 10DLC, with Campaign Verify). Phone companies block mass texts until this is approved.",
                 "On the account dashboard, find Account SID and Auth Token (press Show to see the token).",
-                "Paste both here and press Connect. Campaign HQ looks the account up to check them; nothing is sent.",
-                "Before any texting, a political campaign needs 10DLC registration and Campaign Verify.",
+                "Paste both here with the phone number (or the Messaging Service SID, which starts with MG), then press Connect. Nothing is sent.",
+                "In Twilio, open the number (or the Messaging Service) and set \"A message comes in\" to the address shown on the Texts page, so replies arrive here.",
             ],
             link: Some("https://console.twilio.com/"),
             link_label: Some("Twilio Console"),
@@ -195,9 +197,39 @@ pub static DEFS: &[Def] = &[
         fields: &[
             FieldDef { id: "account_sid", label: "Account SID", secret: true, placeholder: "AC...", hint: "Starts with AC, 34 characters." },
             FieldDef { id: "auth_token", label: "Auth token", secret: true, placeholder: "Paste the token", hint: "32 letters and numbers." },
+            FieldDef { id: "sender", label: "Phone number to text from", secret: false, placeholder: "+13035550100", hint: "The number you bought in Twilio, or a Messaging Service SID (MG...)." },
         ],
         test_sends: false,
-        use_today: "Account check only. No texts are sent from Campaign HQ.",
+        use_today: "Sends texts and picture texts only when a person presses Send, and brings replies into Inbox, Texts.",
+    },
+    Def {
+        kind: Kind::SendGrid,
+        info: ConnectorInfo {
+            id: "sendgrid",
+            group: "messaging",
+            name: "Mass email (SendGrid)",
+            about: "Emails to a whole list from the campaign's own address, with delivered, opened and unsubscribed counts.",
+            icon: "mail",
+            tone: "sky",
+            page: None,
+            per_person: false,
+            steps: &[
+                "Sign in to SendGrid with the campaign's account.",
+                "Open Settings, Sender Authentication, and verify the campaign's website domain (or a single sender address).",
+                "Open Settings, API Keys, press Create API Key, and allow Mail Send.",
+                "Paste the key here with the address and name emails should come from, then press Connect. Nothing is sent.",
+            ],
+            link: Some("https://app.sendgrid.com/settings/api_keys"),
+            link_label: Some("SendGrid API keys"),
+            order: 3,
+        },
+        fields: &[
+            FieldDef { id: "api_key", label: "API key", secret: true, placeholder: "SG....", hint: "Starts with SG. and is shown only once." },
+            FieldDef { id: "from_email", label: "Emails come from", secret: false, placeholder: "hello@yourcampaign.com", hint: "The address you verified in SendGrid." },
+            FieldDef { id: "from_name", label: "Name people see", secret: false, placeholder: "The campaign's name", hint: "Shown as the sender." },
+        ],
+        test_sends: false,
+        use_today: "Sends mass email only when a person presses Send. Everyday email is separate, on the Emails page.",
     },
 ];
 
@@ -319,6 +351,21 @@ fn validate(kind: Kind, v: &Vals) -> Result<()> {
             let t = &v["auth_token"];
             if t.len() < 16 || !plain(t) {
                 return Err(invalid("That does not look like a Twilio auth token. Press Show on the Twilio Console and copy it again."));
+            }
+            let n = &v["sender"];
+            let number = n.starts_with('+') && (9..=16).contains(&n.len()) && n[1..].chars().all(|c| c.is_ascii_digit());
+            let service = n.starts_with("MG") && n.len() == 34 && plain(n);
+            if !number && !service {
+                return Err(invalid("Type the phone number like +13035550100 (a plus, 1, then the number), or paste the Messaging Service SID that starts with MG."));
+            }
+        }
+        Kind::SendGrid => {
+            if !v["api_key"].starts_with("SG.") || v["api_key"].len() < 20 || v["api_key"].contains(char::is_whitespace) {
+                return Err(invalid("A SendGrid key starts with SG. Please copy it again."));
+            }
+            let e = &v["from_email"];
+            if !e.contains('@') || !e.contains('.') || e.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | ',')) {
+                return Err(invalid("Please type the email address messages should come from."));
             }
         }
     }
@@ -444,6 +491,19 @@ pub async fn test(state: &AppState, kind: Kind, v: &Vals) -> std::result::Result
                 return Err(format!("Twilio says the account \"{name}\" is {status}."));
             }
             Ok(format!("Twilio accepted the keys (account \"{name}\"). Nothing was sent."))
+        }
+        Kind::SendGrid => {
+            let url = format!("{}/v3/scopes", standin::base("SENDGRID_API", "https://api.sendgrid.com"));
+            let res = http.get(url).bearer_auth(v["api_key"].as_str()).timeout(t).send().await.map_err(|e| net_err("SendGrid", &e))?;
+            let st = res.status().as_u16();
+            if st != 200 {
+                return Err(http_err("SendGrid", st, "API key"));
+            }
+            let body: Value = res.json().await.map_err(|_| "SendGrid sent something Campaign HQ could not read.".to_string())?;
+            if !body["scopes"].as_array().is_some_and(|a| a.iter().any(|s| s == "mail.send")) {
+                return Err("SendGrid accepted the key, but it is not allowed to send mail. Make a new key with Mail Send switched on.".into());
+            }
+            Ok("SendGrid accepted the key. Nothing was sent.".into())
         }
         Kind::Slack => {
             post_slack(state, &v["webhook_url"], "Campaign HQ is connected. Alerts you switch on will be posted here.").await?;

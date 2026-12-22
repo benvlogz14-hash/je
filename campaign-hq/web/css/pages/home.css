@@ -4,6 +4,9 @@
 .home .hq-page__body { margin-top: var(--s-4); gap: var(--s-4); }
 .home .hq-page__title { font-size: var(--fs-title1); line-height: var(--lh-title1); }
 .home .hq-page__subtitle { margin-top: 2px; font-size: var(--fs-subhead); }
+/* What the numbers cover, and the switch for it. */
+.home-period { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+.home-period .home-muted { font-size: var(--fs-footnote); }
 /* The numbers: one slim row, so the day's work starts near the top. */
 .home-stats { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
 .home-stats .hq-stat { padding: 12px 12px 10px; gap: 2px; border-radius: var(--r-lg); }
@@ -111,6 +114,9 @@
   .home-chart .hq-card__titles { flex-basis: 100%; }
   .home-chart .hq-card__action { flex-basis: 100%; }
   .home-chart .hq-card__action > * { flex: 1; }
+  .home-period { flex-direction: column-reverse; align-items: stretch; }
+  .home-period .hq-seg { display: flex; }
+  .home-period .hq-seg__opt { flex: 1; }
   .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
   .home-stats .home-hero { grid-column: 1 / -1; }
   .home-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin-inline: calc(-1 * var(--page-pad)); padding-inline: var(--page-pad); }

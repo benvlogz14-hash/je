@@ -1,4 +1,6 @@
-//! Google sign-in for Gmail (the `gmail.readonly` scope), per person.
+//! Google sign-in for Gmail (the `gmail.readonly` scope), per mailbox. `uid` below is the mailbox's id: the person's
+//! user id for their first address, `<user id>~<random>` for the others (see [`crate::store::owns`]).
+//! This permission only reads, so an address connected this way cannot send from here.
 //!
 //! It uses the campaign's own Google sign-in (the OAuth client saved on Settings, Connections, Google Calendar), so
 //! the Google Cloud project is the campaign's, not Campaign HQ's. `gmail.readonly` is a restricted scope: a project
@@ -26,7 +28,7 @@ fn api_base() -> String {
 pub fn refresh_key(uid: &str) -> String {
     format!("mail.{uid}.gmail_refresh")
 }
-fn access_key(uid: &str) -> String {
+pub(crate) fn access_key(uid: &str) -> String {
     format!("mail.{uid}.gmail_access")
 }
 
@@ -70,9 +72,24 @@ fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().map(|(k, v)| format!("{}={}", k, urlencoding::encode(v))).collect::<Vec<_>>().join("&")
 }
 
-/// Finishes the sign-in: checks the state belongs to this browser's person, swaps the code, keeps the lasting
-/// sign-in in the person's own secrets and returns their Gmail address.
-pub async fn finish(state: &AppState, user: Option<User>, st: Option<String>, code: Option<String>, error: Option<String>) -> Result<(User, String)> {
+/// A finished sign-in that is not kept yet: the caller decides which of the person's mailboxes it belongs to.
+pub struct SignIn {
+    pub user: User,
+    pub address: String,
+    refresh: String,
+    access: String,
+}
+
+impl SignIn {
+    /// Keeps the lasting sign-in in this mailbox's own secrets.
+    pub async fn keep(&self, state: &AppState, mailbox: &str) -> Result<()> {
+        state.secrets.set(&refresh_key(mailbox), &self.refresh).await?;
+        state.secrets.set(&access_key(mailbox), &self.access).await
+    }
+}
+
+/// Finishes the sign-in: checks the state belongs to this browser's person, swaps the code and asks for the address.
+pub async fn finish(state: &AppState, user: Option<User>, st: Option<String>, code: Option<String>, error: Option<String>) -> Result<SignIn> {
     let st = st.filter(|s| s.len() >= 20 && s.len() <= 100).ok_or_else(|| invalid("That sign-in link is not valid. Press Connect again."))?;
     let key = format!("mail.oauth.{st}");
     let saved = state.secrets.get(&key).await?.ok_or_else(|| invalid("That sign-in link was already used or has expired. Press Connect again."))?;
@@ -123,12 +140,11 @@ pub async fn finish(state: &AppState, user: Option<User>, st: Option<String>, co
         return Err(invalid("Please tick the box that lets Campaign HQ read your email, then connect again."));
     }
     let refresh = v["refresh_token"].as_str().ok_or_else(|| invalid("Google did not give a lasting sign-in. Press Connect again."))?;
-    state.secrets.set(&refresh_key(&user.id), refresh).await?;
     let exp = time::now_utc() + CDuration::seconds(v["expires_in"].as_i64().unwrap_or(3600) - 60);
-    state.secrets.set(&access_key(&user.id), &json!({ "token": v["access_token"], "exp": time::fmt(exp) }).to_string()).await?;
-    let profile = get(state, &user.id, "/profile").await?;
-    let address = profile["emailAddress"].as_str().unwrap_or("").to_string();
-    Ok((user, address))
+    let access = json!({ "token": v["access_token"], "exp": time::fmt(exp) }).to_string();
+    let profile = get_with(state, v["access_token"].as_str().unwrap_or(""), "/profile").await?;
+    let address = profile["emailAddress"].as_str().filter(|a| a.contains('@')).ok_or_else(|| upstream("Google did not say which address that is. Press Connect again."))?.to_string();
+    Ok(SignIn { user, address, refresh: refresh.to_string(), access })
 }
 
 async fn access(state: &AppState, uid: &str) -> Result<String> {
@@ -164,7 +180,10 @@ async fn access(state: &AppState, uid: &str) -> Result<String> {
 }
 
 async fn get(state: &AppState, uid: &str, path: &str) -> Result<Value> {
-    let token = access(state, uid).await?;
+    get_with(state, &access(state, uid).await?, path).await
+}
+
+async fn get_with(state: &AppState, token: &str, path: &str) -> Result<Value> {
     let res = state
         .http
         .get(format!("{}{path}", api_base()))

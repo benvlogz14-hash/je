@@ -1,5 +1,5 @@
 //! Keeping each person's inbox copy up to date: the last 30 days the first time, then new mail every few minutes
-//! (the `mail.tick` job queues one `mail.sync` per connected person when it is due). A failed read is written on the
+//! (the `mail.tick` job queues one `mail.sync` per connected mailbox when it is due). A failed read is written on the
 //! account in plain words, the person hears about it once under the bell, and the next try waits 15 minutes.
 
 use std::collections::HashSet;
@@ -20,11 +20,14 @@ pub const MAX_BYTES: usize = 300_000;
 pub const EVERY_MIN: i64 = 5;
 /// How long a failed read waits.
 pub const RETRY_MIN: i64 = 15;
+/// Emails sent from Campaign HQ are kept under `sent:<id>`; they were never in the server's inbox, so a read leaves them.
+pub const SENT: &str = "sent:";
 /// Emails older than this are let go (unless the thread is shared).
 pub const KEEP_DAYS: i64 = 60;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Account {
+    /// The mailbox's id: the person's user id, or `<user id>~<random>` (see [`store::owns`]).
     pub user_id: String,
     pub kind: String,
     pub address: String,
@@ -40,34 +43,54 @@ pub struct Account {
     pub last_sync_at: Option<String>,
     pub next_sync_at: Option<String>,
     pub sample: bool,
+    /// The server that sends (None: worked out from the provider or the IMAP server, see [`crate::smtp`]).
+    pub smtp_host: Option<String>,
+    pub smtp_port: Option<i64>,
 }
 
-pub fn account_row(c: &Connection, user_id: &str) -> Result<Option<Account>> {
-    Ok(c.query_row(
-        "SELECT user_id, kind, address, provider, host, port, tls, status, last_error, uid_validity, last_uid, connected_at,
-                last_sync_at, next_sync_at, sample FROM mail_accounts WHERE user_id = ?1",
-        [user_id],
-        |r| {
-            Ok(Account {
-                user_id: r.get(0)?,
-                kind: r.get(1)?,
-                address: r.get(2)?,
-                provider: r.get(3)?,
-                host: r.get(4)?,
-                port: r.get(5)?,
-                tls: r.get::<_, i64>(6)? != 0,
-                status: r.get(7)?,
-                last_error: r.get(8)?,
-                uid_validity: r.get(9)?,
-                last_uid: r.get(10)?,
-                connected_at: r.get(11)?,
-                last_sync_at: r.get(12)?,
-                next_sync_at: r.get(13)?,
-                sample: r.get::<_, i64>(14)? != 0,
-            })
-        },
-    )
-    .optional()?)
+const COLS: &str = "user_id, kind, address, provider, host, port, tls, status, last_error, uid_validity, last_uid, connected_at,
+    last_sync_at, next_sync_at, sample, smtp_host, smtp_port";
+
+fn read_row(r: &rusqlite::Row) -> rusqlite::Result<Account> {
+    Ok(Account {
+        user_id: r.get(0)?,
+        kind: r.get(1)?,
+        address: r.get(2)?,
+        provider: r.get(3)?,
+        host: r.get(4)?,
+        port: r.get(5)?,
+        tls: r.get::<_, i64>(6)? != 0,
+        status: r.get(7)?,
+        last_error: r.get(8)?,
+        uid_validity: r.get(9)?,
+        last_uid: r.get(10)?,
+        connected_at: r.get(11)?,
+        last_sync_at: r.get(12)?,
+        next_sync_at: r.get(13)?,
+        sample: r.get::<_, i64>(14)? != 0,
+        smtp_host: r.get(15)?,
+        smtp_port: r.get(16)?,
+    })
+}
+
+/// One mailbox by its id.
+pub fn account_row(c: &Connection, mailbox: &str) -> Result<Option<Account>> {
+    Ok(c.query_row(&format!("SELECT {COLS} FROM mail_accounts WHERE user_id = ?1"), [mailbox], read_row).optional()?)
+}
+
+/// A person's mailboxes, the first one (whose id is their user id) first, then in the order they were connected.
+pub fn account_rows(c: &Connection, user_id: &str) -> Result<Vec<Account>> {
+    let mut st = c.prepare(&format!(
+        "SELECT {COLS} FROM mail_accounts WHERE {} = ?1 ORDER BY (user_id = ?1) DESC, connected_at, user_id",
+        store::owner_sql("user_id")
+    ))?;
+    let v = st.query_map([user_id], read_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(v.into_iter().filter(|a| store::owns(user_id, &a.user_id)).collect())
+}
+
+pub async fn accounts(state: &AppState, user_id: &str) -> Result<Vec<Account>> {
+    let uid = user_id.to_string();
+    state.db.call(move |c| account_rows(c, &uid)).await
 }
 
 pub async fn account(state: &AppState, user_id: &str) -> Result<Option<Account>> {
@@ -106,7 +129,7 @@ pub async fn queue(state: &AppState, uid: &str) -> Result<()> {
     Ok(())
 }
 
-/// Reads one person's inbox. Safe to run twice: emails already kept are skipped.
+/// Reads one mailbox (its id). Safe to run twice: emails already kept are skipped.
 pub async fn run(state: &AppState, uid: &str) -> Result<usize> {
     let Some(acct) = account(state, uid).await? else { return Ok(0) };
     if acct.sample {
@@ -150,8 +173,8 @@ pub async fn run(state: &AppState, uid: &str) -> Result<usize> {
                 })
                 .await?;
             if was_ok {
-                let mut n = Notice::new(To::User(uid.to_string()), "mail.error", "Your email stopped updating");
-                n.body = Some(msg);
+                let mut n = Notice::new(To::User(store::owner_of(uid).to_string()), "mail.error", "Your email stopped updating");
+                n.body = Some(format!("{}: {msg}", acct.address));
                 n.route = Some("/inbox/email".into());
                 n.tone = Some("warn".into());
                 notify::send(state, n).await?;
@@ -198,7 +221,7 @@ async fn run_imap(state: &AppState, acct: &Account) -> Result<usize> {
             let mut st = tx.prepare("SELECT external_id, received_at FROM mail_messages WHERE user_id = ?1")?;
             let all: Vec<(String, String)> = st.query_map([&uid], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
             drop(st);
-            for (ext, at) in all {
+            for (ext, at) in all.into_iter().filter(|(e, _)| !e.starts_with(SENT)) {
                 if !ext.starts_with(&format!("imap:{validity}:")) {
                     tx.execute("DELETE FROM mail_messages WHERE user_id = ?1 AND external_id = ?2", params![uid, ext])?;
                     continue;
@@ -253,7 +276,7 @@ async fn run_gmail(state: &AppState, acct: &Account) -> Result<usize> {
             let mut st = tx.prepare("SELECT external_id, received_at FROM mail_messages WHERE user_id = ?1")?;
             let all: Vec<(String, String)> = st.query_map([&uid], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
             drop(st);
-            for (ext, at) in all {
+            for (ext, at) in all.into_iter().filter(|(e, _)| !e.starts_with(SENT)) {
                 if at >= since_s && !present.contains(&ext) {
                     tx.execute("DELETE FROM mail_messages WHERE user_id = ?1 AND external_id = ?2", params![uid, ext])?;
                 } else {

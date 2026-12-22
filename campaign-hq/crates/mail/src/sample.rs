@@ -1,5 +1,5 @@
 //! The sample mailbox: about 25 made-up emails in the sample candidate's inbox (logistics, a reporter, volunteers,
-//! donors), two of them shared with the team, and the practice mailbox the browser tests connect to. Every person,
+//! donors) over two addresses, two of them shared with the team, and the practice mailbox the browser tests connect to. Every person,
 //! group and address here is made up (example.org / example.com); nothing is said about the real candidate.
 
 use chrono::Duration as CDuration;
@@ -70,6 +70,13 @@ const SHARED: &[(&str, &str)] = &[
     ("press", "Reporter wants 15 minutes this week. Can someone set up a call?"),
 ];
 
+/// The sample candidate's two addresses, and the conversations that came to the second one.
+pub const ADDRESS: &str = "candidate@example.org";
+pub const ADDRESS_2: &str = "hello@example.org";
+const SECOND: &[&str] = &["questionnaire", "dana", "yardsign", "elliot", "theo", "kai", "bea", "newsletter1", "newsletter2"];
+
+pub const PRACTICE_USER_2: &str = "practice.two@example.org";
+pub const PRACTICE_PASSWORD_2: &str = "practice-password-two";
 pub const PRACTICE_USER: &str = "practice@example.org";
 pub const PRACTICE_PASSWORD: &str = "practice-password";
 
@@ -113,19 +120,23 @@ pub async fn seed(state: &AppState) -> Result<usize> {
         })
         .await?;
     let Some((uid, name)) = cand else { return Ok(0) };
-    if crate::sync::account(state, &uid).await?.is_some() {
+    if !crate::sync::accounts(state, &uid).await?.is_empty() {
         return Ok(0);
     }
     let first = name.split_whitespace().next().unwrap_or("there").to_string();
-    let u2 = uid.clone();
+    let second = store::new_mailbox_id(&uid);
+    let box_of = |thread: &str| if SECOND.contains(&thread) { (&second, ADDRESS_2) } else { (&uid, ADDRESS) };
+    let (u2, s2) = (uid.clone(), second.clone());
     state
         .db
         .call(move |c| {
-            c.execute(
-                "INSERT INTO mail_accounts (user_id, kind, address, provider, tls, status, connected_at, last_sync_at, sample)
-                 VALUES (?1, 'imap', 'candidate@example.org', 'sample', 1, 'connected', ?2, ?2, 1)",
-                params![u2, time::now()],
-            )?;
+            for (id, address) in [(&u2, ADDRESS), (&s2, ADDRESS_2)] {
+                c.execute(
+                    "INSERT INTO mail_accounts (user_id, kind, address, provider, tls, status, connected_at, last_sync_at, sample)
+                     VALUES (?1, 'imap', ?2, 'sample', 1, 'connected', ?3, ?3, 1)",
+                    params![id, address, time::now()],
+                )?;
+            }
             Ok(())
         })
         .await?;
@@ -133,33 +144,39 @@ pub async fn seed(state: &AppState) -> Result<usize> {
     let mut n = 0;
     for (i, (hours, name, addr, subject, body, thread, unread, _)) in MAILS.iter().enumerate() {
         let body = fill(body, &first);
+        let (mailbox, address) = box_of(thread);
         let p = text::Parsed {
             from_name: name.to_string(),
             from_addr: addr.to_string(),
-            to: format!("{first} <candidate@example.org>"),
-            cc: String::new(),
+            to: format!("{first} <{address}>"),
             subject: subject.to_string(),
             snippet: text::snippet_of(&body),
             body,
             message_id: format!("sample-{i}@example.org"),
-            root_id: String::new(),
             date: (now - CDuration::hours(*hours)).timestamp(),
-            truncated: false,
-            attachments: 0,
+            to_addrs: vec![address.to_string()],
+            ..Default::default()
         };
         let at = time::fmt(now - CDuration::hours(*hours));
-        if store::save(state, &uid, &format!("sample:{i}"), &conv(thread), &at, *unread, &p, true).await? {
+        if store::save(state, mailbox, &format!("sample:{i}"), &conv(thread), &at, *unread, &p, true).await? {
             n += 1;
         }
     }
-    let needs: Vec<String> = MAILS.iter().filter(|m| m.7).map(|m| store::thread_key(&uid, &conv(m.5))).collect();
+    let needs: Vec<(String, String)> = MAILS
+        .iter()
+        .filter(|m| m.7)
+        .map(|m| {
+            let mailbox = box_of(m.5).0;
+            (mailbox.clone(), store::thread_key(mailbox, &conv(m.5)))
+        })
+        .collect();
     let shares: Vec<(String, String)> = SHARED.iter().map(|(t, note)| (store::thread_key(&uid, &conv(t)), note.to_string())).collect();
     let u3 = uid.clone();
     state
         .db
         .tx(move |tx| {
-            for k in &needs {
-                tx.execute("INSERT OR REPLACE INTO mail_threads (user_id, thread_key, needs_reply) VALUES (?1, ?2, 1)", params![u3, k])?;
+            for (mb, k) in &needs {
+                tx.execute("INSERT OR REPLACE INTO mail_threads (user_id, thread_key, needs_reply) VALUES (?1, ?2, 1)", params![mb, k])?;
             }
             for (k, note) in &shares {
                 tx.execute(
@@ -213,7 +230,34 @@ pub fn practice_mailbox() -> Mailbox {
             raw: b"From: Westside Food Bank <volunteer@example.org>\r\nTo: practice@example.org\r\nSubject: Thank you for volunteering\r\nMessage-ID: <practice-food@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><style>p{color:red}</style><script>alert('no')</script></head><body><p>Thank you for helping on <b>Saturday</b>!</p><p>See the photos at <a href=\"https://example.org/photos\">our page</a>.</p></body></html>\r\n".to_vec(),
         },
     ];
-    Mailbox { user: PRACTICE_USER.into(), password: PRACTICE_PASSWORD.into(), validity: 7, mails, log: Vec::new(), drop_on_search: false }
+    let two = PRACTICE_USER_2;
+    let second = vec![
+        StandinMail {
+            uid: 21,
+            seen: false,
+            at: now - 1800,
+            raw: format!(
+                "From: Sam Ortiz <sam.ortiz@example.org>\r\nTo: {two}, Casey Brooks <casey.brooks@example.org>\r\nCc: Dana Whitfield <dana.w@example.org>\r\nSubject: Volunteer shifts next week\r\nDate: {}\r\nMessage-ID: <practice-shifts-2@example.org>\r\nIn-Reply-To: <practice-shifts-1@example.org>\r\nReferences: <practice-shifts-1@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nWe need four more people on Tuesday evening. Can you ask your list?\r\n\r\nSam\r\n",
+                chrono::DateTime::from_timestamp(now - 1800, 0).unwrap_or_default().to_rfc2822()
+            )
+            .into_bytes(),
+        },
+        StandinMail {
+            uid: 22,
+            seen: true,
+            at: now - 90_000,
+            raw: standin::email("Lena Fischer <lena.fischer@example.com>", two, "Coffee in January", "I'd be glad to host a small coffee. Would the 14th work?\n\nLena", "practice-coffee@example.com", None, now - 90_000),
+        },
+    ];
+    Mailbox {
+        user: PRACTICE_USER.into(),
+        password: PRACTICE_PASSWORD.into(),
+        validity: 7,
+        mails,
+        log: Vec::new(),
+        drop_on_search: false,
+        others: vec![(PRACTICE_USER_2.into(), PRACTICE_PASSWORD_2.into(), second)],
+    }
 }
 
 /// The texts in the sample mailbox (for the tests that check no real person is named).

@@ -32,6 +32,8 @@ pub fn modules() -> Vec<ModuleDef> {
         hq_ai::module(),
         hq_home::module(),
         hq_connections::module(),
+        hq_outreach::people_module(),
+        hq_outreach::outreach_module(),
     ]
 }
 
@@ -350,6 +352,7 @@ pub async fn seed_demo(state: &AppState) -> Result<Vec<(String, String, String)>
     hq_mail::sample::seed(state).await?;
     hq_brief::sample::seed(state).await?;
     hq_connections::sample::seed(state).await?;
+    hq_outreach::sample::seed(state).await?;
     let mut out = Vec::new();
     for u in people {
         let uid = u.id.clone();
