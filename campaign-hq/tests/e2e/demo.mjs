@@ -66,6 +66,9 @@ async function idsFor(page) {
   const flows = await api(page, '/api/flows');
   const bcs = await api(page, '/api/broadcasts');
   const channels = (await api(page, '/api/channels')) || (await api(page, '/api/inbox/channels'));
+  const people = await api(page, '/api/people?limit=1');
+  const paths = await api(page, '/api/people/paths');
+  const blasts = await api(page, '/api/outreach/blasts');
   const contact = first(convs, 'contact_id', 'id') || first(contacts, 'id');
   return {
     '/fundraising/donors/:id': first(donors, 'id'),
@@ -75,6 +78,9 @@ async function idsFor(page) {
     '/automations/flows/:id': first(flows, 'id'),
     '/automations/broadcasts/:id': first(bcs, 'id'),
     '/settings/connections/:id': 'actblue',
+    '/people/:id': first(people, 'id'),
+    '/pathways/:id': first(paths, 'id'),
+    '/outreach/:id': first(blasts, 'id'),
   };
 }
 

@@ -77,7 +77,7 @@ export default function PathwayPage({ params }) {
       <button type="button" class="kb-new" onClick=${newStage}><${Icon} name="plus" size=${16} />Stage</button></div>
 
     <${PickPerson} open=${!!adding} onClose=${() => setAdding(null)} onPick=${addTo} title="Add a card" onNew=${() => { setFresh(adding); setAdding(null); }} />
-    <${AddPerson} open=${!!fresh} kind="org" onClose=${() => setFresh(null)} onDone=${(p) => act(() => api.post('/api/people/cards', { stage_id: fresh, person_id: p }))} />
+    <${AddPerson} open=${!!fresh} kind=${b.cards.filter((c) => c.kind === 'org').length > b.cards.length / 2 ? 'org' : 'person'} onClose=${() => setFresh(null)} onDone=${(p) => act(() => api.post('/api/people/cards', { stage_id: fresh, person_id: p }))} />
 
     <${Drawer} open=${!!open} onClose=${() => setQuery({ card: null })} title=${b.name} width=${460}>${open && html`<${PersonCard} key=${open.id} id=${open.person_id} onGone=${() => { setQuery({ card: null }); r.reload(); }}>
       <div class="kd"><div class="kd-stage"><${IconButton} icon="chevron-left" label="Stage before" disabled=${i <= 0} onClick=${() => move(open.id, b.stages[i - 1].id)} />

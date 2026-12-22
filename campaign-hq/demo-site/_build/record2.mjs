@@ -41,6 +41,15 @@ for (const l of items(await get('/api/field/lists'))) { await get(`/api/field/li
 for (const v of items(await get('/api/field/voters')).slice(0, 25)) await get(`/api/field/voters/${v.id}`);
 for (const i of items(await get('/api/finance/compliance')).slice(0, 40)) await get(`/api/finance/compliance/letter?key=${encodeURIComponent(i.key)}`);
 for (const i of items(await get('/api/imports/batches'))) await get(`/api/imports/batches/${i.id}`);
+// People, lists, pathways, texts and mass messages; Home and Analytics for each stretch of time.
+for (const w of ['week', 'month', 'quarter', 'year']) { await get(`/api/home/overview?period=${w}`); await get(`/api/home/analytics?period=${w}`); }
+const people = new Set();
+for (const k of Object.keys(rec).filter((k) => /^\/api\/people(\?|$)/.test(k))) for (const x of items(rec[k].body).slice(0, 12)) people.add(x.id);
+for (const x of items(await get('/api/people/paths'))) { const d = await get(`/api/people/paths/${x.id}`); for (const c of (d && d.cards) || []) people.add(c.person_id); }
+for (const x of items(await get('/api/outreach/threads'))) { people.add(x.id); await get(`/api/outreach/threads/${x.id}`); }
+for (const x of items(await get('/api/people/lists'))) { const d = await get(`/api/people?list=${x.id}&limit=60`); for (const y of items(d).slice(0, 8)) people.add(y.id); }
+for (const id of [...people].filter(Boolean).slice(0, 160)) await get(`/api/people/${id}`);
+for (const x of items(await get('/api/outreach/blasts'))) { await get(`/api/outreach/blasts/${x.id}`); await get(`/api/outreach/blasts/${x.id}/preview`); }
 await writeFile(OUT, JSON.stringify(rec));
 console.log('now', Object.keys(rec).length);
 await b.close();

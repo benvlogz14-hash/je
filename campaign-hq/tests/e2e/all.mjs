@@ -80,6 +80,8 @@ const MODULE_SCRIPTS = [
     env: { HQ_SIGNIN_ALLOW_LOCAL: '1', HQ_SIGNIN_HEADLESS: '1', HQ_BROWSER_PATH: process.env.HQ_BROWSER_PATH || chromium.executablePath() } },
   // Field (voter file, walk lists, door knocking) on the full server with the sample campaign.
   { script: 'field', bin: 'campaign-hq', args: ['--dev', '--demo'] },
+  // People, Lists, Pathways, Texts and Mass messages.
+  { script: 'outreach', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
   // Finance, Compliance (rule sets, checks, letters, the report drafts) on the full server with the sample campaign.
@@ -205,6 +207,9 @@ async function idsFor(page) {
   const contact = first(convs, 'contact_id', 'id') || first(contacts, 'id');
   const walk = await get('/api/field/lists');
   const voters = await get('/api/field/voters');
+  const people = await get('/api/people?limit=1');
+  const paths = await get('/api/people/paths');
+  const blasts = await get('/api/outreach/blasts');
   const walkId = walk && walk.lists && walk.lists[0] && walk.lists[0].id;
   return {
     '/fundraising/donors/:id': first(donors, 'id'),
@@ -214,6 +219,9 @@ async function idsFor(page) {
     '/automations/flows/:id': first(flows, 'id'),
     '/automations/broadcasts/:id': first(bcs, 'id'),
     '/settings/connections/:id': 'actblue',
+    '/people/:id': first(people, 'id'),
+    '/pathways/:id': first(paths, 'id'),
+    '/outreach/:id': first(blasts, 'id'),
     '/field/lists/:id': walkId,
     '/field/canvass/:id': walkId,
     '/field/voters/:id': voters && voters.voters && voters.voters[0] && voters.voters[0].id,

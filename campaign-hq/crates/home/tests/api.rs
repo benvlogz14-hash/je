@@ -328,10 +328,10 @@ async fn analytics_counts_and_optional_tables() {
          CREATE TABLE out_messages (channel TEXT, direction TEXT, status TEXT, at TEXT);
          INSERT INTO out_messages VALUES ('sms', 'out', 'delivered', '2027-05-10T00:00:00Z'), ('sms', 'out', 'failed', '2027-05-10T00:00:00Z'),
            ('sms', 'in', 'received', '2027-05-10T00:00:00Z'), ('email', 'out', 'clicked', '2027-05-10T00:00:00Z'), ('email', 'out', 'sent', '2027-05-10T00:00:00Z');
-         CREATE TABLE ppl_people (phone TEXT, email TEXT, city TEXT, state TEXT, sms_ok INTEGER, no_sms_at TEXT, no_email_at TEXT, merged_into TEXT);
-         INSERT INTO ppl_people VALUES ('555', 'secret@example.com', 'Troy', 'NY', 1, NULL, NULL, NULL), ('555', NULL, 'troy ', 'NY', 0, NULL, NULL, NULL),
-           ('555', 'secret@example.com', 'Albany', 'NY', 1, '2027-01-01', '2027-01-01', NULL), ('555', 'secret@example.com', 'Troy', 'NY', 1, NULL, NULL, 'per_1'),
-           ('', '', NULL, NULL, 1, NULL, NULL, NULL);",
+         CREATE TABLE ppl_people (phone TEXT, email TEXT, city TEXT, state TEXT, sms_ok INTEGER, no_sms_at TEXT, no_email_at TEXT, merged_into TEXT, line_type TEXT);
+         INSERT INTO ppl_people VALUES ('555', 'secret@example.com', 'Troy', 'NY', 1, NULL, NULL, NULL, 'mobile'), ('555', NULL, 'troy ', 'NY', 0, NULL, NULL, NULL, NULL),
+           ('555', 'secret@example.com', 'Albany', 'NY', 1, '2027-01-01', '2027-01-01', NULL, NULL), ('555', 'secret@example.com', 'Troy', 'NY', 1, NULL, NULL, 'per_1', NULL),
+           ('', '', NULL, NULL, 1, NULL, NULL, NULL, NULL);",
     )
     .unwrap();
     let out = analytics::build(&c, now, tz, Period::Month).unwrap();
