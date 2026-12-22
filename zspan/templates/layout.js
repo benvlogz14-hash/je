@@ -94,7 +94,7 @@ ${alternates}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#b5a4e2" media="(prefers-color-scheme: dark)">
-<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#edb92e',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#f5c850',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
 <script src="/js/theme.js?v=${site.buildId}" defer></script>
 <link rel="preload" href="/assets/fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css?v=${site.buildId}">

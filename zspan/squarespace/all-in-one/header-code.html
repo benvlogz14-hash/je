@@ -2,7 +2,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#b5a4e2">
 <script>(function(){var r=document.documentElement;try{if(window.top===window.self&&!/[?&]zspan=off\b/.test(location.search))r.classList.add('zspan-take')}catch(e){}try{if(location.pathname==='/'&&!/(^|; )nf_lang=/.test(document.cookie)&&/^es\b/i.test(navigator.language||'')&&r.classList.contains('zspan-take'))location.replace('/es')}catch(e){}})();</script>
-<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#edb92e',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
+<script>(function(r){r.setAttribute('data-js','');try{var c=localStorage.getItem('zspan-color'),m={sunny:'#f5c850',breeze:'#8bb6e4',coral:'#f2979b',fall:'#eda06a'}[c];if(m){r.setAttribute('data-color',c);document.querySelectorAll('meta[name="theme-color"]').forEach(function(x){x.setAttribute('content',m)})}var h=r.getAttribute('data-theme'),t=localStorage.getItem('zspan-theme');if(h)r.setAttribute('data-theme-host',h);if(t==='dark'||t==='light'){r.setAttribute('data-theme',t);h=t}if(h==='dark'||h==='light')document.querySelector('meta[name="color-scheme"]').setAttribute('content',h)}catch(e){}})(document.documentElement)</script>
 <style>html.zspan-take body:has(#zspan-page) #siteWrapper,html.zspan-take body:has(#zspan-app) #siteWrapper{display:none!important}</style>
 <style>
 /* zspan: shared look. Colours come from the logo (lavender #b5a4e2 with white type).
@@ -141,7 +141,11 @@ html.zspan-take, html.zspan-take body { background: var(--bg); }
 /* Colour themes: the reader picks one from the menu under the moon (js/theme.js puts data-color on <html>).
    Each one changes only the logo purple, the darker purple of the ticker band, and in dark mode the big bands.
    White type is as easy to read on each of them as it is on the lavender. No data-color: lavender. */
-:root[data-color="sunny"] { --lav: #edb92e; --band: #865c00; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
+:root[data-color="sunny"] { --lav: #f5c850; --band: #865c00; --t-stage: #43340c; --t-frame: #29261c; } /* yellow */
+/* yellow is the lightest of the five: a faint warm edge keeps white words and icons crisp on it */
+:root[data-color="sunny"] :is(.logo, .nav-link, .trend-label, .trend-links a, .trend-date, .mtabs a, .lang-link, .art-ph, .foot p, .foot h3, .foot-nav a, .foot-legal, .foot .nl-note, .sup h2, .sup p, .pg-hero, .pg-lost, .sx-empty-big, .wb-h, .wb-live-word, .wb .sh-h, .lv-title, .lt-watch, .lv-ev-ended, .lv-ev-strip-title a, .lv-ev-strip-kind, .nl-label, .st-embed-go, .hm-live-mark, .pt-cover > div) { text-shadow: 0 0 1px rgba(134, 92, 0, .55), 0 1px 2px rgba(134, 92, 0, .45); }
+:root[data-color="sunny"] .lt-watch-go { text-shadow: none; }
+:root[data-color="sunny"] :is(.menu-btn, .search-link svg, .theme-btn svg, .art-ph svg) { filter: drop-shadow(0 1px 1px rgba(134, 92, 0, .5)); }
 :root[data-color="breeze"] { --lav: #8bb6e4; --band: #1f5cab; --t-stage: #17345a; --t-frame: #1e242d; } /* blue */
 :root[data-color="coral"] { --lav: #f2979b; --band: #b0304d; --t-stage: #57222d; --t-frame: #2d2023; } /* pink red */
 :root[data-color="fall"] { --lav: #eda06a; --band: #a34410; --t-stage: #54290f; --t-frame: #2d231d; } /* orange */

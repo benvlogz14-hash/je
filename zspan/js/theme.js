@@ -15,7 +15,7 @@
     : { toDark: 'Switch to dark mode', toLight: 'Switch to light mode', dark: 'Dark mode', device: 'Match my device', color: 'Color', names: ['Lavender', 'Sunny', 'Breeze', 'Coral', 'Fall'] };
   var bound = false;
   var COLOR = 'zspan-color';
-  var COLORS = [['', '#b5a4e2', '#5a3ec8'], ['sunny', '#edb92e', '#865c00'], ['breeze', '#8bb6e4', '#1f5cab'], ['coral', '#f2979b', '#b0304d'], ['fall', '#eda06a', '#a34410']];
+  var COLORS = [['', '#b5a4e2', '#5a3ec8'], ['sunny', '#f5c850', '#865c00'], ['breeze', '#8bb6e4', '#1f5cab'], ['coral', '#f2979b', '#b0304d'], ['fall', '#eda06a', '#a34410']];
   function color() { var c = root.getAttribute('data-color') || ''; return COLORS.some(function (x) { return x[0] === c; }) ? c : ''; }
   function paint(c) {
     var hit = COLORS.filter(function (x) { return x[0] === c; })[0] || COLORS[0];
