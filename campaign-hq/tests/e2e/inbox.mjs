@@ -138,7 +138,7 @@ try {
     }
 
     await page.goto(`${BASE}/automations/people`);
-    await page.getByRole('heading', { name: 'People' }).first().waitFor();
+    await page.getByRole('heading', { name: 'Followers' }).first().waitFor();
     await page.locator('.hq-table tbody tr').nth(2).waitFor();
     await noOverflow(page, `people at ${width}`);
     await shot(page, `people-${width}`);
