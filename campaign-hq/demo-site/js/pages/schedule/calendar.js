@@ -103,7 +103,7 @@ export default function CalendarPage() {
 
   const actions = html`${canEdit ? html`<${Button} variant="primary" icon="plus" onClick=${() => setAdding({ date: view === 'today' ? todayKey() : date })}>Add<//>` : null}`;
 
-  return html`<${Page} title="Schedule" subtitle=${syncLine} actions=${actions} wide>
+  return html`<${Page} title="Calendar" subtitle=${syncLine} actions=${actions} wide>
     <div class="sch-cal">
       ${gs && gs.status === 'needs_reconnect' ? html`<${Banner} tone="bad" icon="calendar-x" title="Google Calendar is disconnected"
           action=${session.can('manage_connections') ? html`<${Button} size="sm" href="/settings/connections/google">Reconnect<//>` : null}>

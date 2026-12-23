@@ -20,6 +20,52 @@ export const AREAS = [
     tabs: [tab('home', 'Home', '/', P('home', 'home'), null, { simple: true })],
   },
   {
+    id: 'analytics', label: 'Analytics', short: 'Analytics', href: '/analytics', tone: 'lavender', icon: 'chart-column',
+    tabs: [tab('analytics', 'Analytics', '/analytics', P('analytics', 'analytics'), 'view_money')],
+  },
+  {
+    // Everyone in one place (crates/outreach): donors, social media, imports and people typed in.
+    id: 'people', label: 'People', short: 'People', href: '/people', tone: 'sky', icon: 'contact',
+    tabs: [tab('people', 'People', '/people', P('people', 'people'), 'view_donors', { details: [{ path: '/people/:id', file: P('people', 'person') }] })],
+  },
+  {
+    id: 'lists', label: 'Lists', short: 'Lists', href: '/lists', tone: 'butter', icon: 'list-checks',
+    tabs: [tab('lists', 'Lists', '/lists', P('people', 'lists'), 'view_donors')],
+  },
+  {
+    id: 'pathways', label: 'Pathways', short: 'Pathways', href: '/pathways', tone: 'lavender', icon: 'kanban',
+    tabs: [tab('pathways', 'Pathways', '/pathways', P('people', 'pathways'), 'view_donors', { details: [{ path: '/pathways/:id', file: P('people', 'pathway') }] })],
+  },
+  {
+    // Everything from outside: texts first, then Instagram and Facebook, then messages to a whole list.
+    id: 'inbox', label: 'Inbox', short: 'Inbox', href: '/inbox/texts', tone: 'peach', icon: 'messages-square',
+    tabs: [
+      tab('texts', 'Texts', '/inbox/texts', P('outreach', 'texts'), 'view_inbox'),
+      tab('inbox', 'Instagram and Facebook', '/inbox', P('inbox', 'inbox'), 'view_inbox', {
+        details: [{ path: '/inbox/:contactId', file: P('inbox', 'conversation') }],
+      }),
+      tab('mass', 'Mass messages', '/outreach', P('outreach', 'blasts'), 'view_inbox', {
+        details: [{ path: '/outreach/:id', file: P('outreach', 'blast') }],
+      }),
+    ],
+  },
+  {
+    // Your own email, private to you (crates/mail). '/inbox/email' wins over ':contactId' because fixed segments sort first.
+    id: 'emails', label: 'Emails', short: 'Emails', href: '/inbox/email', tone: 'sky', icon: 'mail',
+    tabs: [tab('email', 'Emails', '/inbox/email', P('mail', 'inbox'), 'use_team', { simple: true })],
+  },
+  {
+    id: 'schedule', label: 'Calendar', short: 'Calendar', href: '/schedule', tone: 'rose', icon: 'calendar-days',
+    tabs: [
+      tab('calendar', 'Calendar', '/schedule', P('schedule', 'calendar'), null, { simple: true }),
+      tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
+      tab('routines', 'Routines', '/schedule/routines', P('schedule', 'routines'), null),
+      tab('automations', 'Automations', '/schedule/automations', P('schedule', 'automations'), 'edit_schedule'),
+      // Not a place of its own in the simple view (seven at most): Calendar's Today has "Today's day sheet".
+      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null),
+    ],
+  },
+  {
     id: 'fundraising', label: 'Fundraising', short: 'Fundraising', href: '/fundraising', tone: 'mint', icon: 'hand-coins',
     tabs: [
       tab('overview', 'Overview', '/fundraising', P('fundraising', 'overview'), 'view_money'),
@@ -69,16 +115,6 @@ export const AREAS = [
     ],
   },
   {
-    id: 'inbox', label: 'Inbox', short: 'Inbox', href: '/inbox', tone: 'peach', icon: 'messages-square',
-    tabs: [
-      tab('inbox', 'Inbox', '/inbox', P('inbox', 'inbox'), 'view_inbox', {
-        details: [{ path: '/inbox/:contactId', file: P('inbox', 'conversation') }],
-      }),
-      // Your own email, private to you (crates/mail). Listed before ':contactId' wins because fixed segments sort first.
-      tab('email', 'Email', '/inbox/email', P('mail', 'inbox'), 'use_team', { simple: true }),
-    ],
-  },
-  {
     id: 'automations', label: 'Automations', short: 'Automations', href: '/automations', tone: 'lavender', icon: 'workflow',
     tabs: [
       tab('flows', 'Flows', '/automations', P('automations', 'flows'), 'view_inbox', {
@@ -89,22 +125,11 @@ export const AREAS = [
         details: [{ path: '/automations/broadcasts/:id', file: P('automations', 'broadcast') }],
       }),
       tab('sequences', 'Sequences', '/automations/sequences', P('automations', 'sequences'), 'view_inbox'),
-      tab('people', 'People', '/automations/people', P('automations', 'people'), 'view_inbox', {
+      tab('people', 'Followers', '/automations/people', P('automations', 'people'), 'view_inbox', {
         details: [{ path: '/automations/people/:id', file: P('automations', 'person') }],
       }),
       tab('insights', 'Insights', '/automations/insights', P('automations', 'insights'), 'view_inbox'),
       tab('answers', 'AI and answers', '/automations/answers', P('automations', 'answers'), 'view_inbox'),
-    ],
-  },
-  {
-    id: 'schedule', label: 'Schedule', short: 'Schedule', href: '/schedule', tone: 'rose', icon: 'calendar-days',
-    tabs: [
-      tab('calendar', 'Calendar', '/schedule', P('schedule', 'calendar'), null, { simple: true }),
-      tab('requests', 'Requests', '/schedule/requests', P('schedule', 'requests'), null),
-      tab('routines', 'Routines', '/schedule/routines', P('schedule', 'routines'), null),
-      tab('automations', 'Automations', '/schedule/automations', P('schedule', 'automations'), 'edit_schedule'),
-      // Not a place of its own in the simple view (seven at most): Schedule's Today has "Today's day sheet".
-      tab('day', 'Day sheet', '/schedule/day', P('schedule', 'day'), null),
     ],
   },
   {
@@ -124,7 +149,7 @@ export const AREAS = [
     id: 'settings', label: 'Settings', short: 'Settings', href: '/settings', tone: 'slate', icon: 'settings',
     tabs: [
       tab('campaign', 'Campaign', '/settings', P('settings', 'campaign'), 'manage_settings'),
-      tab('people', 'People', '/settings/people', P('settings', 'people'), 'manage_people'),
+      tab('people', 'Team members', '/settings/people', P('settings', 'people'), 'manage_people'),
       tab('connections', 'Connections', '/settings/connections', P('settings', 'connections'), 'manage_connections', {
         details: [{ path: '/settings/connections/:id', file: P('settings', 'connection') }],
       }),
@@ -161,8 +186,8 @@ export const CONNECTIONS = [
 export const PHONE_TABS = [
   { id: 'home', label: 'Home', href: '/', icon: 'house', tone: 'sky', area: 'home' },
   { id: 'fundraising', label: 'Fundraising', href: '/fundraising', icon: 'hand-coins', tone: 'mint', area: 'fundraising' },
-  { id: 'inbox', label: 'Inbox', href: '/inbox', icon: 'messages-square', tone: 'peach', area: 'inbox' },
-  { id: 'schedule', label: 'Schedule', href: '/schedule', icon: 'calendar-days', tone: 'rose', area: 'schedule' },
+  { id: 'inbox', label: 'Inbox', href: '/inbox/texts', icon: 'messages-square', tone: 'peach', area: 'inbox' },
+  { id: 'schedule', label: 'Calendar', href: '/schedule', icon: 'calendar-days', tone: 'rose', area: 'schedule' },
   { id: 'more', label: 'More', href: null, icon: 'ellipsis', tone: 'slate', area: null },
 ];
 

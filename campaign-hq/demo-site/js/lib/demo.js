@@ -188,6 +188,10 @@ const SPECIAL = [
   [/^\/api\/home\/bell\/read(-all)?$/, () => ({ unread: 0 })],
   [/^\/api\/fundraising\/links\/build$/, (body) => ({ url: `https://secure.actblue.com/donate/jacque-howard-campaign${body.refcode ? `?refcode=${encodeURIComponent(body.refcode)}` : ''}` })],
   [/^\/api\/inbox\/audience\/count$/, () => ({ count: 128 })],
+  // A new mass message opens the sample draft; the count is a plain example.
+  [/^\/api\/outreach\/blasts$/, async (b) => { const all = ((await recorded('/api/outreach/blasts')) || {}).items || []; const d = all.find((x) => x.status === 'draft') || all[0] || {}; return { ...d, ...b, id: d.id }; }],
+  [/^\/api\/outreach\/audience$/, () => ({ matched: 260, reach: 234, landlines: 14, not_agreed: 9, stopped: 1, no_address: 2, unchecked: 0 })],
+  [/^\/api\/outreach\/threads\/[^/]+$/, () => ({ ok: true, practice: true })],
   [/^\/api\/ai\/(ask|draft)$/, () => ({ outcome: 'answered', answer: 'In the real app, the assistant answers here from the approved answers. This demo has no AI connected.', text: 'In the real app, a draft written by the assistant shows here. This demo has no AI connected.', sources: [] })],
 ];
 
@@ -219,7 +223,7 @@ async function believable(method, path, body) {
 }
 
 // Background writes the page makes on its own (marking things read) are answered without the note.
-const QUIET = /\/(read|read-all|seen|preview|count|build)$/;
+const QUIET = /\/(read|read-all|seen|preview|count|build|audience)$/;
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -50,7 +50,7 @@ export function GoogleConnection({ embedded }) {
         <${ClientCard} c=${c} reload=${g.reload} />
         <${IcalCard} />
         <${FeedCard} />
-        <p class="sch-muted sch-center">See it all on the <${Link} href="/schedule" class="sch-link">Schedule<//>.</p>
+        <p class="sch-muted sch-center">See it all on the <${Link} href="/schedule" class="sch-link">Calendar<//>.</p>
       </div>`;
   if (embedded) return body;
   return html`<${Page} title="Google Calendar" subtitle="Keep the campaign schedule and the candidate's Google Calendar the same, both ways."
@@ -171,7 +171,7 @@ function ClientCard({ c, reload }) {
   const steps = [
     { title: 'Open Google Cloud', body: html`Go to <a class="sch-link" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> signed in with the campaign's Google account and make a project called "Campaign HQ".` },
     { title: 'Turn on the Calendar API', body: html`In the project, open <a class="sch-link" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and press Enable.` },
-    { title: 'Set up the sign-in screen', body: 'Under Google Auth Platform, fill in the app name and a support email. Choose Internal if the campaign uses Google Workspace, otherwise External and add the candidate\'s address as a test user.' },
+    { title: 'Set up the sign-in screen', body: 'Under Google Auth Platform, fill in the app name and a support email. Choose Internal if the campaign uses Google Workspace, otherwise External. With External, open Audience and press Publish app: left on Testing, Google signs the calendar out every 7 days. Google may then say the app is not verified; press Advanced and carry on, since it is your own app.' },
     { title: 'Add the two permissions', body: html`Under Data access, add these two scopes:<ul class="sch-scopes">${String(c.scopes_recommended || '').split(' ').filter(Boolean).map((s) => html`<li><code>${s}</code> <${CopyButton} text=${s} /></li>`)}</ul>` },
     { title: 'Make the client', body: html`Under Clients, create a client of type Web application. Under Authorized redirect URIs paste this address exactly:
       <div class="sch-copyrow"><code>${c.redirect_uri}</code><${CopyButton} text=${c.redirect_uri} /></div>` },

@@ -1,4 +1,4 @@
-/* Inbox, Email and the email connection. Every colour, radius and space comes from the tokens. */
+/* Emails and the email connection. Every colour, radius and space comes from the tokens. */
 .mail-muted { color: var(--ink-2); font-size: var(--fs-subhead); margin: 0; }
 .mail-gap { margin-top: var(--s-4); }
 .mail-linkbtn { background: none; border: 0; padding: 0; color: var(--accent, var(--ink)); font: inherit; text-decoration: underline; cursor: pointer; }
@@ -12,6 +12,21 @@
 .mail-conn { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
 .mail-conn__who { flex: 1; min-width: 220px; display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .mail-conn__acts { display: flex; gap: var(--s-2); }
+.mail-conn__err { flex-basis: 100%; }
+
+/* Which address */
+.mail-boxes { display: flex; gap: var(--s-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--s-3); }
+.mail-boxes > * { max-width: 100%; }
+.mail-boxes__one { overflow-wrap: anywhere; }
+.mail-row__box { font-size: var(--fs-footnote); color: var(--ink-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Writing */
+.mail-write { border-top: 1px solid var(--hairline); padding-top: var(--s-3); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.mail-write > .hq-segmented { align-self: flex-start; }
+.mail-write__who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s-3); margin: 0; font-size: var(--fs-subhead); }
+.mail-write__who dt { color: var(--ink-2); }
+.mail-write__who dd { margin: 0; overflow-wrap: anywhere; }
+.mail-write__note { font-size: var(--fs-footnote); }
 
 /* List and reader */
 .mail-tools { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; margin-bottom: var(--s-3); }
@@ -42,7 +57,6 @@
 .mail-reader__bar { display: flex; align-items: center; gap: var(--s-2); }
 .mail-reader__subj { font-size: var(--fs-title3); font-weight: 720; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
 .mail-acts { display: flex; gap: var(--s-2); flex-wrap: wrap; }
-.mail-reply-note { font-size: var(--fs-footnote); }
 .mail-msgs { display: flex; flex-direction: column; gap: var(--s-3); }
 .mail-msg { border-top: 1px solid var(--hairline); padding-top: var(--s-3); }
 .mail-msg__head { display: flex; gap: var(--s-3); align-items: flex-start; margin-bottom: var(--s-2); }

@@ -14,7 +14,7 @@ import {
 import { api, useApi } from '../../lib/api.js';
 import { useSession } from '../../lib/store.js';
 import { useCss } from '../../lib/css.js';
-import { relTime, dateTime } from '../../lib/format.js';
+import { relTime, dateTime, dayKey, getTimeZone, money } from '../../lib/format.js';
 
 const LIGHT = {
   connected: { tone: 'good', label: 'Connected' },
@@ -69,6 +69,7 @@ export default function ConnectionsPage() {
         <${Badge} tone="neutral" dot>${c.off || 0} not connected<//>
         <span class="conn-counts__note">Campaign HQ checks each connected service once a day. The check only reads; it never sends anything.</span>
       </p>
+      <${StartHere} d=${d} />
       ${d.groups.map((g) => html`<${Section} key=${g.id} title=${g.label}>
         <${Grid} min=${300} gap=${4}>
           ${g.items.map((it) => html`<${ConnCard} key=${it.id} it=${it} alerts=${d.alerts} reload=${r.reload} />`)}
@@ -77,6 +78,85 @@ export default function ConnectionsPage() {
       <//>`)}
     </div>
   <//>`;
+}
+
+// What to connect, in the order that matters, with a live tick. `key` says what to have ready.
+const FIRST = [
+  { id: 'online', title: 'Put Campaign HQ online', why: 'So phones can open it, and ActBlue and Meta can reach it.', key: 'A Render account, about $7.25 a month' },
+  { id: 'actblue', title: 'ActBlue', why: 'Every gift and donor comes in by itself.', key: 'Client ID and secret, free' },
+  { id: 'calls', title: 'The call list link', why: 'The Call time button opens straight on the list.', key: 'A link from ActBlue, free' },
+  { id: 'google', title: 'Google Calendar', why: 'The schedule on both sides stays the same.', key: 'Client ID and secret, free' },
+  { id: 'ai', title: 'Claude', why: 'Drafts replies and writes the morning brief.', key: 'API key, pay for what is used' },
+  { id: 'meta', title: 'Instagram and Facebook', why: 'Answer messages and comments. Start early: Meta has to approve it.', key: 'App ID and secret, free' },
+];
+
+function StartHere({ d }) {
+  const session = useSession();
+  const calls = useApi('/api/schedule/calls/team', { quiet: true });
+  const all = Object.fromEntries(d.groups.flatMap((g) => g.items).map((i) => [i.id, i]));
+  const done = (id) => {
+    if (id === 'online') return location.protocol === 'https:' && !session.sampleData;
+    if (id === 'calls') return !!(calls.data && calls.data.settings && calls.data.settings.url);
+    return !!all[id] && all[id].level === 'connected' && !all[id].sample;
+  };
+  const href = (id) => (id === 'online' ? null : id === 'calls' ? '/' : (all[id] || {}).page);
+  const n = FIRST.filter((s) => done(s.id)).length;
+  return html`<${Card} title="Start here" icon="flag" tone="mint" class="conn-first"
+      subtitle=${n === FIRST.length ? 'All six are set up.' : `${n} of ${FIRST.length} set up. Do them in this order; the rest of this page is optional.`}>
+    <ol>${FIRST.map((s, i) => {
+      const ok = done(s.id);
+      const to = href(s.id);
+      return html`<li key=${s.id} class=${ok ? 'is-done' : ''}>
+        <span class="conn-first__n" aria-hidden="true">${ok ? '✓' : i + 1}</span>
+        <div><b>${s.title}</b><span>${s.why}</span><span class="conn-meta">You need: ${s.key}</span></div>
+        ${ok ? html`<${Badge} tone="good">Done<//>` : to ? html`<${Button} size="sm" href=${to}>${s.id === 'calls' ? 'Open Home' : 'Set up'}<//>` : html`<${Badge} tone="neutral">See the guide<//>`}
+      </li>`;
+    })}</ol>
+    ${!done('calls') && html`<p class="conn-note">The call list link goes on Home: the gear on the Call time card.</p>`}
+  <//>`;
+}
+
+/** What any federal candidate raised, spent and has left: public filings. */
+function FecLookup() {
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState(null);
+  const [err, setErr] = useState('');
+  const go = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setBusy(true); setErr('');
+    try { setRes((await api.get(`/api/connections/openfec/lookup?q=${encodeURIComponent(q.trim())}`, { quiet: true })).items); } catch (x) { setErr(x.message); setRes(null); }
+    setBusy(false);
+  };
+  return html`<form class="conn-events" onSubmit=${go}>
+    <${Field} label="Look up a federal candidate"><${Input} value=${q} onInput=${setQ} placeholder="Last name" /><//>
+    <${Button} type="submit" size="sm" icon="search" loading=${busy}>Look up<//>
+    ${err && html`<p class="conn-note" role="alert">${err}</p>`}
+    ${res && (res.length ? html`<ul>${res.map((c, i) => html`<li key=${i}>
+      <b>${c.name}</b>
+      <span class="conn-meta">${[c.office, c.state, c.district && c.district !== '00' ? `district ${Number(c.district) || c.district}` : null, c.party, c.cycle].filter(Boolean).join(', ')}</span>
+      <span class="conn-meta">Raised ${money(c.raised_cents)}, spent ${money(c.spent_cents)}, has ${money(c.cash_cents)} left</span>
+    </li>`)}</ul>` : html`<p class="conn-note">No federal candidate by that name. State races are not in the FEC's records.</p>`)}
+  </form>`;
+}
+
+const clock = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: getTimeZone() || undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+/** Copies one Mobilize event onto the Schedule, when a person presses it. */
+function AddToSchedule({ e }) {
+  const session = useSession();
+  const [state, setState] = useState('');
+  if (!e.start_at || !session.can('edit_schedule')) return null;
+  const add = async () => {
+    setState('busy');
+    const end = e.end_at && dayKey(e.end_at) === dayKey(e.start_at) ? e.end_at : null;
+    try {
+      await api.post('/api/schedule/events', { title: e.title, date: dayKey(e.start_at), start_time: clock(e.start_at), ...(end ? { end_time: clock(end) } : {}), ...(e.place ? { location: e.place } : {}) }, { quiet: true });
+      setState('done');
+      toast(`${e.title} is on the Schedule.`, { tone: 'good' });
+    } catch (x) { setState(''); toast(x.message, { tone: 'bad' }); }
+  };
+  return html`<${Button} size="sm" icon=${state === 'done' ? 'check' : 'calendar-plus'} disabled=${state === 'done'} loading=${state === 'busy'} onClick=${add}>${state === 'done' ? 'On the Schedule' : 'Add to Schedule'}<//>`;
 }
 
 function ConnCard({ it, alerts, reload }) {
@@ -144,6 +224,7 @@ function ConnCard({ it, alerts, reload }) {
       ${it.last_error && html`<${Callout} tone="warn" title="What went wrong">${it.last_error}<//>`}
       ${it.keyed && html`<p class="conn-note">${it.use_today} Not tested with a real account yet.</p>`}
       ${it.id === 'slack' && it.level !== 'off' && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
+      ${it.id === 'openfec' && it.level !== 'off' && html`<${FecLookup} />`}
       ${it.id === 'mobilize' && it.level !== 'off' && html`<${MobilizeEvents} />`}
       <${Steps} it=${it} />
     <//>
@@ -235,6 +316,7 @@ function MobilizeEvents() {
       <span class="conn-events__when">${e.start_at ? dateTime(e.start_at) : 'No date'}</span>
       ${e.url ? html`<a href=${e.url} target="_blank" rel="noopener noreferrer">${e.title}</a>` : html`<span>${e.title}</span>`}
       ${e.place && html`<span class="conn-meta">${e.place}</span>`}
+      <${AddToSchedule} e=${e} />
     </li>`)}</ul>` : html`<p class="conn-note">No upcoming events.</p>`}
   </div>`;
 }

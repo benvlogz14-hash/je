@@ -68,7 +68,7 @@ ul, ol { padding: 0; list-style: none; }
   transition: background var(--dur-3) var(--ease-out);
 }
 .hq-nav__brandtext { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-.hq-nav__brandtext strong { font-size: var(--fs-callout); font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hq-nav__brandtext strong { font-size: var(--fs-subhead); font-weight: 700; letter-spacing: -0.01em; line-height: 1.18; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hq-nav__brandtext span { font-size: var(--fs-footnote); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hq-nav__list { display: flex; flex-direction: column; gap: 2px; }
 .hq-nav__item {

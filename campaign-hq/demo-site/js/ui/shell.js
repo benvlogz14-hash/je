@@ -54,7 +54,7 @@ export function setShellSearch(search) {
 
 // ---------------------------------------------------------------- Navigation items
 
-const SIMPLE_NAMES = { calendar: 'Schedule', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', notes: 'Notes', home: 'Home' };
+const SIMPLE_NAMES = { calendar: 'Calendar', email: 'Emails', chat: 'Team chat', calltime: 'Call time', approvals: 'Approvals', day: 'Day sheet', notes: 'Notes', home: 'Home' };
 const SIMPLE_ICONS = { home: 'house', calendar: 'calendar-days', day: 'list-checks', chat: 'message-circle', approvals: 'square-check', calltime: 'phone', notes: 'sticky-note' };
 const SIMPLE_ORDER = ['home', 'calendar', 'approvals', 'chat', 'day'];
 // The Call time button right under Home, for the candidate: straight to ActBlue (pages/schedule/calls.js listens).
@@ -182,10 +182,9 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   const others = (session.peopleOnline || []).filter((p) => p.id !== user.id).map((p) => ({ ...p, presence: 'online' }));
   const reconnecting = connection === 'reconnecting' || connection === 'offline';
 
-  const brandName = campaign.candidate_name || campaign.name || 'Campaign HQ';
-  const brandSub = campaign.candidate_name && campaign.name
-    ? campaign.name.replace(campaign.candidate_name, '').replace(/^\s*for\s+/i, 'for ').trim() || 'Campaign HQ'
-    : 'Campaign HQ';
+  // The campaign's official name, as typed in Settings; the candidate's name only underneath.
+  const brandName = campaign.name || campaign.candidate_name || 'Campaign HQ';
+  const brandSub = campaign.candidate_name && !brandName.includes(campaign.candidate_name) ? campaign.candidate_name : 'Campaign HQ';
   const brand = html`<${Link} href="/" class="hq-nav__brand" aria-label=${`${brandName}, go to Home`}>
     <span class="hq-nav__mark" aria-hidden="true">${initials(brandName) || 'HQ'}</span>
     <span class="hq-nav__brandtext"><strong>${brandName}</strong><span>${brandSub}</span></span>

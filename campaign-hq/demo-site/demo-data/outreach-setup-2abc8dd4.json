@@ -1,0 +1,1 @@
+{"approval":true,"email":false,"hours":{"from":9,"to":20},"inbound_url":"https://hq.example.org/hooks/twilio/inbound","mailing_address":"","online":false,"paid_for_by":"Paid for by Jacque Howard Campaign","practice":true,"sendgrid_url":"https://hq.example.org/hooks/sendgrid/U0jG-sM3s_V6IofXdy5nvTq_I6AKbBfFU3cdWZRRXhY","sms":false}

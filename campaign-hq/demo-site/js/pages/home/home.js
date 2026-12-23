@@ -3,19 +3,20 @@
 // fewer, larger things: their to-dos and big announcements first, then the money, the goal, what needs them and today.
 // The board (to-dos, announcements, Send to the candidate) is in board.js.
 
-import { html, useState, useMemo } from '../../lib/html.js';
+import { html, useState } from '../../lib/html.js';
 import { api, useApi } from '../../lib/api.js';
 import { useLive } from '../../lib/live.js';
 import { useCss } from '../../lib/css.js';
 import { navigate, Link } from '../../lib/router.js';
 import { useSession } from '../../lib/store.js';
 import { money, moneyExact, moneyCompact, num, pct, relTime, time as fmtTime, dateLong, plural } from '../../lib/format.js';
-import { LineChart, BarList, Donut } from '../../lib/charts.js';
+import { LineChart, BarChart, BarList, Donut } from '../../lib/charts.js';
 import {
-  Page, Card, Stat, Button, IconButton, Segmented, List, ListRow, Table, Badge, Progress, ProgressRing, Sheet, KeyValue,
+  Page, Card, Stat, Button, IconButton, List, ListRow, Table, Badge, Progress, ProgressRing, Sheet, KeyValue,
   EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast, usePhone,
 } from '../../ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
+import { usePeriod, PeriodSwitch, comparedWith } from './period.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard } from '../brief/card.js';
@@ -27,7 +28,6 @@ import { ConnectionsHealth } from '../settings/connections-health.js';
 installShellHooks();
 
 const LIVE = ['actblue.*', 'fundraising.*', 'finance.*', 'inbox.*', 'team.*', 'schedule.*', 'flows.*', 'notify.new', 'settings.changed'];
-const RANGES = [{ value: 7, label: '7 days' }, { value: 30, label: '30 days' }, { value: 90, label: '90 days' }];
 const CHANNEL_TONE = { instagram: 'series-1', facebook: 'series-2', email: 'series-3', sms: 'series-4', door: 'series-5', event: 'series-6', ads: 'series-7', mail: 'series-8', web: 'series-8', other: 'other', none: 'other' };
 const APPROVAL_ICON = { broadcast: 'megaphone', flow_publish: 'workflow', schedule_request: 'calendar-days', expense: 'receipt', answer: 'message-square-text', custom: 'message-circle' };
 
@@ -43,7 +43,9 @@ function subtitleOf(d) {
 export default function HomePage() {
   useCss('/css/pages/home.css');
   const session = useSession();
-  const { data, loading, error, reload } = useApi('/api/home/overview', { live: LIVE });
+  // The simple view stays on this month. Switching keeps the old numbers up until the new ones arrive.
+  const [period, setPeriod] = usePeriod();
+  const { data, error, reload } = useApi('/api/home/overview', { live: LIVE, params: session.simple ? undefined : { period } });
   const board = useBoard(session);
   useLive(['actblue.contribution.new'], () => toast('A new gift just came in', { tone: 'good', icon: 'hand-coins' }));
 
@@ -62,7 +64,7 @@ export default function HomePage() {
       actions=${html`<${SendButton} board=${board} />${!simple && html`<${Button} icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}`}>
     <${BigBanners} board=${board} />
     ${!simple && html`<${ConnectionsHealth} />`}
-    ${simple ? html`<${SimpleHome} d=${data} reload=${reload} board=${board} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} board=${board} />`}
+    ${simple ? html`<${SimpleHome} d=${data} reload=${reload} board=${board} />` : html`<${FullHome} d=${data} session=${session} reload=${reload} board=${board} period=${period} setPeriod=${setPeriod} />`}
   <//>`;
 }
 
@@ -75,8 +77,9 @@ function HomeSkeleton() {
 
 // ------------------------------------------------------------------------------------------- The full view
 
-function FullHome({ d, session, reload, board }) {
+function FullHome({ d, session, reload, board, period, setPeriod }) {
   const m = d.money;
+  const when = d.period.label.toLowerCase(); // the words follow the numbers on screen, not the switch
   const canDonors = session.can('view_donors');
   // On a phone the chat is a page of its own: the first shortcut opens it.
   const phone = usePhone();
@@ -85,8 +88,12 @@ function FullHome({ d, session, reload, board }) {
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
     <div class=${canChat ? 'home-desk' : 'home-desk is-solo'}>
       <div class="home-main">
+        <div class="home-period">
+          <p class="home-muted">${comparedWith(d.period)}</p>
+          <${PeriodSwitch} value=${period} onChange=${setPeriod} />
+        </div>
         <div class="home-stats">
-          <${Stat} filled tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
+          <${Stat} filled tone="sky" icon="hand-coins" label=${`Raised ${when}`} class="home-hero"
             value=${money(m.month_cents)} delta=${m.month_delta}
             sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} href="/fundraising" />
           <${Stat} icon="users" tone="mint" label="Donors" value=${num(m.donors)} delta=${m.donors_delta}
@@ -111,8 +118,8 @@ function FullHome({ d, session, reload, board }) {
             ${d.inbox && html`<${InboxCard} inbox=${d.inbox} />`}
           </div>
         </div>
-        <${PerDay} days=${d.days} goal=${d.goal} />
-        <${Sources} refcodes=${d.refcodes} channels=${d.channels} month=${m.month_cents} />
+        <${RaisedChart} chart=${d.chart} period=${d.period} goal=${d.goal} />
+        <${Sources} refcodes=${d.refcodes} channels=${d.channels} total=${m.month_cents} period=${d.period} />
         <div class="home-grid">
           ${session.user && ['owner', 'admin', 'staff'].includes(session.user.role) && html`<${FieldCard} compact />`}
           ${d.activity && html`<${Activity} items=${d.activity} />`}
@@ -204,32 +211,35 @@ function BankStat({ bank }) {
     sub=${sub} href="/finance" />`;
 }
 
-function PerDay({ days, goal }) {
-  const [range, setRange] = useState(30);
-  const pts = useMemo(() => (days || []).slice(-range).map((p) => ({ x: p.x, y: p.y })), [days, range]);
-  const pace = goal && goal.kind === 'amount' && goal.pace_needed_per_day > 0 && goal.progress < goal.target ? goal.pace_needed_per_day : null;
-  const total = pts.reduce((s, p) => s + p.y, 0);
-  const best = pts.reduce((b, p) => (p.y > b.y ? p : b), { y: 0 });
-  const above = pace ? pts.filter((p) => p.y >= pace).length : null;
-  const any = total > 0;
-  return html`<${Card} title="Raised per day"
-      subtitle=${pace ? 'The dotted line is how much a day reaches the goal.' : 'Every gift, added up by the day it came in.'}
-      class="home-chart"
-      action=${html`<${Segmented} size="sm" label="Time range" value=${range} onChange=${setRange} options=${RANGES} />`}>
-    ${any ? html`
+function RaisedChart({ chart, period, goal }) {
+  const { bucket, points } = chart;
+  const when = period.label.toLowerCase();
+  const daily = bucket === 'day';
+  // The pace is a figure per day, so it is only drawn over days.
+  const pace = daily && goal && goal.kind === 'amount' && goal.pace_needed_per_day > 0 && goal.progress < goal.target ? goal.pace_needed_per_day : null;
+  const line = period.key === 'month';
+  const total = points.reduce((s, p) => s + p.y, 0);
+  const best = Math.max(0, ...points.map((p) => p.y));
+  const above = pace ? points.filter((p) => p.y >= pace).length : null;
+  const title = `Raised per ${bucket}`;
+  return html`<${Card} title=${title} class="home-chart"
+      subtitle=${pace && line ? 'The dotted line is how much a day reaches the goal.' : `Every gift ${when}, added up by the ${bucket} it came in.`}>
+    ${total > 0 ? html`
       <div class="home-facts">
-        <div><span>Raised in these ${range} days, after refunds</span><strong>${money(total)}</strong></div>
-        <div><span>Best day</span><strong>${money(best.y)}</strong></div>
-        ${above !== null && html`<div><span>Days at or above the pace</span><strong>${above} of ${pts.length}</strong></div>`}
+        <div><span>Raised ${when}, after refunds</span><strong>${money(total)}</strong></div>
+        <div><span>Best ${bucket}</span><strong>${money(best)}</strong></div>
+        ${above !== null && html`<div><span>Days at or above the pace</span><strong>${above} of ${points.length}</strong></div>`}
       </div>
-      <${LineChart} label="Raised per day" height=${250} yFormat=${moneyCompact}
-        series=${[{ name: 'Raised', tone: 'sky', points: pts }]}
+      ${line ? html`<${LineChart} label=${title} height=${250} yFormat=${moneyCompact}
+        series=${[{ name: 'Raised', tone: 'sky', points: points.map(({ x, y }) => ({ x, y })) }]}
         goal=${pace ? { value: pace, label: `Pace needed ${money(pace)} a day` } : undefined} />`
-    : html`<${EmptyState} icon="chart-line" title="No gifts in these days">The chart fills in as gifts arrive.<//>`}
+      : html`<${BarChart} label=${title} height=${250} yFormat=${moneyCompact} data=${points.map((p) => ({ label: p.label, value: p.y, tone: 'sky' }))} />`}`
+    : html`<${EmptyState} icon="chart-line" title=${`No gifts ${when} yet`}>The chart fills in as gifts arrive.<//>`}
   <//>`;
 }
 
-function Sources({ refcodes, channels, month }) {
+function Sources({ refcodes, channels, total, period }) {
+  const when = period.label.toLowerCase();
   // The name the campaign gave a code on Fundraising, Ref codes, else the code itself.
   const bars = (refcodes || []).map((r) => ({ label: r.code ? (r.label && r.label !== r.code ? r.label : tagGuess(r.code)) : r.label, value: r.cents, other: !!r.other, code: r.code }));
   const donut = (channels || []).map((c) => ({ label: c.label, value: c.cents, tone: CHANNEL_TONE[c.channel] || 'other' }));
@@ -239,14 +249,14 @@ function Sources({ refcodes, channels, month }) {
     else navigate('/fundraising/refcodes');
   };
   return html`<${Card} title="Where the money came from" icon="link" iconTone="mint"
-      subtitle="This month, by the link tag on each ActBlue link. Pick one to see its gifts.">
+      subtitle=${`${period.label}, by the link tag on each ActBlue link. Pick one to see its gifts.`}>
     ${bars.length ? html`<div class="home-split">
       <${BarList} data=${bars} onSelect=${(l) => l && pick(l)} format=${money} label="Money by link tag" />
       <div class="home-donut">
         <h4 class="home-mini">By channel</h4>
-        <${Donut} data=${donut} centerValue=${money(month)} centerLabel="this month" format=${money} label="Money by channel" />
+        <${Donut} data=${donut} centerValue=${money(total)} centerLabel=${when} format=${money} label="Money by channel" />
       </div>
-    </div>` : html`<${EmptyState} icon="link" title="No gifts this month yet">Link tags on your ActBlue links show which posts and emails bring in money.<//>`}
+    </div>` : html`<${EmptyState} icon="link" title=${`No gifts ${when} yet`}>Link tags on your ActBlue links show which posts and emails bring in money.<//>`}
   <//>`;
 }
 
@@ -352,7 +362,7 @@ function Today({ s, big }) {
   const now = Date.now();
   const left = items.filter((e) => e.all_day || Date.parse(e.end_at) > now);
   return html`<${Card} title="Today" subtitle=${dateLong(s.date + 'T12:00:00Z')} icon="calendar-days" iconTone="rose" class="home-today"
-      action=${html`<${Button} variant="ghost" size="sm" tone="rose" href="/schedule">Schedule<//>`}>
+      action=${html`<${Button} variant="ghost" size="sm" tone="rose" href="/schedule">Calendar<//>`}>
     ${items.length ? html`<${List}>
       ${items.map((e) => {
         const done = !e.all_day && Date.parse(e.end_at) < now;
