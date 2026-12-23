@@ -65,6 +65,12 @@ await p.locator('.demo-switch').first().click(); await p.waitForTimeout(2000);
 console.log('candidate home:', (await p.locator('h1').first().innerText().catch(() => '')), '| brief:', await p.locator('text=/Good (morning|afternoon|evening)/').count());
 await p.screenshot({ path: SH + '/i-candidate.png' });
 await go('/inbox/email'); await p.screenshot({ path: SH + '/i-candidate-email.png' });
+// Call time: ActBlue's place in the floating window, hidden and brought back.
+await p.locator('.hq-nav__item--go').click(); await p.locator('.callwin').waitFor({ timeout: 5000 }).catch((e) => probs.push('call window ' + e.message));
+await p.waitForTimeout(500); await p.screenshot({ path: SH + '/i-callwindow.png' });
+await p.locator('.callwin').getByRole('button', { name: 'Hide' }).click(); await p.locator('.callwin-open').click(); await p.waitForTimeout(300);
+if (!(await p.locator('.callwin').isVisible())) probs.push('the call window did not come back');
+await p.locator('.callwin').getByRole('button', { name: "I'm done" }).click(); await p.locator('.calls-screen').getByRole('button', { name: "I'm done" }).click(); await p.waitForTimeout(500);
 await p.locator('.demo-switch').first().click(); await p.waitForTimeout(2000);
 console.log('team home:', (await p.locator('h1').first().innerText().catch(() => '')));
 // Back button.

@@ -4,6 +4,8 @@
 // hash links (#/fundraising) so any page can be opened or reloaded from whatever folder the demo is served from.
 
 export const DEMO = true;
+// Call time opens in the desktop app's floating window here too, with a stand-in where ActBlue goes.
+if (typeof window !== 'undefined') window.hqCallPreview = true;
 export const ROOT = new URL('../../', import.meta.url);
 const APP = 'http://app.local';
 

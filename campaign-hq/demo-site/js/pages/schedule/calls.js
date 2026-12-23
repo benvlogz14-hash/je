@@ -1,6 +1,6 @@
 // Call time, taken by the hand. When a call time block starts, CallTakeover covers the screen of the person it is for
-// with one big button that opens ActBlue's own Call Time in a window filling the screen. When they come back it asks one
-// thing: how many calls. TeamCalls (on the team's Home) shows what happened. Server: crates/schedule/src/calls.rs.
+// with one big button that opens ActBlue's own Call Time: in a floating window inside the desktop app (callwindow.js), in
+// a separate window in a browser. When they come back it asks one thing: how many calls. TeamCalls (on the team's Home) shows what happened. Server: crates/schedule/src/calls.rs.
 
 import { html, useState, useEffect, useRef } from '../../lib/html.js';
 import { api, useApi } from '../../lib/api.js';
@@ -10,6 +10,7 @@ import { useSession } from '../../lib/store.js';
 import { plural } from '../../lib/format.js';
 import { Portal, Button, IconButton, Icon, Card, List, ListRow, Badge, Sheet, Field, Input, Textarea, Toggle, toast } from '../../ui/index.js';
 import { useFocusTrap, useScrollLock } from '../../ui/base.js';
+import { CallWindow, inApp } from './callwindow.js';
 
 const NOW = '/api/schedule/calls/now';
 const CHANGED = 'hq:calls'; // this page's own news: another part of it changed a session
@@ -34,11 +35,14 @@ function useCalls(on) {
 }
 
 let win = null;
-/** ActBlue in a window that fills the screen (a tab on a phone). Must run straight from a press, or browsers block it. */
+/** ActBlue inside the desktop app; in a browser, a window over Campaign HQ (a tab on a phone). Must run straight from a press, or browsers block it. */
 function openActBlue(url) {
+  if (inApp()) { window.dispatchEvent(new CustomEvent('hq:calls-window', { detail: url })); return true; }
   if (win && !win.closed) { try { win.focus(); return true; } catch { /* open a new one */ } }
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 900;
-  const size = phone ? '' : `popup=yes,left=${screen.availLeft || 0},top=${screen.availTop || 0},width=${screen.availWidth},height=${screen.availHeight}`;
+  const w = Math.min(1180, Math.round(screen.availWidth * 0.86));
+  const h = Math.round(screen.availHeight * 0.88);
+  const size = phone ? '' : `popup=yes,left=${(screen.availLeft || 0) + Math.round((screen.availWidth - w) / 2)},top=${(screen.availTop || 0) + Math.round((screen.availHeight - h) / 2)},width=${w},height=${h}`;
   win = window.open(url, '_blank', size);
   if (win) { try { win.opener = null; } catch { /* already another site */ } }
   return !!win;
@@ -76,6 +80,12 @@ export function CallTakeover() {
     window.addEventListener('hq:calls-sample', show);
     return () => window.removeEventListener('hq:calls-sample', show);
   }, []);
+  const [float, setFloat] = useState(null); // ActBlue open inside the app: { url, small }
+  useEffect(() => {
+    const open = (e) => setFloat((f) => ({ url: f ? f.url : e.detail, small: false }));
+    window.addEventListener('hq:calls-window', open);
+    return () => window.removeEventListener('hq:calls-window', open);
+  }, []);
   const latest = useRef(null);
   latest.current = d;
   useEffect(() => {
@@ -85,6 +95,10 @@ export function CallTakeover() {
     return () => window.removeEventListener('hq:calls-start', go);
   }, [mine]);
   if (sample) return html`<${Screen} d=${sample} sample onSample=${setSample} />`;
+  if (float && mine) {
+    return html`<${CallWindow} url=${float.url} small=${float.small}
+      onSmall=${(v) => setFloat({ ...float, small: v !== false })} onDone=${() => setFloat(null)} />`;
+  }
   if (!d || !d.show) return null;
   const sid = d.session && d.session.id;
   if (d.show === 'calling' && small === sid) {
@@ -163,7 +177,7 @@ function Screen({ d, sample, onSample, onHide }) {
           <${Button} variant="ghost" icon="clock" disabled=${busy} onClick=${later}>In 10 minutes<//>
           <${Button} variant="ghost" onClick=${() => setWhy('')}>I can't today<//>
         </div>`}
-      ${(blocked || (calling && !sample)) && html`<p class="calls-screen__hint">${blocked ? 'Your browser stopped the window. ' : 'Did ActBlue not open? '}
+      ${(blocked || (calling && !sample && !inApp())) && html`<p class="calls-screen__hint">${blocked ? 'Your browser stopped the window. ' : 'Did ActBlue not open? '}
         <a href=${d.url} target="_blank" rel="noopener noreferrer">Open it here</a></p>`}
     </div>
   </div><//>`;
