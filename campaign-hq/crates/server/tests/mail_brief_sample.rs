@@ -26,7 +26,9 @@ async fn sample_mail_and_brief_invent_nothing_about_the_candidate() {
     all.push_str(&hq_mail::sample::all_text());
 
     let banned = ["Jane", " Doe", "State Senate", "12th district", "former teacher", "proud to be endorsed", "fight for", "marshes", "Howard"];
-    let found: Vec<&&str> = banned.iter().filter(|w| all.contains(**w)).collect();
+    // "Janet" is one of the made-up first names, not Jane.
+    let said = all.replace("Janet", "");
+    let found: Vec<String> = banned.iter().filter_map(|w| said.find(*w).map(|i| said[i..].chars().take(60).collect())).collect();
     assert!(found.is_empty(), "the sample mail or brief says {found:?}");
     assert!(all.contains("Hi Jacque"), "the sample mail greets the candidate by first name");
 
