@@ -1,0 +1,45 @@
+{
+  "name": "campaign-hq-desktop",
+  "productName": "Campaign HQ",
+  "version": "1.0.0",
+  "description": "Campaign HQ in its own window, with ActBlue inside it",
+  "author": "Euclidean Media",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "bash build/pack.sh"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.euclideanmedia.campaignhq",
+    "files": [
+      "main.js",
+      "preload.js",
+      "address.html",
+      "address-preload.js",
+      "starting.html",
+      "rules.js"
+    ],
+    "extraResources": [
+      {
+        "from": "server",
+        "to": "server"
+      }
+    ],
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    }
+  }
+}

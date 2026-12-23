@@ -1495,3 +1495,6 @@ html[data-simple] .hq-nav__item { height: 52px; }
 .hq-nav__item--go:hover, .hq-nav__item--go:active { background: var(--accent); filter: brightness(1.05); }
 .hq-nav__item--go .hq-nav__tile { background: transparent; color: inherit; }
 .hq-tabbar__item--go { background: var(--accent); color: var(--ink-on-accent); }
+
+/* The desktop app's sample campaign: the button that switches between the team's and the candidate's screen. */
+.hq-seeas { flex: none; white-space: nowrap; }

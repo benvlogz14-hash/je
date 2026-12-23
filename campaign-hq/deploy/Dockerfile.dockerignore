@@ -4,6 +4,7 @@
 !Cargo.lock
 !crates/
 !web/
+!docs/meta-app-review/
 !deploy/docker-entrypoint.sh
 crates/**/target/
 web/dev/

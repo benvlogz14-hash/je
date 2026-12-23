@@ -169,3 +169,42 @@ jobs:
           docker rm -f hq
           test -n "$ok"
           test "$uid" = "10001"
+
+  desktop:
+    name: Desktop app (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: campaign-hq -> target
+          key: desktop-windows
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the program
+        env:
+          HQ_BUILD_CANDIDATE: Pat Example
+          HQ_BUILD_OWNER: Sam Example
+        run: |
+          cargo build --release --locked -p hq-server
+          mkdir -p desktop/server && cp target/release/campaign-hq.exe desktop/server/
+      - name: Pack the desktop app
+        working-directory: campaign-hq/desktop
+        run: |
+          npm ci
+          npx electron-builder --win dir --x64
+          command -v makensis || [ -f "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          MSYS_NO_PATHCONV=1 makensis -V2 "-DAPP=$(cygpath -w "$PWD/out/win-unpacked")" "-DOUT=$(cygpath -w "$PWD/out/setup.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/installer.nsi")"
+      - name: Install it the way a person does, then try it
+        run: |
+          MSYS_NO_PATHCONV=1 desktop/out/setup.exe /S
+          APP="$(cygpath "$LOCALAPPDATA")/Programs/Campaign HQ"
+          ls "$APP" "$(cygpath "$USERPROFILE")/Desktop"
+          test -f "$(cygpath "$USERPROFILE")/Desktop/Campaign HQ.lnk"
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install playwright --ignore-scripts --no-audit --no-fund
+          cd "$GITHUB_WORKSPACE/campaign-hq"
+          HQ_PLAYWRIGHT="$(cygpath -w "$RUNNER_TEMP/pw/node_modules/playwright")" HQ_APP="$(cygpath -w "$APP/Campaign HQ.exe")" node tests/desktop.mjs

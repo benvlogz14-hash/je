@@ -17,6 +17,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY web ./web
+# The Meta review text is built in too (crates/channels/src/review.rs).
+COPY docs/meta-app-review ./docs/meta-app-review
 
 # The cache mounts keep downloaded packages and finished pieces between builds, so a second build is much faster.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

@@ -347,3 +347,41 @@ async fn demo_seed_gives_sign_in_links() {
     let name = hq_core::Campaign::load(&state).await.unwrap().name;
     assert_eq!(name, "Jane Doe for State Senate");
 }
+
+#[tokio::test]
+async fn see_as_switches_only_between_the_two_sample_people() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut o = opts(dir.path());
+    let (state, router) = build(&o).await.unwrap();
+    let people = hq_core::app::ensure_sample_people(&state).await.unwrap();
+    let token = |role: hq_core::Role| {
+        let u = people.iter().find(|u| u.role == role).unwrap();
+        let c = state.db.conn().unwrap();
+        hq_core::auth::create_session(&c, &u.id, None, None).unwrap()
+    };
+    let (owner, viewer) = (token(hq_core::Role::Owner), token(hq_core::Role::Viewer));
+    // Not there at all in the normal program.
+    let (s, h, _) = get(&router, "/auth/see-as/candidate", Some(&owner)).await;
+    assert!(s != 303 && h.get(header::LOCATION).is_none(), "{s}");
+
+    o.launch = true;
+    let router = hq_server::launch::routes(axum::Router::new(), &state);
+    let ask = |who: &str, token: Option<&str>, host: &str| {
+        let mut r = Request::builder().uri(format!("/auth/see-as/{who}")).header(header::HOST, host);
+        if let Some(t) = token {
+            r = r.header(header::COOKIE, format!("{}={t}", hq_core::auth::COOKIE));
+        }
+        router.clone().oneshot(r.body(Body::empty()).unwrap())
+    };
+    let here = "127.0.0.1:4300";
+    state.settings.set("campaign.sample_data", &true, None).await.unwrap();
+    let r = ask("candidate", Some(&owner), here).await.unwrap();
+    assert_eq!(r.status(), 303);
+    assert!(r.headers()[header::LOCATION].to_str().unwrap().starts_with("/auth/launch/"));
+    assert_eq!(ask("candidate", None, here).await.unwrap().status(), 401);
+    assert_eq!(ask("owner", Some(&viewer), here).await.unwrap().status(), 403, "a viewer cannot become the owner");
+    assert_eq!(ask("staff", Some(&owner), here).await.unwrap().status(), 404);
+    assert_eq!(ask("candidate", Some(&owner), "hq.example.org").await.unwrap().status(), 403, "this computer only");
+    state.settings.set("campaign.sample_data", &false, None).await.unwrap();
+    assert_eq!(ask("candidate", Some(&owner), here).await.unwrap().status(), 403, "never on real data");
+}

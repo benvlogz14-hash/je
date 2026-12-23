@@ -186,6 +186,12 @@ pub async fn started(state: &AppState, data: &Path, port: u16, who: &str) -> Res
 /// Opens the default browser (`HQ_OPEN_WITH` names another program to hand the address to, for tests).
 pub fn open_browser(url: &str) {
     use std::process::{Command, Stdio};
+    // Inside the desktop app (desktop/main.js): it reads this line and opens the address in its own window.
+    if std::env::var("HQ_SHELL").is_ok_and(|v| v.trim() == "1") {
+        println!("HQ_ADDRESS {url}");
+        let _ = std::io::stdout().flush();
+        return;
+    }
     let mut cmd = match std::env::var("HQ_OPEN_WITH").ok().filter(|s| !s.trim().is_empty()) {
         Some(p) => {
             let mut c = Command::new(p);
@@ -220,13 +226,52 @@ pub fn open_browser(url: &str) {
 /// email and chat cannot use a link up; a launcher link never leaves this computer).
 pub fn routes(router: axum::Router, state: &AppState) -> axum::Router {
     let st = state.clone();
-    router.route(
+    // Its own small router, because knowing who is signed in needs the app's state.
+    let see = axum::Router::<AppState>::new()
+        .route(
+            "/auth/see-as/{who}",
+            axum::routing::get(
+                |State(st): State<AppState>, headers: HeaderMap, AuthUser(user): AuthUser, UrlPath(who): UrlPath<String>| async move {
+                    see_as(&st, &headers, &user, &who).await
+                },
+            ),
+        )
+        .with_state(state.clone());
+    router.merge(see).route(
         "/auth/launch/{token}",
         axum::routing::get(move |headers: HeaderMap, UrlPath(token): UrlPath<String>| {
             let st = st.clone();
             async move { launch_page(&st, &headers, token).await }
         }),
     )
+}
+
+/// `GET /auth/see-as/candidate` (or `owner`), only in double-click mode: switches between the sample owner's screen and
+/// the sample candidate's, so the sample campaign can be shown from both sides. Only between those two made-up accounts,
+/// and only while the campaign runs on sample data.
+async fn see_as(state: &AppState, headers: &HeaderMap, user: &User, who: &str) -> Result<Response> {
+    let email = match who {
+        "candidate" => "candidate@example.org",
+        "owner" => "owner@example.org",
+        _ => return Err(hq_core::error::not_found("page")),
+    };
+    let sample: bool = state.settings.get_or("campaign.sample_data", false).await?;
+    let from_sample = matches!(user.email.as_str(), "owner@example.org" | "candidate@example.org");
+    if !local_host(headers) || hq_core::auth::routes::cross_site(headers) || !sample || !from_sample {
+        return Err(forbidden("This only works in the sample campaign on this computer."));
+    }
+    let cfg = state.cfg.clone();
+    let link = state
+        .db
+        .call(move |c| {
+            let id: String = c
+                .query_row("SELECT id FROM users WHERE email = ?1 AND disabled_at IS NULL", [email], |r| r.get(0))
+                .optional()?
+                .ok_or_else(|| hq_core::error::not_found("person"))?;
+            hq_core::auth::create_login_link(c, &cfg, &id, Some(LAUNCHER), Some(hq_core::chrono::Duration::minutes(5)))
+        })
+        .await?;
+    Ok(axum::response::Redirect::to(&format!("/auth/launch/{}", urlencoding_path(&link.token))).into_response())
 }
 
 fn local_host(headers: &HeaderMap) -> bool {

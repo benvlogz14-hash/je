@@ -228,6 +228,7 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
           <p class="hq-topbar__title" aria-hidden="true">${title}</p>
           <div class="hq-topbar__tools">
             <div class="hq-topbar__actions" ref=${setActionsEl}></div>
+            ${SEE_AS && session.sampleData && !phone && html`<${SeeAs} user=${user} />`}
             ${session.sampleData && html`<${SampleDataPill} />`}
             ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${phone ? 'Offline' : 'Reconnecting'}</span>`}
             ${!phone && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
@@ -321,6 +322,14 @@ function YouList({ session }) {
     </div>
     <${Button} variant="danger" full icon="log-out" onClick=${signOut}>Sign out<//>
   </div>`;
+}
+
+// The sample campaign in the desktop app can be looked at from both sides: the team's screen and the candidate's.
+const SEE_AS = !!(window.campaignHQ && window.campaignHQ.desktop) && location.hostname === '127.0.0.1';
+function SeeAs({ user }) {
+  const cand = user.role === 'candidate';
+  return html`<${Button} size="sm" class="hq-seeas" icon="arrow-left-right" onClick=${() => location.assign(`/auth/see-as/${cand ? 'owner' : 'candidate'}`)}>
+    ${cand ? 'Team view' : 'Candidate view'}<//>`;
 }
 
 /** The "Sample data" pill: shown while the campaign runs on made-up sample data. */

@@ -68,6 +68,15 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   off, keeps the exact ActBlue address (only actblue.com is accepted) and shows what the candidate sees. Nothing is
   read from or written to ActBlue by this. Campaign HQ must be open for the screen to come up. Not tried with a real
   ActBlue account. Checked by `tests/e2e/calls.mjs` and `crates/schedule/tests/calls.rs`.
+  **ActBlue inside the app** (2026-12-22, `desktop/`, `web/js/pages/schedule/callwindow.js`): the Windows program is now a
+  desktop app (Electron) that shows Campaign HQ in its own window. Call time opens the real ActBlue website in a floating
+  window with a thick pastel frame: drag the bar, pull any edge, Bigger, Hide (a "Back to my calls" button stays on every
+  page), I'm done (then "How many calls"). It keeps its place and what was typed while hidden, and ActBlue stays signed
+  in on that computer. Only ActBlue can start in it, it is kept apart from Campaign HQ (own cookies, no access either
+  way), and Campaign HQ never reads the page. In a normal browser ActBlue opens in a separate window over the app, and in
+  a tab on a phone, because ActBlue cannot be shown inside another website. Menu (press Alt), "Your campaign's
+  address": points the app at the online Campaign HQ instead of the sample campaign. Test: `tests/desktop.mjs`.
+  Not tried with a real ActBlue account.
   **The Call time button** (2026-12-22): right under Home in the candidate's menu, and next to Home on a phone. One press
   opens ActBlue (best: the link to one call list, saved under the gear) and starts the count. It replaced our own Call
   time page in the simple view, so calls are logged in one place (the page stays in Fundraising for the team). Calls made

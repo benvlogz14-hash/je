@@ -1,0 +1,35 @@
+/* ActBlue in a floating window: a thick pastel frame, rounded, over whatever page is open. */
+.callwin { position: fixed; z-index: 90; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 14px 14px; border-radius: 34px; background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent), 0 24px 64px rgb(1 67 47 / .26); animation: callwin-in var(--dur-2) var(--ease-out); }
+@keyframes callwin-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
+/* Hidden, not removed: ActBlue stays on the same page. */
+.callwin.is-small { visibility: hidden; pointer-events: none; }
+.callwin__bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 0 4px 0 6px; cursor: grab; user-select: none; touch-action: none; }
+.callwin.is-moving .callwin__bar { cursor: grabbing; }
+.callwin__bar h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 1.35rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.callwin__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--ink-on-accent); }
+.callwin__tools { display: flex; align-items: center; gap: 8px; }
+.callwin__page { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 22px; background: var(--surface); color: var(--ink); }
+.callwin__view { position: absolute; inset: 0; display: flex; width: 100%; height: 100%; }
+.callwin.is-moving .callwin__view { pointer-events: none; }
+.callwin__load { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; pointer-events: none; }
+.callwin__fail, .callwin__demo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; overflow: auto; background: var(--surface); text-align: center; }
+.callwin__fail h3, .callwin__demo h3 { margin: 0; font-size: 1.7rem; line-height: 1.2; text-wrap: balance; }
+.callwin__fail p, .callwin__demo p { max-width: 34rem; margin: 0; color: var(--ink-2); font-size: 1.125rem; line-height: 1.45; text-wrap: pretty; }
+.callwin__edge { position: absolute; touch-action: none; }
+.callwin__edge.is-n, .callwin__edge.is-s { left: 26px; right: 26px; height: 12px; cursor: ns-resize; }
+.callwin__edge.is-e, .callwin__edge.is-w { top: 26px; bottom: 26px; width: 14px; cursor: ew-resize; }
+.callwin__edge.is-n { top: -5px; } .callwin__edge.is-s { bottom: -2px; height: 16px; }
+.callwin__edge.is-e { right: -2px; } .callwin__edge.is-w { left: -2px; }
+.callwin__edge:is(.is-ne, .is-nw, .is-se, .is-sw) { width: 28px; height: 28px; }
+.callwin__edge.is-ne { top: -5px; right: -5px; width: 18px; height: 18px; cursor: nesw-resize; }
+.callwin__edge.is-nw { top: -5px; left: -5px; width: 18px; height: 18px; cursor: nwse-resize; }
+.callwin__edge.is-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.callwin__edge.is-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.callwin-open { position: fixed; z-index: 90; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 0 28px; border: 6px solid var(--accent-soft); border-radius: 999px; background: var(--accent); color: var(--ink-on-accent); box-shadow: 0 10px 32px rgb(1 67 47 / .26); font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+.callwin-open:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+@media (max-width: 640px) {
+  .callwin { padding: 0 10px 10px; border-radius: 28px; }
+  .callwin__icon, .callwin__tools .hq-iconbtn { display: none; }
+  .callwin-open { right: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(50%); white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { .callwin { animation: none; } }
