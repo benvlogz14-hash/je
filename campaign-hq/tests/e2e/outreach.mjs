@@ -43,7 +43,11 @@ async function owner(width) {
   const p = await signIn('owner', width);
   console.log(`-- owner, ${w}`);
   // People: open someone, note, tag.
-  const who = (await get(p, `/api/people?q=example&can=text&kind=person&limit=${width > 500 ? 1 : 2}`)).items.pop();
+  // (someone whose name nobody else has: the made-up people change with the date, and two can share one)
+  let who; let skip = width > 500 ? 0 : 1;
+  for (const x of (await get(p, '/api/people?q=example&can=text&kind=person&limit=30')).items) {
+    if ((await get(p, `/api/people?q=${encodeURIComponent(x.name)}`)).items.length === 1 && skip-- === 0) { who = x; break; }
+  }
   await p.goto(`${BASE}/people`);
   await p.getByPlaceholder(/Search names/).fill(who.name);
   await p.getByText(who.name, { exact: true }).first().click();
