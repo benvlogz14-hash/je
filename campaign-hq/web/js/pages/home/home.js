@@ -251,7 +251,7 @@ function Sources({ refcodes, channels, total, period }) {
     else navigate('/fundraising/refcodes');
   };
   return html`<${Card} title="Where the money came from" icon="link" iconTone="mint"
-      subtitle=${`${period.label}, by the link tag on each ActBlue link. Pick one to see its gifts.`}>
+      subtitle=${`${period.label}: checks and cash, and each ActBlue link by its tag. Pick one to see its gifts.`}>
     ${bars.length ? html`<div class="home-split">
       <${BarList} data=${bars} onSelect=${(l) => l && pick(l)} format=${money} label="Money by link tag" />
       <div class="home-donut">

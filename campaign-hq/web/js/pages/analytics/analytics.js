@@ -12,7 +12,7 @@ import { Page, Stat, Button, EmptyState, Skeleton, Icon } from '/js/ui/index.js'
 import { usePeriod, PeriodSwitch, comparedWith } from '../home/period.js';
 import { tagGuess } from '../fundraising/shared.js';
 
-const LIVE = ['actblue.*', 'fundraising.*', 'inbox.*', 'field.*', 'outreach.*', 'people.*'];
+const LIVE = ['actblue.*', 'finance.*', 'fundraising.*', 'inbox.*', 'field.*', 'outreach.*', 'people.*'];
 
 export default function AnalyticsPage() {
   useCss('/css/pages/analytics.css');

@@ -70,26 +70,26 @@ fn running_file(data: &Path) -> PathBuf {
     data.join("running.json")
 }
 
+/// This copy's own id, new every time it starts. It is in `running.json` and answered at `/auth/instance/<id>`, so a
+/// second launch can tell this copy from any other Campaign HQ that happens to be on the same port.
+pub fn instance() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(hq_core::ids::token)
+}
+
 /// Makes the data folder, and opens the browser on a copy that is already running. Otherwise picks the port: the one
 /// asked for, else 4300 or the next free one.
 pub fn prepare(data: &Path, asked_port: Option<u16>) -> std::result::Result<Prepared, String> {
     std::fs::create_dir_all(data)
         .map_err(|e| format!("Could not make the data folder {} ({e}).", data.display()))?;
-    let running_port = std::fs::read(running_file(data))
-        .ok()
-        .and_then(|b| hq_core::serde_json::from_slice::<Value>(&b).ok())
-        .and_then(|v| v.get("port").and_then(|p| p.as_u64()))
-        .and_then(|p| u16::try_from(p).ok());
-    if let Some(port) = running_port {
-        if healthy(port) {
-            let url = fresh_link(data, port)?;
-            println!();
-            println!("  Campaign HQ is already running. Opening it in your browser.");
-            println!("  If the browser does not open, go to: {url}");
-            println!();
-            open_browser(&url);
-            return Ok(Prepared::AlreadyRunning);
-        }
+    if let Some(port) = running_port(data) {
+        let url = fresh_link(data, port)?;
+        println!();
+        println!("  Campaign HQ is already running. Opening it in your browser.");
+        println!("  If the browser does not open, go to: {url}");
+        println!();
+        open_browser(&url);
+        return Ok(Prepared::AlreadyRunning);
     }
     if let Some(p) = asked_port {
         return Ok(Prepared::Start { port: p });
@@ -102,24 +102,43 @@ pub fn prepare(data: &Path, asked_port: Option<u16>) -> std::result::Result<Prep
     Err("Every port from 4300 to 4399 is in use. Close some programs and try again.".into())
 }
 
-/// True when Campaign HQ answers on this port.
-fn healthy(port: u16) -> bool {
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(800)) else {
-        return false;
+/// The port of the copy that is running on this data folder, if one is. Another Campaign HQ on that port (another
+/// folder, another Windows user) does not count: the person would be sent to a program that does not know them.
+fn running_port(data: &Path) -> Option<u16> {
+    let v: Value = hq_core::serde_json::from_slice(&std::fs::read(running_file(data)).ok()?).ok()?;
+    let port = u16::try_from(v.get("port")?.as_u64()?).ok()?;
+    let good = |r: &str| r.starts_with("HTTP/1.1 200");
+    let ours = match v.get("instance").and_then(|i| i.as_str()) {
+        Some(id) => good(&ask(port, &format!("/auth/instance/{}", urlencoding_path(id)))?),
+        // Written by an older version, which had no id: ours if it knows a link made in this folder's database.
+        None => {
+            let health = ask(port, "/healthz")?;
+            good(&health) && health.trim_end().ends_with("ok") && {
+                let link = make_link(data, port).ok()?;
+                good(&ask(port, &format!("/auth/launch/{}", link.0))?)
+            }
+        }
     };
-    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    let _ = s.set_write_timeout(Some(Duration::from_secs(2)));
-    if s
-        .write_all(b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
-        .is_err()
-    {
-        return false;
+    ours.then_some(port)
+}
+
+/// Asks the program on this port of this computer for a page. `None` when nothing is there. A program that is there but
+/// slow (a busy computer) gets up to 20 seconds, so a second copy is not started on the same data.
+fn ask(port: u16, path: &str) -> Option<String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(20))).ok()?;
+    s.set_write_timeout(Some(Duration::from_secs(5))).ok()?;
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").as_bytes()).ok()?;
+    let (mut buf, mut part) = (Vec::new(), [0u8; 1024]);
+    while buf.len() < 4096 && std::time::Instant::now() < end {
+        match s.read(&mut part) {
+            Ok(n) if n > 0 => buf.extend_from_slice(&part[..n]),
+            _ => break,
+        }
     }
-    let mut buf = Vec::new();
-    let _ = s.take(4096).read_to_end(&mut buf);
-    let text = String::from_utf8_lossy(&buf);
-    text.starts_with("HTTP/1.1 200") && text.trim_end().ends_with("ok")
+    (!buf.is_empty()).then(|| String::from_utf8_lossy(&buf).into_owned())
 }
 
 /// The address the browser is sent to.
@@ -127,16 +146,26 @@ pub fn launch_url(port: u16, token: &str) -> String {
     format!("http://127.0.0.1:{port}/auth/launch/{token}")
 }
 
-/// A new one-time sign-in link, written straight into the running copy's database.
-fn fresh_link(data: &Path, port: u16) -> std::result::Result<String, String> {
+/// A new one-time sign-in link, written straight into the running copy's database: its token and the address to open.
+fn make_link(data: &Path, port: u16) -> std::result::Result<(String, String), String> {
     let cfg = hq_core::state::Config::new(data);
     let fail = |e: String| format!("Campaign HQ is running, but a new sign-in link could not be made ({e}).");
     let c = hq_core::rusqlite::Connection::open(cfg.db_path()).map_err(|e| fail(e.to_string()))?;
     let _ = c.busy_timeout(Duration::from_secs(5));
-    let owner = person_id(&c).map_err(|e| fail(e.reason()))?;
-    let link = hq_core::auth::create_login_link(&c, &cfg, &owner, Some(LAUNCHER), Some(hq_core::chrono::Duration::minutes(15)))
-        .map_err(|e| fail(e.reason()))?;
-    start_url(&c, port, &link.token).map_err(|e| fail(e.reason()))
+    new_link(&c, &cfg, port).map_err(|e| fail(e.reason()))
+}
+
+fn fresh_link(data: &Path, port: u16) -> std::result::Result<String, String> {
+    make_link(data, port).map(|l| l.1)
+}
+
+/// "Who is this computer for?" may stay on the screen for days before anyone answers. It only ever works on this
+/// computer, and stops working soon after it is answered. A link that signs straight in is used at once.
+fn new_link(c: &Connection, cfg: &Config, port: u16) -> Result<(String, String)> {
+    let valid = if must_ask(c)? { hq_core::chrono::Duration::days(30) } else { hq_core::chrono::Duration::minutes(15) };
+    let link = hq_core::auth::create_login_link(c, cfg, &person_id(c)?, Some(LAUNCHER), Some(valid))?;
+    let url = start_url(c, port, &link.token)?;
+    Ok((link.token, url))
 }
 
 /// The setting that says whose computer this is: `candidate` or `owner`. Not set until someone picks.
@@ -162,28 +191,26 @@ fn person_id(c: &Connection) -> Result<String> {
     .ok_or_else(|| hq_core::error::not_found("owner"))
 }
 
+/// True until someone has said whose computer this is.
+fn must_ask(c: &Connection) -> Result<bool> {
+    let both: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE disabled_at IS NULL AND email IN (?1, ?2)", params![OWNER, CANDIDATE], |r| r.get(0))?;
+    Ok(both == 2 && picked(c)?.is_none())
+}
+
 /// The address the app opens: straight in, or first "Who is this computer for?" when nobody has said.
 fn start_url(c: &Connection, port: u16, token: &str) -> Result<String> {
-    let both: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE disabled_at IS NULL AND email IN (?1, ?2)", params![OWNER, CANDIDATE], |r| r.get(0))?;
-    Ok(if both == 2 && picked(c)?.is_none() { format!("http://127.0.0.1:{port}/auth/who/{token}") } else { launch_url(port, token) })
+    Ok(if must_ask(c)? { format!("http://127.0.0.1:{port}/auth/who/{token}") } else { launch_url(port, token) })
 }
 
 /// After the server is listening: notes the port for a second launch, makes the sign-in link, opens the browser and
 /// tells the person in the console what is going on.
 pub async fn started(state: &AppState, data: &Path, port: u16, who: &str) -> Result<()> {
-    let r = json!({ "port": port, "pid": std::process::id() });
+    let r = json!({ "port": port, "pid": std::process::id(), "instance": instance() });
     if let Err(e) = std::fs::write(running_file(data), r.to_string()) {
         tracing::warn!("could not write running.json: {e}");
     }
-    let cfg = state.cfg.clone();
-    let url = state
-        .db
-        .call(move |c| {
-            let person = person_id(c)?;
-            let link = hq_core::auth::create_login_link(c, &cfg, &person, Some(LAUNCHER), Some(hq_core::chrono::Duration::minutes(15)))?;
-            start_url(c, port, &link.token)
-        })
-        .await?;
+    let url = link_now(state, port).await?;
+    listen_to_window(state, port);
     println!();
     println!("  Campaign HQ is running{who}.");
     println!("  Keep this window open; close it to stop.");
@@ -197,6 +224,65 @@ pub async fn started(state: &AppState, data: &Path, port: u16, who: &str) -> Res
     tracing::info!("Campaign HQ is running in double-click mode on port {port}");
     open_browser(&url);
     Ok(())
+}
+
+/// Takes the port that was picked, or the next free one when another program got it first.
+pub async fn listen(port: &mut u16) -> Result<tokio::net::TcpListener> {
+    let first = *port;
+    for p in std::iter::once(first).chain(4300..=4399) {
+        if let Ok(l) = tokio::net::TcpListener::bind(("127.0.0.1", p)).await {
+            *port = p;
+            return Ok(l);
+        }
+    }
+    Err(invalid(format!("Could not listen on port {first}, and every port from 4300 to 4399 is in use. Close some programs and try again.")))
+}
+
+async fn link_now(state: &AppState, port: u16) -> Result<String> {
+    let cfg = state.cfg.clone();
+    state.db.call(move |c| new_link(c, &cfg, port).map(|l| l.1)).await
+}
+
+static WINDOW_CLOSED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Resolves when the desktop app that started this program has closed (never, outside the desktop app).
+pub async fn window_closed() {
+    WINDOW_CLOSED.notified().await;
+}
+
+/// The desktop app keeps a pipe open to this program (`HQ_SHELL_PIPE=1`). A line saying `open` asks for a new one-time
+/// address, answered like the first one. The pipe ending means the app closed or crashed: this program then stops in
+/// good order instead of staying behind on the port.
+fn listen_to_window(state: &AppState, port: u16) {
+    if !std::env::var("HQ_SHELL_PIPE").is_ok_and(|v| v.trim() == "1") {
+        return;
+    }
+    let (state, rt) = (state.clone(), tokio::runtime::Handle::current());
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines() {
+            match line.as_deref().map(str::trim) {
+                Ok("open") => match rt.block_on(link_now(&state, port)) {
+                    Ok(url) => open_browser(&url),
+                    Err(e) => tracing::warn!("could not make a new sign-in link: {}", e.reason()),
+                },
+                Ok(_) => {}
+                Err(_) => break,
+            }
+        }
+        WINDOW_CLOSED.notify_one();
+    });
+}
+
+/// After a clean stop: nothing is running any more.
+pub fn stopped(data: &Path) {
+    let file = running_file(data);
+    let mine = std::fs::read(&file)
+        .ok()
+        .and_then(|b| hq_core::serde_json::from_slice::<Value>(&b).ok())
+        .is_some_and(|v| v["instance"] == instance());
+    if mine {
+        let _ = std::fs::remove_file(file);
+    }
 }
 
 /// Opens the default browser (`HQ_OPEN_WITH` names another program to hand the address to, for tests).
@@ -257,6 +343,12 @@ pub fn routes(router: axum::Router, state: &AppState) -> axum::Router {
     let sw2 = state.clone();
     router
         .merge(see)
+        .route(
+            "/auth/instance/{id}",
+            axum::routing::get(|headers: HeaderMap, UrlPath(id): UrlPath<String>| async move {
+                if local_host(&headers) && id == instance() { (StatusCode::OK, "yes") } else { (StatusCode::NOT_FOUND, "no") }
+            }),
+        )
         .route(
             "/auth/who/{token}",
             axum::routing::get(move |headers: HeaderMap, UrlPath(token): UrlPath<String>| {
@@ -360,10 +452,15 @@ async fn who_pick(state: &AppState, headers: &HeaderMap, token: &str, who: &str)
     }
     let made = async {
         state.settings.set(WHO, &who, None).await?;
-        let cfg = state.cfg.clone();
+        let (cfg, asked) = (state.cfg.clone(), hq_core::ids::sha256_hex(token));
         state
             .db
             .call(move |c| {
+                // The question's own address stops working soon, but not at once: a double-click asks twice.
+                c.execute(
+                    "UPDATE invites SET expires_at = MIN(expires_at, ?2) WHERE token_hash = ?1",
+                    params![asked, hq_core::time::fmt(hq_core::time::now_utc() + hq_core::chrono::Duration::minutes(1))],
+                )?;
                 let p = person_id(c)?;
                 hq_core::auth::create_login_link(c, &cfg, &p, Some(LAUNCHER), Some(hq_core::chrono::Duration::minutes(5)))
             })

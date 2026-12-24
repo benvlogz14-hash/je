@@ -7,8 +7,9 @@
 use hq_core::chrono::{DateTime, NaiveDate, Utc};
 use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
+use hq_fundraising::raised::{self, Entry};
 
-use crate::overview::{change, chart, sources, sum_between, NET, WHO};
+use crate::overview::{change, chart, sources};
 use crate::period::{Period, PeriodQuery, Span};
 
 pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<PeriodQuery>) -> Result<Json<Value>> {
@@ -61,17 +62,24 @@ fn pairs<const N: usize>(c: &Connection, sql: &str, over: &[(String, String); 2]
 }
 
 /// Donors who gave in the stretch, split by whether it holds their first gift ever.
-fn donors(c: &Connection, over: &[(String, String); 2]) -> Result<Value> {
-    let sql = format!(
-        "SELECT COUNT(*), COALESCE(SUM(first >= ?1), 0), COALESCE(SUM(first < ?1), 0),
-                COALESCE(SUM(CASE WHEN first >= ?1 THEN cents ELSE 0 END), 0), COALESCE(SUM(CASE WHEN first < ?1 THEN cents ELSE 0 END), 0)
-         FROM (SELECT MIN(c.local_date) AS first,
-                      SUM(CASE WHEN c.local_date >= ?1 THEN {NET} ELSE 0 END) AS cents, MAX(c.local_date) AS last
-               FROM ab_contributions c WHERE c.status != 'refunded' AND c.local_date <= ?2 GROUP BY {WHO})
-         WHERE last >= ?1"
-    );
-    let [all, new, back, new_cents, back_cents] = pairs(c, &sql, over)?;
-    Ok(json!({ "all": all, "new": new, "returning": back, "new_cents": new_cents, "returning_cents": back_cents }))
+fn donors(c: &Connection, all: &[Entry], s: &Span, tz: Tz) -> Result<Value> {
+    let first = raised::first_days(c, s.to, tz)?;
+    let count = |f: NaiveDate, t: NaiveDate| {
+        let sum = |new: bool| {
+            let mine = all.iter().filter(|e| e.counts && e.day >= f && e.day <= t && first.get(&e.who).is_some_and(|x| (*x >= f) == new));
+            mine.fold((std::collections::HashSet::new(), 0i64), |(mut who, cents), e| {
+                who.insert(e.who.as_str());
+                (who, cents + e.kept)
+            })
+        };
+        let (new, back) = (sum(true), sum(false));
+        (new.0.len() as i64, new.1, back.0.len() as i64, back.1)
+    };
+    let (a, b) = (count(s.from, s.to), count(s.prev_from, s.prev_to));
+    Ok(json!({
+        "all": pair(a.0 + a.2, b.0 + b.2), "new": pair(a.0, b.0), "returning": pair(a.2, b.2),
+        "new_cents": pair(a.1, b.1), "returning_cents": pair(a.3, b.3),
+    }))
 }
 
 const SIZES: [(&str, i64); 6] = [
@@ -84,19 +92,13 @@ const SIZES: [(&str, i64); 6] = [
 ];
 
 /// Gifts by size, smallest first (every size is listed, even with none).
-fn sizes(c: &Connection, r: &(String, String)) -> Result<Vec<Value>> {
-    let sql = format!(
-        "SELECT COUNT(*), COALESCE(SUM({NET}), 0) FROM ab_contributions c
-         WHERE c.local_date >= ?1 AND c.local_date <= ?2 AND c.status != 'refunded' AND c.amount_cents >= ?3 AND c.amount_cents < ?4"
-    );
-    let mut st = c.prepare(&sql)?;
-    let mut out = Vec::new();
-    for (i, (label, low)) in SIZES.iter().enumerate() {
+fn sizes(these: &[&Entry]) -> Vec<Value> {
+    let row = |(i, (label, low)): (usize, &(&str, i64))| {
         let high = SIZES.get(i + 1).map(|s| s.1).unwrap_or(i64::MAX);
-        let (gifts, cents): (i64, i64) = st.query_row(params![r.0, r.1, low, high], |x| Ok((x.get(0)?, x.get(1)?)))?;
-        out.push(json!({ "label": label, "gifts": gifts, "cents": cents }));
-    }
-    Ok(out)
+        let mine: Vec<i64> = these.iter().filter(|e| e.counts && e.kept >= *low && e.kept < high).map(|e| e.kept).collect();
+        json!({ "label": label, "gifts": mine.len(), "cents": mine.iter().sum::<i64>() })
+    };
+    SIZES.iter().enumerate().map(row).collect()
 }
 
 fn monthly(c: &Connection, over: &[(String, String); 2]) -> Result<Value> {
@@ -206,23 +208,24 @@ fn audience(c: &Connection) -> Result<Value> {
 pub fn build(c: &Connection, now: DateTime<Utc>, tz: Tz, period: Period) -> Result<Value> {
     let span = period.span(now.with_timezone(&tz).date_naive());
     let b = bounds(&span, tz);
-    let (cents, gifts, _) = sum_between(c, &b.days[0].0, &b.days[0].1)?;
-    let (cents_was, gifts_was, _) = sum_between(c, &b.days[1].0, &b.days[1].1)?;
-    let avg = |cents: i64, gifts: i64| if gifts > 0 { cents / gifts } else { 0 };
-    let (tags, channels) = sources(c, &b.days[0].0, &b.days[0].1)?;
+    let all = raised::load(c, span.from.min(span.prev_from), span.to, tz)?;
+    let (now_, was) = (raised::totals(&all, span.from, span.to), raised::totals(&all, span.prev_from, span.prev_to));
+    let these: Vec<&Entry> = all.iter().filter(|e| e.day >= span.from && e.day <= span.to).collect();
+    let (tags, channels) = sources(c, &these)?;
     Ok(json!({
         "period": period.json(&span),
         "compare": { "from": b.days[1].0, "to": b.days[1].1 },
         "money": {
-            "raised_cents": pair(cents, cents_was),
-            "gifts": pair(gifts, gifts_was),
-            "avg_cents": pair(avg(cents, gifts), avg(cents_was, gifts_was)),
+            "raised_cents": pair(now_.raised, was.raised),
+            "gifts": pair(now_.gifts, was.gifts),
+            "avg_cents": pair(now_.avg, was.avg),
+            "includes": raised::INCLUDES,
         },
-        "chart": chart(c, period, &span)?,
-        "donors": donors(c, &b.days)?,
+        "chart": chart(&all, period, &span),
+        "donors": donors(c, &all, &span, tz)?,
         "channels": channels,
         "tags": tags,
-        "sizes": sizes(c, &b.days[0])?,
+        "sizes": sizes(&these),
         "monthly": monthly(c, &b.times)?,
         "doors": doors(c, &b.days)?,
         "calls": calls(c, &b.times)?,

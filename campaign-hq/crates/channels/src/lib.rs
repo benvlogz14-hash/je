@@ -36,7 +36,11 @@ pub fn module() -> ModuleDef {
             Box::pin(async move {
                 sender::register(&state);
                 state.services.add_connector(std::sync::Arc::new(connector::Meta));
-                sim::ensure(&state).await?;
+                // On someone's own computer the pretend account is only made when they open the simulator page.
+                let own = state.settings.get::<i64>("demo.launch_sample").await?.is_some();
+                if !own || state.settings.get_or("campaign.sample_data", false).await? {
+                    sim::ensure(&state).await?;
+                }
                 // Raw webhook copies are kept 30 days (also daily, by `channels.cleanup`).
                 let cutoff = time::fmt(time::now_utc() - chrono::Duration::days(privacy::WEBHOOK_KEEP_DAYS));
                 state

@@ -134,7 +134,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
 
     // Tags and fields.
     for (name, tone) in TAGS {
-        ins(
+        ins_new(
             tx,
             "msg_tags",
             &[("id", &sid(&mut rng, "tag", t0)), ("name", name), ("tone", tone), ("created_at", &ts(t0))],
@@ -153,7 +153,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         ("rsvp_event", "Event they said yes to", "text", None),
         ("address", "Street address (for yard signs)", "text", None),
     ] {
-        ins(
+        ins_new(
             tx,
             "msg_fields",
             &[

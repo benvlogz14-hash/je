@@ -256,23 +256,47 @@ pub async fn build(o: &Options) -> Result<(AppState, axum::Router)> {
 }
 
 /// How the program on someone's own computer (double-click mode) starts. Up to 2 it was filled with the sample campaign;
-/// from 3 it starts real and empty, and a copy an older program filled has the sample taken out once. The sample can
-/// still be put in by hand in Settings, Data.
-const LAUNCH_REAL: i64 = 3;
+/// from 3 it starts real and empty, and a copy an older program filled has the sample taken out once; 4 also takes out
+/// what 3 left behind. The sample can still be put in by hand in Settings, Data.
+const LAUNCH_REAL: i64 = 4;
+
+/// Turns the data folder into a real one, once. A folder with the sample in it is not touched without a safety copy: it
+/// stops there. When taking the sample out goes wrong nothing of that step is kept, the program still opens, and the next
+/// start tries again; so does a folder without the sample that could not be copied. A sample put in by hand since version
+/// 3 is the person's own choice and stays until they take it out.
+pub async fn launch_real(state: &AppState, candidate: &str, owner: &str, timezone: Option<&str>) -> Result<()> {
+    let at = state.settings.get_or("demo.launch_sample", 0i64).await?;
+    if at >= LAUNCH_REAL {
+        return Ok(());
+    }
+    if at < 3 || !state.settings.get_or("campaign.sample_data", false).await? {
+        hq_demo::set_candidate(state, candidate).await?;
+        hq_demo::set_owner(state, owner).await?;
+        if let Err(e) = hq_demo::back_up(state).await {
+            if state.settings.get_or("campaign.sample_data", false).await? {
+                return Err(e);
+            }
+            tracing::error!("No safety copy could be made, so nothing was tidied up; trying again at the next start: {}", e.reason());
+            return Ok(());
+        }
+        if let Err(e) = hq_demo::start_real(state, timezone).await {
+            tracing::error!("The sample data could not be taken out; trying again at the next start: {}", e.reason());
+            return Ok(());
+        }
+    }
+    state.settings.set("demo.launch_sample", &LAUNCH_REAL, None).await
+}
 
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
-pub async fn run(o: Options) -> Result<()> {
+pub async fn run(mut o: Options) -> Result<()> {
+    // Double-click mode takes its port before anything else, so no other program can slip in while it gets ready.
+    let early = if o.launch { Some(launch::listen(&mut o.port).await?) } else { None };
     let (state, router) = build(&o).await?;
     let mut demo_people = None;
     if o.demo {
         let (cand, owner) = (o.demo_candidate.as_deref().unwrap_or(""), o.demo_owner.as_deref().unwrap_or(""));
         if o.launch {
-            if state.settings.get_or("demo.launch_sample", 0i64).await? < LAUNCH_REAL {
-                hq_demo::set_candidate(&state, cand).await?;
-                hq_demo::set_owner(&state, owner).await?;
-                hq_demo::start_real(&state, std::env::var("HQ_TIMEZONE").ok().as_deref()).await?;
-                state.settings.set("demo.launch_sample", &LAUNCH_REAL, None).await?;
-            }
+            launch_real(&state, cand, owner, std::env::var("HQ_TIMEZONE").ok().as_deref()).await?;
         } else {
             hq_demo::set_candidate(&state, cand).await?;
             hq_demo::set_owner(&state, owner).await?;
@@ -287,19 +311,22 @@ pub async fn run(o: Options) -> Result<()> {
             o.bind
         ))
     })?;
-    let listener = tokio::net::TcpListener::bind(addr).await.map_err(|e| {
-        invalid(format!(
-            "Could not listen on port {} ({e}). Is another program using it?",
-            o.port
-        ))
-    })?;
+    let listener = match early {
+        Some(l) => l,
+        None => tokio::net::TcpListener::bind(addr).await.map_err(|e| {
+            invalid(format!(
+                "Could not listen on port {} ({e}). Is another program using it?",
+                o.port
+            ))
+        })?,
+    };
     let people = state.db.call(|c| hq_core::auth::count_users(c)).await?;
     if o.launch {
         let campaign = Campaign::load(&state).await?;
         let who = if campaign.candidate_name.trim().is_empty() {
             String::new()
         } else {
-            format!(" (the {} demo, with sample data)", campaign.candidate_name.trim())
+            format!(" for {}", campaign.candidate_name.trim())
         };
         launch::started(&state, &o.data, o.port, &who).await?;
     } else if let Some(links) = &demo_people {
@@ -333,6 +360,9 @@ pub async fn run(o: Options) -> Result<()> {
     .await?;
     tracing::info!("Stopping: letting running jobs finish");
     app::shutdown(&state).await;
+    if o.launch {
+        launch::stopped(&o.data);
+    }
     Ok(())
 }
 
@@ -403,5 +433,6 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {}
         _ = term => {}
+        _ = launch::window_closed() => {}
     }
 }

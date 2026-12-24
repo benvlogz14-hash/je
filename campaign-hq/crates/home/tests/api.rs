@@ -43,6 +43,24 @@ async fn empty_campaign_is_calm() {
     assert!(body["schedule"]["items"].as_array().unwrap().is_empty());
 }
 
+/// ActBlue gifts less refunds, plus the sample's party check (its only gift outside ActBlue). Every refund in the sample
+/// is on the day of the gift.
+fn raised_by_hand(c: &Connection, from: &str, to: &str) -> i64 {
+    let ab: i64 = db::one(
+        c,
+        "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions WHERE local_date >= ?1 AND local_date <= ?2",
+        params![from, to],
+    )
+    .unwrap();
+    let party: i64 = db::one(
+        c,
+        "SELECT COALESCE(SUM(amount_cents), 0) FROM fin_transactions WHERE contributor_type = 'party' AND date >= ?1 AND date <= ?2",
+        params![from, to],
+    )
+    .unwrap();
+    ab + party
+}
+
 #[tokio::test]
 async fn overview_numbers_match_the_tables() {
     let app = seeded().await;
@@ -51,13 +69,7 @@ async fn overview_numbers_match_the_tables() {
     let today = body["today"].as_str().unwrap().to_string();
     let month_from = format!("{}-01", &today[..7]);
     let conn = app.conn();
-    let month: i64 = db::one(
-        &conn,
-        "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions
-         WHERE local_date >= ?1 AND local_date <= ?2 AND status != 'refunded'",
-        params![month_from, today],
-    )
-    .unwrap();
+    let month = raised_by_hand(&conn, &month_from, &today);
     assert_eq!(body["money"]["month_cents"], month);
     assert!(month > 0);
     let days = body["days"].as_array().unwrap();
@@ -246,13 +258,7 @@ async fn periods_on_home() {
         assert_eq!(b["period"]["key"], key);
         assert_eq!(b["period"]["to"], today.as_str());
         assert_eq!(b["chart"]["bucket"], bucket);
-        let want: i64 = db::one(
-            &app.conn(),
-            "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions
-             WHERE local_date >= ?1 AND local_date <= ?2 AND status != 'refunded'",
-            params![b["period"]["from"].as_str().unwrap(), today],
-        )
-        .unwrap();
+        let want = raised_by_hand(&app.conn(), b["period"]["from"].as_str().unwrap(), &today);
         let sum = |v: &Value, k: &str| v.as_array().unwrap().iter().map(|x| x[k].as_i64().unwrap()).sum::<i64>();
         assert_eq!(b["money"]["month_cents"], want, "{key}");
         assert_eq!(sum(&b["chart"]["points"], "y"), want, "the {key} chart adds up to the total");
@@ -361,4 +367,253 @@ async fn analytics_for_a_viewer() {
     assert!(b["messages"]["in"]["now"].as_i64().is_some());
     let (_, home) = app.as_role(Role::Viewer).get("/api/home/overview").await;
     assert_eq!(b["money"]["raised_cents"]["now"], home["money"]["month_cents"]);
+}
+
+/// An ActBlue gift with everything the shared "raised" reads. `back`: what was refunded, and when.
+#[allow(clippy::too_many_arguments)]
+fn ab(c: &Connection, id: &str, name: (&str, &str), who: &str, zip: &str, paid_at: &str, day: &str, cents: i64, fee: i64, code: &str, back: Option<(i64, &str)>) {
+    let status = match back {
+        Some((b, _)) if b == cents => "refunded",
+        Some(_) => "partially_refunded",
+        None => "paid",
+    };
+    c.execute(
+        "INSERT INTO ab_contributions (lineitem_id, donor_id, first_name, last_name, zip, paid_at, local_date, amount_cents, fee_cents, refcode, status,
+           refund_cents, refunded_at, source, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,'manual',?6,?6)",
+        params![id, who, name.0, name.1, zip, paid_at, day, cents, fee, code, status, back.map(|b| b.0), back.map(|b| b.1)],
+    )
+    .unwrap();
+}
+
+/// A ledger line; `cat` is a starter category's key, or "" for none.
+#[allow(clippy::too_many_arguments)]
+fn line(c: &Connection, day: &str, dir: &str, cents: i64, cat: &str, payee: &str, giver: &str, zip: &str) {
+    c.execute(
+        "INSERT INTO fin_transactions (id, date, direction, amount_cents, category_id, payee, contributor_type, contributor_zip, in_kind, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, (SELECT id FROM fin_categories WHERE system_key = ?5), ?6, NULLIF(?7, ''), NULLIF(?8, ''), ?5 = 'in_kind', ?9, ?9)",
+        params![ids::new_id("txn"), day, dir, cents, cat, payee, giver, zip, format!("{day}T12:00:00Z")],
+    )
+    .unwrap();
+}
+
+/// The one meaning of "raised", worked out by hand, on every page that shows it. New York, May 20, 2027.
+#[tokio::test]
+async fn raised_means_the_same_everywhere() {
+    use hq_core::chrono::{NaiveDate, TimeZone};
+    use hq_home::{analytics, overview, period::Period};
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_finance::module(), hq_fundraising::module()]).await;
+    let c = app.conn();
+    let tz: hq_core::chrono_tz::Tz = "America/New_York".parse().unwrap();
+    let now = hq_core::chrono::Utc.with_ymd_and_hms(2027, 5, 20, 15, 0, 0).unwrap();
+    let day = |m, d| NaiveDate::from_ymd_opt(2027, m, d).unwrap();
+
+    ab(&c, "a", ("Ann", "Sample"), "don_1", "12180", "2027-05-03T15:00:00Z", "2027-05-03", 5_000, 200, "ig_bio", None);
+    ab(&c, "b", ("Ben", "Example"), "don_2", "12180", "2027-05-04T15:00:00Z", "2027-05-04", 20_000, 800, "email_may", Some((3_000, "2027-05-10T15:00:00Z")));
+    // Paid back at 11 pm on April 30 in New York, which is already May in UTC.
+    ab(&c, "c", ("Cal", "Example"), "don_3", "12180", "2027-04-10T15:00:00Z", "2027-04-10", 10_000, 0, "ig_bio", Some((10_000, "2027-05-01T03:00:00Z")));
+    ab(&c, "e", ("Eve", "Example"), "don_4", "12180", "2027-04-12T15:00:00Z", "2027-04-12", 4_000, 0, "ig_bio", Some((4_000, "2027-05-02T15:00:00Z")));
+    // Given at 11:30 pm on April 30 in New York.
+    ab(&c, "f", ("Flo", "Example"), "don_5", "12180", "2027-05-01T03:30:00Z", "2027-04-30", 7_000, 0, "", None);
+    // Gifts outside ActBlue.
+    line(&c, "2027-03-15", "in", 1_000, "checks", "Ann Sample", "individual", "12180");
+    line(&c, "2027-05-05", "in", 7_500, "checks", "Ann Sample", "individual", "12180");
+    line(&c, "2027-05-06", "in", 2_000, "", "Cy Cash", "individual", "");
+    line(&c, "2027-05-07", "in", 100_000, "pac", "Sample PAC", "pac", "");
+    line(&c, "2027-05-08", "in", 50_000, "", "Sample County Party", "party", "");
+    line(&c, "2027-05-09", "in", 25_000, "candidate_gift", "Candidate Example", "candidate", "");
+    line(&c, "2027-05-11", "out", 2_500, "refunds", "Cy Cash", "", "");
+    // None of these are money raised.
+    line(&c, "2027-05-09", "in", 200_000, "candidate_loan", "Candidate Example", "candidate", "");
+    line(&c, "2027-05-09", "in", 30_000, "transfer_in", "Old committee", "other", "");
+    line(&c, "2027-05-09", "in", 123, "interest", "Bank", "", "");
+    line(&c, "2027-05-09", "in", 15_000, "in_kind", "Kay Kind", "individual", "");
+    line(&c, "2027-05-09", "out", 8_000, "", "Printer", "", "");
+    line(&c, "2027-05-25", "in", 6_000, "checks", "Later Check", "individual", "");
+    line(&c, "2027-05-09", "in", 99_900, "checks", "Deleted Check", "individual", "");
+    c.execute("UPDATE fin_transactions SET deleted_at = '2027-05-10T00:00:00Z' WHERE payee = 'Deleted Check'", []).unwrap();
+
+    // The report tie-out counts the same gifts: its contributions are ours before refunds, plus the donated goods.
+    // Before refunds: 50 + 200 on ActBlue, 75 + 20 + 1,000 + 500 + 250 in the ledger = 2,095; goods 150.
+    let (status, tie) = app.as_role(Role::Owner).get("/api/finance/reports/tieout?from=2027-05-01&to=2027-05-20").await;
+    assert_eq!(status, 200, "{tie}");
+    assert_eq!(tie["period"]["contributions"], 224_500, "{tie}");
+    // ActBlue sending the money on to the bank, typed in by hand, is the same gifts again.
+    line(&c, "2027-05-12", "in", 90_000, "checks", "ACTBLUE PAYOUT", "individual", "");
+
+    // ActBlue 50 + 200 - 30 - 40 = 180. Ledger 75 + 20 + 1,000 + 500 + 250 - 25 = 1,820. In all 2,000.
+    // Gifts kept: 7, by 6 people (Ann gave by ActBlue and by check). 50 + 170 + 1,845 = 2,065, so 295 each.
+    // April 1 to 20: 100 + 40, before either was paid back.
+    let user = app.user(Role::Owner).clone();
+    let info = overview::CampaignInfo { goal_cents: 1_000_000, ..Default::default() };
+    let home = overview::build_for(&c, &user, now, tz, &info, Period::Month).unwrap();
+    let m = &home["money"];
+    let nums = |v: &Value, keys: &[&str]| keys.iter().map(|k| v[k].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(nums(m, &["month_cents", "month_gifts", "donors", "avg_cents", "last_month_cents", "gifts_last"]), [200_000, 7, 6, 29_500, 14_000, 0]);
+    let sum = |v: &Value, k: &str| v.as_array().unwrap().iter().map(|x| x[k].as_i64().unwrap()).sum::<i64>();
+    assert_eq!(sum(&home["chart"]["points"], "y"), 200_000);
+    assert_eq!(sum(&home["refcodes"], "cents"), 200_000);
+    assert_eq!(sum(&home["channels"], "cents"), 200_000);
+    let checks = home["refcodes"].as_array().unwrap().iter().find(|r| r["label"] == "Checks and cash").unwrap();
+    assert_eq!((checks["cents"].as_i64(), checks["gifts"].as_i64()), (Some(182_000), Some(5)));
+    // The campaign's whole goal: 2,000 this month, 110 in April (100 + 40 + 70 - 100) and Ann's 10 in March.
+    assert_eq!(home["goal"]["progress"], 212_000);
+
+    let a = analytics::build(&c, now, tz, Period::Month).unwrap();
+    assert_eq!(a["money"]["raised_cents"]["now"], 200_000);
+    assert_eq!(a["money"]["raised_cents"]["before"], 14_000);
+    assert_eq!((&a["money"]["gifts"]["now"], &a["money"]["avg_cents"]["now"]), (&json!(7), &json!(29_500)));
+    // Ann's first gift was the check in March: 50 + 75 returning. The other five are new: 170 + 20 + 1,000 + 500 + 250.
+    assert_eq!(["all", "new", "returning", "new_cents", "returning_cents"].map(|k| a["donors"][k]["now"].as_i64().unwrap()), [6, 5, 1, 194_000, 12_500]);
+    // Under $25: 20. $50 to $99: 50, 75. $100 to $249: 170. $250 to $999: 250, 500. $1,000: one.
+    assert_eq!(a["sizes"].as_array().unwrap().iter().map(|s| s["gifts"].as_i64().unwrap()).collect::<Vec<_>>(), [1, 0, 2, 1, 2, 1]);
+    // The quarter so far adds April (110); the year adds March (10).
+    for (p, want) in [(Period::Quarter, 211_000), (Period::Year, 212_000)] {
+        let v = analytics::build(&c, now, tz, p).unwrap();
+        assert_eq!(v["money"]["raised_cents"]["now"], want);
+        assert_eq!(sum(&v["chart"]["points"], "y"), want);
+    }
+
+    let range = hq_fundraising::Range { from: day(5, 1), to: day(5, 20) };
+    let s = hq_fundraising::stats::summary_for(&c, &range, tz, &time::fmt(now)).unwrap();
+    assert_eq!(nums(&s, &["raised_cents", "actblue_cents", "offline_cents", "refunds_cents", "in_kind_cents"]), [200_000, 18_000, 182_000, 9_500, 15_000]);
+    assert_eq!(nums(&s, &["gifts", "donors", "new_donors", "avg_cents", "median_cents"]), [7, 6, 5, 29_500, 17_000]);
+    assert_eq!(nums(&s, &["fees_cents", "net_cents"]), [1_000, 199_000]);
+    for split in ["none", "refcode", "form", "kind", "recurring", "donor_type"] {
+        let v = hq_fundraising::stats::series_for(&c, &range, "day", split, tz).unwrap();
+        let total: i64 = v["series"].as_array().unwrap().iter().flat_map(|x| x["cents"].as_array().unwrap()).map(|x| x.as_i64().unwrap()).sum();
+        assert_eq!(total, 200_000, "split by {split}");
+    }
+    let tags = hq_fundraising::refcodes::list_for(&c, &range, tz, false).unwrap();
+    let tag = |code: &str| tags.iter().find(|t| t["code"] == code).unwrap()["raised_cents"].as_i64().unwrap();
+    assert_eq!((tag("ig_bio"), tag("email_may")), (1_000, 17_000), "ActBlue only: 50 - 40, and 200 - 30");
+
+    // Goals, on Fundraising and on Home. A goal for one link tag counts ActBlue gifts through that link.
+    for (id, kind, code, want) in [
+        ("g1", "amount", None, 200_000), ("g2", "donors", None, 6), ("g3", "new_donors", None, 5),
+        ("g4", "amount", Some("ig_bio"), 1_000), ("g5", "donors", Some("ig_bio"), 1), ("g6", "new_donors", Some("ig_bio"), 0),
+    ] {
+        c.execute("DELETE FROM fr_goals", []).unwrap();
+        c.execute(
+            "INSERT INTO fr_goals (id, name, kind, target, start_date, end_date, refcode, created_at) VALUES (?1, 'May', ?2, 500000, '2027-05-01', '2027-05-31', ?3, '2027-05-01T00:00:00Z')",
+            params![id, kind, code],
+        )
+        .unwrap();
+        let g = db::row(&c, "SELECT * FROM fr_goals", []).unwrap().unwrap();
+        assert_eq!(hq_fundraising::goals::progress(&c, &g, day(5, 20), tz).unwrap()["progress"], want, "{kind} {code:?}");
+        let home = overview::build_for(&c, &user, now, tz, &info, Period::Month).unwrap();
+        assert_eq!(home["goal"]["progress"], want, "{kind} {code:?} on Home");
+    }
+
+    // Someone who may not see donors gets the totals and nobody's name.
+    let viewer = app.user(Role::Viewer).clone();
+    let seen = overview::build_for(&c, &viewer, now, tz, &info, Period::Month).unwrap();
+    assert_eq!(seen["money"]["month_cents"], 200_000);
+    for t in [seen.to_string(), a.to_string(), s.to_string()] {
+        for name in ["Sample", "Cy Cash", "Candidate Example", "don_1"] {
+            assert!(!t.contains(name), "{name} leaked");
+        }
+    }
+}
+
+/// A campaign with no ActBlue at all still sees its checks.
+#[tokio::test]
+async fn checks_alone_are_money_raised() {
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_finance::module()]).await;
+    let today = time::today(time::tz(&app.state));
+    line(&app.conn(), &today, "in", 25_000, "checks", "Jordan Example", "individual", "");
+    let (status, b) = app.as_role(Role::Viewer).get("/api/home/overview?period=year").await;
+    assert_eq!(status, 200, "{b}");
+    assert_eq!(b["money"]["has_data"], true);
+    assert_eq!((&b["money"]["month_cents"], &b["money"]["today_cents"], &b["money"]["donors"]), (&json!(25_000), &json!(25_000), &json!(1)));
+    assert!(b["money"]["includes"].as_str().unwrap().contains("checks and cash"));
+    assert!(!b.to_string().contains("Jordan"));
+}
+
+/// Home's bank number is Finance's, whichever day ActBlue money is counted on.
+#[tokio::test]
+async fn the_bank_matches_finance() {
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_finance::module()]).await;
+    let tz = time::tz(&app.state);
+    let now = time::now_utc();
+    app.state.db.call(move |c| sample::seed(c, now, tz)).await.unwrap();
+    let owner = app.as_role(Role::Owner);
+    let mut seen = Vec::new();
+    for basis in ["given", "paid_out"] {
+        let s = hq_finance::common::FinSettings { actblue_basis: basis.into(), ..Default::default() };
+        app.state.settings.set("finance.settings", &s, None).await.unwrap();
+        let (_, home) = owner.get("/api/home/overview").await;
+        let (status, fin) = owner.get("/api/finance/summary").await;
+        assert_eq!(status, 200, "{fin}");
+        assert_eq!(home["bank"]["cash_on_hand_cents"], fin["cash_on_hand_cents"], "{basis}");
+        assert_eq!(home["bank"]["has_data"], true);
+        seen.push(home["bank"]["cash_on_hand_cents"].clone());
+    }
+    assert_ne!(seen[0], seen[1], "the choice changes the number");
+}
+
+/// ActBlue's own lines in the ledger: left out once the gifts are here, counted until then. A person's check stays in
+/// whatever its note says.
+#[tokio::test]
+async fn actblue_lines_in_the_ledger() {
+    use hq_core::chrono::NaiveDate;
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_finance::module(), hq_fundraising::module()]).await;
+    let c = app.conn();
+    let tz: hq_core::chrono_tz::Tz = "America/New_York".parse().unwrap();
+    let (f, t) = (NaiveDate::from_ymd_opt(2027, 5, 1).unwrap(), NaiveDate::from_ymd_opt(2027, 5, 31).unwrap());
+    let raised = || hq_fundraising::raised::totals(&hq_fundraising::raised::load(&c, f, t, tz).unwrap(), f, t);
+
+    line(&c, "2027-05-04", "in", 10_000, "checks", "Pat Example", "individual", "12180");
+    c.execute("UPDATE fin_transactions SET memo = 'Check in the Friday deposit, ActBlue would not take the card'", []).unwrap();
+    line(&c, "2027-05-05", "in", 48_000, "checks", "ActBlue", "individual", "");
+    assert_eq!(raised().raised, 58_000, "no ActBlue gifts yet, so the payout is all there is");
+
+    // The gifts arrive: 300 and 200, of which 50 was given back. ActBlue also took that 50 from the bank.
+    ab(&c, "a", ("Ann", "Sample"), "don_1", "12180", "2027-05-03T15:00:00Z", "2027-05-03", 30_000, 1_200, "", None);
+    ab(&c, "b", ("Ben", "Sample"), "don_2", "12180", "2027-05-03T15:00:00Z", "2027-05-03", 20_000, 800, "", Some((5_000, "2027-05-06T15:00:00Z")));
+    line(&c, "2027-05-07", "out", 5_000, "refunds", "ActBlue", "", "");
+    let r = raised();
+    // 300 + 200 - 50 + the 100 check.
+    assert_eq!((r.raised, r.back, r.gifts, r.donors), (55_000, 5_000, 3, 3));
+}
+
+/// Odd rows (nothing known about the giver, a refund with no date or an unreadable one, no gift left) never break a page.
+#[tokio::test]
+async fn odd_rows_do_not_break_the_money_pages() {
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_finance::module(), hq_fundraising::module()]).await;
+    let today = time::today(time::tz(&app.state));
+    {
+        let c = app.conn();
+        for (id, day, status, back, at) in [
+            ("1", today.as_str(), "paid", None, None),
+            ("2", today.as_str(), "refunded", None, None),
+            ("3", today.as_str(), "partially_refunded", Some(300), Some("not a time")),
+            ("4", today.as_str(), "disputed", None, None),
+            ("5", "someday", "paid", None, None),
+        ] {
+            c.execute(
+                "INSERT INTO ab_contributions (lineitem_id, paid_at, local_date, amount_cents, status, refund_cents, refunded_at, source, created_at, updated_at)
+                 VALUES (?1, ?2 || 'T12:00:00Z', ?2, 1000, ?3, ?4, ?5, 'manual', ?2, ?2)",
+                params![id, day, status, back, at],
+            )
+            .unwrap();
+        }
+        line(&c, &today, "in", 500, "checks", "", "individual", "");
+        line(&c, &today, "in", 500, "checks", "", "individual", "");
+        line(&c, "someday", "in", 500, "checks", "", "individual", "");
+        line(&c, &today, "out", 9_000, "refunds", "", "", "");
+    }
+    let v = app.as_role(Role::Viewer);
+    for p in ["week", "month", "quarter", "year"] {
+        let (s, home) = v.get(&format!("/api/home/overview?period={p}")).await;
+        assert_eq!(s, 200, "{home}");
+        // 10 + (10 - 10) + (10 - 3) + 10 + 5 + 5 - 90; five gifts nobody can be told apart by, so five people.
+        assert_eq!((&home["money"]["month_cents"], &home["money"]["month_gifts"], &home["money"]["donors"]), (&json!(-5_300), &json!(5), &json!(5)));
+        let (s, a) = v.get(&format!("/api/home/analytics?period={p}")).await;
+        assert_eq!(s, 200, "{a}");
+        assert_eq!(a["money"]["raised_cents"]["now"], -5_300);
+    }
+    for path in ["summary", "series", "series?by=month&split=donor_type", "patterns", "map", "forms", "refcodes", "goals/active", "recurring", "latest"] {
+        let (s, b) = v.get(&format!("/api/fundraising/{path}")).await;
+        assert_eq!(s, 200, "{path}: {b}");
+    }
 }

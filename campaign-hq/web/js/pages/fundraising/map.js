@@ -34,7 +34,7 @@ export default function MapPage() {
           sub=${d && d.zips[0] ? `${d.zips[0].city || ''}, ${money(d.zips[0].raised_cents)}` : ''} />
       <//>
       <div class="fr-map">
-        <${Card} title="Money raised by state" subtitle="Tap a state to see its ZIP codes"
+        <${Card} title="Money raised by state" subtitle="ActBlue gifts, after refunds. Tap a state to see its ZIP codes"
           action=${picked && html`<${Button} size="sm" variant="ghost" icon="x" onClick=${() => setPicked(null)}>Show every state<//>`}>
           ${!d ? html`<${Skeleton} h=${320} />` : d.states.length === 0 ? html`<${EmptyState} icon="map" title="No gifts in these dates" />`
             : html`<${StateTiles} values=${values} format=${money} tone="mint" selected=${picked} onState=${(st) => setPicked(picked === st ? null : st)} label="Money raised by state" />`}

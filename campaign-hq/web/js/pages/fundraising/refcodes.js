@@ -56,7 +56,7 @@ export default function RefCodesPage() {
     { key: 'trend', label: 'Trend', render: (r) => html`<${Sparkline} values=${r.trend} tone="mint" width=${84} height=${26} />` },
   ];
 
-  return html`<${Page} title="Link tags" subtitle="Which links raised money, and what they cost" wide
+  return html`<${Page} title="Link tags" subtitle="What each ActBlue link raised after refunds, and what it cost" wide
     ...${headBits(phone, canEdit && html`<${Button} variant="primary" icon="link" onClick=${() => setQuery({ build: building ? null : '1' })}>${building ? 'Close the link builder' : 'Make a donate link'}<//>`,
       html`<${DateRange} value=${range} onChange=${setRange} />`)}>
     <div class="fr-page">

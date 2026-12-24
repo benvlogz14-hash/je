@@ -4,15 +4,19 @@
 body{margin:0;padding:28px 32px;background:#ebf6ff;color:#1d1d1f;font:16px/1.45 "Segoe UI",system-ui,sans-serif}
 h1{margin:0 0 6px;font-size:24px}p{margin:0 0 16px;color:#55555c}
 input{box-sizing:border-box;width:100%;padding:14px 16px;border:2px solid #5eb4ef;border-radius:16px;font:inherit;font-size:18px}
-#e{min-height:24px;margin:8px 0;color:#8d1a1e}
-button{padding:12px 22px;border:0;border-radius:999px;background:#5eb4ef;color:#00283f;font:inherit;font-weight:700;cursor:pointer}
+#e{min-height:48px;margin:8px 0;color:#8d1a1e}
+button{padding:12px 22px;border:0;border-radius:999px;background:#5eb4ef;color:#00283f;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55}
 button.b{background:#cfe9fe}</style></head><body>
 <h1>Your campaign's address</h1>
-<p>Paste the web address of your online Campaign HQ. This app then opens it every time. Leave it empty to use Campaign HQ on this computer only.</p>
+<p>Paste the web address of your online Campaign HQ. This app then opens it every time.</p>
 <form><label for="a" hidden>Address</label><input id="a" placeholder="https://your-campaign.onrender.com" autofocus>
-<div id="e" role="alert"></div><button>Save and open</button></form>
+<div id="e" role="alert"></div><button id="go">Save and open</button> <button class="b" type="button" id="here">Use Campaign HQ on this computer</button></form>
 <script>
-const a=document.getElementById('a'),e=document.getElementById('e');
+const el=(i)=>document.getElementById(i),a=el('a'),e=el('e');
 window.address.get().then(v=>{a.value=v||''});
-document.forms[0].onsubmit=async(x)=>{x.preventDefault();e.textContent=await window.address.set(a.value)||''};
+async function run(what,wait){el('go').disabled=el('here').disabled=true;e.textContent=wait;
+try{e.textContent=await what()||''}catch{e.textContent='That could not be saved. Try again.'}
+el('go').disabled=el('here').disabled=false}
+document.forms[0].onsubmit=(x)=>{x.preventDefault();run(()=>window.address.set(a.value),'Checking that it answers. This can take a minute.')};
+el('here').onclick=()=>run(()=>window.address.local(),'');
 </script></body></html>

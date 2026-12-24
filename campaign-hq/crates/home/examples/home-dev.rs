@@ -62,6 +62,7 @@ fn main() {
         hq_mail::module(),
         hq_brief::module(),
         hq_connections::module(),
+        hq_flows::module(), // the sample data keeper reads its columns
         sample_module(),
     ]);
 }

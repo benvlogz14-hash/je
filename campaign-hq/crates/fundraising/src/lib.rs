@@ -17,6 +17,7 @@ pub mod calltime;
 pub mod donors;
 pub mod goals;
 pub mod qr;
+pub mod raised;
 pub mod refcodes;
 pub mod stats;
 

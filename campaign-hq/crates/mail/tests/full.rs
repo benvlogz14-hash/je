@@ -239,6 +239,15 @@ async fn read_unread_delete_archive_and_undo_reach_the_mailbox() {
     check(&t, &c).await;
     assert_eq!(list(&c, "").await.len(), 4);
     assert!(ids_in(&mb, me, "INBOX").contains(&"m3@example.org".into()));
+
+    // Straight after an Undo, with no check in between, the next press reaches the mailbox too.
+    for what in ["delete", "archive"] {
+        let two = key(&c, "Email 2").await;
+        let (st, v) = c.post(&format!("/api/mail/threads/{two}/{what}"), json!({})).await;
+        assert_eq!(st, 200, "{v}");
+        assert!(!ids_in(&mb, me, "INBOX").contains(&"m2@example.org".into()), "{what}");
+        assert_eq!(c.post("/api/mail/undo", json!({ "undo": v["undo"] })).await.0, 200);
+    }
 }
 
 #[tokio::test]

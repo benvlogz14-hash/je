@@ -45,7 +45,7 @@ export default function FundraisingOverview() {
       <div class="fr-stats">
         <${Stat} filled size="lg" tone="mint" label="Money raised" value=${d ? money(d.raised_cents) : null} loading=${!d}
           delta=${d ? change(d.raised_cents, p && p.raised_cents) : null} deltaLabel="vs the period before" trend=${trend}
-          sub=${d ? `${plural(d.gifts, 'gift')}${d.refunds_cents ? `, ${money(d.raised_cents - d.refunds_cents)} after refunds` : ''}` : ''} class="fr-stats__key fr-fit" />
+          sub=${d ? raisedSub(d) : ''} class="fr-stats__key fr-fit" />
         <${Stat} label="People who gave" value=${d ? num(d.donors) : null} loading=${!d} icon="users" tone="mint"
           delta=${d ? change(d.donors, p && p.donors) : null} href=${s.can('view_donors') ? '/fundraising/donors' : undefined} />
         <${Stat} label="First-time donors" value=${d ? num(d.new_donors) : null} loading=${!d} icon="user-plus" tone="sky"
@@ -56,10 +56,11 @@ export default function FundraisingOverview() {
           delta=${d ? change(d.recurring_monthly_cents, p && p.recurring_monthly_cents) : null}
           href=${s.can('view_donors') ? '/fundraising/recurring' : undefined} />
         <${Stat} label="You keep" value=${d ? money(d.net_cents) : null} loading=${!d} icon="piggy-bank" tone="sage"
-          sub=${d ? `After ${moneyExact(d.fees_cents)} in fees${d.refunds_cents ? ` and ${money(d.refunds_cents)} refunded` : ''}` : ''} />
+          sub=${d ? `After ${moneyExact(d.fees_cents)} in ActBlue fees` : ''} />
         <${Stat} label="From gifts of $200 or less" value=${d ? pct(d.small_dollar_share) : null} loading=${!d} icon="hand-coins" tone="peach"
           sub=${d && p && p.small_dollar_share !== undefined && p.small_dollar_share !== null ? `${pct(p.small_dollar_share)} in the period before` : 'Share of the money from small gifts'} />
-      </div>`}
+      </div>
+      ${d && html`<p class="fr-small">Money raised counts ${d.includes}${d.in_kind_cents ? ` Goods and services given: ${money(d.in_kind_cents)}.` : ''}</p>`}`}
 
       <${Card} class="fr-wrap-card" title="Money raised over time" subtitle=${pinned ? `The dashed line is what each ${by} needs to reach ${pinned.name}` : 'Each bar of time adds up the gifts in it'}
         action=${html`<${Segmented} size="sm" label="Split by" value=${split} onChange=${setSplit} options=${[
@@ -82,6 +83,12 @@ export default function FundraisingOverview() {
   <//>`;
 }
 
+/** "12 gifts, $800 by check or cash, $50 in refunds taken off": only the parts there are. */
+function raisedSub(d) {
+  return [plural(d.gifts, 'gift'), d.offline_cents > 0 && `${money(d.offline_cents)} by check or cash`,
+    d.refunds_cents > 0 && `${money(d.refunds_cents)} in refunds taken off`].filter(Boolean).join(', ');
+}
+
 function RaisedChart({ data, goal, by }) {
   const xs = data.buckets;
   const fmtX = (k) => (by === 'month' ? new Date(k + 'T12:00:00').toLocaleDateString('en-US', { month: 'short' }) : date(k));
@@ -89,7 +96,7 @@ function RaisedChart({ data, goal, by }) {
   const perBucket = by === 'day' ? 1 : by === 'week' ? 7 : 30;
   const g = goal && goal.pace_needed_per_day > 0 ? { value: goal.pace_needed_per_day * perBucket, label: `Needed per ${by}: ${money(goal.pace_needed_per_day * perBucket)}` } : null;
   if (!series.length || series.every((s) => s.points.every((pt) => !pt.y))) {
-    return html`<${EmptyState} icon="chart-line" title="No gifts in these dates">Pick a longer stretch of time, or check that ActBlue is connected.<//>`;
+    return html`<${EmptyState} icon="chart-line" title="No gifts in these dates">Pick a longer stretch of time, or check that ActBlue is connected. Checks and cash are added on Finance.<//>`;
   }
   return html`<${LineChart} series=${series} yFormat=${axisMoney} goal=${g} stacked=${series.length > 1} area label="Money raised over time" height=${280} />`;
 }
@@ -97,7 +104,7 @@ function RaisedChart({ data, goal, by }) {
 function TopTags({ params }) {
   const q = useApi('/api/fundraising/refcodes', { params, live: LIVE });
   const items = q.data ? q.data.items.filter((r) => r.raised_cents > 0).slice(0, 10) : [];
-  return html`<${Card} title="Best link tags" subtitle="Which links people gave through" action=${html`<${Button} size="sm" variant="ghost" href="/fundraising/refcodes" iconRight="chevron-right">All<//>`}>
+  return html`<${Card} title="Best link tags" subtitle="Which ActBlue links people gave through" action=${html`<${Button} size="sm" variant="ghost" href="/fundraising/refcodes" iconRight="chevron-right">All<//>`}>
     ${q.loading && !q.data ? html`<${Skeleton} lines=${5} />`
       : items.length === 0 ? html`<${EmptyState} icon="tag" title="No link tags yet">Add a link tag to your donate links to see what works.<//>`
       : html`<${BarList} data=${items.map((r) => ({ label: r.code ? (r.has_label ? r.label : r.code) : 'No link tag', value: r.raised_cents }))} format=${money} label="Money raised by link tag" />`}
@@ -107,7 +114,7 @@ function TopTags({ params }) {
 function LatestGifts() {
   const q = useApi('/api/fundraising/latest', { params: { limit: 8 }, live: ['actblue.*'] });
   const items = q.data ? q.data.items : [];
-  return html`<${Card} title="Latest gifts" subtitle="Updates the moment ActBlue tells us" flush>
+  return html`<${Card} title="Latest gifts" subtitle="On ActBlue, the moment it tells us" flush>
     ${q.loading && !q.data ? html`<div class="fr-pad"><${Skeleton} lines=${6} /></div>`
       : items.length === 0 ? html`<${EmptyState} icon="gift" title="No gifts yet">Gifts show up here as they come in.<//>`
       : html`<${List} inset=${false}>${items.map((g) => html`<${ListRow} key=${g.lineitem_id}
@@ -193,7 +200,7 @@ function GoalSheet({ goal, onClose, onSaved }) {
         <${Field} label="Starts"><${DateInput} value=${f.start_date} onChange=${set('start_date')} /><//>
         <${Field} label="Ends"><${DateInput} value=${f.end_date} min=${f.start_date} onChange=${set('end_date')} /><//>
       </div>
-      <${Field} label="Only count one link tag" optional hint="Leave empty to count every gift."><${Input} value=${f.refcode} onInput=${set('refcode')} placeholder="email_dec" /><//>
+      <${Field} label="Only count one link tag" optional hint="Leave empty to count every gift, checks and cash too. With a link tag, only ActBlue gifts through that link count."><${Input} value=${f.refcode} onInput=${set('refcode')} placeholder="email_dec" /><//>
       <${Toggle} checked=${f.pinned} onChange=${set('pinned')} label="Show on the Money raised chart" />
       ${err && html`<${Callout} tone="bad">${err}<//>`}
     </div>
@@ -206,7 +213,7 @@ function Patterns({ params }) {
   const d = q.data;
   return html`<${Section} title="When and how people give" subtitle="Patterns in the same dates">
     <${Grid} cols=${2} min=${320}>
-      <${Card} title="Busiest times" subtitle="Money raised by weekday and hour">
+      <${Card} title="Busiest times" subtitle="ActBlue gifts by weekday and hour">
         ${!d ? html`<${Skeleton} h=${200} />` : html`<div class=${phone ? 'fr-scroll-x fr-heat fr-heat--sparse' : 'fr-scroll-x fr-heat'}><${Heatmap} rows=${d.heatmap.rows} cols=${d.heatmap.cols}
           values=${d.heatmap.cents} format=${money} tone="mint" label="Money raised by weekday and hour" /></div>`}
       <//>
@@ -219,7 +226,7 @@ function Patterns({ params }) {
               series=${[{ name: 'First-time donors', tone: 'mint', values: d.new_vs_returning.map((m) => m.new) }, { name: 'Gave before', tone: 'sky', values: d.new_vs_returning.map((m) => m.returning) }]}
               yFormat=${(v) => num(v)} label="First-time and returning donors by month" height=${220} />`}
       <//>
-      <${Card} title="Where first-time donors came from" subtitle="The link tag on their first gift">
+      <${Card} title="Where first-time donors came from" subtitle="The link tag on their first ActBlue gift">
         ${!d ? html`<${Skeleton} h=${200} />` : d.first_sources.length === 0 ? html`<${EmptyState} icon="user-plus" title="No first-time donors in these dates" />`
           : html`<${BarList} data=${d.first_sources.map((r) => ({ label: r.code ? r.label || r.code : 'No link tag', value: r.new_donors }))} format=${(v) => plural(v, 'person', 'people')} label="First-time donors by link tag" />`}
       <//>

@@ -349,7 +349,7 @@ pub async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Pat
             let compliance = donor_limits(c, &id, &limits)?;
             let refcodes = db::rows(
                 c,
-                "SELECT COALESCE(NULLIF(c.refcode,''),'') AS code, COALESCE(f.label,'') AS label, SUM(c.amount_cents) AS raised_cents, COUNT(*) AS gifts
+                "SELECT COALESCE(NULLIF(c.refcode,''),'') AS code, COALESCE(f.label,'') AS label, SUM(c.amount_cents - CASE WHEN c.status = 'refunded' THEN COALESCE(c.refund_cents, c.amount_cents) ELSE COALESCE(c.refund_cents, 0) END) AS raised_cents, COUNT(*) AS gifts
                  FROM ab_contributions c LEFT JOIN fr_refcodes f ON f.code = c.refcode WHERE c.donor_id = ?1 GROUP BY 1 ORDER BY 3 DESC",
                 params![id],
             )?;

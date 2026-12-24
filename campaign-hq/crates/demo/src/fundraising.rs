@@ -791,8 +791,11 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         ("jane-doe-events", "Events and tickets", false, HISTORY_DAYS - 3),
         ("jane-doe-dm", "Instagram and Messenger", false, DM_START_DAYS),
     ];
+    // The campaign's own main page stays the main one.
+    let has_main = tx.query_row("SELECT 1 FROM ab_forms WHERE is_default = 1", [], |_| Ok(())).optional()?.is_some();
     for (name, kind, default, age) in forms {
-        ins(
+        let default = &(*default && !has_main);
+        ins_new(
             tx,
             "ab_forms",
             &[
@@ -820,7 +823,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     }
     for code in codes.keys() {
         let (label, channel, campaign) = describe_code(code, cx);
-        ins(
+        ins_new(
             tx,
             "fr_refcodes",
             &[

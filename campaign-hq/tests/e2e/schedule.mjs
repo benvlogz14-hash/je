@@ -407,9 +407,10 @@ async function googleFlows() {
     await settle(page);
     await shot(page, 'google-saved-1440');
     await page.getByRole('button', { name: 'Connect Google Calendar' }).click();
-    await page.waitForURL(/connected=1|error=/, { timeout: 15000 }).catch(() => {});
+    // On the campaign's own computer Google opens in the computer's browser; this page then updates by itself.
+    await page.waitForSelector('text=Connected to Google Calendar', { timeout: 15000 }).catch(() => {});
     await settle(page, 1500);
-    check(/connected=1/.test(page.url()), `the sign-in comes back connected (${page.url()})`);
+    check((await call(page, 'GET', '/api/schedule/google')).data?.connected === true, 'the sign-in comes back connected');
   }
   await expectSel(page, 'text=Connected to Google Calendar', { timeout: 8000 }, 'the card says connected', 'the card does not say connected');
   await expectSel(page, '.sch-calrow', {}, 'the calendars are listed', 'no calendars listed');

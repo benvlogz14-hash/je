@@ -421,4 +421,142 @@ async fn the_program_asks_once_whose_computer_it_is() {
     let inv = hq_core::auth::find_invite(&c, &to, "login_link", hq_core::time::now_utc()).unwrap().unwrap();
     assert_eq!(inv.email.as_deref(), Some("candidate@example.org"));
     assert_eq!(state.settings.get::<String>("launch.who").await.unwrap().as_deref(), Some("candidate"));
+    // Answered: a double-click still works, but the question's address does not stay good.
+    assert_eq!(ask("POST", format!("/auth/who/{t}/candidate"), here).await.unwrap().status(), 303);
+    let q = hq_core::auth::find_invite(&c, &t, "login_link", hq_core::time::now_utc()).unwrap();
+    assert!(q.is_some());
+    let later = hq_core::time::now_utc() + hq_core::chrono::Duration::minutes(2);
+    assert!(hq_core::auth::find_invite(&c, &t, "login_link", later).unwrap().is_none());
+    // The copy's own id is told to nobody, only confirmed, and only on this computer.
+    let id = hq_server::launch::instance();
+    assert_eq!(ask("GET", format!("/auth/instance/{id}"), here).await.unwrap().status(), 200);
+    assert_eq!(ask("GET", "/auth/instance/other".into(), here).await.unwrap().status(), 404);
+    assert_eq!(ask("GET", format!("/auth/instance/{id}"), "hq.example.org").await.unwrap().status(), 404);
+}
+
+/// The real program, started the way the desktop app starts it.
+struct Program {
+    child: std::process::Child,
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+impl Program {
+    fn start(data: &std::path::Path) -> Program {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_campaign-hq"))
+            .args(["--open", "--data"])
+            .arg(data)
+            .envs([("HQ_SHELL", "1"), ("HQ_SHELL_PIPE", "1")])
+            .env_remove("HQ_PORT")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::inherit())
+            .spawn()
+            .unwrap();
+        let (tx, lines) = std::sync::mpsc::channel();
+        let out = std::io::BufReader::new(child.stdout.take().unwrap());
+        std::thread::spawn(move || out.lines().map_while(|l| l.ok()).for_each(|l| drop(tx.send(l))));
+        Program { child, lines }
+    }
+    /// Everything it printed up to its next address, and that address.
+    fn address(&self) -> (String, String) {
+        let mut said = String::new();
+        loop {
+            let l = self.lines.recv_timeout(std::time::Duration::from_secs(60)).expect("an address");
+            if let Some(a) = l.strip_prefix("HQ_ADDRESS ") {
+                return (said, a.trim().to_string());
+            }
+            said += &l;
+        }
+    }
+    fn close_pipe_and_wait(&mut self) -> std::process::ExitStatus {
+        drop(self.child.stdin.take());
+        for _ in 0..200 {
+            if let Some(s) = self.child.try_wait().unwrap() {
+                return s;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("it did not stop when the app closed");
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `(port, path)` of an address it printed, and the status it answers with.
+fn visit(url: &str) -> (u16, String, u16) {
+    use std::io::{Read, Write};
+    let rest = url.strip_prefix("http://127.0.0.1:").unwrap();
+    let (port, path) = rest.split_once('/').unwrap();
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+    write!(s, "GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    (port.parse().unwrap(), path.to_string(), text[9..12].parse().unwrap())
+}
+
+#[test]
+fn a_second_start_finds_its_own_copy_and_never_another_one() {
+    use std::io::Write;
+    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let running = |d: &tempfile::TempDir| d.path().join("running.json");
+    let mut a = Program::start(da.path());
+    let (_, first) = a.address();
+    let (port, path, status) = visit(&first);
+    assert!(path.starts_with("auth/who/") && status == 200, "{path} {status}");
+
+    // The question may wait on the screen for days.
+    {
+        let c = hq_core::rusqlite::Connection::open(hq_core::Config::new(da.path()).db_path()).unwrap();
+        let week = hq_core::time::now_utc() + hq_core::chrono::Duration::days(7);
+        let token = path.rsplit('/').next().unwrap();
+        assert!(hq_core::auth::find_invite(&c, token, "login_link", week).unwrap().is_some());
+    }
+
+    // Asked down the pipe: a new address, which works too.
+    a.child.stdin.as_mut().unwrap().write_all(b"open\n").unwrap();
+    let (_, second) = a.address();
+    assert_ne!(first, second);
+    assert_eq!((visit(&second).0, visit(&second).2), (port, 200));
+
+    // Opened again on the same folder: it finds the copy that runs.
+    let (said, again) = Program::start(da.path()).address();
+    assert!(said.contains("already running"), "{said}");
+    assert_eq!((visit(&again).0, visit(&again).2), (port, 200));
+    // Also when that copy is an older version, whose note has no id.
+    let note = std::fs::read(running(&da)).unwrap();
+    let old = format!("{{\"port\":{port},\"pid\":1}}");
+    std::fs::write(running(&da), &old).unwrap();
+    let (said, again) = Program::start(da.path()).address();
+    assert!(said.contains("already running") && visit(&again).2 == 200, "{said}");
+
+    // Another folder whose old note names the port `a` is on now: `a` is not taken for its own copy.
+    for left in [old.clone().into_bytes(), format!("{{\"port\":{port},\"pid\":1,\"instance\":\"other\"}}").into_bytes()] {
+        std::fs::write(running(&db), left).unwrap();
+        let mut b = Program::start(db.path());
+        let (said, own) = b.address();
+        assert!(!said.contains("already running"), "{said}");
+        let (p, _, status) = visit(&own);
+        assert!(p != port && status == 200, "{own} {status}");
+        assert!(b.close_pipe_and_wait().success());
+    }
+
+    // Two at the same moment never fight over a port.
+    let dirs: Vec<_> = (0..4).map(|_| tempfile::tempdir().unwrap()).collect();
+    let many: Vec<_> = dirs.iter().map(|d| Program::start(d.path())).collect();
+    let mut ports: Vec<u16> = many.iter().map(|p| visit(&p.address().1)).map(|(p, _, s)| if s == 200 { p } else { 0 }).collect();
+    ports.sort();
+    ports.dedup();
+    assert!(ports.len() == 4 && ports[0] != 0, "{ports:?}");
+    drop(many);
+
+    // The app closing its pipe stops the program in good order, with nothing left saying it runs.
+    std::fs::write(running(&da), note).unwrap();
+    assert!(a.close_pipe_and_wait().success());
+    assert!(!running(&da).exists());
 }

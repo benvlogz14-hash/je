@@ -493,17 +493,18 @@ fn compliance_samples(tx: &Transaction, cx: &Ctx, rng: &mut Rng, cats: &Cats, ac
     Ok(())
 }
 
-/// The compliance rules the sample uses, unless someone has picked their own: Colorado, with the office left open
-/// ("Another office") and the person limit typed in, so the sample never claims an office for the candidate.
+/// The compliance rules the sample uses: Colorado, with the office left open ("Another office") and the person limit
+/// typed in, so the sample never claims an office for the candidate.
+pub(crate) fn sample_rules() -> Value {
+    json!({ "rule_set": "colorado", "office": "other", "custom": { "limit_cents": 250_000, "per": "election" } })
+}
+
+/// Puts those rules in only when no rules were picked yet.
 pub(crate) async fn compliance_settings(state: &AppState) -> Result<()> {
-    let ours: bool = state.settings.get("demo.compliance_set").await?.unwrap_or(false);
-    let current: Option<Value> = state.settings.get("compliance.settings").await?;
-    if current.is_some() && !ours {
-        return Ok(());
+    if state.settings.get::<Value>("compliance.settings").await?.is_none() {
+        state.settings.set("compliance.settings", &sample_rules(), None).await?;
     }
-    let v = json!({ "rule_set": "colorado", "office": "other", "custom": { "limit_cents": 250_000, "per": "election" } });
-    state.settings.set("compliance.settings", &v, None).await?;
-    state.settings.set("demo.compliance_set", &true, None).await
+    Ok(())
 }
 
 struct T {

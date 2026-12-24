@@ -1,13 +1,23 @@
 # Fundraising (hq-fundraising)
 
-Everything about the ActBlue money: how much came in and from where, who gave, monthly donors, donate pages and
+Everything about the money raised: how much came in and from where, who gave, monthly donors, donate pages and
 their tests, a map, goals with the pace needed, the contribution limits to watch, tracked donate links with QR codes,
 and call time (lists of people to call, a calling screen, promises and whether they were kept).
 
-It only **reads** the ActBlue copy (`ab_contributions`, `ab_lineitems`, `ab_donors`, `ab_recurring`, `ab_refunds`),
+It only **reads** the Finance ledger and the ActBlue copy (`ab_contributions`, `ab_lineitems`, `ab_donors`, `ab_recurring`, `ab_refunds`),
 which the ActBlue module keeps up to date. Its own tables are `fr_refcodes`, `fr_refcode_costs`, `fr_goals`,
 `fr_call_sheets`, `fr_call_items`, `fr_pledges` (in core's migrations) and `fr_call_sessions` (this crate's migration
 `fundraising_001_call_sessions`). Short links use `hq_core::links`.
+
+## What "raised" means
+
+One definition, in `src/raised.rs`, used by Home, Analytics, the Fundraising overview and every goal: ActBlue gifts plus
+the gifts in the Finance ledger (checks, cash, PAC, party, the candidate's own gifts: report lines 11a to 11d), less
+refunds. A refund comes off on the day it is paid back, as in Finance. Loans, transfers and
+interest are not counted. A typed ActBlue payout is counted only until the ActBlue gifts themselves are here. Donated
+goods are shown apart. Days are the campaign's own. Gifts and donors leave out gifts wholly
+given back, and one person who gave by check and on ActBlue counts once (Finance's name and ZIP match). Link
+tags, donate pages, the map and goals limited to a link tag or page are ActBlue only.
 
 ## Screens
 

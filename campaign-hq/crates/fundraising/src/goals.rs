@@ -1,44 +1,38 @@
 //! Goals with pace: how far along, how much is needed per day, and whether we are on track.
 
 use hq_core::chrono::NaiveDate;
+use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
 
-use crate::{today, ymd, DK};
+use crate::{raised, today, ymd};
 
 const GOAL_COLS: &str = "id, name, kind, target, start_date, end_date, refcode, form_name, tone, pinned, created_at";
 
 /// Progress on one goal as of `today`.
-pub fn progress(c: &Connection, g: &Value, today: NaiveDate) -> Result<Value> {
+pub fn progress(c: &Connection, g: &Value, today: NaiveDate, tz: Tz) -> Result<Value> {
     let kind = g["kind"].as_str().unwrap_or("amount");
     let start = g["start_date"].as_str().unwrap_or("");
     let end = g["end_date"].as_str().unwrap_or("");
     let refcode = g["refcode"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
     let form = g["form_name"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
     let target = g["target"].as_i64().unwrap_or(0);
-    let scope = "local_date BETWEEN ?1 AND ?2 AND (?3 IS NULL OR refcode = ?3) AND (?4 IS NULL OR form_name = ?4)";
+    let (s, e) = (
+        NaiveDate::parse_from_str(start, "%Y-%m-%d").unwrap_or(today),
+        NaiveDate::parse_from_str(end, "%Y-%m-%d").unwrap_or(today),
+    );
+    // Money that is dated ahead does not count yet.
+    let through = e.min(today);
+    let count = |from: NaiveDate, to: NaiveDate| raised::toward(c, kind, from, to, tz, refcode.as_deref(), form.as_deref());
     let prog: i64 = match kind {
-        "donors" => db::one(c, &format!("SELECT COUNT(DISTINCT {DK}) FROM ab_contributions WHERE {scope}"), params![start, end, refcode, form])?,
-        "new_donors" => db::one(
-            c,
-            &format!(
-                "SELECT COUNT(*) FROM (SELECT {DK} AS dk, MIN(local_date) AS first FROM ab_contributions GROUP BY dk) x
-                 WHERE x.first BETWEEN ?1 AND ?2 AND EXISTS (SELECT 1 FROM ab_contributions c WHERE COALESCE(c.donor_id, LOWER(c.email), c.lineitem_id) = x.dk
-                   AND c.local_date = x.first AND (?3 IS NULL OR c.refcode = ?3) AND (?4 IS NULL OR c.form_name = ?4))"
-            ),
-            params![start, end, refcode, form],
-        )?,
         "recurring" => db::one(
             c,
             "SELECT COALESCE(SUM(CASE WHEN period = 'weekly' THEN amount_cents * 52 / 12 ELSE amount_cents END),0) FROM ab_recurring
              WHERE status = 'active' AND (?1 IS NULL OR refcode = ?1) AND (?2 IS NULL OR form_name = ?2)",
             params![refcode, form],
         )?,
-        _ => db::one(c, &format!("SELECT COALESCE(SUM(amount_cents),0) FROM ab_contributions WHERE {scope}"), params![start, end, refcode, form])?,
+        _ if through < s => 0,
+        _ => count(s, through)?,
     };
-    let (s, e) = (
-        NaiveDate::parse_from_str(start, "%Y-%m-%d").unwrap_or(today),
-        NaiveDate::parse_from_str(end, "%Y-%m-%d").unwrap_or(today),
-    );
     let total_days = ((e - s).num_days() + 1).max(1);
     // Days left, counting today and the closing day.
     let days_left = if today > e { 0 } else if today < s { total_days } else { (e - today).num_days() + 1 };
@@ -52,15 +46,11 @@ pub fn progress(c: &Connection, g: &Value, today: NaiveDate) -> Result<Value> {
     let on_track = prog >= target || prog >= planned_by_yesterday;
     // Projected finish: progress so far plus the last 14 days' average per day for the days left (money goals).
     let projected = if kind == "amount" && days_left > 0 {
-        let from14 = ymd((today - hq_core::chrono::Duration::days(13)).max(s));
-        let last14: i64 = db::one(
-            c,
-            "SELECT COALESCE(SUM(amount_cents),0) FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2 AND (?3 IS NULL OR refcode = ?3) AND (?4 IS NULL OR form_name = ?4)",
-            params![from14, ymd(today), refcode, form],
-        )?;
-        let n = ((today - NaiveDate::parse_from_str(&from14, "%Y-%m-%d").unwrap_or(today)).num_days() + 1).max(1);
+        let from14 = (today - hq_core::chrono::Duration::days(13)).max(s);
+        let last14 = if from14 <= today { count(from14, today)? } else { 0 };
+        let n = ((today - from14).num_days() + 1).max(1);
         // Today is counted in both, so add the rest of the days at the recent rate.
-        json!(prog + last14 / n * (days_left - 1).max(0))
+        json!(prog + last14.max(0) / n * (days_left - 1).max(0))
     } else {
         Value::Null
     };
@@ -83,6 +73,7 @@ pub fn progress(c: &Connection, g: &Value, today: NaiveDate) -> Result<Value> {
 pub async fn active(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let t = today(&state);
+    let tz = time::tz(&state);
     let items = state
         .db
         .call(move |c| {
@@ -91,7 +82,7 @@ pub async fn active(State(state): State<AppState>, AuthUser(user): AuthUser) -> 
                 &format!("SELECT {GOAL_COLS} FROM fr_goals WHERE start_date <= ?1 AND end_date >= ?1 ORDER BY pinned DESC, end_date, created_at"),
                 params![ymd(t)],
             )?;
-            rows.iter().map(|g| progress(c, g, t)).collect::<Result<Vec<_>>>()
+            rows.iter().map(|g| progress(c, g, t, tz)).collect::<Result<Vec<_>>>()
         })
         .await?;
     Ok(Json(json!({ "items": items, "next": null })))
@@ -101,11 +92,12 @@ pub async fn active(State(state): State<AppState>, AuthUser(user): AuthUser) -> 
 pub async fn list(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let t = today(&state);
+    let tz = time::tz(&state);
     let items = state
         .db
         .call(move |c| {
             let rows = db::rows(c, &format!("SELECT {GOAL_COLS} FROM fr_goals ORDER BY end_date DESC, created_at DESC LIMIT 200"), [])?;
-            rows.iter().map(|g| progress(c, g, t)).collect::<Result<Vec<_>>>()
+            rows.iter().map(|g| progress(c, g, t, tz)).collect::<Result<Vec<_>>>()
         })
         .await?;
     Ok(Json(json!({ "items": items, "next": null })))
@@ -183,6 +175,7 @@ pub async fn create(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
     let (i, by) = (id.clone(), user.id.clone());
     let (name, kind, target) = (g.name.clone(), g.kind.clone(), g.target);
     let t = today(&state);
+    let tz = time::tz(&state);
     let out = state
         .db
         .tx(move |tx| {
@@ -195,7 +188,7 @@ pub async fn create(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
                 params![i, g.name, g.kind, g.target, g.start, g.end, g.refcode, g.form, g.pinned as i64, by, time::now()],
             )?;
             let row = db::row(tx, &format!("SELECT {GOAL_COLS} FROM fr_goals WHERE id = ?1"), params![i])?.ok_or_else(|| not_found("goal"))?;
-            progress(tx, &row, t)
+            progress(tx, &row, t, tz)
         })
         .await?;
     let target_txt = if matches!(kind.as_str(), "amount" | "recurring") { money::fmt_whole(target) } else { target.to_string() };
@@ -218,6 +211,7 @@ pub async fn edit(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
     let name = g.name.clone();
     let i = id.clone();
     let t = today(&state);
+    let tz = time::tz(&state);
     let out = state
         .db
         .tx(move |tx| {
@@ -229,7 +223,7 @@ pub async fn edit(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
                 params![i, g.name, g.kind, g.target, g.start, g.end, g.refcode, g.form, g.pinned as i64],
             )?;
             let row = db::row(tx, &format!("SELECT {GOAL_COLS} FROM fr_goals WHERE id = ?1"), params![i])?.ok_or_else(|| not_found("goal"))?;
-            progress(tx, &row, t)
+            progress(tx, &row, t, tz)
         })
         .await?;
     let summary = format!("{} changed the goal {}", user.first_name(), name);

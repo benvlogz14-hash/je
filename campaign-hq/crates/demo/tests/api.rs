@@ -291,3 +291,13 @@ async fn sample_data_for_another_candidate_names_them_and_invents_nothing() {
     assert_eq!(campaign.office, "State Senate");
     assert_eq!(campaign.committee_name, "Friends of Jane Doe");
 }
+
+/// A build with none of the other modules still takes the sample out (their tables are not there).
+#[tokio::test]
+async fn clear_needs_no_other_module() {
+    let t = app(Vec::new()).await;
+    hq_demo::seed(&t.state).await.unwrap();
+    hq_demo::clear(&t.state).await.unwrap();
+    let n: i64 = t.conn().query_row("SELECT COUNT(*) FROM ab_contributions", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}

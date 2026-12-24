@@ -57,11 +57,15 @@ The example adds its own sample data (`examples/sample/`: about 120 days of gift
 example.com, a quarter goal, a bank account, messages, flows, today's events, approvals, tasks and alerts) and
 `POST /api/homesample/gift { amount_cents }` (owner or admin) to watch a gift arrive live with an alert.
 
+## Where the money numbers come from
+
+"Raised", gifts and donors are the shared definition in `hq_fundraising::raised` (ActBlue plus checks, cash and other
+gifts in the Finance ledger, less refunds; see the Fundraising README). Money in the bank is
+`hq_finance::common::cash_at`, so it always equals Finance's own number.
+
 ## Not done yet
 
 - Setting or editing a goal from Home (Fundraising owns goals; Home links there).
-- The bank number adds opening balances, the Finance ledger and ActBlue payouts. If Finance also writes each
-  payout into the ledger, the payout would count twice; that needs one rule agreed with Finance.
 - Search results carry their group in the subtitle; the kit's search sheet has no group headers.
 - The bell and search hooks are installed when the Home page code first loads. Landing straight on another page
   leaves the shell's default bell until Home has been opened once (see needs below).

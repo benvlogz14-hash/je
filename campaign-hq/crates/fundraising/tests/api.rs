@@ -131,19 +131,53 @@ async fn summary_matches_the_data() {
     let app = app_with_sample().await;
     let (s, sum) = app.as_role(Role::Staff).get("/api/fundraising/summary?from=2020-01-01&to=2030-12-31").await;
     assert_eq!(s, 200, "{sum}");
-    let total: i64 = app
+    let (gross, back, fees): (i64, i64, i64) = app
         .conn()
-        .query_row("SELECT SUM(amount_cents) FROM ab_contributions", [], |r| r.get(0))
+        .query_row("SELECT SUM(amount_cents), SUM(COALESCE(refund_cents, 0)), SUM(COALESCE(fee_cents, 0)) FROM ab_contributions", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
         .unwrap();
-    assert_eq!(sum["raised_cents"].as_i64().unwrap(), total);
-    assert!(sum["refunds_cents"].as_i64().unwrap() > 0);
-    assert!(sum["net_cents"].as_i64().unwrap() < total);
+    assert!(back > 0);
+    assert_eq!(sum["raised_cents"], gross - back, "raised is after refunds");
+    assert_eq!(sum["refunds_cents"], back);
+    assert_eq!(sum["net_cents"], gross - back - fees);
     assert!(sum["recurring_monthly_cents"].as_i64().unwrap() > 0);
     assert!(sum["prev"].is_object());
     let (s, _) = app.as_role(Role::Staff).get("/api/fundraising/summary?from=2026-05-01&to=2026-04-01").await;
     assert_eq!(s, 422);
     let (s, _) = app.as_role(Role::Staff).get("/api/fundraising/summary?from=yesterday").await;
     assert_eq!(s, 422);
+}
+
+/// Checks and cash count with ActBlue, without the Finance module's own columns too. A viewer sees totals, no names.
+#[tokio::test]
+async fn checks_and_cash_are_money_raised() {
+    let app = hq_devkit::test::app(vec![hq_fundraising::module()]).await;
+    let c = app.conn();
+    for (id, day, dir, cents, giver, payee) in [
+        ("1", "2027-02-03", "in", 25_000, "individual", "Jordan Example"),
+        ("2", "2027-02-04", "in", 4_000, "individual", "Jordan Example"),
+        ("3", "2027-02-05", "in", 90_000, "", "Bank transfer"),
+        ("4", "2027-02-06", "out", 7_000, "", "Printer"),
+        ("5", "2027-03-01", "in", 1_000, "individual", "Next Month"),
+    ] {
+        c.execute(
+            "INSERT INTO fin_transactions (id, date, direction, amount_cents, payee, contributor_type, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULLIF(?6, ''), '2027-02-01T00:00:00Z', '2027-02-01T00:00:00Z')",
+            params![id, day, dir, cents, payee, giver],
+        )
+        .unwrap();
+    }
+    let v = app.as_role(Role::Viewer);
+    let (s, sum) = v.get("/api/fundraising/summary?from=2027-02-01&to=2027-02-28").await;
+    assert_eq!(s, 200, "{sum}");
+    // 250 + 40 = 290, two gifts from one person, 145 each.
+    assert_eq!((&sum["raised_cents"], &sum["offline_cents"], &sum["gifts"], &sum["donors"], &sum["avg_cents"]), (&json!(29_000), &json!(29_000), &json!(2), &json!(1), &json!(14_500)));
+    let (_, ser) = v.get("/api/fundraising/series?from=2027-02-01&to=2027-02-28&by=month&split=refcode").await;
+    assert_eq!((&ser["series"][0]["key"], &ser["series"][0]["label"], &ser["series"][0]["cents"]), (&json!("offline"), &json!("Checks and cash"), &json!([29_000])));
+    let (_, pat) = v.get("/api/fundraising/patterns?from=2027-02-01&to=2027-02-28").await;
+    assert_eq!(pat["brackets"].as_array().unwrap().iter().map(|b| b["gifts"].as_i64().unwrap()).sum::<i64>(), 2);
+    assert!(![&sum, &ser, &pat].iter().any(|x| x.to_string().contains("Jordan")));
 }
 
 #[tokio::test]
@@ -503,6 +537,19 @@ async fn reports_for_forms_map_patterns_and_recurring() {
     let tests = forms["tests"].as_array().unwrap();
     assert_eq!(tests[0]["name"], sample::TEST_NAME);
     assert_eq!(tests[0]["variants"].as_array().unwrap().len(), 2);
+    // A test's original page may come with its name or with none: both are the same line, and nothing is dropped.
+    for (id, variation) in [("orig-1", None), ("orig-2", Some("Original")), ("orig-3", Some("B"))] {
+        app.conn()
+            .execute(
+                "INSERT INTO ab_contributions (lineitem_id, paid_at, local_date, amount_cents, ab_test_name, ab_test_variation, source, created_at, updated_at)
+                 VALUES (?1, '2019-03-04T15:00:00Z', '2019-03-04', 1000, 'Old test', ?2, 'manual', '2019-03-04T15:00:00Z', '2019-03-04T15:00:00Z')",
+                params![id, variation],
+            )
+            .unwrap();
+    }
+    let (_, old) = c.get("/api/fundraising/forms?from=2019-03-01&to=2019-03-31").await;
+    let v = old["tests"][0]["variants"].as_array().unwrap();
+    assert_eq!(v.iter().map(|x| (x["variation"].as_str().unwrap(), x["raised_cents"].as_i64().unwrap())).collect::<Vec<_>>(), [("B", 1_000), ("Original", 2_000)]);
     let (_, map) = c.get("/api/fundraising/map?from=2020-01-01").await;
     assert!(map["states"].as_array().unwrap().iter().any(|s| s["state"] == "NY"), "{map}");
     assert!(!map["zips"].as_array().unwrap().is_empty());

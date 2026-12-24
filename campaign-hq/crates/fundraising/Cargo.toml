@@ -7,6 +7,7 @@ description = "Campaign HQ module: fundraising numbers, ref codes, donors, goals
 
 [dependencies]
 hq-core.workspace = true
+hq-finance.workspace = true
 axum.workspace = true
 tokio.workspace = true
 serde.workspace = true

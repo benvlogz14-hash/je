@@ -6,67 +6,43 @@ use std::collections::{BTreeMap, HashMap};
 use hq_core::chrono::{Datelike, NaiveDate, Timelike};
 use hq_core::prelude::*;
 
+use crate::raised::{self, Entry};
 use crate::{month_start, next_month, short_name, today, week_start, ymd, Range, Q, DK};
 
-/// The summary block for one period (the keys of `GET /summary`, without `prev`).
+/// The summary block for one period (the keys of `GET /summary`, without `prev`). `raised_cents` already has refunds
+/// taken off (see `raised.rs`); `refunds_cents` says how much that was.
 pub fn summary_for(c: &Connection, r: &Range, tz: hq_core::chrono_tz::Tz, as_of_recurring: &str) -> Result<Value> {
-    let (f, t) = (r.f(), r.t());
-    let sql = format!(
-        "SELECT COALESCE(SUM(amount_cents),0), COALESCE(SUM(fee_cents),0), COUNT(*), COUNT(DISTINCT {DK}),
-                COALESCE(SUM(CASE WHEN amount_cents <= 20000 THEN amount_cents ELSE 0 END),0)
-         FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2"
-    );
-    let (raised, fees, gifts, donors, small): (i64, i64, i64, i64, i64) =
-        c.query_row(&sql, params![f, t], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?;
-    let (start, end) = time::range_bounds_utc(&f, &t, tz)?;
-    let refunds: i64 = db::one(
-        c,
-        "SELECT COALESCE(SUM(COALESCE(refund_cents, amount_cents)),0) FROM ab_contributions
-         WHERE status IN ('refunded','partially_refunded') AND COALESCE(refunded_at, paid_at) >= ?1 AND COALESCE(refunded_at, paid_at) < ?2",
-        params![start, end],
-    )?;
-    let new_donors: i64 = db::one(
-        c,
-        &format!(
-            "SELECT COUNT(*) FROM (SELECT {DK} AS dk, MIN(local_date) AS first FROM ab_contributions GROUP BY dk)
-             WHERE first BETWEEN ?1 AND ?2"
-        ),
-        params![f, t],
-    )?;
-    let median: i64 = if gifts == 0 {
-        0
-    } else {
-        let mid: Vec<i64> = {
-            let mut st = c.prepare(
-                "SELECT amount_cents FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2
-                 ORDER BY amount_cents LIMIT ?3 OFFSET ?4",
-            )?;
-            let take = if gifts % 2 == 0 { 2 } else { 1 };
-            let off = (gifts - 1) / 2;
-            let v = st
-                .query_map(params![f, t, take, off], |row| row.get::<_, i64>(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            v
-        };
-        if mid.is_empty() {
-            0
-        } else {
-            mid.iter().sum::<i64>() / mid.len() as i64
-        }
+    let all = raised::load(c, r.from, r.to, tz)?;
+    let sum = raised::totals(&all, r.from, r.to);
+    let fees: i64 = db::one(c, "SELECT COALESCE(SUM(fee_cents),0) FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2", params![r.f(), r.t()])?;
+    let first = raised::first_days(c, r.to, tz)?;
+    let new_donors = first.values().filter(|d| **d >= r.from).count();
+    // Gift sizes are what was kept of each gift.
+    let mut kept: Vec<i64> = all.iter().filter(|e| e.counts).map(|e| e.kept).collect();
+    kept.sort_unstable();
+    let median = match kept.len() {
+        0 => 0,
+        n if n % 2 == 0 => (kept[n / 2 - 1] + kept[n / 2]) / 2,
+        n => kept[n / 2],
     };
+    let (all_kept, small) = (kept.iter().sum::<i64>(), kept.iter().filter(|k| **k <= 20_000).sum::<i64>());
     let recurring = recurring_monthly_as_of(c, as_of_recurring)?;
     Ok(json!({
-        "raised_cents": raised,
-        "net_cents": raised - fees - refunds,
+        "raised_cents": sum.raised,
+        "actblue_cents": sum.raised - sum.offline,
+        "offline_cents": sum.offline,
+        "in_kind_cents": raised::in_kind(c, r.from, r.to)?,
+        "includes": raised::INCLUDES,
+        "net_cents": sum.raised - fees,
         "fees_cents": fees,
-        "refunds_cents": refunds,
-        "gifts": gifts,
-        "donors": donors,
+        "refunds_cents": sum.back,
+        "gifts": sum.gifts,
+        "donors": sum.donors,
         "new_donors": new_donors,
-        "avg_cents": if gifts > 0 { raised / gifts } else { 0 },
+        "avg_cents": sum.avg,
         "median_cents": median,
         "recurring_monthly_cents": recurring,
-        "small_dollar_share": if raised > 0 { small as f64 / raised as f64 } else { 0.0 },
+        "small_dollar_share": if all_kept > 0 { small as f64 / all_kept as f64 } else { 0.0 },
     }))
 }
 
@@ -150,33 +126,26 @@ pub async fn series(State(state): State<AppState>, AuthUser(user): AuthUser, Que
     if by == "day" && r.days() > 800 {
         return Err(invalid("That is too many days for one chart. Group by week or month instead."));
     }
-    let out = state.db.call(move |c| series_for(c, &r, &by, &split)).await?;
+    let tz = time::tz(&state);
+    let out = state.db.call(move |c| series_for(c, &r, &by, &split, tz)).await?;
     Ok(Json(out))
 }
 
-pub fn series_for(c: &Connection, r: &Range, by: &str, split: &str) -> Result<Value> {
+pub fn series_for(c: &Connection, r: &Range, by: &str, split: &str, tz: hq_core::chrono_tz::Tz) -> Result<Value> {
     let bks = buckets(r, by);
     let index: HashMap<NaiveDate, usize> = bks.iter().enumerate().map(|(i, d)| (*d, i)).collect();
-    let key_sql = match split {
-        "refcode" => "COALESCE(NULLIF(refcode,''),'')".to_string(),
-        "form" => "COALESCE(NULLIF(form_name,''),'')".to_string(),
-        "kind" => "COALESCE(kind,'contribution')".to_string(),
-        "recurring" => "CASE WHEN recurring = 1 THEN 'recurring' ELSE 'one_time' END".to_string(),
-        "donor_type" => format!(
-            "CASE WHEN local_date = (SELECT MIN(c2.local_date) FROM ab_contributions c2 WHERE COALESCE(c2.donor_id, LOWER(c2.email), c2.lineitem_id) = {DK}) THEN 'new' ELSE 'returning' END"
-        ),
-        _ => "'all'".to_string(),
+    let first = if split == "donor_type" { raised::first_days(c, r.to, tz)? } else { HashMap::new() };
+    let key = |e: &Entry| match split {
+        "refcode" | "form" | "kind" if e.offline => OFFLINE_KEY.to_string(),
+        "refcode" => e.refcode.clone(),
+        "form" => e.form.clone(),
+        "kind" => if e.kind.is_empty() { "contribution".to_string() } else { e.kind.clone() },
+        "recurring" => if e.recurring { "recurring" } else { "one_time" }.to_string(),
+        "donor_type" => if first.get(&e.who) == Some(&e.day) { "new" } else { "returning" }.to_string(),
+        _ => "all".to_string(),
     };
-    let sql = format!(
-        "SELECT local_date, {key_sql} AS k, SUM(amount_cents), COUNT(*) FROM ab_contributions
-         WHERE local_date BETWEEN ?1 AND ?2 GROUP BY local_date, k"
-    );
-    let mut st = c.prepare(&sql)?;
-    let rows = st
-        .query_map(params![r.f(), r.t()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?, row.get::<_, i64>(3)?))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let all = raised::load(c, r.from, r.to, tz)?;
+    let rows: Vec<(NaiveDate, String, i64, i64)> = all.iter().map(|e| (e.day, key(e), e.cents, i64::from(e.counts))).collect();
     // Totals per key decide the order and which keys get their own line (the top six; the rest are "Everything else").
     let mut totals: HashMap<String, i64> = HashMap::new();
     for (_, k, cents, _) in &rows {
@@ -193,8 +162,7 @@ pub fn series_for(c: &Connection, r: &Range, by: &str, split: &str) -> Result<Va
     }
     let mut cents: HashMap<String, Vec<i64>> = order.iter().map(|k| (k.clone(), vec![0; bks.len()])).collect();
     let mut gifts: HashMap<String, Vec<i64>> = order.iter().map(|k| (k.clone(), vec![0; bks.len()])).collect();
-    for (d, k, cts, n) in rows {
-        let Ok(day) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") else { continue };
+    for (day, k, cts, n) in rows {
         let Some(&i) = index.get(&bucket_of(day, by)) else { continue };
         let key = if top.contains(&k) || split == "none" { if split == "none" { "all".to_string() } else { k } } else { "__other".to_string() };
         if let Some(v) = cents.get_mut(&key) {
@@ -209,15 +177,21 @@ pub fn series_for(c: &Connection, r: &Range, by: &str, split: &str) -> Result<Va
         .iter()
         .map(|k| {
             let label = series_label(split, k, &labels);
-            json!({ "key": if k == "__other" { "other" } else { k.as_str() }, "label": label, "cents": cents[k], "gifts": gifts[k] })
+            json!({ "key": match k.as_str() { "__other" => "other", OFFLINE_KEY => "offline", k => k }, "label": label, "cents": cents[k], "gifts": gifts[k] })
         })
         .collect();
     Ok(json!({ "buckets": bks.iter().map(|d| ymd(*d)).collect::<Vec<_>>(), "series": series, "by": by, "split": split }))
 }
 
+/// The chart's line for gifts that did not come through ActBlue.
+const OFFLINE_KEY: &str = "__offline";
+
 fn series_label(split: &str, k: &str, labels: &HashMap<String, String>) -> String {
     if k == "__other" {
         return "Everything else".into();
+    }
+    if k == OFFLINE_KEY {
+        return raised::OFFLINE.into();
     }
     match split {
         "none" => "Raised".into(),
@@ -289,41 +263,48 @@ pub async fn latest(State(state): State<AppState>, AuthUser(user): AuthUser, Que
     Ok(Json(json!({ "items": items, "next": null })))
 }
 
-/// `GET /api/fundraising/map?from&to`: raised and donors by state, and the top ZIP codes.
+/// `GET /api/fundraising/map?from&to`: ActBlue money and donors by state, and the top ZIP codes (a check in
+/// the ledger often has no address).
 pub async fn map(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<HashMap<String, String>>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let r = Range::from_query(&Q(q), today(&state))?;
     let home = Campaign::load(&state).await?.state.trim().to_uppercase();
+    let tz = time::tz(&state);
     let out = state
         .db
         .call(move |c| {
-            let states = db::rows(
-                c,
-                &format!(
-                    "SELECT UPPER(TRIM(state)) AS state, SUM(amount_cents) AS raised_cents, COUNT(*) AS gifts,
-                            COUNT(DISTINCT {DK}) AS donors
-                     FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2 AND state IS NOT NULL AND TRIM(state) <> ''
-                     GROUP BY 1 ORDER BY raised_cents DESC"
-                ),
-                params![r.f(), r.t()],
-            )?;
-            let zips = db::rows(
-                c,
-                &format!(
-                    "SELECT SUBSTR(TRIM(zip),1,5) AS zip, MAX(UPPER(TRIM(state))) AS state, MAX(city) AS city,
-                            SUM(amount_cents) AS raised_cents, COUNT(*) AS gifts, COUNT(DISTINCT {DK}) AS donors
-                     FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2 AND zip IS NOT NULL AND TRIM(zip) <> ''
-                     GROUP BY 1 ORDER BY raised_cents DESC LIMIT 25"
-                ),
-                params![r.f(), r.t()],
-            )?;
+            let all = raised::actblue(c, r.from, r.to, tz)?;
+            let row = |name: &str, k: &str, t: &raised::Totals| json!({ name: k, "raised_cents": t.raised, "gifts": t.gifts, "donors": t.donors });
+            let by_money = |v: &mut Vec<Value>, name: &str| {
+                v.sort_by(|a, b| b["raised_cents"].as_i64().cmp(&a["raised_cents"].as_i64()).then(a[name].as_str().cmp(&b[name].as_str())));
+            };
+            let placed = |t: &raised::Totals| t.gifts > 0 || t.raised != 0;
+            let mut states: Vec<Value> = raised::group(all.iter().filter(|e| !e.state.is_empty()), |e| e.state.clone())
+                .iter()
+                .filter(|(_, t)| placed(t))
+                .map(|(k, t)| row("state", k, t))
+                .collect();
+            by_money(&mut states, "state");
+            let mut place: HashMap<&str, (&str, &str)> = HashMap::new();
+            for e in &all {
+                let p = place.entry(&e.zip).or_insert(("", ""));
+                *p = (p.0.max(&e.state), p.1.max(&e.city));
+            }
+            let mut zips: Vec<Value> = raised::group(all.iter().filter(|e| !e.zip.is_empty()), |e| e.zip.clone())
+                .iter()
+                .filter(|(_, t)| placed(t))
+                .map(|(k, t)| {
+                    let mut z = row("zip", k, t);
+                    let (state, city) = place.get(k.as_str()).copied().unwrap_or_default();
+                    z["state"] = json!(state);
+                    z["city"] = json!(city);
+                    z
+                })
+                .collect();
+            by_money(&mut zips, "zip");
+            zips.truncate(25);
             let total: i64 = states.iter().filter_map(|s| s["raised_cents"].as_i64()).sum();
-            let unknown: i64 = db::one(
-                c,
-                "SELECT COALESCE(SUM(amount_cents),0) FROM ab_contributions
-                 WHERE local_date BETWEEN ?1 AND ?2 AND (state IS NULL OR TRIM(state) = '')",
-                params![r.f(), r.t()],
-            )?;
+            let unknown: i64 = all.iter().filter(|e| e.state.is_empty()).map(|e| e.cents).sum();
             let in_home: i64 = states
                 .iter()
                 .filter(|s| !home.is_empty() && s["state"].as_str() == Some(home.as_str()))
@@ -364,65 +345,43 @@ pub async fn patterns(State(state): State<AppState>, AuthUser(user): AuthUser, Q
 }
 
 pub fn patterns_for(c: &Connection, r: &Range, tz: hq_core::chrono_tz::Tz) -> Result<Value> {
+    let all = raised::load(c, r.from, r.to, tz)?;
     let mut heat_cents = vec![vec![0i64; 24]; 7];
     let mut heat_gifts = vec![vec![0i64; 24]; 7];
     let mut br: Vec<(i64, i64)> = vec![(0, 0); BRACKETS.len()];
     {
-        let mut st = c.prepare("SELECT paid_at, amount_cents FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2")?;
-        let mut rows = st.query(params![r.f(), r.t()])?;
-        while let Some(row) = rows.next()? {
-            let at: String = row.get(0)?;
-            let cents: i64 = row.get(1)?;
-            if let Some(dt) = time::parse(&at) {
+        for e in all.iter().filter(|e| e.counts) {
+            // Money typed into the ledger has a day but no hour.
+            if let Some(dt) = time::parse(&e.paid_at).filter(|_| !e.offline) {
                 let l = dt.with_timezone(&tz);
                 let wd = l.weekday().num_days_from_monday() as usize;
                 let h = l.hour() as usize;
-                heat_cents[wd][h] += cents;
+                heat_cents[wd][h] += e.kept;
                 heat_gifts[wd][h] += 1;
             }
-            if let Some(i) = BRACKETS.iter().position(|(_, lo, hi)| cents >= *lo && cents <= *hi) {
+            if let Some(i) = BRACKETS.iter().position(|(_, lo, hi)| e.kept >= *lo && e.kept <= *hi) {
                 br[i].0 += 1;
-                br[i].1 += cents;
+                br[i].1 += e.kept;
             }
         }
     }
     // New versus returning donors, per month in the range.
-    let firsts_sql = format!("SELECT {DK} AS dk, MIN(local_date) AS first FROM ab_contributions GROUP BY dk");
-    let mut first_of: HashMap<String, String> = HashMap::new();
-    {
-        let mut st = c.prepare(&firsts_sql)?;
-        let rows = st.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
-        for x in rows {
-            let (k, f) = x?;
-            first_of.insert(k, f);
-        }
-    }
+    let first_of = raised::first_days(c, r.to, tz)?;
     let mut months: BTreeMap<String, (std::collections::HashSet<String>, std::collections::HashSet<String>, i64, i64)> = BTreeMap::new();
     let mut m = month_start(r.from);
     while m <= r.to && months.len() < 400 {
         months.insert(ymd(m), Default::default());
         m = next_month(m);
     }
-    {
-        let mut st = c.prepare(&format!(
-            "SELECT {DK} AS dk, local_date, amount_cents FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2"
-        ))?;
-        let rows = st.query_map(params![r.f(), r.t()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
-        })?;
-        for x in rows {
-            let (k, d, cents) = x?;
-            let Ok(day) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") else { continue };
-            let mk = ymd(month_start(day));
-            let first_month = first_of.get(&k).and_then(|f| NaiveDate::parse_from_str(f, "%Y-%m-%d").ok()).map(|f| ymd(month_start(f)));
-            if let Some(e) = months.get_mut(&mk) {
-                if first_month.as_deref() == Some(mk.as_str()) {
-                    e.0.insert(k);
-                    e.2 += cents;
-                } else {
-                    e.1.insert(k);
-                    e.3 += cents;
-                }
+    for e in all.iter().filter(|e| e.counts) {
+        let mk = ymd(month_start(e.day));
+        if let Some(m) = months.get_mut(&mk) {
+            if first_of.get(&e.who).is_some_and(|f| month_start(*f) == month_start(e.day)) {
+                m.0.insert(e.who.clone());
+                m.2 += e.kept;
+            } else {
+                m.1.insert(e.who.clone());
+                m.3 += e.kept;
             }
         }
     }
@@ -475,9 +434,24 @@ fn hour_label(h: u32) -> String {
 pub async fn forms(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<HashMap<String, String>>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let r = Range::from_query(&Q(q), today(&state))?;
+    let tz = time::tz(&state);
     let out = state
         .db
         .call(move |c| {
+            // The counts come from the gifts; the money, gifts and donors are the shared "raised" (after refunds).
+            let all = raised::actblue(c, r.from, r.to, tz)?;
+            let by_form = raised::group(all.iter(), |e| e.form.clone());
+            let by_test = raised::group(all.iter().filter(|e| !e.test.is_empty()), |e| {
+                // A blank variation is the original page, the same as in the list below.
+                (e.test.clone(), if e.variation.is_empty() { "Original".to_string() } else { e.variation.clone() })
+            });
+            let put = |row: &mut Value, t: Option<&raised::Totals>| {
+                let t = t.cloned().unwrap_or_default();
+                row["raised_cents"] = json!(t.raised);
+                row["gifts"] = json!(t.gifts);
+                row["donors"] = json!(t.donors);
+                row["avg_cents"] = json!(t.avg);
+            };
             let forms = db::rows(
                 c,
                 &format!(
@@ -494,17 +468,18 @@ pub async fn forms(State(state): State<AppState>, AuthUser(user): AuthUser, Quer
                 ),
                 params![r.f(), r.t()],
             )?;
-            let forms: Vec<Value> = forms
+            let mut forms: Vec<Value> = forms
                 .into_iter()
                 .map(|mut f| {
                     let g = f["gifts"].as_i64().unwrap_or(0);
-                    let raised = f["raised_cents"].as_i64().unwrap_or(0);
-                    f["avg_cents"] = json!(if g > 0 { raised / g } else { 0 });
                     f["recurring_share"] = json!(if g > 0 { f["recurring_gifts"].as_i64().unwrap_or(0) as f64 / g as f64 } else { 0.0 });
                     f["mobile_share"] = json!(if g > 0 { f["mobile_gifts"].as_i64().unwrap_or(0) as f64 / g as f64 } else { 0.0 });
+                    let key = f["name"].as_str().unwrap_or("").trim().to_string();
+                    put(&mut f, by_form.get(&key));
                     f
                 })
                 .collect();
+            forms.sort_by_key(|f| std::cmp::Reverse(f["raised_cents"].as_i64()));
             let rows = db::rows(
                 c,
                 &format!(
@@ -522,10 +497,10 @@ pub async fn forms(State(state): State<AppState>, AuthUser(user): AuthUser, Quer
             let mut tests: Vec<(String, Vec<Value>)> = Vec::new();
             for mut v in rows {
                 let g = v["gifts"].as_i64().unwrap_or(0);
-                let raised = v["raised_cents"].as_i64().unwrap_or(0);
-                v["avg_cents"] = json!(if g > 0 { raised / g } else { 0 });
                 v["recurring_share"] = json!(if g > 0 { v["recurring_gifts"].as_i64().unwrap_or(0) as f64 / g as f64 } else { 0.0 });
                 let name = v["test"].as_str().unwrap_or("").to_string();
+                let key = (name.trim().to_string(), v["variation"].as_str().unwrap_or("").trim().to_string());
+                put(&mut v, by_test.get(&key));
                 match tests.iter_mut().find(|(n, _)| *n == name) {
                     Some((_, list)) => list.push(v),
                     None => tests.push((name, vec![v])),
@@ -629,11 +604,8 @@ pub fn recurring_for(c: &Connection, now: NaiveDate, tz: hq_core::chrono_tz::Tz,
             params![end_at],
         )?;
         let income = recurring_monthly_as_of(c, &end_at)?;
-        let collected: i64 = db::one(
-            c,
-            "SELECT COALESCE(SUM(amount_cents),0) FROM ab_contributions WHERE recurring = 1 AND local_date >= ?1 AND local_date < ?2",
-            params![ymd(m), ymd(nm)],
-        )?;
+        let last = nm.pred_opt().unwrap_or(m);
+        let collected: i64 = raised::actblue(c, m, last, tz)?.iter().filter(|e| e.recurring).map(|e| e.cents).sum();
         let churn = if active_start > 0 { json!(cancelled as f64 / active_start as f64) } else { Value::Null };
         // The last finished month gives the headline churn.
         if nm <= now {

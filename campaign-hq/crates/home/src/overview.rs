@@ -1,12 +1,15 @@
 //! `GET /api/home/overview`: everything Home shows, computed with direct SQL over the other areas' tables.
 //!
-//! All money is integer cents. "Raised" is a gift's amount less anything refunded, counted on its `local_date`
-//! (the campaign's own time zone). `?period=week|month|quarter|year` (month when left out) picks what the money numbers
+//! All money is integer cents. "Raised" is the shared definition in `hq_fundraising::raised`: ActBlue gifts plus checks,
+//! cash and other gifts in the Finance ledger, less refunds, by the campaign's own calendar day. Money in the bank is
+//! Finance's own figure (`hq_finance::common::cash_at`). `?period=week|month|quarter|year` (month when left out) picks what the money numbers
 //! add up: that period so far, next to the same stretch of the one before. The `month_*` names carry the chosen period.
 
 use hq_core::chrono::{DateTime, Datelike, Duration as CDuration, NaiveDate, Timelike, Utc};
 use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
+use hq_finance::common::{cash_at, FinSettings};
+use hq_fundraising::raised::{self, Entry};
 
 use crate::period::{Period, PeriodQuery, Span};
 
@@ -25,6 +28,8 @@ pub struct CampaignInfo {
     pub election_date: Option<String>,
     pub goal_cents: i64,
     pub sample: bool,
+    /// Finance's choice: ActBlue money is in the bank once it is paid out, not the day it is given.
+    pub paid_out: bool,
 }
 
 pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<PeriodQuery>) -> Result<Json<Value>> {
@@ -40,6 +45,7 @@ pub async fn handler(State(state): State<AppState>, AuthUser(user): AuthUser, Qu
         election_date: c.election_date.clone(),
         goal_cents: c.goal_cents,
         sample,
+        paid_out: FinSettings::load(&state).await?.paid_out(),
     };
     let tz = time::tz(&state);
     let now = time::now_utc();
@@ -82,56 +88,26 @@ pub fn part_of_day(hour: u32) -> &'static str {
     }
 }
 
-pub(crate) const NET: &str = "(c.amount_cents - COALESCE(c.refund_cents, 0))";
-/// A donor's identity for counting: the donor id, else the email, else the line item (one gift, one person).
-pub(crate) const WHO: &str = "COALESCE(c.donor_id, LOWER(c.email), c.lineitem_id)";
-
-pub(crate) fn sum_between(conn: &Connection, from: &str, to: &str) -> Result<(i64, i64, i64)> {
-    let sql = format!(
-        "SELECT COALESCE(SUM({NET}), 0), COUNT(*), COUNT(DISTINCT {WHO}) FROM ab_contributions c
-         WHERE c.local_date >= ?1 AND c.local_date <= ?2 AND c.status != 'refunded'"
-    );
-    Ok(conn.query_row(&sql, params![from, to], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
-}
-
 /// The money chart for a period: one point per day, week or month so far (zeros filled in).
-pub(crate) fn chart(conn: &Connection, period: Period, span: &Span) -> Result<Value> {
-    let days = daily(conn, span.to, (span.to - span.from).num_days() + 1)?;
+pub(crate) fn chart(all: &[Entry], period: Period, span: &Span) -> Value {
+    let days = daily(all, span.to, (span.to - span.from).num_days() + 1);
     let mut points: Vec<(NaiveDate, i64)> = Vec::new();
-    for (i, (_, cents, _, _)) in days.iter().enumerate() {
+    for (i, (_, t)) in days.iter().enumerate() {
         let start = period.bucket_start(span.from + CDuration::days(i as i64));
         match points.last_mut() {
-            Some(p) if p.0 == start => p.1 += cents,
-            _ => points.push((start, *cents)),
+            Some(p) if p.0 == start => p.1 += t.raised,
+            _ => points.push((start, t.raised)),
         }
     }
     let points: Vec<Value> = points.iter().map(|(x, y)| json!({ "x": d(*x), "y": y, "label": period.bucket_label(*x) })).collect();
-    Ok(json!({ "bucket": period.bucket(), "points": points }))
+    json!({ "bucket": period.bucket(), "points": points })
 }
 
-/// Daily raised, gifts and donors for `days` days ending today (zeros filled in).
-fn daily(conn: &Connection, today: NaiveDate, days: i64) -> Result<Vec<(String, i64, i64, i64)>> {
-    let start = today - CDuration::days(days - 1);
-    let sql = format!(
-        "SELECT c.local_date, COALESCE(SUM({NET}), 0), COUNT(*), COUNT(DISTINCT {WHO}) FROM ab_contributions c
-         WHERE c.local_date >= ?1 AND c.local_date <= ?2 AND c.status != 'refunded' GROUP BY c.local_date"
-    );
-    let mut st = conn.prepare(&sql)?;
-    let mut by = std::collections::HashMap::new();
-    let rows = st.query_map(params![d(start), d(today)], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?))
-    })?;
-    for row in rows {
-        let (day, cents, gifts, donors) = row?;
-        by.insert(day, (cents, gifts, donors));
-    }
-    let mut out = Vec::with_capacity(days as usize);
-    for i in 0..days {
-        let day = d(start + CDuration::days(i));
-        let (cents, gifts, donors) = by.get(&day).copied().unwrap_or((0, 0, 0));
-        out.push((day, cents, gifts, donors));
-    }
-    Ok(out)
+/// Each day's totals for `days` days ending `last` (days with nothing are there too).
+fn daily(all: &[Entry], last: NaiveDate, days: i64) -> Vec<(String, raised::Totals)> {
+    let start = last - CDuration::days(days - 1);
+    let mut by = raised::group(all.iter().filter(|e| e.day >= start && e.day <= last), |e| e.day);
+    (0..days).map(|i| start + CDuration::days(i)).map(|day| (d(day), by.remove(&day).unwrap_or_default())).collect()
 }
 
 /// The monthly value of active recurring pledges as of `at` (a UTC time string), and how many there are.
@@ -146,40 +122,30 @@ fn recurring_as_of(conn: &Connection, at: &str) -> Result<(i64, i64)> {
     )?)
 }
 
-/// Money in the bank: the accounts' opening balances, plus money in and less money out in the ledger, plus
-/// ActBlue payouts that reached the bank (gifts with a payout date, after fees and refunds).
-fn bank(conn: &Connection, today: &str) -> Result<Value> {
-    let opening: i64 = db::one(conn, "SELECT COALESCE(SUM(opening_cents), 0) FROM fin_accounts WHERE archived = 0", [])?;
+/// Money in the bank: Finance's own sum, so Home and Finance always say the same.
+fn bank(conn: &Connection, today: NaiveDate, tz: Tz, paid_out: bool) -> Result<Value> {
     let accounts: i64 = db::one(conn, "SELECT COUNT(*) FROM fin_accounts", [])?;
-    let (in_c, out_c, txns, txn_at): (i64, i64, i64, Option<String>) = conn.query_row(
-        "SELECT COALESCE(SUM(CASE WHEN direction = 'in' AND in_kind = 0 THEN amount_cents ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN direction = 'out' AND in_kind = 0 THEN amount_cents ELSE 0 END), 0),
-                COUNT(*), MAX(updated_at)
-         FROM fin_transactions WHERE deleted_at IS NULL AND date <= ?1",
-        [today],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-    )?;
-    let (payouts, payout_at): (i64, Option<String>) = conn.query_row(
-        "SELECT COALESCE(SUM(amount_cents - COALESCE(fee_cents, 0) - COALESCE(refund_cents, 0)), 0), MAX(disbursed_at)
-         FROM ab_contributions WHERE disbursed_at IS NOT NULL AND substr(disbursed_at, 1, 10) <= ?1",
-        [today],
+    let (txns, txn_at): (i64, Option<String>) = conn.query_row(
+        "SELECT COUNT(*), MAX(updated_at) FROM fin_transactions WHERE deleted_at IS NULL AND date <= ?1",
+        [d(today)],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let has = accounts > 0 || txns > 0 || payout_at.is_some();
-    let updated = match (txn_at, payout_at) {
-        (Some(a), Some(b)) => Some(if a > b { a } else { b }),
-        (a, b) => a.or(b),
-    };
+    let last_gift: Option<String> = db::one(
+        conn,
+        "SELECT MAX(CASE WHEN ?1 THEN disbursed_at ELSE paid_at END) FROM ab_contributions WHERE local_date <= ?2",
+        params![paid_out, d(today)],
+    )?;
+    let cash = cash_at(conn, today, tz, paid_out)?;
     Ok(json!({
-        "has_data": has,
-        "cash_on_hand_cents": opening + in_c - out_c + payouts,
-        "updated_at": updated,
+        "has_data": accounts > 0 || txns > 0 || cash.actblue_cents != 0,
+        "cash_on_hand_cents": cash.total_cents,
+        "updated_at": txn_at.max(last_gift),
     }))
 }
 
 /// The goal Home shows: a pinned goal running today, else the one ending soonest. Falls back to the campaign's
 /// overall goal (`campaign.goal_cents`, counted from the first gift) when no goal is set.
-fn active_goal(conn: &Connection, today: NaiveDate, info: &CampaignInfo) -> Result<Value> {
+fn active_goal(conn: &Connection, today: NaiveDate, tz: Tz, info: &CampaignInfo) -> Result<Value> {
     let t = d(today);
     let row: Option<(String, String, String, i64, String, String, Option<String>, Option<String>)> = conn
         .query_row(
@@ -191,11 +157,7 @@ fn active_goal(conn: &Connection, today: NaiveDate, info: &CampaignInfo) -> Resu
         .optional()?;
     let Some((id, name, kind, target, start, end, refcode, form)) = row else {
         if info.goal_cents > 0 {
-            let progress: i64 = db::one(
-                conn,
-                &format!("SELECT COALESCE(SUM({NET}), 0) FROM ab_contributions c WHERE c.status != 'refunded' AND c.local_date <= ?1"),
-                [&t],
-            )?;
+            let progress = raised::toward(conn, "amount", raised::dawn(), today, tz, None, None)?;
             let end = info.election_date.clone();
             let days_left = end
                 .as_deref()
@@ -210,32 +172,13 @@ fn active_goal(conn: &Connection, today: NaiveDate, info: &CampaignInfo) -> Resu
         }
         return Ok(Value::Null);
     };
-    let mut scope = String::new();
-    let mut p: Vec<String> = vec![start.clone(), t.clone()];
-    if let Some(r) = refcode.clone().filter(|s| !s.is_empty()) {
-        p.push(r);
-        scope.push_str(&format!(" AND c.refcode = ?{}", p.len()));
-    }
-    if let Some(f) = form.clone().filter(|s| !s.is_empty()) {
-        p.push(f);
-        scope.push_str(&format!(" AND c.form_name = ?{}", p.len()));
-    }
-    let base = format!("FROM ab_contributions c WHERE c.status != 'refunded' AND c.local_date >= ?1 AND c.local_date <= ?2{scope}");
-    let progress: i64 = match kind.as_str() {
-        "donors" => db::one(conn, &format!("SELECT COUNT(DISTINCT {WHO}) {base}"), rusqlite::params_from_iter(p.iter()))?,
-        "new_donors" => db::one(
-            conn,
-            &format!(
-                "SELECT COUNT(DISTINCT c.donor_id) {base} AND c.donor_id IN
-                   (SELECT id FROM ab_donors WHERE substr(first_gift_at, 1, 10) >= ?1)"
-            ),
-            rusqlite::params_from_iter(p.iter()),
-        )?,
-        "recurring" => recurring_as_of(conn, &format!("{t}T23:59:59Z"))?.0,
-        _ => db::one(conn, &format!("SELECT COALESCE(SUM({NET}), 0) {base}"), rusqlite::params_from_iter(p.iter()))?,
-    };
     let s = NaiveDate::parse_from_str(&start, "%Y-%m-%d").unwrap_or(today);
     let e = NaiveDate::parse_from_str(&end, "%Y-%m-%d").unwrap_or(today);
+    let only = |v: &Option<String>| v.clone().filter(|x| !x.is_empty());
+    let progress: i64 = match kind.as_str() {
+        "recurring" => recurring_as_of(conn, &format!("{t}T23:59:59Z"))?.0,
+        k => raised::toward(conn, k, s, today, tz, only(&refcode).as_deref(), only(&form).as_deref())?,
+    };
     let total_days = ((e - s).num_days() + 1).max(1);
     let elapsed = ((today - s).num_days() + 1).clamp(0, total_days);
     let days_left = (e - today).num_days().max(0) + 1; // today counts
@@ -269,23 +212,28 @@ fn channel_label(ch: &str) -> &'static str {
         "ads" => "Ads",
         "web" => "Website",
         "none" => "No ref code",
+        "offline" => raised::OFFLINE,
         _ => "Other",
     }
 }
 
-/// The stretch's money by ref code (the top six plus "other"), and the same money by channel.
-pub(crate) fn sources(conn: &Connection, from: &str, to: &str) -> Result<(Vec<Value>, Vec<Value>)> {
-    let sql = format!(
-        "SELECT COALESCE(NULLIF(TRIM(c.refcode), ''), '') AS code, MAX(r.label), MAX(r.channel),
-                COALESCE(SUM({NET}), 0) AS cents, COUNT(*)
-         FROM ab_contributions c LEFT JOIN fr_refcodes r ON r.code = c.refcode
-         WHERE c.local_date >= ?1 AND c.local_date <= ?2 AND c.status != 'refunded'
-         GROUP BY code ORDER BY cents DESC"
-    );
-    let mut st = conn.prepare(&sql)?;
-    let rows: Vec<(String, Option<String>, Option<String>, i64, i64)> = st
-        .query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+/// The stretch's money by ref code (the top six plus "other", then checks and cash), and the same money by channel.
+/// `all` holds the stretch's entries only.
+pub(crate) fn sources(conn: &Connection, all: &[&Entry]) -> Result<(Vec<Value>, Vec<Value>)> {
+    let named: std::collections::HashMap<String, (Option<String>, Option<String>)> = conn
+        .prepare("SELECT code, label, channel FROM fr_refcodes")?
+        .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
         .collect::<rusqlite::Result<_>>()?;
+    let mut rows: Vec<(String, Option<String>, Option<String>, i64, i64)> = raised::group(all.iter().copied().filter(|e| !e.offline), |e| e.refcode.clone())
+        .into_iter()
+        .filter(|(_, t)| t.gifts > 0 || t.raised != 0)
+        .map(|(code, t)| {
+            let (label, channel) = named.get(&code).cloned().unwrap_or_default();
+            (code, label, channel, t.raised, t.gifts)
+        })
+        .collect();
+    rows.sort_by(|a, b| b.3.cmp(&a.3).then(a.0.cmp(&b.0)));
+    let offline = raised::sum(all.iter().copied().filter(|e| e.offline));
     let mut codes = Vec::new();
     let mut none: Option<(i64, i64)> = None;
     let mut other = (0i64, 0i64, 0usize);
@@ -319,6 +267,10 @@ pub(crate) fn sources(conn: &Connection, from: &str, to: &str) -> Result<(Vec<Va
     }
     if let Some((cents, gifts)) = none {
         codes.push(json!({ "code": "", "label": "No ref code", "channel": "none", "cents": cents, "gifts": gifts, "other": true }));
+    }
+    if offline.raised != 0 || offline.gifts > 0 {
+        codes.push(json!({ "code": null, "label": raised::OFFLINE, "channel": "offline", "cents": offline.raised, "gifts": offline.gifts, "other": true }));
+        channels.push(("offline".into(), offline.raised));
     }
     channels.sort_by(|a, b| b.1.cmp(&a.1));
     let ch = channels
@@ -559,26 +511,29 @@ pub fn build_for(conn: &Connection, user: &User, now: DateTime<Utc>, tz: Tz, inf
     let t = d(today);
     // Named for the month because that is what they are by default; they hold the chosen period's figures.
     let span = period.span(today);
-    let month_from = d(span.from);
     let (lf, lt) = (span.prev_from, span.prev_to);
 
-    let (today_cents, today_gifts, _) = sum_between(conn, &t, &t)?;
-    let (month_cents, month_gifts, month_donors) = sum_between(conn, &month_from, &t)?;
-    let (last_cents, last_gifts, last_donors) = sum_between(conn, &d(lf), &d(lt))?;
-    let avg = if month_gifts > 0 { month_cents / month_gifts } else { 0 };
-    let last_avg = if last_gifts > 0 { last_cents / last_gifts } else { 0 };
+    // One load for everything below: the period, the stretch it is compared with, and the days of the small charts.
+    let from = span.from.min(lf).min(today - CDuration::days(SERIES_DAYS - 1));
+    let all = raised::load(conn, from, today, tz)?;
+    let day = raised::totals(&all, today, today);
+    let month = raised::totals(&all, span.from, today);
+    let last = raised::totals(&all, lf, lt);
     let (rec_now, rec_count) = recurring_as_of(conn, &time::fmt(now))?;
     let (rec_then, _) = recurring_as_of(conn, &time::fmt(now - CDuration::days(30)))?;
-    let all_gifts: i64 = db::one(conn, "SELECT COUNT(*) FROM ab_contributions", [])?;
+    // Anything to show at all: an ActBlue gift ever, or a check or cash gift typed into Finance.
+    let any: bool = db::one(conn, "SELECT EXISTS (SELECT 1 FROM ab_contributions)", [])?;
+    let has_data = any || !raised::load(conn, raised::dawn(), today, tz)?.is_empty();
 
-    let series = daily(conn, today, SERIES_DAYS)?;
+    let series = daily(&all, today, SERIES_DAYS);
     let trend = &series[(SERIES_DAYS - TREND_DAYS) as usize..];
-    let days: Vec<Value> = series.iter().map(|(x, c, g, _)| json!({ "x": x, "y": c, "gifts": g })).collect();
-    let trend_raised: Vec<i64> = trend.iter().map(|r| r.1).collect();
-    let trend_donors: Vec<i64> = trend.iter().map(|r| r.3).collect();
-    let trend_avg: Vec<i64> = trend.iter().map(|r| if r.2 > 0 { r.1 / r.2 } else { 0 }).collect();
+    let days: Vec<Value> = series.iter().map(|(x, t)| json!({ "x": x, "y": t.raised, "gifts": t.gifts })).collect();
+    let trend_raised: Vec<i64> = trend.iter().map(|r| r.1.raised).collect();
+    let trend_donors: Vec<i64> = trend.iter().map(|r| r.1.donors).collect();
+    let trend_avg: Vec<i64> = trend.iter().map(|r| r.1.avg).collect();
 
-    let (refcodes, channels) = sources(conn, &month_from, &t)?;
+    let these: Vec<&Entry> = all.iter().filter(|e| e.day >= span.from && e.day <= today).collect();
+    let (refcodes, channels) = sources(conn, &these)?;
     let show_names = user.can(Perm::ViewDonors);
     let days_to_election = info
         .election_date
@@ -607,20 +562,21 @@ pub fn build_for(conn: &Connection, user: &User, now: DateTime<Utc>, tz: Tz, inf
             "sample": info.sample,
         },
         "money": {
-            "has_data": all_gifts > 0,
-            "today_cents": today_cents, "today_gifts": today_gifts,
-            "month_cents": month_cents, "last_month_cents": last_cents, "month_delta": change(month_cents, last_cents),
-            "month_gifts": month_gifts, "gifts_last": last_gifts, "gifts_delta": change(month_gifts, last_gifts),
-            "donors": month_donors, "donors_last": last_donors, "donors_delta": change(month_donors, last_donors),
-            "avg_cents": avg, "avg_last_cents": last_avg, "avg_delta": change(avg, last_avg),
+            "has_data": has_data,
+            "includes": raised::INCLUDES,
+            "today_cents": day.raised, "today_gifts": day.gifts,
+            "month_cents": month.raised, "last_month_cents": last.raised, "month_delta": change(month.raised, last.raised),
+            "month_gifts": month.gifts, "gifts_last": last.gifts, "gifts_delta": change(month.gifts, last.gifts),
+            "donors": month.donors, "donors_last": last.donors, "donors_delta": change(month.donors, last.donors),
+            "avg_cents": month.avg, "avg_last_cents": last.avg, "avg_delta": change(month.avg, last.avg),
             "recurring_monthly_cents": rec_now, "recurring_count": rec_count, "recurring_delta": change(rec_now, rec_then),
             "compare": { "from": d(lf), "to": d(lt) },
             "trend": { "raised": trend_raised, "donors": trend_donors, "avg": trend_avg },
         },
         "period": period.json(&span),
-        "chart": chart(conn, period, &span)?,
-        "bank": bank(conn, &t)?,
-        "goal": active_goal(conn, today, info)?,
+        "chart": chart(&all, period, &span),
+        "bank": bank(conn, today, tz, info.paid_out)?,
+        "goal": active_goal(conn, today, tz, info)?,
         "days": days,
         "refcodes": refcodes,
         "channels": channels,

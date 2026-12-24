@@ -6,7 +6,7 @@ import { rangeFor, Badge, EmptyState, Button } from '/js/ui/index.js';
 import { relTime, dateTime, moneyCompact } from '/js/lib/format.js';
 
 /** Topics that change fundraising numbers: new gifts from ActBlue and our own edits. */
-export const LIVE = ['actblue.*', 'fundraising.*'];
+export const LIVE = ['actblue.*', 'fundraising.*', 'finance.*']; // checks and cash are typed on Finance
 
 const KEY = 'hq.fundraising.range';
 

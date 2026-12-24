@@ -146,8 +146,18 @@ pub fn secs(n: i64) -> CDuration {
 
 /// Writes one row. The statement is cached per column list, so writing thousands of rows stays fast.
 pub fn ins(tx: &Transaction, table: &str, cols: &[(&str, &dyn ToSql)]) -> Result<()> {
+    write_row(tx, "INSERT INTO ", table, cols)
+}
+
+/// `ins` for things that go by name (a tag, a field, a donation page, a link tag): one the campaign already has stays
+/// as it is.
+pub fn ins_new(tx: &Transaction, table: &str, cols: &[(&str, &dyn ToSql)]) -> Result<()> {
+    write_row(tx, "INSERT OR IGNORE INTO ", table, cols)
+}
+
+fn write_row(tx: &Transaction, verb: &str, table: &str, cols: &[(&str, &dyn ToSql)]) -> Result<()> {
     let mut sql = String::with_capacity(64 + cols.len() * 12);
-    sql.push_str("INSERT INTO ");
+    sql.push_str(verb);
     sql.push_str(table);
     sql.push_str(" (");
     for (i, (c, _)) in cols.iter().enumerate() {

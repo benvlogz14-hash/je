@@ -197,8 +197,10 @@ pub async fn undo(state: &AppState, user: &User, token: &str) -> Result<String> 
         })
         .await?;
     if !acct.sample {
-        // Moving gave the emails new numbers: read them again.
+        // Moving gave the emails new numbers. They are read before anyone else gets a turn: until then, another Delete or
+        // Archive would point at the old numbers, change nothing in the mailbox, and the email would come back.
         sync::queue(state, &acct.user_id).await?;
+        let _ = tokio::time::timeout(Duration::from_secs(20), sync::check(state, &acct.user_id)).await;
     }
     Ok(u.thread)
 }

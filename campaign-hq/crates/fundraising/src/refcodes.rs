@@ -9,7 +9,7 @@ use hq_core::chrono::NaiveDate;
 use hq_core::prelude::*;
 
 use crate::stats::{bucket_of, buckets};
-use crate::{today, ymd, Range, Q, DK};
+use crate::{raised, today, ymd, Range, Q, DK};
 
 pub const CHANNELS: [&str; 11] = ["instagram", "facebook", "email", "sms", "mail", "event", "door", "ads", "web", "dm", "other"];
 
@@ -26,16 +26,16 @@ pub async fn list(State(state): State<AppState>, AuthUser(user): AuthUser, Query
 
 pub fn list_for(c: &Connection, r: &Range, tz: hq_core::chrono_tz::Tz, show_archived: bool) -> Result<Vec<Value>> {
     let (start, end) = time::range_bounds_utc(&r.f(), &r.t(), tz)?;
-    let gifts = db::rows(
-        c,
-        &format!(
-            "SELECT COALESCE(NULLIF(refcode,''),'') AS code, SUM(amount_cents) AS raised_cents, COUNT(*) AS gifts,
-                    COUNT(DISTINCT {DK}) AS donors, SUM(CASE WHEN recurring = 1 THEN 1 ELSE 0 END) AS recurring_gifts
-             FROM ab_contributions WHERE local_date BETWEEN ?1 AND ?2 GROUP BY 1"
-        ),
-        params![r.f(), r.t()],
-    )?;
-    let mut by: HashMap<String, Value> = gifts.into_iter().map(|g| (g["code"].as_str().unwrap_or("").to_string(), g)).collect();
+    // Money after refunds, the shared definition; checks and cash came through no link, so they are not here.
+    let all = raised::actblue(c, r.from, r.to, tz)?;
+    let mut by: HashMap<String, Value> = raised::group(all.iter(), |e| e.refcode.clone())
+        .into_iter()
+        .map(|(code, t)| {
+            let recurring = all.iter().filter(|e| e.counts && e.recurring && e.refcode == code).count();
+            let v = json!({ "code": code, "raised_cents": t.raised, "gifts": t.gifts, "donors": t.donors, "avg_cents": t.avg, "recurring_gifts": recurring });
+            (code, v)
+        })
+        .collect();
     let meta = db::rows(c, "SELECT code, label, channel, campaign, notes, archived FROM fr_refcodes", [])?;
     let mut meta_by: HashMap<String, Value> = HashMap::new();
     for m in meta {
@@ -95,20 +95,9 @@ pub fn list_for(c: &Connection, r: &Range, tz: hq_core::chrono_tz::Tz, show_arch
     let bks = buckets(r, by_kind);
     let idx: HashMap<NaiveDate, usize> = bks.iter().enumerate().map(|(i, d)| (*d, i)).collect();
     let mut trends: HashMap<String, Vec<i64>> = HashMap::new();
-    {
-        let mut st = c.prepare(
-            "SELECT COALESCE(NULLIF(refcode,''),''), local_date, SUM(amount_cents) FROM ab_contributions
-             WHERE local_date BETWEEN ?1 AND ?2 GROUP BY 1, 2",
-        )?;
-        let rows = st.query_map(params![r.f(), r.t()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)?))
-        })?;
-        for x in rows {
-            let (code, d, cents) = x?;
-            let Ok(day) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") else { continue };
-            if let Some(&i) = idx.get(&bucket_of(day, by_kind)) {
-                trends.entry(code).or_insert_with(|| vec![0; bks.len()])[i] += cents;
-            }
+    for e in &all {
+        if let Some(&i) = idx.get(&bucket_of(e.day, by_kind)) {
+            trends.entry(e.refcode.clone()).or_insert_with(|| vec![0; bks.len()])[i] += e.cents;
         }
     }
     let mut items: Vec<Value> = by
@@ -132,7 +121,7 @@ pub fn list_for(c: &Connection, r: &Range, tz: hq_core::chrono_tz::Tz, show_arch
                 "gifts": n,
                 "donors": g["donors"],
                 "new_donors": new_donors.get(&code).copied().unwrap_or(0),
-                "avg_cents": if n > 0 { raised / n } else { 0 },
+                "avg_cents": g["avg_cents"].as_i64().unwrap_or(0),
                 "recurring_share": if n > 0 { g["recurring_gifts"].as_i64().unwrap_or(0) as f64 / n as f64 } else { 0.0 },
                 "cost_cents": cost,
                 "return_ratio": if cost > 0 { json!(raised as f64 / cost as f64) } else { Value::Null },
@@ -182,39 +171,21 @@ pub async fn detail(
             let idx: HashMap<NaiveDate, usize> = bks.iter().enumerate().map(|(i, d)| (*d, i)).collect();
             let mut cents = vec![0i64; bks.len()];
             let mut gifts = vec![0i64; bks.len()];
-            {
-                let mut st = c.prepare(
-                    "SELECT local_date, SUM(amount_cents), COUNT(*) FROM ab_contributions
-                     WHERE COALESCE(NULLIF(refcode,''),'') = ?1 AND local_date BETWEEN ?2 AND ?3 GROUP BY 1",
-                )?;
-                let rows = st.query_map(params![code, r.f(), r.t()], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
-                })?;
-                for x in rows {
-                    let (d, cts, n) = x?;
-                    if let Ok(day) = NaiveDate::parse_from_str(&d, "%Y-%m-%d") {
-                        if let Some(&i) = idx.get(&bucket_of(day, by)) {
-                            cents[i] += cts;
-                            gifts[i] += n;
-                        }
-                    }
+            let mine: Vec<raised::Entry> = raised::actblue(c, r.from, r.to, tz)?.into_iter().filter(|e| e.refcode == code).collect();
+            for e in &mine {
+                if let Some(&i) = idx.get(&bucket_of(e.day, by)) {
+                    cents[i] += e.cents;
+                    gifts[i] += i64::from(e.counts);
                 }
             }
-            let forms = db::rows(
-                c,
-                "SELECT COALESCE(NULLIF(form_name,''),'') AS form_name, SUM(amount_cents) AS raised_cents, COUNT(*) AS gifts
-                 FROM ab_contributions WHERE COALESCE(NULLIF(refcode,''),'') = ?1 AND local_date BETWEEN ?2 AND ?3
-                 GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
-                params![code, r.f(), r.t()],
-            )?;
-            let refcode2 = db::rows(
-                c,
-                "SELECT refcode2, SUM(amount_cents) AS raised_cents, COUNT(*) AS gifts
-                 FROM ab_contributions WHERE COALESCE(NULLIF(refcode,''),'') = ?1 AND local_date BETWEEN ?2 AND ?3
-                   AND refcode2 IS NOT NULL AND refcode2 <> '' AND refcode2 NOT LIKE 'hq\\_%' ESCAPE '\\'
-                 GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
-                params![code, r.f(), r.t()],
-            )?;
+            let list = |name: &str, by: HashMap<String, raised::Totals>| {
+                let mut v: Vec<(String, raised::Totals)> = by.into_iter().filter(|(_, t)| t.gifts > 0 || t.raised != 0).collect();
+                v.sort_by(|a, b| b.1.raised.cmp(&a.1.raised).then(a.0.cmp(&b.0)));
+                v.iter().take(10).map(|(k, t)| json!({ name: k, "raised_cents": t.raised, "gifts": t.gifts })).collect::<Vec<_>>()
+            };
+            let forms = list("form_name", raised::group(mine.iter(), |e| e.form.clone()));
+            let tagged = mine.iter().filter(|e| !e.refcode2.is_empty() && !e.refcode2.to_lowercase().starts_with("hq_"));
+            let refcode2 = list("refcode2", raised::group(tagged, |e| e.refcode2.clone()));
             let costs = db::rows(
                 c,
                 "SELECT id, date, amount_cents, note, created_at FROM fr_refcode_costs WHERE code = ?1 ORDER BY date DESC, created_at DESC",

@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Campaign HQ</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#ebf6ff;color:#1d1d1f;font:20px/1.45 "Segoe UI",system-ui,sans-serif}
+main{width:min(38rem,100% - 3rem);padding:2rem 0;text-align:center}
+h1{margin:0 0 .75rem;font-size:2.25rem;line-height:1.15;color:#003c5d}p{margin:0 0 1.75rem;color:#33363b}p:empty{display:none}
+a{display:block;margin:0 0 .9rem;padding:1.1rem 1.5rem;border-radius:1.5rem;background:#fff;color:#1d1d1f;font-weight:700;text-decoration:none}
+a.main{background:#5ac49b;color:#03301f;font-size:1.5rem}a:hover{filter:brightness(.97)}a:focus-visible{outline:4px solid #003c5d;outline-offset:3px}
+</style></head><body><main><h1 id="t"></h1><p id="d" role="status"></p><div id="b"></div></main>
+<script>
+// Everything shown is text from main.js. A button is a plain "#name" link, which main.js sees and answers.
+const q = new URLSearchParams(location.search);
+document.getElementById('t').textContent = q.get('t') || 'Opening Campaign HQ';
+document.getElementById('d').textContent = q.get('d') || '';
+JSON.parse(q.get('b') || '[]').forEach(([name, words], i) => {
+  const a = document.createElement('a'); a.href = '#' + name; a.textContent = words; if (!i) a.className = 'main';
+  document.getElementById('b').append(a); if (!i) a.focus();
+});
+// So the same button can be pressed twice.
+addEventListener('hashchange', () => history.replaceState(null, '', location.href.split('#')[0]));
+</script></body></html>
