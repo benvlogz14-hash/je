@@ -1,26 +1,27 @@
 // Home: where the campaign stands today, in plain words. One reply from /api/home/overview feeds everything here,
 // and it reloads by itself as gifts, messages, approvals and events change. The candidate's simple view shows
-// fewer, larger things: their to-dos and big announcements first, then the money, the goal, what needs them and today.
+// fewer, larger things: calls, today, what waits for their yes, email, to-dos and news, and leaves out what is empty.
 // The board (to-dos, announcements, Send to the candidate) is in board.js.
 
 import { html, useState } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useLive } from '/js/lib/live.js';
 import { useCss } from '/js/lib/css.js';
-import { navigate, Link } from '/js/lib/router.js';
+import { navigate, Link, setQuery, useRoute } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { money, moneyExact, moneyCompact, num, pct, relTime, time as fmtTime, dateLong, plural } from '/js/lib/format.js';
 import { LineChart, BarChart, BarList, Donut } from '/js/lib/charts.js';
 import {
   Page, Card, Stat, Button, IconButton, List, ListRow, Table, Badge, Progress, ProgressRing, Sheet, KeyValue,
-  EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast, usePhone,
+  EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast, usePhone, useMedia,
 } from '/js/ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
 import { usePeriod, PeriodSwitch, comparedWith } from './period.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
-import { BriefCard } from '/js/pages/brief/card.js';
+import { BriefCard, BriefText } from '/js/pages/brief/card.js';
 import { MyCalls, TeamCalls } from '/js/pages/schedule/calls.js';
+import { answerSoon, useHeld } from '/js/pages/team/answer.js';
 import { TeamChat } from '/js/pages/team/chat-dock.js';
 import { FieldCard } from '/js/pages/imports/field.js';
 import { ConnectionsHealth } from '/js/pages/settings/connections-health.js';
@@ -33,8 +34,9 @@ const APPROVAL_ICON = { broadcast: 'megaphone', flow_publish: 'workflow', schedu
 
 const greetingOf = (d) => `Good ${d.part_of_day || 'day'}${d.person && d.person.first_name ? `, ${d.person.first_name}` : ''}`;
 
-function subtitleOf(d) {
+function subtitleOf(d, simple) {
   const n = d.campaign && d.campaign.days_to_election;
+  if (simple) return n > 0 ? `${plural(n, 'day')} to election day.` : n === 0 ? 'It is election day.' : undefined;
   if (n === null || n === undefined || n < 0) return 'Here is where the campaign stands today.';
   if (n === 0) return 'It is election day. Here is where things stand.';
   return `Here is where the campaign stands today. ${plural(n, 'day')} to election day.`;
@@ -60,7 +62,7 @@ export default function HomePage() {
     return html`<${Page} title="Home" subtitle="Getting today's numbers."><${HomeSkeleton} /><//>`;
   }
   const simple = !!session.simple;
-  return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data)} wide class=${simple ? 'home home--simple' : 'home'}
+  return html`<${Page} title=${greetingOf(data)} subtitle=${subtitleOf(data, simple)} wide class=${simple ? 'home home--simple' : 'home'}
       actions=${html`<${SendButton} board=${board} />${!simple && html`<${Button} icon="flag" href="/welcome" class="home-tour-btn">Take the tour<//>`}`}>
     <${BigBanners} board=${board} />
     ${!simple && html`<${ConnectionsHealth} />`}
@@ -173,7 +175,7 @@ function GoalCard({ goal, canEdit, big }) {
   const sub = goal.days_left === null || goal.days_left === undefined ? 'Keep going'
     : goal.days_left <= 1 ? 'Last day' : `${goal.days_left} days left`;
   return html`<${Card} title=${goal.name} subtitle=${sub} icon="target" iconTone="mint" class="home-goal"
-      action=${html`<${IconButton} icon="chevron-right" label="Open fundraising" href="/fundraising" size="sm" />`}>
+      action=${!big && html`<${IconButton} icon="chevron-right" label="Open fundraising" href="/fundraising" size="sm" />`}>
     <div class="home-goal__wrap">
       <${ProgressRing} value=${Math.min(goal.progress, goal.target)} max=${goal.target || 1} size=${big ? 150 : 104} tone="mint"
         label=${`${pct(share)} of the goal`}>
@@ -297,7 +299,7 @@ function useDecide(reload) {
   return [busy, decide];
 }
 
-function Needs({ needs, reload, big }) {
+function Needs({ needs, reload }) {
   const [busy, decide] = useDecide(reload);
   const [look, setLook] = useState(null);
   const [note, setNote] = useState('');
@@ -307,7 +309,7 @@ function Needs({ needs, reload, big }) {
   const sub = count === 0 ? 'All caught up' : needs.approvals_total
     ? `${plural(needs.approvals_total, 'thing')} waiting on a yes` : 'A few things for you';
   const close = () => { setLook(null); setNote(''); };
-  return html`<${Card} title="Needs you" subtitle=${sub} icon="list-checks" iconTone="butter" class=${big ? 'home-needs home-needs--big' : 'home-needs'}
+  return html`<${Card} title="Needs you" subtitle=${sub} icon="list-checks" iconTone="butter" class="home-needs"
       action=${needs.approvals_total > list.length && html`<${Button} variant="ghost" size="sm" tone="butter" href="/team/approvals">See all<//>`}>
     ${count === 0 ? html`<p class="home-muted">Nothing needs you right now. New approvals and tasks show up here.</p>` : html`
     <div class="home-needlist">
@@ -318,9 +320,9 @@ function Needs({ needs, reload, big }) {
           ${a.summary && html`<span>${a.summary}</span>`}
           <span class="home-need__meta">${a.requested_by_name ? `Asked by ${a.requested_by_name.split(' ')[0]} ` : 'Asked '}${relTime(a.requested_at)}</span>
           <div class="home-need__acts">
-            <${Button} variant="primary" tone="butter" size=${big ? 'lg' : 'sm'} icon="check" loading=${busy === a.id + 'approve'}
+            <${Button} variant="primary" tone="butter" size="sm" icon="check" loading=${busy === a.id + 'approve'}
               onClick=${() => decide(a, 'approve')}>Approve<//>
-            <${Button} variant="secondary" tone="butter" size=${big ? 'lg' : 'sm'} onClick=${() => setLook(a)}>Look closer<//>
+            <${Button} variant="secondary" tone="butter" size="sm" onClick=${() => setLook(a)}>Look closer<//>
           </div>
         </div>
       </div>`)}
@@ -357,7 +359,7 @@ function eventTime(e) {
   return fmtTime(e.start_at);
 }
 
-function Today({ s, big }) {
+function Today({ s }) {
   const items = s.items || [];
   const now = Date.now();
   const left = items.filter((e) => e.all_day || Date.parse(e.end_at) > now);
@@ -375,7 +377,7 @@ function Today({ s, big }) {
     : html`<p class="home-muted">Nothing on the calendar today.</p>`}
     ${s.next && !items.some((e) => e.id === s.next.id) && html`<p class="home-next"><${Icon} name="calendar-clock" size=${16} />
       Next: ${s.next.title}, ${relTime(s.next.start_at).replace(/^in /, 'in ')}</p>`}
-    ${s.requests > 0 && !big && html`<p class="home-next"><${Icon} name="inbox" size=${16} />${plural(s.requests, 'request')} for time waiting on the schedule.</p>`}
+    ${s.requests > 0 && html`<p class="home-next"><${Icon} name="inbox" size=${16} />${plural(s.requests, 'request')} for time waiting on the schedule.</p>`}
   <//>`;
 }
 
@@ -402,22 +404,109 @@ function Activity({ items }) {
 
 // ------------------------------------------------------------------------------------------- The simple view
 
+// What the candidate needs today, in the order they need it, and nothing that is empty: calls, today's calendar, what
+// waits for their yes, their to-dos, news from the team, then the money. Every link goes to a page in the simple view.
+
 function SimpleHome({ d, reload, board }) {
   const m = d.money;
-  const phone = usePhone();
+  const wide = useMedia('(min-width: 1100px)'); // beside the list or not at all: Team chat is in the menu
   const session = useSession();
-  const canChat = !phone && session.can('use_team');
+  const canChat = wide && session.can('use_team');
+  const showMoney = m.has_data || (d.campaign && d.campaign.sample);
   return html`<div class=${canChat ? 'home-desk' : 'home-desk is-solo'}><div class="home-simple">
     <${MyCalls} />
-    <${BriefCard} big />
+    <${SimpleNote} />
+    <${SimpleToday} s=${d.schedule} canAdd=${session.can('edit_schedule')} />
+    <${SimpleNeeds} needs=${d.needs} reload=${reload} />
+    <${SimpleMail} />
     <${TodoCard} board=${board} big />
     <${AnnouncementsCard} board=${board} big />
-    <${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
-      value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel="on last month"
-      sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} href="/fundraising" />
-    <${GoalCard} goal=${d.goal} big />
-    <${Needs} needs=${d.needs} reload=${reload} big />
-    <${Today} s=${d.schedule} big />
+    ${showMoney && html`<${Stat} filled size="lg" tone="sky" icon="hand-coins" label="Raised this month" class="home-hero"
+      value=${money(m.month_cents)} delta=${m.month_delta} deltaLabel=${m.month_delta === null || m.month_delta === undefined ? undefined : 'on last month'}
+      sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} />`}
+    ${d.goal && html`<${GoalCard} goal=${d.goal} big />`}
   </div>
   ${canChat && html`<div class="home-chat"><${TeamChat} card /></div>`}</div>`;
+}
+
+/** The morning brief as one line to open, only when it has something to say. ?brief=1 (from the bell) opens it. */
+function SimpleNote() {
+  useCss('/css/pages/brief.css');
+  const route = useRoute();
+  const ok = useSession().can('use_team');
+  const { data } = useApi(ok ? '/api/brief' : null, { live: ['brief.changed'], quiet: true, skip: !ok });
+  const b = data && data.is_today && data.brief;
+  const asked = route.query.brief === '1';
+  if (!b) return null;
+  const sections = (b.facts && b.facts.sections) || [];
+  const something = sections.some((x) => (x.lines || []).some((l) => !/^(No|Nothing)\b/.test(l)));
+  const text = String(b.text || '').replace(/^Good morning[^\n]*\n+/, '');
+  const show = (on) => setQuery({ brief: on ? '1' : null });
+  return html`${something && html`<button type="button" class="home-note" onClick=${() => show(true)}>
+      <span class="hq-tile" data-tone="sky"><${Icon} name="sun" size=${18} /></span>
+      <span class="home-note__text"><strong>Your day in a few lines</strong><span>A short note, ready each morning</span></span>
+      <${Icon} name="chevron-right" size=${18} />
+    </button>`}
+    <${Sheet} open=${asked} onClose=${() => show(false)} title="Your day in a few lines"
+        footer=${html`<${Button} variant="primary" onClick=${() => show(false)}>Done<//>`}>
+      <${BriefText} text=${text} big />
+    <//>`;
+}
+
+function SimpleToday({ s, canAdd }) {
+  const items = s.items || [];
+  const now = Date.now();
+  const left = items.filter((e) => e.all_day || Date.parse(e.end_at) > now);
+  const next = s.next && !items.some((e) => e.id === s.next.id) ? s.next : null;
+  return html`<${Card} title="Today" subtitle=${dateLong(s.date + 'T12:00:00Z')} icon="calendar-days" iconTone="rose" class="home-today"
+      action=${html`<${Button} size="sm" href="/schedule">Calendar<//>`}>
+    ${left.length ? html`<${List}>
+      ${left.map((e) => html`<${ListRow} key=${e.id} href=${`/schedule?event=${encodeURIComponent(e.id)}`} chevron
+          leading=${html`<span class="home-time" data-tone="rose">${eventTime(e)}</span>`}
+          title=${e.title} subtitle=${e.location || ''} />`)}
+    <//>` : html`<p class="home-line">${items.length ? 'That is everything for today.' : 'Nothing on your calendar today.'}
+      ${!items.length && canAdd && html`<${Link} href="/schedule?new=1" class="home-line__link">Add something<//>`}</p>`}
+    ${next && html`<p class="home-next"><${Icon} name="calendar-clock" size=${16} />Next: ${next.title}, ${relTime(next.start_at)}</p>`}
+  <//>`;
+}
+
+/** Words or a picture to read before saying yes: those are decided on Approvals, where all of it shows. */
+const mustRead = (a) => a.kind === 'answer' || a.kind === 'broadcast' || !!(a.preview && (a.preview.text || a.preview.image_url || a.preview.answer));
+
+function SimpleNeeds({ needs, reload }) {
+  const held = useHeld();
+  const list = (needs.approvals || []).filter((a) => !held[a.id]);
+  const total = Math.max(list.length, (needs.approvals_total || 0) - Object.keys(held).length);
+  if (!list.length) return null;
+  const answer = (a, decision) => answerSoon(a, decision, reload);
+  return html`<${Card} title="Waiting for your yes" subtitle=${total === 1 ? '1 thing to answer' : `${total} things to answer`} icon="square-check" iconTone="butter"
+      class="home-needs home-needs--big" action=${html`<${Button} size="sm" href="/team/approvals">See all<//>`}>
+    <div class="home-needlist">
+      ${list.slice(0, 3).map((a) => html`<div class="home-need" key=${a.id}>
+        <div class="home-need__text">
+          <strong>${a.title}</strong>
+          ${a.summary && !a.summary.startsWith(a.title.replace(/^[^:]*: /, '')) ? html`<span>${a.summary}</span>`
+            : a.preview && a.preview.when && html`<span>${a.preview.when}</span>`}
+          <span class="home-need__meta">${a.requested_by_name ? `Asked by ${a.requested_by_name.split(' ')[0]} ` : 'Asked '}${relTime(a.requested_at)}</span>
+          <div class="home-need__acts">
+            ${mustRead(a) ? html`<${Button} variant="primary" tone="butter" iconRight="chevron-right" href="/team/approvals">Read it and answer<//>` : html`
+              <${Button} variant="primary" tone="butter" icon="check" onClick=${() => answer(a, 'approve')}>Approve<//>
+              <${Button} onClick=${() => answer(a, 'decline')}>Decline<//>`}
+          </div>
+        </div>
+      </div>`)}
+    </div>
+  <//>`;
+}
+
+/** One line when email is waiting. Nothing when there is none (the red Emails button is always beside it). */
+function SimpleMail() {
+  const ok = useSession().can('use_team');
+  const { data } = useApi(ok ? '/api/mail/account' : null, { live: ['mail.*'], quiet: true, skip: !ok });
+  if (!data || !data.connected || !data.unread) return null;
+  return html`<${Link} href="/inbox/email" class="home-note">
+    <span class="hq-tile home-note__mail"><${Icon} name="mail" size=${18} /></span>
+    <span class="home-note__text"><strong>${plural(data.unread, 'new email')}</strong><span>Open your emails</span></span>
+    <${Icon} name="chevron-right" size=${18} />
+  <//>`;
 }

@@ -199,6 +199,7 @@ function Report({ d }) {
         ]} /></div>
         <div><h3 class="comp-h">Money out</h3><${KeyValue} cols=${1} items=${[
           ...sm.disbursements.by_category.slice(0, 5).map((c) => ({ label: c.category, value: moneyExact(c.cents) })),
+          ...(otherOut(sm) ? [{ label: 'Everything else', value: moneyExact(otherOut(sm)) }] : []),
           { label: 'Refunds', value: moneyExact(sm.disbursements.refunds_cents) },
           { label: 'Loan repayments', value: moneyExact(sm.disbursements.loan_repayments_cents) },
           { label: 'Total out', value: html`<strong>${moneyExact(sm.disbursements.total_cents)}</strong>` },
@@ -225,7 +226,7 @@ function Report({ d }) {
         <div class="fin-scroll"><${Table} caption="Itemized payments" dense rows=${r.schedule_b.slice(0, 50)} rowKey="id" empty=${html`<p class="fin-muted">No itemized payments in this period.</p>`}
           columns=${[
             { key: 'date', label: 'Date', render: (x) => shortDay(x.date) },
-            { key: 'payee', label: 'Paid to', render: (x) => html`<div class="fin-cell2"><strong>${x.payee}</strong><span>${x.purpose}</span></div>` },
+            { key: 'payee', label: 'Paid to', render: (x) => html`<div class="fin-cell2"><strong>${x.payee || (String(x.line).startsWith('20') ? 'Hidden' : 'Not named')}</strong><span>${x.purpose || ''}</span></div>` },
             { key: 'amt', label: 'Amount', num: true, render: (x) => moneyExact(x.cents) },
           ]} /></div>`}
       ${r.fec && html`<${Callout} tone=${r.fec.problems.length ? 'warn' : 'good'} title=${r.fec.problems.length ? `${plural(r.fec.problems.length, 'line')} to fix before filing` : 'Every line passes the FEC\'s format checks'}>
@@ -355,4 +356,10 @@ function RulesSheet({ d, onClose }) {
       <${Callout} tone="warn">${NOTE} Figures marked "Check this" are not confirmed yet.<//>
     </div>
   <//>`;
+}
+
+/** Money out not in the five biggest categories shown: smaller ones, payments too small to list, goods and services. */
+function otherOut(sm) {
+  const d = sm.disbursements;
+  return d.by_category.slice(5).reduce((a, c) => a + c.cents, 0) + d.small_cents + d.in_kind_cents;
 }

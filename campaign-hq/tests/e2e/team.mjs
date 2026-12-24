@@ -33,7 +33,7 @@ let browser;
 async function open(role, width, { start = '/team' } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: width < 640 ? 844 : 1000 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
-  page.allowed = [{ path: '/api/home/bell', status: 404 }]; // the bell belongs to Home, which this dev server does not run
+  page.allowed = [{ path: '/api/home/bell', status: 404 }, { path: '/api/mail/account', status: 404 }]; // the bell belongs to Home, which this dev server does not run
   const allowedHit = (url, status) => page.allowed.some((a) => url.includes(a.path) && (!a.status || a.status === status));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
@@ -274,13 +274,17 @@ async function approvalFlows() {
   await expectSel(cand, 'text=Approved: Statement on the library budget', { timeout: 8000 }, 'the candidate approves with one tap', 'approve failed');
   const rotary = cand.locator('.team-ap', { hasText: 'Speak at the Rotary' });
   await rotary.getByRole('button', { name: 'Decline' }).click();
-  await cand.locator('.hq-sheet textarea').fill('That evening is family time.');
-  await cand.locator('.hq-sheet').getByRole('button', { name: 'Decline' }).click();
-  await expectSel(cand, 'text=Declined: Speak at the Rotary', { timeout: 8000 }, 'declining with a note works', 'decline failed');
+  // The full view asks for a note first; the candidate's simple view answers in one press.
+  const noted = await cand.locator('.hq-sheet textarea').waitFor({ timeout: 1500 }).then(() => true, () => false);
+  if (noted) {
+    await cand.locator('.hq-sheet textarea').fill('That evening is family time.');
+    await cand.locator('.hq-sheet').getByRole('button', { name: 'Decline' }).click();
+  }
+  await expectSel(cand, 'text=Declined: Speak at the Rotary', { timeout: 8000 }, noted ? 'declining with a note works' : 'declining is one press', 'decline failed');
   await settle(cand, 800);
   await cand.getByRole('radio', { name: 'Decided' }).click().catch(() => cand.getByText('Decided', { exact: true }).click());
   await settle(cand, 600);
-  check((await cand.locator('text=That evening is family time.').count()) > 0, 'the decided list shows the note');
+  check((await cand.locator(noted ? 'text=That evening is family time.' : 'text=Speak at the Rotary').count()) > 0, 'the decided list shows the answer');
   await shot(cand, 'approvals-decided-390');
   await expectSel(staff, '.team-ap >> text=Statement on the library budget', { state: 'detached', timeout: 12000 }, 'the staff page updates live when the candidate decides', 'staff page did not update');
   await cand.context().close();

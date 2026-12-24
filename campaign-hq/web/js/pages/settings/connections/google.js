@@ -67,7 +67,8 @@ function Intro({ c, reload }) {
     setBusy('connect');
     try {
       const r = await api.post('/api/schedule/google/connect', {});
-      window.location.assign(r.url);
+      if (c.on_this_computer) { window.open(r.url, '_blank', 'noopener'); toast('Finish in the browser window that opened. This page updates by itself.'); setBusy(''); }
+      else window.location.assign(r.url);
     } catch { setBusy(''); }
   }
   async function sync() {
@@ -173,7 +174,8 @@ function ClientCard({ c, reload }) {
     { title: 'Turn on the Calendar API', body: html`In the project, open <a class="sch-link" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and press Enable.` },
     { title: 'Set up the sign-in screen', body: 'Under Google Auth Platform, fill in the app name and a support email. Choose Internal if the campaign uses Google Workspace, otherwise External. With External, open Audience and press Publish app: left on Testing, Google signs the calendar out every 7 days. Google may then say the app is not verified; press Advanced and carry on, since it is your own app.' },
     { title: 'Add the two permissions', body: html`Under Data access, add these two scopes:<ul class="sch-scopes">${String(c.scopes_recommended || '').split(' ').filter(Boolean).map((s) => html`<li><code>${s}</code> <${CopyButton} text=${s} /></li>`)}</ul>` },
-    { title: 'Make the client', body: html`Under Clients, create a client of type Web application. Under Authorized redirect URIs paste this address exactly:
+    c.on_this_computer ? { title: 'Make the client', body: html`Under Clients, press Create client. For Application type pick <b>Desktop app</b>, then Create. There is no address to paste.` }
+    : { title: 'Make the client', body: html`Under Clients, create a client of type Web application. Under Authorized redirect URIs paste this address exactly:
       <div class="sch-copyrow"><code>${c.redirect_uri}</code><${CopyButton} text=${c.redirect_uri} /></div>` },
     { title: 'Paste the ID and secret here', body: 'Google shows a client ID and a client secret. Paste both below and press Save.' },
   ];
@@ -215,7 +217,7 @@ function IcalCard() {
     r.reload();
   }
   async function toggle(x, v) { await api.patch(`/api/schedule/calendars/${x.id}`, { shown: v }); r.reload(); }
-  return html`<${Card} icon="link" title="Other calendars by link" subtitle="Read only. Paste a calendar's secret iCal address (in Google: Settings, the calendar, Secret address in iCal format). Checked every 15 minutes.">
+  return html`<${Card} icon="link" title="Other calendars by link" subtitle="Read only. Paste a calendar's secret iCal address (in Google: Settings, the calendar, Secret address in iCal format). Checked every 5 minutes.">
     ${links.length ? html`<ul class="sch-cals">${links.map((x) => html`<li class="sch-calrow">
         <span class="sch-calrow__dot" style=${`background: var(--${x.tone || 'slate'}-solid)`}></span>
         <div class="sch-calrow__body"><b>${x.name}</b>

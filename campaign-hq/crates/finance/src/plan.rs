@@ -52,9 +52,14 @@ async fn get_budget(State(state): State<AppState>, AuthUser(user): AuthUser, Que
         .call(move |c| {
             let cats = db::rows(
                 c,
-                "SELECT id, name, tone, group_name, system_key, share_bp, help FROM fin_categories
-                 WHERE direction = 'out' AND archived = 0 ORDER BY sort, name",
-                [],
+                // A hidden category still shows for months it was used in, so the page adds up to the ledger.
+                "SELECT id, name, tone, group_name, system_key, share_bp, help, archived FROM fin_categories
+                 WHERE direction = 'out' AND (archived = 0
+                    OR EXISTS (SELECT 1 FROM fin_budgets b WHERE b.category_id = fin_categories.id AND b.month >= ?1 AND b.month <= ?2)
+                    OR EXISTS (SELECT 1 FROM fin_transactions t WHERE t.category_id = fin_categories.id AND t.deleted_at IS NULL
+                               AND substr(t.date, 1, 7) >= ?1 AND substr(t.date, 1, 7) <= ?2))
+                 ORDER BY archived, sort, name",
+                params![months[0], months[months.len() - 1]],
             )?;
             let mut rows = Vec::new();
             let mut month_tot: Vec<(i64, i64)> = vec![(0, 0); months.len()];
@@ -86,26 +91,33 @@ async fn get_budget(State(state): State<AppState>, AuthUser(user): AuthUser, Que
                 rows.push(row);
             }
             // Spending with no category, so the totals still match the ledger.
-            let (f0, _) = calc::month_bounds(calc::parse_month(&months[0]).unwrap());
-            let (_, t0) = calc::month_bounds(calc::parse_month(months.last().unwrap()).unwrap());
-            let uncategorized: i64 = db::one(
-                c,
-                "SELECT COALESCE(SUM(amount_cents),0) FROM fin_transactions WHERE category_id IS NULL AND direction = 'out' AND deleted_at IS NULL AND date >= ?1 AND date <= ?2",
-                params![ds(f0), ds(t0)],
-            )?;
+            let mut uncategorized = 0i64;
+            let mut none_cells = Vec::new();
+            for (i, m) in months.iter().enumerate() {
+                let (mf, mt) = calc::month_bounds(calc::parse_month(m).unwrap());
+                let n: i64 = db::one(
+                    c,
+                    "SELECT COALESCE(SUM(amount_cents),0) FROM fin_transactions WHERE category_id IS NULL AND direction = 'out' AND deleted_at IS NULL AND date >= ?1 AND date <= ?2",
+                    params![ds(mf), ds(mt)],
+                )?;
+                uncategorized += n;
+                month_tot[i].1 += n;
+                none_cells.push(json!({ "month": m, "budget_cents": 0, "spent_cents": n, "left_cents": -n }));
+            }
             let totals: Vec<Value> = months
                 .iter()
                 .zip(month_tot.iter())
                 .map(|(m, (b, s))| json!({ "month": m, "budget_cents": b, "spent_cents": s, "left_cents": b - s }))
                 .collect();
             let b_all: i64 = month_tot.iter().map(|x| x.0).sum();
-            let s_all: i64 = month_tot.iter().map(|x| x.1).sum::<i64>() + uncategorized;
+            let s_all: i64 = month_tot.iter().map(|x| x.1).sum::<i64>();
             Ok(json!({
                 "months": months,
                 "current_month": calc::month_key(today),
                 "rows": rows,
                 "totals": totals,
                 "uncategorized_cents": uncategorized,
+                "uncategorized_cells": none_cells,
                 "budget_cents": b_all,
                 "spent_cents": s_all,
                 "left_cents": b_all - s_all,
@@ -295,7 +307,7 @@ pub fn build_forecast(c: &Connection, now: &Now, s: &FinSettings, see_private: b
     let online_28: i64 = db::one(
         c,
         "SELECT COALESCE(SUM(amount_cents - COALESCE(fee_cents,0)),0) FROM ab_contributions
-         WHERE local_date > ?1 AND local_date <= ?2 AND (recurring = 0 OR COALESCE(recurrence_number,1) = 1) AND status != 'refunded'",
+         WHERE local_date > ?1 AND local_date <= ?2 AND recurring = 0 AND status != 'refunded'",
         params![ds(today - Duration::days(28)), ds(today)],
     )?;
     let online_week = online_28 / 4;
@@ -496,6 +508,10 @@ struct DebtIn {
     due_date: Option<String>,
     notes: Option<String>,
     closed: Option<bool>,
+    /// Paying some or all of it: writes the payment into the ledger and takes it off what is owed.
+    pay_cents: Option<i64>,
+    paid_on: Option<String>,
+    category_id: Option<String>,
 }
 
 fn check_debt(b: &DebtIn) -> Result<()> {
@@ -509,7 +525,7 @@ fn check_debt(b: &DebtIn) -> Result<()> {
             return Err(invalid("Please enter an amount of zero or more."));
         }
     }
-    for d in [&b.incurred_date, &b.due_date].into_iter().flatten() {
+    for d in [&b.incurred_date, &b.due_date, &b.paid_on].into_iter().flatten() {
         if !d.trim().is_empty() {
             time::parse_date(d)?;
         }
@@ -562,11 +578,48 @@ async fn edit_debt(State(state): State<AppState>, AuthUser(user): AuthUser, Path
     user.need(Perm::EditFinance)?;
     check_debt(&b)?;
     let did = id.clone();
-    let name = state
+    let today = Now::load(&state).await?.today;
+    let by = user.id.clone();
+    let paid = b.pay_cents;
+    let (name, txn) = state
         .db
         .tx(move |tx| {
             let cur: Option<String> = tx.query_row("SELECT name FROM fin_debts WHERE id = ?1", [&did], |r| r.get(0)).optional()?;
             let cur = cur.ok_or_else(|| not_found("debt"))?;
+            let mut txn = None;
+            if let Some(cents) = b.pay_cents {
+                let (kind, lender, owed): (String, Option<String>, i64) =
+                    tx.query_row("SELECT kind, lender, balance_cents FROM fin_debts WHERE id = ?1 AND closed_at IS NULL", [&did], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                        .optional()?
+                        .ok_or_else(|| conflict("That is already paid off."))?;
+                if cents <= 0 {
+                    return Err(invalid("Please enter an amount more than zero."));
+                }
+                if cents > owed {
+                    return Err(invalid(&format!("Only {} is still owed.", money::fmt(owed))));
+                }
+                let cat = match clean(b.category_id.clone(), 40) {
+                    Some(k) => Some(k),
+                    None if kind != "unpaid_bill" => {
+                        let key = if kind == "candidate_loan" { "repay_candidate" } else { "repay_other" };
+                        tx.query_row("SELECT id FROM fin_categories WHERE system_key = ?1", [key], |r| r.get(0)).optional()?
+                    }
+                    None => None,
+                };
+                let what = if kind == "unpaid_bill" { cur.clone() } else { format!("Loan repayment: {cur}") };
+                let t = crate::ledger::Txn {
+                    date: Some(clean(b.paid_on.clone(), 10).unwrap_or_else(|| ds(today))),
+                    direction: Some("out".into()),
+                    amount_cents: Some(cents),
+                    category_id: cat,
+                    payee: Some(clean(lender, 120).unwrap_or_else(|| cur.clone())),
+                    memo: Some(what),
+                    ..Default::default()
+                };
+                txn = Some(crate::ledger::write_line(tx, t, &by)?);
+                let left = owed - cents;
+                tx.execute("UPDATE fin_debts SET balance_cents = ?2, closed_at = ?3 WHERE id = ?1", params![did, left, if left == 0 { Some(time::now()) } else { None }])?;
+            }
             if let Some(n) = clean(b.name.clone(), 120) {
                 tx.execute("UPDATE fin_debts SET name = ?2 WHERE id = ?1", params![did, n])?;
             }
@@ -598,12 +651,19 @@ async fn edit_debt(State(state): State<AppState>, AuthUser(user): AuthUser, Path
                     tx.execute("UPDATE fin_debts SET balance_cents = 0 WHERE id = ?1", params![did])?;
                 }
             }
-            Ok(cur)
+            Ok((cur, txn))
         })
         .await?;
-    audit::log(&state, Some(&user), "finance.debt.changed", &format!("{} changed the debt {}", user.first_name(), name), Some(("debt", &id)), json!({})).await?;
+    let what = match paid {
+        Some(c) => format!("{} recorded a {} payment on {}", user.first_name(), money::fmt(c), name),
+        None => format!("{} changed the debt {}", user.first_name(), name),
+    };
+    audit::log(&state, Some(&user), "finance.debt.changed", &what, Some(("debt", &id)), json!({})).await?;
     state.bus.publish("finance.debt.changed", json!({ "id": id }));
-    Ok(Json(json!({ "id": id })))
+    if let Some(t) = &txn {
+        state.bus.publish("finance.transaction.added", json!({ "id": t }));
+    }
+    Ok(Json(json!({ "id": id, "transaction_id": txn })))
 }
 
 async fn remove_debt(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {

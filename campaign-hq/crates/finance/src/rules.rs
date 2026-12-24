@@ -8,7 +8,8 @@ use chrono::{Duration, NaiveDate};
 use hq_core::notify::{Notice, To};
 use hq_core::prelude::*;
 
-use crate::common::{ds, FinSettings, Now};
+use crate::common::{self, ds, FinSettings, Now};
+use crate::compliance::{checks, rulesets::RuleSet};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -110,14 +111,62 @@ pub fn preset(name: &str, office: Option<&str>) -> Result<Limits> {
                 ],
             })
         }
-        _ => Err(invalid("Please pick federal, Connecticut or New York.")),
+        _ => Err(invalid("Please pick one of the sets of rules on the list.")),
     }
 }
 
 pub async fn load_limits(state: &AppState) -> Result<Limits> {
-    match state.settings.get::<Limits>("finance.limits").await? {
-        Some(l) => Ok(l),
-        None => preset("federal", None),
+    if let Some(l) = state.settings.get::<Limits>("finance.limits").await? {
+        if l.preset != "compliance" {
+            return Ok(l);
+        }
+    }
+    let (cs, rules, _, _) = crate::compliance::load_rules(state).await?;
+    if cs.rule_set.is_empty() { preset("federal", None) } else { Ok(from_rules(&rules)) }
+}
+
+/// Keeps the saved limits in step with the Compliance rules (Fundraising reads them for call time and donor pages),
+/// unless someone chose or typed other limits. `None`: the rules were taken off.
+pub(crate) async fn follow_compliance(state: &AppState, rules: Option<&RuleSet>, by: &str) -> Result<()> {
+    let cur = state.settings.get::<Limits>("finance.limits").await?;
+    if cur.as_ref().is_some_and(|l| l.preset != "compliance") {
+        return Ok(());
+    }
+    match rules {
+        Some(r) => state.settings.set("finance.limits", &from_rules(r), Some(by)).await?,
+        None if cur.is_some() => state.settings.delete("finance.limits").await?,
+        None => return Ok(()),
+    }
+    state.bus.publish("finance.limits.changed", json!({}));
+    Ok(())
+}
+
+/// The limits of the rule set picked on the Compliance page (federal, Colorado or the campaign's own figures), so both
+/// pages say the same.
+fn from_rules(rules: &RuleSet) -> Limits {
+    let rows = rules
+        .limits
+        .iter()
+        .map(|l| LimitRow {
+            who: match l.who {
+                "individual" | "party" | "candidate_committee" => l.who.into(),
+                "pac" | "multicandidate_pac" => "pac".into(),
+                _ => "other".into(),
+            },
+            label: l.label.clone(),
+            per: l.per.into(),
+            amount_cents: l.cents,
+            from: None,
+            to: None,
+            source: crate::compliance::rulesets::source(l.source).map(|s| s.label.to_string()).unwrap_or_else(|| "Your own figure".into()),
+            unsure: l.unsure,
+        })
+        .collect();
+    Limits {
+        preset: "compliance".into(),
+        office: Some(rules.office.clone()),
+        rows,
+        note: format!("{}, {}: the rules picked on the Compliance page.", rules.name, rules.office_label),
     }
 }
 
@@ -127,6 +176,7 @@ async fn get_limits(State(state): State<AppState>, AuthUser(user): AuthUser) -> 
     let s = FinSettings::load(&state).await?;
     let now = Now::load(&state).await?;
     let active: Vec<&LimitRow> = l.rows.iter().filter(|r| row_active(r, now.today)).collect();
+    let (cs, rules, _, _) = crate::compliance::load_rules(&state).await?;
     let offices = json!({
         "ct": CT_OFFICES.iter().map(|o| json!({ "id": o.0, "label": o.1, "amount_cents": o.2 })).collect::<Vec<_>>(),
         "ny": NY_OFFICES.iter().map(|o| json!({ "id": o.0, "label": o.1, "amount_cents": o.2 })).collect::<Vec<_>>(),
@@ -135,6 +185,7 @@ async fn get_limits(State(state): State<AppState>, AuthUser(user): AuthUser) -> 
         "limits": l,
         "active": active,
         "offices": offices,
+        "compliance": if cs.rule_set.is_empty() { None } else { Some(format!("{}, {}", rules.name, rules.office_label)) },
         "cash_cap_cents": s.cash_cap_cents,
         "late_gift_cents": s.late_gift_cents,
         "late_window_days": s.late_window_days,
@@ -190,9 +241,18 @@ struct PresetIn {
 
 async fn apply_preset(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<PresetIn>) -> Result<Json<Value>> {
     user.need(Perm::EditFinance)?;
-    let l = preset(&b.preset, b.office.as_deref())?;
+    let l = if b.preset == "compliance" {
+        let (cs, rules, _, _) = crate::compliance::load_rules(&state).await?;
+        if cs.rule_set.is_empty() {
+            return Err(invalid("Pick your rules on the Compliance page first."));
+        }
+        from_rules(&rules)
+    } else {
+        preset(&b.preset, b.office.as_deref())?
+    };
     state.settings.set("finance.limits", &l, Some(&user.id)).await?;
     let label = match l.preset.as_str() {
+        "compliance" => "Compliance page's",
         "federal" => "federal",
         "ct" => "Connecticut",
         _ => "New York",
@@ -231,12 +291,40 @@ fn person(first: &Value, last: &Value) -> String {
     format!("{} {}", first.as_str().unwrap_or(""), last.as_str().unwrap_or("")).trim().to_string()
 }
 
+/// What the timers need besides the ledger: the settings, the limits, what was handled, and the Compliance rules once
+/// they are picked (then its checks replace the plain ones here, so the two pages never disagree).
+#[derive(Clone)]
+pub struct Watch {
+    pub settings: FinSettings,
+    pub limits: Limits,
+    pub done: HashSet<String>,
+    pub rules: Option<RuleSet>,
+}
+
+impl Watch {
+    async fn load(state: &AppState) -> Result<Watch> {
+        let (cs, rules, _, _) = crate::compliance::load_rules(state).await?;
+        Ok(Watch {
+            settings: FinSettings::load(state).await?,
+            limits: load_limits(state).await?,
+            done: load_done(state).await?,
+            rules: (!cs.rule_set.is_empty()).then_some(rules),
+        })
+    }
+}
+
 /// Every open alert. Names are filled only for people who may see donors (`names`).
-pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits, done: &HashSet<String>, names: bool) -> Result<Vec<Alert>> {
+pub fn build_alerts(c: &Connection, now: &Now, w: &Watch, names: bool) -> Result<Vec<Alert>> {
+    let (s, limits, done) = (&w.settings, &w.limits, &w.done);
     let today = now.today;
     let mut out: Vec<Alert> = Vec::new();
-    let mut push = |a: Alert| {
-        if !done.contains(&a.key) {
+    let mut push = |mut a: Alert| {
+        let handled = done.contains(&a.key);
+        // A giver's key can hold their name or email, and everyone who can see money gets these: send a fingerprint.
+        if let Some((kind, rest)) = a.key.split_once(':').filter(|(k, _)| matches!(*k, "details" | "limit")) {
+            a.key = format!("{kind}:{}", crate::compliance::report::tid("", rest));
+        }
+        if !handled && !done.contains(&a.key) {
             out.push(a);
         }
     };
@@ -268,6 +356,36 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
         });
     }
 
+    if let Some(rules) = &w.rules {
+        let gifts = checks::load_gifts(c, rules.primary.as_deref())?;
+        let handled: HashSet<String> = db::rows(c, "SELECT key FROM fin_compliance_marks", [])?.iter().filter_map(|r| r["key"].as_str().map(str::to_string)).collect();
+        for i in checks::run(rules, &gifts, &HashSet::new()) {
+            let kind = match i.kind {
+                "over_limit" => "limit",
+                "details" => "details",
+                "notice" => "notice48",
+                _ => continue,
+            };
+            let left = i.due_date.as_deref().and_then(|d| time::parse_date(d).ok()).map(|d| time::days_between(today, d));
+            if handled.contains(&i.key) || left.is_some_and(|l| l < -60) {
+                continue;
+            }
+            push(Alert {
+                key: i.key.clone(),
+                kind: kind.into(),
+                title: i.title.clone(),
+                detail: i.detail.clone(),
+                who: i.who.clone().and_then(hide),
+                amount_cents: Some(i.cents),
+                date: Some(i.date.clone()),
+                due_date: i.due_date.clone(),
+                days_left: left,
+                route: "/finance/compliance".into(),
+                tone: tone_for(left),
+            });
+        }
+    }
+
     // People's gifts this cycle, for the missing-details and over-limit checks.
     struct G {
         key: String,
@@ -279,6 +397,7 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
         id: String,
     }
     let mut gifts: Vec<G> = Vec::new();
+    let people = common::People::load(c)?;
     for r in db::rows(
         c,
         "SELECT receipt_id, lineitem_id, donor_id, first_name, last_name, email, zip, employer, occupation, local_date, amount_cents,
@@ -286,9 +405,7 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
          FROM ab_contributions WHERE local_date >= ?1 ORDER BY local_date",
         [s.cycle_start.clone()],
     )? {
-        let key = r["donor_id"].as_str().map(|d| format!("d:{d}")).or_else(|| r["email"].as_str().filter(|e| !e.is_empty()).map(|e| format!("e:{}", e.to_lowercase()))).unwrap_or_else(|| {
-            format!("n:{}|{}", person(&r["first_name"], &r["last_name"]).to_lowercase(), r["zip"].as_str().unwrap_or(""))
-        });
+        let key = common::ab_person_key(&r);
         let missing = r["employer"].as_str().map(|s| s.trim().is_empty()).unwrap_or(true) || r["occupation"].as_str().map(|s| s.trim().is_empty()).unwrap_or(true);
         let election = if r["recipient_election"].as_str().unwrap_or("").to_lowercase().contains("primary") { "primary" } else { "general" };
         gifts.push(G {
@@ -303,7 +420,7 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
     }
     for r in db::rows(
         c,
-        "SELECT t.id, t.date, t.amount_cents, t.payee, t.contributor_employer, t.contributor_occupation FROM fin_transactions t
+        "SELECT t.id, t.date, t.amount_cents, t.payee, t.contributor_zip, t.contributor_employer, t.contributor_occupation FROM fin_transactions t
          LEFT JOIN fin_categories k ON k.id = t.category_id
          WHERE t.deleted_at IS NULL AND t.direction = 'in' AND t.date >= ?1 AND (k.report_line = '11a' OR (k.id IS NULL AND t.contributor_type = 'individual'))
          ORDER BY t.date",
@@ -315,7 +432,7 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
         }
         let missing = r["contributor_employer"].as_str().map(|s| s.trim().is_empty()).unwrap_or(true) || r["contributor_occupation"].as_str().map(|s| s.trim().is_empty()).unwrap_or(true);
         gifts.push(G {
-            key: format!("l:{}", name.to_lowercase()),
+            key: people.key(&name, r["contributor_zip"].as_str().unwrap_or("")),
             date: r["date"].as_str().unwrap_or("").to_string(),
             cents: r["amount_cents"].as_i64().unwrap_or(0),
             name,
@@ -323,6 +440,9 @@ pub fn build_alerts(c: &Connection, now: &Now, s: &FinSettings, limits: &Limits,
             election: "general",
             id: format!("txn:{}", r["id"].as_str().unwrap_or("")),
         });
+    }
+    if w.rules.is_some() {
+        gifts.clear(); // checked above, by the Compliance rules
     }
     gifts.sort_by(|a, b| a.date.cmp(&b.date));
 
@@ -475,11 +595,9 @@ async fn load_done(state: &AppState) -> Result<HashSet<String>> {
 async fn alerts(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let now = Now::load(&state).await?;
-    let s = FinSettings::load(&state).await?;
-    let l = load_limits(&state).await?;
-    let done = load_done(&state).await?;
+    let w = Watch::load(&state).await?;
     let names = user.can(Perm::ViewDonors);
-    let items = state.db.call(move |c| build_alerts(c, &now, &s, &l, &done, names)).await?;
+    let items = state.db.call(move |c| build_alerts(c, &now, &w, names)).await?;
     let urgent = items.iter().filter(|a| a.days_left.map(|d| d <= 3).unwrap_or(false)).count();
     Ok(Json(json!({ "items": items, "next": null, "urgent": urgent })))
 }
@@ -517,10 +635,8 @@ async fn alert_done(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
 /// The bell for legal timers with 3 days or less left (once per alert). Titles never carry a donor's name.
 pub async fn send_timer_notices(state: &AppState) -> Result<usize> {
     let now = Now::load(state).await?;
-    let s = FinSettings::load(state).await?;
-    let l = load_limits(state).await?;
-    let done = load_done(state).await?;
-    let list = state.db.call(move |c| build_alerts(c, &now, &s, &l, &done, false)).await?;
+    let w = Watch::load(state).await?;
+    let list = state.db.call(move |c| build_alerts(c, &now, &w, false)).await?;
     let mut sent: Vec<String> = state.settings.get::<Vec<String>>("finance.alerts_notified").await?.unwrap_or_default();
     let mut n = 0;
     for a in list.iter().filter(|a| a.kind != "report" && a.days_left.map(|d| (0..=3).contains(&d)).unwrap_or(false)) {

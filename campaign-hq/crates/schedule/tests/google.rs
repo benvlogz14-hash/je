@@ -274,4 +274,45 @@ async fn google_calendar_both_ways() {
     assert_eq!(google_left, 0);
     let ours: i64 = app.conn().query_row("SELECT COUNT(*) FROM sch_events WHERE id = ?1 AND calendar_id IS NULL", [&eid], |r| r.get(0)).unwrap();
     assert_eq!(ours, 1);
+
+    // On the campaign's own computer: the candidate connects her own calendar. The sign-in is in the computer's browser,
+    // which is not signed in to Campaign HQ, and comes back to 127.0.0.1.
+    let home = hq_devkit::test::app_with(vec![hq_schedule::module()], |cfg| {
+        cfg.public_url = None;
+        cfg.port = 4321;
+    })
+    .await;
+    home.as_role(Role::Admin)
+        .post("/api/schedule/google/client", json!({ "client_id": "123-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-sample-secret" }))
+        .await;
+    let her = home.as_role(Role::Candidate);
+    let (st, _) = home.as_role(Role::Viewer).post("/api/schedule/google/connect", json!({})).await;
+    assert_eq!(st, 403);
+    let (st, v) = her.post("/api/schedule/refresh", json!({})).await;
+    assert!(st == 200 && v["connected"] == false, "{v}");
+    let (st, v) = her.post("/api/schedule/google/connect", json!({})).await;
+    assert_eq!(st, 200, "{v}");
+    let url = v["url"].as_str().unwrap().to_string();
+    assert!(url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A4321%2Foauth"), "{url}");
+    let state_v = url.split("state=").nth(1).unwrap().split('&').next().unwrap().to_string();
+    let nobody = home.anonymous();
+    let go = |st: String| {
+        let nobody = &nobody;
+        async move { nobody.send(axum::http::Method::GET, &format!("/oauth/schedule/google/callback?code=good-code&state={st}"), None).await }
+    };
+    let r = go("x".repeat(40)).await;
+    assert_eq!(r.status, 400);
+    let r = go(state_v.clone()).await;
+    assert_eq!(r.status, 200);
+    let r = go(state_v).await;
+    assert_eq!(r.status, 400, "a sign-in address works once");
+    let (_, v) = her.get("/api/schedule/google").await;
+    assert_eq!(v["connected"], true, "{v}");
+    home.run_jobs().await;
+    let (st, ev) = her.post("/api/schedule/events", json!({ "title": "Coffee", "date": "2035-03-03", "start_time": "09:00", "type_key": "other" })).await;
+    assert_eq!(st, 201, "{ev}");
+    home.run_jobs().await;
+    let (_, ev) = her.get(&format!("/api/schedule/events/{}", ev["id"].as_str().unwrap())).await;
+    assert_eq!(ev["sync_state"], "synced", "what she adds reaches Google: {ev}");
+    assert!(home.as_role(Role::Candidate).post("/api/schedule/google/disconnect", json!({})).await.0 == 200);
 }

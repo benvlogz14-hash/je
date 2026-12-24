@@ -33,12 +33,13 @@ export default function Limits() {
   const s = useSession();
   const canEdit = s.can('edit_finance');
   const al = useApi('/api/finance/alerts', { live: LIVE });
-  const lim = useApi('/api/finance/limits', { live: ['finance.settings.*', 'finance.limits.*'] });
+  const lim = useApi('/api/finance/limits', { live: ['finance.settings.*', 'finance.limits.*', 'finance.compliance.*'] });
   const st = useApi('/api/finance/settings', { live: ['finance.settings.*'] });
   const items = (al.data && al.data.items) || [];
   const [editLimits, setEditLimits] = useState(false);
   const [preset, setPreset] = useState(false);
 
+  const fromRules = !!(lim.data && lim.data.compliance);
   const done = async (a) => {
     await api.post('/api/finance/alerts/done', { key: a.key, done: true });
     al.reload();
@@ -69,8 +70,8 @@ export default function Limits() {
                 <span class="fin-muted">${(KIND[a.kind] || [a.kind])[0]}. ${a.date ? `From ${shortDay(a.date)}. ` : ''}${a.due_date ? `Due ${shortDay(a.due_date)}.` : ''}</span>
               </div>
               <div class="fin-alert__act">
-                ${a.route && a.route !== '/finance/limits' && html`<${Button} size="sm" variant="ghost" href=${a.route}>Open<//>`}
-                ${canEdit && html`<${Button} size="sm" icon="check" onClick=${() => done(a)}>Handled<//>`}
+                ${a.route && a.route !== '/finance/limits' && html`<${Button} size="sm" variant="ghost" href=${a.route}>${fromRules && a.route === '/finance/compliance' ? 'Fix in Compliance' : 'Open'}<//>`}
+                ${canEdit && !(fromRules && a.route === '/finance/compliance') && html`<${Button} size="sm" icon="check" onClick=${() => done(a)}>Handled<//>`}
               </div>
             </li>`)}</ul>`}
       <//>
@@ -79,8 +80,10 @@ export default function Limits() {
         action=${canEdit && html`<div class="fin-row"><${Button} size="sm" onClick=${() => setPreset(true)}>Use a preset<//><${Button} size="sm" icon="pencil" onClick=${() => setEditLimits(true)}>Edit<//></div>`}>
         ${lim.data && lim.data.limits.rows.some((r) => r.unsure) && html`<div class="fin-pad"><${Callout} tone="warn" title="Check the marked limits with your treasurer">
           They come from background research or are placeholders until the new figures are published. Edit them once you have confirmed them.<//></div>`}
+        ${fromRules && lim.data.limits.preset !== 'compliance' && html`<div class="fin-pad"><${Callout} tone="warn" title="The timers follow Compliance, not this list">
+          This list was picked or typed here. Use a preset, Same as Compliance, to make them match.<//></div>`}
         <${Table} caption="Giving limits" rows=${lim.data ? lim.data.limits.rows : []} rowKey=${(r, i) => `${r.who}-${i}`} loading=${!lim.data}
-          empty=${html`<${EmptyState} icon="scale" title="No limits set">Pick a preset for your state or the FEC.<//>`}
+          empty=${html`<${EmptyState} icon="scale" title="No limits set">Pick your rules on Compliance, or use a preset here.<//>`}
           columns=${[
             { key: 'label', label: 'Limit', render: (r) => html`<div class="fin-cell2"><strong>${r.label}</strong><span>${r.source}</span></div>` },
             { key: 'when', label: 'In force', render: (r) => html`<span class="fin-muted">${r.from || r.to ? (r.from && r.to ? `${dayWithYear(r.from)} to ${dayWithYear(r.to)}` : r.from ? `From ${dayWithYear(r.from)}` : `Until ${dayWithYear(r.to)}`) : 'Always'}</span>` },
@@ -89,10 +92,10 @@ export default function Limits() {
           ]} />
       <//>
 
-      ${st.data && html`<${RulesCard} st=${st.data} canEdit=${canEdit} reload=${st.reload} />`}
+      ${st.data && html`<${RulesCard} st=${st.data} canEdit=${canEdit} reload=${st.reload} rules=${lim.data && lim.data.compliance} />`}
     </div>
     ${editLimits && lim.data && html`<${LimitsSheet} l=${lim.data.limits} onClose=${() => { setEditLimits(false); lim.reload(); al.reload(); }} />`}
-    ${preset && lim.data && html`<${PresetSheet} cur=${lim.data.limits} offices=${lim.data.offices} onClose=${() => { setPreset(false); lim.reload(); al.reload(); }} />`}
+    ${preset && lim.data && html`<${PresetSheet} cur=${lim.data.limits} offices=${lim.data.offices} rules=${lim.data.compliance} onClose=${() => { setPreset(false); lim.reload(); al.reload(); }} />`}
   <//>`;
 }
 
@@ -102,10 +105,11 @@ function personLimit(active) {
 }
 function presetName(l) {
   const p = PRESETS.find((x) => x.value === l.preset);
+  if (l.preset === 'compliance') return `${l.note.split(':')[0]}, from a person`;
   return p ? `${p.label}, from a person` : 'Your own limits';
 }
 
-function RulesCard({ st, canEdit, reload }) {
+function RulesCard({ st, canEdit, reload, rules }) {
   const [f, setF] = useState(st.settings);
   const [busy, setBusy] = useState(false);
   useEffect(() => setF(st.settings), [st.settings]);
@@ -119,7 +123,7 @@ function RulesCard({ st, canEdit, reload }) {
     } finally { setBusy(false); }
   };
   const ro = !canEdit;
-  return html`<${Card} title="The numbers the rules use" subtitle=${canEdit ? 'Ask your treasurer if you are not sure.' : 'Someone who can edit finance can change these.'}
+  return html`<${Card} title="The numbers the rules use" subtitle=${rules ? `Your Compliance rules (${rules}) decide the timers and the draft report. These are for the tie-out under Reports.` : canEdit ? 'Ask your treasurer if you are not sure.' : 'Someone who can edit finance can change these.'}
     footer=${canEdit && html`<div class="fin-sheet-foot"><span class="fin-grow"></span><${Button} disabled=${!dirty} onClick=${() => setF(st.settings)}>Undo changes<//>
       <${Button} variant="primary" loading=${busy} disabled=${!dirty} onClick=${save}>Save<//></div>`}>
     <div class="fin-form">
@@ -139,8 +143,9 @@ function RulesCard({ st, canEdit, reload }) {
   <//>`;
 }
 
-function PresetSheet({ cur, offices, onClose }) {
-  const [p, setP] = useState(cur.preset === 'custom' ? 'ct' : cur.preset || 'ct');
+function PresetSheet({ cur, offices, rules, onClose }) {
+  const options = [...(rules ? [{ value: 'compliance', label: `Same as Compliance (${rules})` }] : []), ...PRESETS];
+  const [p, setP] = useState(options.some((o) => o.value === cur.preset) ? cur.preset : options[0].value);
   const [office, setOffice] = useState(cur.office || 'state_senate');
   const [busy, setBusy] = useState(false);
   const list = (offices && offices[p]) || [];
@@ -152,8 +157,9 @@ function PresetSheet({ cur, offices, onClose }) {
   return html`<${Sheet} open onClose=${onClose} title="Use a preset"
     footer=${html`<div class="fin-sheet-foot"><span class="fin-grow"></span><${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} onClick=${go}>Use these limits<//></div>`}>
     <div class="fin-form">
-      <${Field} label="Rules"><${Select} value=${p} onChange=${setP} options=${PRESETS} /><//>
+      <${Field} label="Rules"><${Select} value=${p} onChange=${setP} options=${options} /><//>
       ${list.length > 0 && html`<${Field} label="Office"><${Select} value=${office} onChange=${setOffice} options=${list.map((o) => ({ value: o.id, label: `${o.label}, ${money(o.amount_cents)} from a person` }))} /><//>`}
+      ${!rules && html`<${Callout} tone="info">Running for state or local office? Pick your rules, Colorado included, on <a href="/finance/compliance">Compliance</a> and the limits here follow them.<//>`}
       <${Callout} tone="warn">This replaces the limits on the list. State figures come from background research; confirm them with your treasurer or the state's election office.<//>
     </div>
   <//>`;

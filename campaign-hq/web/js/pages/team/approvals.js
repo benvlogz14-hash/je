@@ -1,7 +1,7 @@
 // Team, Approvals: the candidate's main screen. Big cards with what is asked, a preview, and Approve or Decline
 // (with an optional note). Nothing technical. Teammates can also ask for a yes here.
 
-import { html, useState, useEffect } from '/js/lib/html.js';
+import { html, useState, useEffect, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
@@ -9,9 +9,10 @@ import { useSession } from '/js/lib/store.js';
 import { relTime, dateTime, money } from '/js/lib/format.js';
 import {
   Page, Segmented, Button, Badge, Tile, Icon, Sheet, Field, Input, Textarea, Radio, KeyValue, EmptyState, Skeleton,
-  List, ListRow, toast, cx,
+  List, ListRow, toast, cx, inSimple,
 } from '/js/ui/index.js';
 import { refHref, refLabel } from './shared.js';
+import { answerSoon, useHeld } from './answer.js';
 
 const KINDS = {
   broadcast: { label: 'A message to supporters', icon: 'megaphone' },
@@ -77,15 +78,16 @@ function Preview({ preview, said: saidText }) {
   </div>`;
 }
 
-function ApprovalCard({ a, me, onDecide, onTakeBack, leaving }) {
+function ApprovalCard({ a, me, onDecide, onTakeBack, leaving, simple }) {
   const k = kindOf(a.kind);
-  const href = refHref(a.ref_type, a.ref_id);
+  const link = refHref(a.ref_type, a.ref_id);
+  const href = link && (!simple || inSimple(link)) ? link : null;
   const mine = a.requested_by && me && a.requested_by === me.id;
   return html`<article class=${cx('team-ap', leaving && 'is-leaving')} aria-label=${a.title}>
     <div class="team-ap__kind">
       <${Tile} icon=${k.icon} size=${44} />
       <div class="team-ap__kind-text">
-        <span class="team-ap__kind-label">${k.label}</span>
+        <span class="team-ap__kind-label">${simple && a.kind === 'answer' ? 'Words the team can send for you' : k.label}</span>
         <span class="team-ap__who" title=${dateTime(a.requested_at)}>
           ${a.requested_by_name ? `${a.requested_by_name} asked ${relTime(a.requested_at)}` : `Asked ${relTime(a.requested_at)}`}
         </span>
@@ -96,9 +98,9 @@ function ApprovalCard({ a, me, onDecide, onTakeBack, leaving }) {
     <${Preview} preview=${a.preview} said=${`${a.title} ${a.summary || ''}`} />
     <div class="team-ap__actions">
       ${a.can_decide ? html`
-        <${Button} variant="primary" size="lg" icon="check" onClick=${() => onDecide(a, 'approve')}>Approve<//>
-        <${Button} size="lg" icon="x" onClick=${() => onDecide(a, 'decline', true)}>Decline<//>
-        <${Button} variant="ghost" onClick=${() => onDecide(a, 'approve', true)}>Approve with a note<//>`
+        <${Button} variant="primary" size="lg" icon="check" disabled=${leaving} onClick=${() => onDecide(a, 'approve')}>Approve<//>
+        <${Button} size="lg" icon="x" disabled=${leaving} onClick=${() => onDecide(a, 'decline', !simple)}>Decline<//>
+        ${!simple && html`<${Button} variant="ghost" onClick=${() => onDecide(a, 'approve', true)}>Approve with a note<//>`}`
         : html`<span class="team-ap__wait"><${Icon} name="clock" size=${18} />Waiting for ${a.waiting_for ? a.waiting_for.toLowerCase() : 'a decision'}</span>
           ${mine && html`<${Button} variant="ghost" icon="undo-2" onClick=${() => onTakeBack(a)}>Take it back<//>`}`}
       ${href && html`<${Button} variant="ghost" href=${href} icon="external-link">Open the ${refLabel(a.ref_type).toLowerCase()}<//>`}
@@ -116,19 +118,27 @@ export default function ApprovalsPage() {
   const [deciding, setDeciding] = useState(null); // { a, decision }
   const [leaving, setLeaving] = useState({});
   const [asking, setAsking] = useState(false);
-  const items = (pending.data && pending.data.items) || [];
+  const held = useHeld();
+  const items = ((pending.data && pending.data.items) || []).filter((a) => !held[a.id]);
   const forMe = items.filter((a) => a.can_decide);
-  const others = items.filter((a) => !a.can_decide);
+  const simple = !!session.simple;
+  // The simple view only lists what this person can answer.
+  const others = simple ? [] : items.filter((a) => !a.can_decide);
   const canDecideAny = session.can('approve');
 
+  const sending = useRef(new Set()); // a double click must not answer twice
   const decide = async (a, decision, note) => {
-    await api.post(`/api/team/approvals/${encodeURIComponent(a.id)}/decide`, { decision, note: note || undefined });
+    if (sending.current.has(a.id)) return;
+    sending.current.add(a.id);
+    try { await api.post(`/api/team/approvals/${encodeURIComponent(a.id)}/decide`, { decision, note: note || undefined }); }
+    catch (e) { sending.current.delete(a.id); throw e; }
     setLeaving((l) => ({ ...l, [a.id]: true }));
     toast(decision === 'approve' ? `Approved: ${a.title}` : `Declined: ${a.title}`, { tone: decision === 'approve' ? 'good' : undefined });
     setTimeout(() => pending.reload(), 380);
   };
   const onDecide = (a, decision, withNote) => {
     if (withNote) setDeciding({ a, decision });
+    else if (simple) answerSoon(a, decision, () => pending.reload());
     else decide(a, decision).catch(() => {});
   };
   const takeBack = async (a) => {
@@ -138,7 +148,7 @@ export default function ApprovalsPage() {
   };
 
   const tabs = html`<${Segmented} value=${tab} onChange=${(v) => setQuery({ show: v === 'decided' ? 'decided' : null })}
-    options=${[{ value: 'waiting', label: 'Waiting', count: items.length || undefined }, { value: 'decided', label: 'Decided' }]} />`;
+    options=${[{ value: 'waiting', label: 'Waiting', count: (simple ? forMe.length : items.length) || undefined }, { value: 'decided', label: 'Decided' }]} />`;
   const actions = session.can('use_team') && !session.simple
     ? html`<${Button} icon="plus" onClick=${() => setAsking(true)}>Ask for a yes<//>` : null;
 
@@ -154,13 +164,13 @@ export default function ApprovalsPage() {
             trailing=${html`<${Badge} tone=${a.status === 'approved' ? 'good' : 'bad'}>${a.status === 'approved' ? 'Approved' : 'Declined'}<//>`} />`)}<//>`;
   } else if (pending.loading && !pending.data) {
     body = html`<div class="team-approvals">${[0, 1].map((i) => html`<div key=${i} class="team-ap"><${Skeleton} h=${44} w="40%" /><${Skeleton} h=${28} w="80%" /><${Skeleton} lines=${3} /></div>`)}</div>`;
-  } else if (!items.length) {
+  } else if (!forMe.length && !others.length) {
     body = html`<${EmptyState} icon="shield-check" title=${canDecideAny ? 'Nothing is waiting for you' : 'Nothing is waiting'}
       action=${actions && html`<${Button} icon="plus" onClick=${() => setAsking(true)}>Ask for a yes<//>`}>
-      When the team needs a yes before something goes out, it shows up here. You will also get a notice under the bell.<//>`;
+      ${simple ? 'When the team needs a yes from you, it shows up here.' : 'When the team needs a yes before something goes out, it shows up here. You will also get a notice under the bell.'}<//>`;
   } else {
     body = html`<div class="team-approvals">
-      ${forMe.map((a) => html`<${ApprovalCard} key=${a.id} a=${a} me=${session.user} onDecide=${onDecide} onTakeBack=${takeBack} leaving=${leaving[a.id]} />`)}
+      ${forMe.map((a) => html`<${ApprovalCard} key=${a.id} simple=${simple} a=${a} me=${session.user} onDecide=${onDecide} onTakeBack=${takeBack} leaving=${leaving[a.id]} />`)}
       ${others.length > 0 && html`<h2 class="team-group__title" style=${{ marginTop: forMe.length ? 16 : 0 }}>
         ${canDecideAny ? 'Waiting for someone else' : 'Waiting for a decision'}<span class="team-group__count">${others.length}</span></h2>`}
       ${others.map((a) => html`<${ApprovalCard} key=${a.id} a=${a} me=${session.user} onDecide=${onDecide} onTakeBack=${takeBack} leaving=${leaving[a.id]} />`)}

@@ -11,8 +11,8 @@ import { LineChart } from '/js/lib/charts.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
-import { money, moneyExact, plural } from '/js/lib/format.js';
-import { LIVE, LoadError, axisMoney, shortDay } from './shared.js';
+import { money, moneyExact, plural, todayKey } from '/js/lib/format.js';
+import { LIVE, LoadError, axisMoney, shortDay, useLists } from './shared.js';
 
 const NO_CHANGE = { raise: 100, spend: 100, events: 100, extra: 0 };
 
@@ -129,7 +129,7 @@ function Debts({ canEdit }) {
 
 function DebtSheet({ x, onClose }) {
   const [f, setF] = useState({ name: x.name || '', kind: x.kind || 'unpaid_bill', lender: x.lender || '', original_cents: x.original_cents || null,
-    balance_cents: x.id ? x.balance_cents : null, incurred_date: x.incurred_date || new Date().toLocaleDateString('en-CA'), due_date: x.due_date || '', notes: x.notes || '' });
+    balance_cents: x.id ? x.balance_cents : null, incurred_date: x.incurred_date || todayKey(), due_date: x.due_date || '', notes: x.notes || '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((y) => ({ ...y, [k]: v }));
   const body = () => ({ ...f, lender: f.lender || null, due_date: f.due_date || null, notes: f.notes || null,
@@ -139,14 +139,44 @@ function DebtSheet({ x, onClose }) {
     setBusy(true);
     try { if (x.id) await api.patch(`/api/finance/debts/${x.id}`, body()); else await api.post('/api/finance/debts', body()); toast('Saved.', { tone: 'success' }); onClose(); } finally { setBusy(false); }
   };
-  const paid = async () => { await api.patch(`/api/finance/debts/${x.id}`, { closed: true }); toast('Marked as paid off.', { tone: 'success' }); onClose(); };
+  const [pay, setPay] = useState(null); // { amount_cents, date, category_id } while recording a payment
+  const [err, setErr] = useState('');
+  const lists = useLists();
+  const recordPayment = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api.patch(`/api/finance/debts/${x.id}`, { pay_cents: pay.amount_cents || 0, paid_on: pay.date || null, category_id: pay.category_id || null }, { quiet: true });
+      toast(`Recorded ${moneyExact(pay.amount_cents)} paid. It is in Money in and out too.`, { tone: 'success' });
+      onClose();
+    } catch (ex) { setErr((ex && ex.message) || 'We could not record that payment.'); } finally { setBusy(false); }
+  };
+  const close = async () => {
+    if (!(await confirm({ title: 'Mark it as paid without a payment?', body: 'Use this only if the payment is already in Money in and out, or the debt was forgiven.', confirmLabel: 'Mark as paid' }))) return;
+    await api.patch(`/api/finance/debts/${x.id}`, { closed: true }); toast('Marked as paid off.', { tone: 'success' }); onClose();
+  };
   const del = async () => {
-    if (!(await confirm({ title: `Delete "${x.name}"?`, body: 'Use Paid off instead if it was paid back, so the record stays.', confirmLabel: 'Delete', danger: true }))) return;
+    if (!(await confirm({ title: `Delete "${x.name}"?`, body: 'If it was paid back, record the payment instead, so the record stays.', confirmLabel: 'Delete', danger: true }))) return;
     await api.del(`/api/finance/debts/${x.id}`); toast('Deleted.'); onClose();
   };
+  if (pay) {
+    return html`<${Sheet} open onClose=${onClose} title="Record a payment" subtitle=${`${x.name}. ${moneyExact(x.balance_cents)} still owed.`}
+      footer=${html`<div class="fin-sheet-foot"><${Button} variant="ghost" onClick=${() => { setPay(null); setErr(''); }}>Back<//><${Button} variant="ghost" onClick=${close}>Already recorded<//><span class="fin-grow"></span>
+        <${Button} variant="primary" loading=${busy} onClick=${recordPayment}>Record the payment<//></div>`}>
+      <div class="fin-form">
+        ${err && html`<${Callout} tone="bad">${err}<//>`}
+        <div class="fin-form__row">
+          <${Field} label="Amount paid"><${MoneyInput} cents=${pay.amount_cents} onChange=${(v) => setPay({ ...pay, amount_cents: v })} /><//>
+          <${Field} label="Paid on"><${DateInput} value=${pay.date} onChange=${(v) => setPay({ ...pay, date: v })} /><//>
+        </div>
+        ${x.kind === 'unpaid_bill' && html`<${Field} label="Category"><${Select} value=${pay.category_id} onChange=${(v) => setPay({ ...pay, category_id: v })}
+          options=${[{ value: '', label: 'Pick later' }, ...lists.catOut.map((c) => ({ value: c.id, label: c.name }))]} /><//>`}
+        <p class="fin-note">This adds the payment to Money in and out, and takes it off what is owed.</p>
+      </div>
+    <//>`;
+  }
   return html`<${Sheet} open onClose=${onClose} title=${x.id ? 'Debt or loan' : 'Add a debt or loan'}
     footer=${html`<div class="fin-sheet-foot">${x.id && html`<${Button} variant="ghost" tone="rose" onClick=${del}>Delete<//>`}
-      ${x.id && !x.closed_at && html`<${Button} variant="ghost" icon="check" onClick=${paid}>Paid off<//>`}<span class="fin-grow"></span>
+      ${x.id && !x.closed_at && html`<${Button} icon="check" onClick=${() => setPay({ amount_cents: x.balance_cents, date: todayKey(), category_id: '' })}>Record a payment<//>`}<span class="fin-grow"></span>
       <${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} onClick=${save}>Save<//></div>`}>
     <div class="fin-form">
       <${Field} label="What it is"><${Input} value=${f.name} onInput=${set('name')} maxLength=${120} placeholder="Printer's invoice for the mailer" /><//>

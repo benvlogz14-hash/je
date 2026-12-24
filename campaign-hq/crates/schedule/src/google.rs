@@ -68,6 +68,22 @@ async fn set_conn(state: &AppState, c: &Conn) -> Result<()> {
     state.settings.set("schedule.google.connection", c, None).await
 }
 
+/// On the campaign's own computer there is no web address, only this program: Google sends the person back to the numbers
+/// form of this computer's address (which a "Desktop app" client allows with any port), and the sign-in happens in the
+/// computer's own browser, which is not signed in to Campaign HQ.
+pub(crate) fn on_this_computer(state: &AppState) -> bool {
+    state.cfg.public_url.as_deref().is_none_or(str::is_empty)
+}
+
+fn redirect_uri(state: &AppState) -> String {
+    if on_this_computer(state) { format!("http://127.0.0.1:{}{CALLBACK}", state.cfg.port) } else { state.cfg.url(CALLBACK) }
+}
+
+/// Who may connect a calendar: an owner or admin, and the candidate, whose calendar it is.
+pub(crate) fn need_connect(user: &User) -> Result<()> {
+    if user.role == Role::Candidate { Ok(()) } else { user.need(Perm::ManageConnections) }
+}
+
 /// The Google calendar a new event goes to: the one asked for (when it can be written), else the write target.
 pub async fn write_target(state: &AppState, asked: Option<&str>) -> Result<Option<String>> {
     if conn(state).await?.status != "connected" {
@@ -155,7 +171,9 @@ async fn status(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resu
         "client_id": if manage { client_id.clone() } else { None },
         "client_id_set": client_id.is_some(),
         "secret_set": secret_set,
-        "redirect_uri": state.cfg.url(CALLBACK),
+        "redirect_uri": redirect_uri(&state),
+        "on_this_computer": on_this_computer(&state),
+        "can_connect": need_connect(&user).is_ok(),
         "push": state.cfg.https(),
         "scopes_recommended": SCOPES,
         "calendars": cals,
@@ -196,7 +214,7 @@ fn pkce_challenge(verifier: &str) -> String {
 }
 
 async fn connect(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
-    user.need(Perm::ManageConnections)?;
+    need_connect(&user)?;
     let client_id: String = state
         .settings
         .get("schedule.google.client_id")
@@ -215,7 +233,7 @@ async fn connect(State(state): State<AppState>, AuthUser(user): AuthUser) -> Res
         "{}/o/oauth2/v2/auth?response_type=code&client_id={}&redirect_uri={}&scope={}&access_type=offline&prompt=consent&include_granted_scopes=true&state={}&code_challenge={}&code_challenge_method=S256",
         accounts_base(),
         urlencoding::encode(&client_id),
-        urlencoding::encode(&state.cfg.url(CALLBACK)),
+        urlencoding::encode(&redirect_uri(&state)),
         urlencoding::encode(SCOPES),
         urlencoding::encode(&st),
         urlencoding::encode(&pkce_challenge(&verifier)),
@@ -238,7 +256,17 @@ fn back(err: Option<&str>) -> Response {
     }
 }
 
+/// What the computer's own browser shows at the end; Campaign HQ itself is in its own window and updates by itself.
+fn done_page(err: Option<&str>) -> Response {
+    match err {
+        None => hq_core::auth::routes::plain_response(StatusCode::OK, "Google Calendar is connected", "You can close this page and go back to Campaign HQ."),
+        Some(e) => hq_core::auth::routes::plain_response(StatusCode::BAD_REQUEST, "Google Calendar did not connect", &format!("{e} Close this page and go back to Campaign HQ to try again.")),
+    }
+}
+
 async fn callback(State(state): State<AppState>, MaybeUser(user): MaybeUser, Query(q): Query<CallbackQ>) -> Response {
+    let outside = user.is_none() && on_this_computer(&state);
+    let back = if outside { done_page } else { back };
     match finish_connect(&state, user, q).await {
         Ok(()) => back(None),
         Err(e) => {
@@ -265,8 +293,22 @@ async fn finish_connect(state: &AppState, user: Option<User>, q: CallbackQ) -> R
     if time::now_utc() - at > CDuration::minutes(15) {
         return Err(invalid("That sign-in took too long. Press Connect again."));
     }
+    // The one-time state value was only ever given to the person who pressed Connect.
+    let user = match (user, saved["user_id"].as_str()) {
+        (None, Some(id)) if on_this_computer(state) => {
+            let id = id.to_string();
+            state
+                .db
+                .call(move |c| {
+                    let on: i64 = c.query_row("SELECT COUNT(*) FROM users WHERE id = ?1 AND disabled_at IS NULL", [&id], |r| r.get(0))?;
+                    if on == 1 { hq_core::auth::get_user(c, &id) } else { Ok(None) }
+                })
+                .await?
+        }
+        (u, _) => u,
+    };
     let user = user.ok_or_else(|| invalid("Please sign in to Campaign HQ in this browser, then press Connect again."))?;
-    if saved["user_id"].as_str() != Some(user.id.as_str()) || !user.can(Perm::ManageConnections) {
+    if saved["user_id"].as_str() != Some(user.id.as_str()) || need_connect(&user).is_err() {
         return Err(invalid("Please finish connecting in the same browser and account that pressed Connect."));
     }
     if let Some(e) = q.error {
@@ -285,7 +327,7 @@ async fn finish_connect(state: &AppState, user: Option<User>, q: CallbackQ) -> R
     let client_id: String = state.settings.get("schedule.google.client_id").await?.unwrap_or_default();
     let secret = state.secrets.get("schedule.google.client_secret").await?.unwrap_or_default();
     let verifier = saved["verifier"].as_str().unwrap_or("").to_string();
-    let redirect = state.cfg.url(CALLBACK);
+    let redirect = redirect_uri(state);
     let body = form(&[
         ("code", &code),
         ("client_id", &client_id),
@@ -336,7 +378,7 @@ async fn finish_connect(state: &AppState, user: Option<User>, q: CallbackQ) -> R
 }
 
 async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
-    user.need(Perm::ManageConnections)?;
+    need_connect(&user)?;
     // Stop live push and give the sign-in back to Google; failures here do not stop the disconnect.
     let chans = state
         .db
@@ -390,13 +432,66 @@ async fn sync_now(State(state): State<AppState>, AuthUser(user): AuthUser) -> Re
 }
 
 async fn refresh_calendars(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
-    user.need(Perm::ManageConnections)?;
+    need_connect(&user)?;
     if conn(&state).await?.status != "connected" {
         return Err(conflict("Google Calendar is not connected."));
     }
     load_calendars(&state).await?;
     changed(&state, "");
     Ok(Json(json!({ "ok": true })))
+}
+
+/// `POST /api/schedule/refresh`: reads every connected calendar now (Google and links), waits up to 25 seconds, and says
+/// how it went in plain words. Safe to press again and again: a read already on its way is not started twice.
+pub(crate) async fn refresh_now(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+    user.need(Perm::EditSchedule)?;
+    let begun = time::now();
+    let c = conn(&state).await?;
+    let ids: Vec<(String, String)> = state
+        .db
+        .call(|c| {
+            let mut st = c.prepare("SELECT id, provider FROM sch_calendars WHERE shown = 1 AND provider IN ('google', 'ical')")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(v)
+        })
+        .await?;
+    let live = c.status == "connected";
+    let mut jobs = Vec::new();
+    for (id, provider) in &ids {
+        if provider == "google" && !live {
+            continue;
+        }
+        let kind = if provider == "google" { "schedule.google.sync" } else { "schedule.ical.sync" };
+        let key = if provider == "google" { format!("schedule.google.sync.{id}") } else { format!("schedule.ical.{id}") };
+        state.jobs.enqueue_unique(kind, &key, json!({ "calendar_id": id }), time::now_utc()).await?;
+        jobs.push(id.clone());
+    }
+    let mut left = jobs.clone();
+    let mut rows: Vec<Value> = Vec::new();
+    for i in 0..50 {
+        rows = state.db.call(|c| db::rows(c, "SELECT id, name, provider, last_sync_at, error, event_count FROM sch_calendars WHERE shown = 1", [])).await?;
+        left.retain(|id| {
+            !rows.iter().any(|r| r["id"].as_str() == Some(id) && r["last_sync_at"].as_str().is_some_and(|t| t >= begun.as_str()))
+        });
+        // A calendar that cannot be read never gets a new time: give the first tries a moment, then say why.
+        let waiting = left.iter().any(|id| i < 12 || !rows.iter().any(|r| r["id"].as_str() == Some(id) && !r["error"].is_null()));
+        if !waiting {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let c = conn(&state).await?;
+    let problems: Vec<Value> = left
+        .iter()
+        .filter_map(|id| rows.iter().find(|r| r["id"].as_str() == Some(id)))
+        .map(|r| json!({ "name": r["name"], "error": r["error"].as_str().unwrap_or("It did not answer yet. Try again in a minute.") }))
+        .collect();
+    Ok(Json(json!({
+        "ok": problems.is_empty() && c.status != "needs_reconnect",
+        "connected": !jobs.is_empty(),
+        "needs_reconnect": c.status == "needs_reconnect",
+        "problems": problems,
+    })))
 }
 
 /// Queues a read of every shown Google calendar. Returns how many.

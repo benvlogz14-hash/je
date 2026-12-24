@@ -44,6 +44,8 @@ export default function NotesPage() {
   const selected = route.query && route.query.note;
   const [fresh, setFresh] = useState(null);
   const [making, setMaking] = useState(false);
+  // The simple view: the notes, a search once there are enough to need one, and the writing. Nothing else.
+  const simple = !!session.simple;
 
   const items = data ? data.items : null;
   const note = items && selected ? items.find((n) => n.id === selected) : null;
@@ -57,6 +59,7 @@ export default function NotesPage() {
   const replaceItem = (n) => set && set((d) => (d ? { ...d, items: d.items.map((x) => (x.id === n.id ? { ...x, ...n } : x)) } : d));
 
   const create = async () => {
+    if (making) return;
     setMaking(true);
     try {
       const n = await api.post('/api/team/notes', { title: '', body: '' });
@@ -69,33 +72,33 @@ export default function NotesPage() {
   };
 
   const listNode = html`<div class="notes-list">
-    <div class="notes-list__bar">
+    ${(!simple || q || (items && items.length > 6)) && html`<div class="notes-list__bar">
       <${SearchInput} value=${q} onInput=${setQ} placeholder="Search notes" />
-      <div class="notes-filters" role="group" aria-label="Which notes">
+      ${!simple && html`<div class="notes-filters" role="group" aria-label="Which notes">
         ${SHOW.map((s) => html`<${Chip} key=${s.value} selected=${show === s.value} onClick=${() => setShow(s.value)}>${s.label}<//>`)}
-      </div>
-      ${data && data.tags.length > 0 && html`<div class="notes-filters notes-filters--tags" role="group" aria-label="Tags">
+      </div>`}
+      ${!simple && data && data.tags.length > 0 && html`<div class="notes-filters notes-filters--tags" role="group" aria-label="Tags">
         ${data.tags.map((t) => html`<${Chip} key=${t} icon="tag" selected=${tag === t} onClick=${() => setTag(tag === t ? '' : t)}>${t}<//>`)}
       </div>`}
-    </div>
+    </div>`}
     ${!items ? html`<div class="notes-cards">${[1, 2, 3, 4].map((i) => html`<${Skeleton} key=${i} h=${120} round />`)}</div>`
       : items.length === 0 ? html`<${EmptyState} icon="notebook-pen" title=${q || tag || show !== 'all' ? 'No notes match' : 'No notes yet'}
           action=${!viewer && !q && html`<${Button} variant="primary" icon="plus" onClick=${create}>New note<//>`}>
-          ${viewer ? 'Notes your team shares with you show here.' : 'Write down plans, lists and ideas, then share them with the team.'}
+          ${viewer ? 'Notes your team shares with you show here.' : simple ? 'Write down anything you want to remember. Only you can see it.' : 'Write down plans, lists and ideas, then share them with the team.'}
         <//>`
       : html`<ul class="notes-cards" role="list">
           ${items.map((n) => html`<${NoteCard} key=${n.id} n=${n} active=${open && open.id === n.id} onOpen=${() => select(n.id)} />`)}
         </ul>`}
   </div>`;
 
-  return html`<${Page} title="Notes" subtitle="Plans, lists and ideas. Keep them to yourself or share them with the team."
+  return html`<${Page} title="Notes" subtitle=${simple ? undefined : 'Plans, lists and ideas. Keep them to yourself or share them with the team.'}
       actions=${!viewer && html`<${Button} variant="primary" icon="plus" loading=${making} onClick=${create}>New note<//>`}
       class=${cx('notes-page', phone && open && 'is-reading')}>
-    <div class="notes-layout">
+    <div class=${cx('notes-layout', simple && !open && items && !items.length && 'is-solo')}>
       ${(!phone || !open) && listNode}
-      ${open ? html`<${NotePanel} key=${open.id} note=${open} autoEdit=${fresh === open.id} phone=${phone}
+      ${open ? html`<${NotePanel} key=${open.id} note=${open} autoEdit=${fresh === open.id} phone=${phone} simple=${simple}
           onClose=${() => select(null)} onSaved=${replaceItem} reload=${reload} />`
-        : !phone && html`<div class="notes-panel notes-panel--empty">
+        : !phone && !(simple && items && !items.length) && html`<div class="notes-panel notes-panel--empty">
           <${EmptyState} icon="notebook-pen" title="Pick a note">Open one on the left${viewer ? '' : ', or make a new one'}.<//>
         </div>`}
     </div>
@@ -121,7 +124,7 @@ function NoteCard({ n, active, onOpen }) {
   </li>`;
 }
 
-function NotePanel({ note, autoEdit, phone, onClose, onSaved, reload }) {
+function NotePanel({ note, autoEdit, phone, simple, onClose, onSaved, reload }) {
   const [sharing, setSharing] = useState(false);
   const [tagText, setTagText] = useState((note.tags || []).join(', '));
   useEffect(() => { setTagText((note.tags || []).join(', ')); }, [note.id, (note.tags || []).join(',')]);
@@ -170,29 +173,30 @@ function NotePanel({ note, autoEdit, phone, onClose, onSaved, reload }) {
         <span class="notes-panel__whotext"><span>${note.mine ? 'Your note' : `${note.owner_name}'s note`}</span><span class="notes-panel__share"><${Icon} name=${shareIcon(note)} size=${13} />${shareWords(note)}</span></span>
       </span>
       <span class="notes-panel__acts">
-        <${IconButton} icon="pin" label=${note.pinned ? 'Unpin' : 'Pin to the top'} active=${!!note.pinned} onClick=${() => pref({ pinned: !note.pinned })} />
+        ${!simple && html`<${IconButton} icon="pin" label=${note.pinned ? 'Unpin' : 'Pin to the top'} active=${!!note.pinned} onClick=${() => pref({ pinned: !note.pinned })} />
         <${IconButton} icon="sticky-note" label=${note.sticky ? 'Take off your stickies' : 'Make it a sticky note'} active=${!!note.sticky}
           onClick=${() => { pref({ sticky: !note.sticky }); toast(note.sticky ? 'Taken off your stickies' : 'Added to your stickies', { tone: 'good', icon: 'sticky-note' }); }} />
-        <${IconButton} icon="square-arrow-out-up-right" label="Pop out onto your screen" onClick=${() => popOut(PopStickies, [note.id])} />
+        <${IconButton} icon="square-arrow-out-up-right" label="Pop out onto your screen" onClick=${() => popOut(PopStickies, [note.id])} />`}
         ${note.can_share && html`<${Button} size="sm" icon="share-2" onClick=${() => setSharing(true)}>Share<//>`}
-        ${note.mine && note.can_share && html`<${IconButton} icon="trash" label="Delete note" onClick=${remove} />`}
+        ${note.mine && note.can_share && (simple ? html`<${Button} size="sm" variant="ghost" icon="trash" onClick=${remove}>Delete<//>`
+          : html`<${IconButton} icon="trash" label="Delete note" onClick=${remove} />`)}
       </span>
     </header>
-    <${NoteEditor} note=${note} onSaved=${onSaved} autoEdit=${autoEdit} />
-    <footer class="notes-panel__foot">
-      ${can && html`<${TonePicker} value=${note.color} onChange=${(c) => quick({ color: c })} label="Note colour" />`}
-      <label class="notes-tags">
+    <${NoteEditor} note=${note} onSaved=${onSaved} autoEdit=${autoEdit} simple=${simple} />
+    ${(!simple || (note.shared_with && note.shared_with.length > 0) || !note.mine) && html`<footer class="notes-panel__foot">
+      ${!simple && can && html`<${TonePicker} value=${note.color} onChange=${(c) => quick({ color: c })} label="Note colour" />`}
+      ${!simple && html`<label class="notes-tags">
         <${Icon} name="tag" size=${15} />
         ${can ? html`<input class="notes-tags__input" value=${tagText} placeholder="Tags, with commas" aria-label="Tags"
             onInput=${(e) => setTagText(e.currentTarget.value)} onBlur=${saveTags}
             onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />`
           : html`<span>${(note.tags || []).join(', ') || 'No tags'}</span>`}
-      </label>
+      </label>`}
       ${note.mine && note.shared_with && note.shared_with.length > 0 && html`<p class="notes-sharedwith">
         Shared with ${joinList(note.shared_with.map((p) => `${p.name} (${p.can_edit ? 'can edit' : 'can view'})`))}.
       </p>`}
       ${note.updated_by_name && html`<p class="notes-sharedwith">Last changed by ${note.updated_by_name} ${relTime(note.updated_at)}.</p>`}
-    </footer>
+    </footer>`}
     <${ShareSheet} open=${sharing} note=${note} onClose=${() => setSharing(false)} onSaved=${(n) => { onSaved(n); setSharing(false); }} />
   </section>`;
 }

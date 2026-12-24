@@ -287,21 +287,12 @@ pub async fn send_reminders(state: &AppState) -> Result<usize> {
 
 // ---------------------------------------------------------------- the tie-out
 
-/// One donor's key for adding up their gifts over the cycle.
-fn ab_key(r: &Value) -> String {
-    if let Some(d) = r["donor_id"].as_str().filter(|s| !s.is_empty()) {
-        return format!("d:{d}");
-    }
-    if let Some(e) = r["email"].as_str().filter(|s| !s.is_empty()) {
-        return format!("e:{}", e.to_lowercase());
-    }
-    format!(
-        "n:{}|{}|{}",
-        r["first_name"].as_str().unwrap_or("").to_lowercase(),
-        r["last_name"].as_str().unwrap_or("").to_lowercase(),
-        r["zip"].as_str().unwrap_or("")
-    )
-}
+/// The report line of money in. A gift marked as from a PAC, a party or the candidate goes on its own line even when it
+/// was filed under checks or has no category; a person's gift with no category still counts as a person's gift.
+pub(crate) const LINE_IN: &str = "CASE WHEN COALESCE(k.report_line, '') IN ('', '11a') AND t.contributor_type = 'pac' THEN '11c'
+     WHEN COALESCE(k.report_line, '') IN ('', '11a') AND t.contributor_type = 'party' THEN '11b'
+     WHEN COALESCE(k.report_line, '') IN ('', '11a') AND t.contributor_type = 'candidate' THEN '11d'
+     WHEN COALESCE(k.report_line, '') != '' THEN k.report_line WHEN t.contributor_type = 'individual' THEN '11a' ELSE '15' END";
 
 /// Every individual gift from the cycle start to `t`: (key, date, cents, from ActBlue, row).
 fn individual_gifts(c: &Connection, cycle: NaiveDate, t: NaiveDate, net_fees: bool) -> Result<Vec<(String, String, i64, bool, Value)>> {
@@ -315,19 +306,20 @@ fn individual_gifts(c: &Connection, cycle: NaiveDate, t: NaiveDate, net_fees: bo
     )?;
     for r in ab {
         let cents = r["amount_cents"].as_i64().unwrap_or(0) - if net_fees { r["fee_cents"].as_i64().unwrap_or(0) } else { 0 };
-        out.push((ab_key(&r), r["local_date"].as_str().unwrap_or("").to_string(), cents, true, r));
+        out.push((common::ab_person_key(&r), r["local_date"].as_str().unwrap_or("").to_string(), cents, true, r));
     }
     let led = db::rows(
         c,
-        "SELECT t.id, t.date, t.amount_cents, t.payee, t.contributor_addr, t.contributor_city, t.contributor_state, t.contributor_zip,
+        &format!("SELECT t.id, t.date, t.amount_cents, t.payee, t.contributor_addr, t.contributor_city, t.contributor_state, t.contributor_zip,
                 t.contributor_employer, t.contributor_occupation, t.in_kind, t.memo
          FROM fin_transactions t LEFT JOIN fin_categories k ON k.id = t.category_id
          WHERE t.deleted_at IS NULL AND t.direction = 'in' AND t.date >= ?1 AND t.date <= ?2
-           AND (k.report_line = '11a' OR (k.id IS NULL AND t.contributor_type = 'individual'))",
+           AND ({LINE_IN}) = '11a'"),
         params![ds(cycle), ds(t)],
     )?;
+    let people = common::People::load(c)?;
     for r in led {
-        let key = format!("l:{}", r["payee"].as_str().unwrap_or("").trim().to_lowercase());
+        let key = people.key(r["payee"].as_str().unwrap_or(""), r["contributor_zip"].as_str().unwrap_or(""));
         out.push((key, r["date"].as_str().unwrap_or("").to_string(), r["amount_cents"].as_i64().unwrap_or(0), false, r));
     }
     Ok(out)
@@ -361,10 +353,10 @@ pub(crate) fn buckets(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: 
     // The ledger, by each category's report line. No category: money in is "other receipts", money out is spending.
     let rows = db::rows(
         c,
-        "SELECT t.direction, COALESCE(k.report_line, CASE WHEN t.direction = 'in' THEN '15' ELSE '17' END) AS line, t.in_kind, SUM(t.amount_cents) AS cents
+        &format!("SELECT t.direction, CASE WHEN t.direction = 'in' THEN {LINE_IN} WHEN COALESCE(k.report_line, '') != '' THEN k.report_line ELSE '17' END AS line, t.in_kind, SUM(t.amount_cents) AS cents
          FROM fin_transactions t LEFT JOIN fin_categories k ON k.id = t.category_id
          WHERE t.deleted_at IS NULL AND t.date >= ?1 AND t.date <= ?2
-         GROUP BY t.direction, line, t.in_kind",
+         GROUP BY t.direction, line, t.in_kind"),
         params![fs, ts],
     )?;
     let mut line = |k: &'static str, v: i64| *b.entry(k).or_default() += v;
@@ -390,7 +382,7 @@ pub(crate) fn buckets(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: 
                     _ => "other_receipts",
                 };
                 line(k, cents);
-                if in_kind && matches!(k, "party" | "pac" | "candidate_gift") {
+                if in_kind {
                     line("operating", cents);
                 }
             }
@@ -600,15 +592,22 @@ pub fn build_tieout(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: Na
     .iter()
     .filter(|r| calc::weak_purpose(r["memo"].as_str().unwrap_or("")))
     .count();
+    // Checks and cash: the people listed by name on this report whose job is not written down.
+    let typed_missing = itemized_rows(c, s, f, t)?.iter().filter(|r| r["source"] == "Ledger" && r["missing_details"] == true).count() as i64;
+    let missing_text = match (missing, typed_missing) {
+        (0, 0) => "Every ActBlue gift, and every check or cash gift listed by name, has an employer and occupation.".to_string(),
+        (a, 0) => format!("{} missing an employer or occupation. Ask the donors.", if a == 1 { "1 ActBlue gift is".into() } else { format!("{a} ActBlue gifts are") }),
+        (0, l) => format!("{} missing an employer or occupation. Ask the donors.", if l == 1 { "1 check or cash gift is".into() } else { format!("{l} check or cash gifts are") }),
+        (a, l) => format!("{} gifts are missing an employer or occupation ({a} from ActBlue, {l} by check or cash). Ask the donors.", a + l),
+    };
     let checks = vec![
         json!({ "ok": a["cash_end"] == book_cash, "title": "Cash at the end matches the books",
                  "detail": format!("The report ends with {}; the books say {} on {}.", money::fmt(a["cash_end"]), money::fmt(book_cash), t.format("%B %-d, %Y")) }),
-        json!({ "ok": uncategorized == 0, "title": "Every payment has a category",
-                 "detail": if uncategorized == 0 { "Nothing is waiting for a category.".to_string() } else { format!("{uncategorized} payments have no category yet, so they land on the other receipts or operating spending lines.") } }),
-        json!({ "ok": missing == 0, "title": "Donor details are complete",
-                 "detail": if missing == 0 { "Every ActBlue gift in this period has an employer and occupation.".to_string() } else { format!("{missing} ActBlue gifts are missing an employer or occupation. Ask the donors.") } }),
+        json!({ "ok": uncategorized == 0, "title": "Every entry has a category",
+                 "detail": if uncategorized == 0 { "Nothing is waiting for a category.".to_string() } else { format!("{} no category yet, so the report puts that money on the other receipts or operating spending lines.", if uncategorized == 1 { "1 entry has".to_string() } else { format!("{uncategorized} entries have") }) } }),
+        json!({ "ok": missing + typed_missing == 0, "title": "Donor details are complete", "detail": missing_text }),
         json!({ "ok": weak == 0, "title": "Every payment says what it was for",
-                 "detail": if weak == 0 { "No vague descriptions.".to_string() } else { format!("{weak} payments have a vague description like \"misc\" or \"expenses\".") } }),
+                 "detail": if weak == 0 { "No vague descriptions.".to_string() } else { format!("{} no clear purpose, such as \"misc\", \"expenses\" or nothing at all.", if weak == 1 { "1 payment has".to_string() } else { format!("{weak} payments have") }) } }),
     ];
     Ok(json!({
         "from": ds(f),
@@ -776,8 +775,8 @@ async fn itemized_csv(State(state): State<AppState>, AuthUser(user): AuthUser, Q
 
 // ---------------------------------------------------------------- disbursements
 
-fn disbursement_data(c: &Connection, s: &FinSettings, f: NaiveDate, t: NaiveDate, see_donors: bool) -> Result<Value> {
-    let by_cat = db::rows(
+fn disbursement_data(c: &Connection, tz: Tz, s: &FinSettings, f: NaiveDate, t: NaiveDate, see_donors: bool) -> Result<Value> {
+    let mut by_cat = db::rows(
         c,
         "SELECT COALESCE(k.name, 'No category yet') AS name, k.report_line, k.fec_code, COALESCE(k.tone,'slate') AS tone, COUNT(*) AS payments, SUM(t.amount_cents) AS cents
          FROM fin_transactions t LEFT JOIN fin_categories k ON k.id = t.category_id
@@ -812,7 +811,7 @@ fn disbursement_data(c: &Connection, s: &FinSettings, f: NaiveDate, t: NaiveDate
         }
         l["weak_purpose"] = json!(is_weak);
         l["cycle_cents"] = json!(agg.get(&key).copied().unwrap_or(0));
-        let refund = l["system_key"] == "refunds";
+        let refund = l["report_line"].as_str().is_some_and(|x| x.starts_with("20"));
         if refund && !see_donors {
             for k in ["payee", "addr1", "city", "state", "zip", "memo", "vendor_id"] {
                 l[k] = Value::Null;
@@ -821,6 +820,22 @@ fn disbursement_data(c: &Connection, s: &FinSettings, f: NaiveDate, t: NaiveDate
         }
         if agg.get(&key).copied().unwrap_or(0) > s.itemize_cents {
             itemized.push(l);
+        }
+    }
+    // The rest of the tie-out's money out, so this page adds up to the same total: what never went through the ledger.
+    let ab = common::ab_sums(c, f, t, tz)?;
+    let goods: i64 = db::one(
+        c,
+        "SELECT COALESCE(SUM(amount_cents),0) FROM fin_transactions WHERE deleted_at IS NULL AND direction = 'in' AND in_kind = 1 AND date >= ?1 AND date <= ?2",
+        params![ds(f), ds(t)],
+    )?;
+    for (name, line, cents) in [
+        ("ActBlue fees", "17", if s.fees_as_spending { ab.fees_cents } else { 0 }),
+        ("ActBlue refunds to donors", "20a", ab.refunds_cents),
+        ("Gifts of goods or services, used", "17", goods),
+    ] {
+        if cents != 0 {
+            by_cat.push(json!({ "name": name, "report_line": line, "fec_code": null, "tone": "slate", "payments": null, "cents": cents }));
         }
     }
     let total: i64 = by_cat.iter().map(|r| r["cents"].as_i64().unwrap_or(0)).sum();
@@ -833,7 +848,7 @@ async fn disbursements(State(state): State<AppState>, AuthUser(user): AuthUser, 
     let s = FinSettings::load(&state).await?;
     let (f, t) = q.resolve(now.today)?;
     let see = user.can(Perm::ViewDonors);
-    Ok(Json(state.db.call(move |c| disbursement_data(c, &s, f, t, see)).await?))
+    Ok(Json(state.db.call(move |c| disbursement_data(c, now.tz, &s, f, t, see)).await?))
 }
 
 async fn disbursements_csv(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<common::RangeQ>) -> Result<axum::response::Response> {
@@ -842,14 +857,15 @@ async fn disbursements_csv(State(state): State<AppState>, AuthUser(user): AuthUs
     let s = FinSettings::load(&state).await?;
     let (f, t) = q.resolve(now.today)?;
     let see = user.can(Perm::ViewDonors);
-    let v = state.db.call(move |c| disbursement_data(c, &s, f, t, see)).await?;
+    let v = state.db.call(move |c| disbursement_data(c, now.tz, &s, f, t, see)).await?;
     let mut out = String::from("By category\nCategory,Report line,FEC code,Payments,Amount\n");
     for r in v["by_category"].as_array().into_iter().flatten() {
         let st = |k: &str| r[k].as_str().unwrap_or("").to_string();
-        let line = [st("name"), st("report_line"), st("fec_code"), r["payments"].as_i64().unwrap_or(0).to_string(), csv_money(r["cents"].as_i64().unwrap_or(0))];
+        let line = [st("name"), st("report_line"), st("fec_code"), r["payments"].as_i64().map(|n| n.to_string()).unwrap_or_default(), csv_money(r["cents"].as_i64().unwrap_or(0))];
         out.push_str(&line.iter().map(|x| csv_cell(x)).collect::<Vec<_>>().join(","));
         out.push('\n');
     }
+    out.push_str(&format!("In all,,,,{}\n", csv_money(v["total_cents"].as_i64().unwrap_or(0))));
     out.push_str("\nPayees listed by name\nDate,Paid to,Address,City,State,ZIP,What it was for,Category,Report line,FEC code,Amount,Total to this payee for the cycle\n");
     for r in v["itemized"].as_array().into_iter().flatten() {
         let st = |k: &str| r[k].as_str().unwrap_or("").to_string();

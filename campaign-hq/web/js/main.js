@@ -56,6 +56,12 @@ class PageBoundary extends Component {
   }
   render() {
     if (this.state.error) {
+      const e = this.state.error;
+      if (navigator.onLine === false || (e && (e.code === 'network' || /dynamically imported module|Failed to fetch|Load failed/i.test(e.message || '')))) {
+        return html`<${Problem} title="This page could not open" icon="wifi-off"
+          body="Campaign HQ is not answering right now. Wait a moment and try again. If that does not help, close Campaign HQ and open it again."
+          onRetry=${() => { this.setState({ error: null }); this.props.onRetry && this.props.onRetry(); }} />`;
+      }
       return html`<${Problem} title="This page hit a problem"
         body="Something on this page did not work. Your other pages are fine."
         onRetry=${() => { this.setState({ error: null }); this.props.onRetry && this.props.onRetry(); }} />`;

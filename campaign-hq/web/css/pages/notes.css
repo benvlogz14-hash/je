@@ -157,3 +157,7 @@
   .sticky-wrap.is-dragging .sticky { transform: none; }
   .note-save.is-saving .hq-icon { animation: none; }
 }
+
+/* A preview never squeezes its lines together (they are cut off at the bottom instead). */
+.note-card__body > .note-line { flex: none; }
+.notes-layout.is-solo { grid-template-columns: minmax(0, 760px); }

@@ -395,3 +395,17 @@ html[data-reduce-motion] .home-tour__step > *, html[data-reduce-motion] .home-to
 
 /* The heads-up banner on Home is one slim line. */
 .home .hq-banner { padding: 8px 8px 8px 14px; }
+
+/* The candidate's Home: one line that opens something (the day's note, new emails), and calm empty lines. */
+.home-note {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 14px 20px; border: 0; border-radius: var(--r-card, 24px);
+  background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink); font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.home-note:hover { background: color-mix(in srgb, var(--surface) 94%, var(--ink)); }
+.home-note:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.home-note__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-note__text strong { font-size: var(--fs-headline); font-weight: 700; }
+.home-note__text span { color: var(--ink-2); font-size: var(--fs-subhead); }
+.home-note__mail.hq-tile { background: #f08a84; color: #4a0f0c; }
+.home-line { margin: 0; color: var(--ink-2); font-size: var(--fs-callout); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.home-line__link { color: var(--accent-ink); font-weight: 680; min-height: 44px; display: inline-flex; align-items: center; }

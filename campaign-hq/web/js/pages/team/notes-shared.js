@@ -214,7 +214,7 @@ export function ConflictBar({ onLoad }) {
  * Title and body, editable in place. The body shows as the finished note (boxes tickable) and turns into a text box
  * when clicked. `compact` is the sticky-note size.
  */
-export function NoteEditor({ note, compact, onSaved, autoEdit }) {
+export function NoteEditor({ note, compact, onSaved, autoEdit, simple }) {
   const { draft, status, edit, save, loadTheirs } = useNoteDraft(note, onSaved);
   const [writing, setWriting] = useState(!!autoEdit);
   const area = useRef(null);
@@ -274,13 +274,13 @@ export function NoteEditor({ note, compact, onSaved, autoEdit }) {
       aria-label="Title" onInput=${(e) => edit({ title: e.currentTarget.value })} onBlur=${() => status === 'unsaved' && save()} />
     ${writing && can
       ? html`<div class="note-ed__write">
-          <div class="note-ed__tools" role="toolbar" aria-label="Formatting">
+          ${!simple && html`<div class="note-ed__tools" role="toolbar" aria-label="Formatting">
             <${IconButton} size="sm" icon="square-check" label="Add a checkbox" onMouseDown=${(e) => e.preventDefault()} onClick=${addBox} />
             <${IconButton} size="sm" icon="bold" label="Bold" onMouseDown=${(e) => e.preventDefault()} onClick=${() => insert('**', '**')} />
             <span class="note-ed__hint">Start a line with - [ ] for a checkbox</span>
-          </div>
+          </div>`}
           <textarea ref=${area} class="note-ed__area" value=${draft.body} aria-label="Note" maxlength="20000"
-            placeholder="Write here. Start a line with - [ ] to make a checkbox."
+            placeholder=${simple ? 'Write here. It saves by itself.' : 'Write here. Start a line with - [ ] to make a checkbox.'}
             onInput=${(e) => { edit({ body: e.currentTarget.value }); autosize(e.currentTarget); }} onKeyDown=${onKey}
             onBlur=${() => { setWriting(false); if (status === 'unsaved') save(); }}></textarea>
         </div>`

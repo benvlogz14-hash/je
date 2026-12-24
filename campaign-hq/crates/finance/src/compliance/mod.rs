@@ -283,6 +283,7 @@ async fn put_settings(State(state): State<AppState>, AuthUser(user): AuthUser, J
             state.bus.publish("finance.settings.changed", json!({}));
         }
     }
+    crate::rules::follow_compliance(&state, (!cs.rule_set.is_empty()).then_some(&rules), &user.id).await?;
     if before.rule_set != cs.rule_set || before.office != cs.office {
         audit::log(
             &state,
@@ -452,7 +453,16 @@ async fn report_preview(State(state): State<AppState>, AuthUser(user): AuthUser,
             }
         }
         body["schedule_a"] = receipts;
-        body["schedule_b"] = json!(rep.payments);
+        let mut payments = json!(rep.payments);
+        if !names {
+            // A refund is paid to a donor.
+            for r in payments.as_array_mut().unwrap().iter_mut().filter(|r| r["line"].as_str().is_some_and(|l| l.starts_with("20"))) {
+                for k in ["payee", "addr", "city", "state", "zip", "purpose"] {
+                    r[k] = Value::Null;
+                }
+            }
+        }
+        body["schedule_b"] = payments;
         body["loans"] = json!(rep.loans);
         body["debts"] = json!(rep.debts);
         if rules.filing == "fecfile" {

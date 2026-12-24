@@ -55,6 +55,14 @@ const MIGRATIONS: &[(&str, &str)] = &[
      );",
   ),
   compliance::MIGRATION,
+  (
+    // bank_key: which line of a bank file this payment is, as the bank wrote it, so the same file brought in again
+    // matches even after someone tidied the name, date or category. first_row: where the rows start in the file.
+    "finance_003_bank_key",
+    "ALTER TABLE fin_transactions ADD COLUMN bank_key TEXT;
+     CREATE INDEX fin_t_bank_key ON fin_transactions(bank_key);
+     ALTER TABLE finance_imports ADD COLUMN first_row INTEGER NOT NULL DEFAULT 2;",
+  ),
 ];
 
 /// The module, as the server and the dev kit mount it.

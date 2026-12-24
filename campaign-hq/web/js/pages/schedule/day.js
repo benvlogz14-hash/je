@@ -34,7 +34,8 @@ export default function DaySheetPage() {
   const go = (k) => setQuery({ date: k });
 
   const actions = html`<${Button} variant="primary" icon="printer" onClick=${() => window.print()}>Print<//>`;
-  return html`<${Page} title="Day sheet" subtitle="The day in order, ready to print or read in the car." actions=${actions}>
+  return html`<${Page} title="Day sheet" subtitle="The day in order, ready to print or read in the car." actions=${actions}
+      back=${session.simple ? { href: '/schedule', label: 'Calendar' } : undefined}>
     <div class="sch-day">
       <div class="sch-day__bar sch-noprint">
         <${IconButton} icon="chevron-left" label="Day before" onClick=${() => go(addDays(date, -1))} />
@@ -53,10 +54,10 @@ export default function DaySheetPage() {
               <div><dt>Stops</dt><dd>${d.items.length}</dd></div>
               ${d.drive_minutes ? html`<div><dt>Driving</dt><dd>${mins(d.drive_minutes)}</dd></div>` : null}
             </dl>` : null}
-          ${(d.day_warnings || []).length ? html`<div class="sch-warns">${d.day_warnings.map((w) => html`<div class="sch-warn"><${Icon} name="triangle-alert" size=${16} /><span>${w}</span></div>`)}</div>` : null}
+          ${!session.simple && (d.day_warnings || []).length ? html`<div class="sch-warns">${d.day_warnings.map((w) => html`<div class="sch-warn"><${Icon} name="triangle-alert" size=${16} /><span>${w}</span></div>`)}</div>` : null}
         </header>
         ${!d.items.length ? html`<${EmptyState} icon="sun" title=${`Nothing on the schedule ${niceDay(date) === 'Today' ? 'today' : 'that day'}`}
-            action=${html`<${Button} href=${`/schedule?view=day&date=${date}`}>Open the calendar<//>`}>Pick another day above.<//>`
+            action=${html`<${Button} href=${session.simple ? "/schedule" : `/schedule?view=day&date=${date}`}>Open the calendar<//>`}>Pick another day above.<//>`
         : html`<ol class="sch-day__list">${d.items.map((e) => html`<li class="sch-stop" style=${toneStyle(e.tone)}>
             <div class="sch-stop__time">
               ${e.all_day ? html`<b>All day</b>` : html`<b>${hm(e.start_time)}</b><span>to ${hm(e.end_time)}</span>`}
@@ -69,7 +70,7 @@ export default function DaySheetPage() {
                 ${e.travel_before_min ? html`<p class="sch-muted">${mins(e.travel_before_min)} drive before${e.travel_after_min ? `, ${mins(e.travel_after_min)} after` : ''}.</p>` : null}
                 ${e.staff_lead_name ? html`<p><b>Staff lead:</b> ${e.staff_lead_name}</p>` : null}
                 ${e.link ? html`<p><b>Join:</b> <span class="sch-url">${e.link}</span></p>` : null}
-                <${Warnings} items=${e.warnings} />
+                ${!session.simple && html`<${Warnings} items=${e.warnings} />`}
                 ${e.extras?.raised || e.goal_cents ? html`<p><b>Money:</b> ${money(e.extras?.raised?.cents || 0)} raised${e.goal_cents ? ` of ${money(e.goal_cents)}` : ''}${e.extras?.raised ? ` (${plural(e.extras.raised.gifts, 'gift')})` : ''}.</p>` : null}
                 ${e.extras?.call_sheet ? html`<p><b>Call sheet:</b> ${e.extras.call_sheet.name}, ${e.extras.call_sheet.called} of ${e.extras.call_sheet.people} called.</p>` : null}
                 ${BRIEF_FIELDS.filter(([k]) => e.briefing?.[k]).map(([k, label]) => html`<section class="sch-stop__part"><h4>${label}</h4>

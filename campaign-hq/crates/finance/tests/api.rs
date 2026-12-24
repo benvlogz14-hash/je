@@ -487,7 +487,8 @@ async fn tieout_lines_add_up_to_the_books() {
     assert_eq!(p["profile"]["lines"][0]["sources"], json!(["cash_end"]));
     // Disbursements and itemized exports.
     let (_, ds_) = owner.get(&format!("/api/finance/reports/disbursements?from={}&to={}", d(t), d(t))).await;
-    assert_eq!(ds_["total_cents"], 35_000);
+    assert_eq!(ds_["total_cents"].as_i64().unwrap(), line("22"), "the payments page adds up to the tie-out");
+    assert_eq!(ds_["total_cents"], 35_000 + 780 + 7_500);
     let r = owner.send(axum::http::Method::GET, &format!("/api/finance/reports/itemized/export?from={}&to={}", d(t), d(t)), None).await;
     assert_eq!(r.status, 200);
     assert!(r.text().contains("Pat big"));
@@ -548,4 +549,282 @@ async fn receipts_attach_through_files() {
     assert_eq!(s, 200, "{r}");
     let (s, _) = staff.post("/api/finance/transactions", json!({ "date": d(t), "direction": "out", "amount_cents": 4_000, "payee": "Corner Store", "memo": "Water", "receipt_file_id": "fil_nope" })).await;
     assert_eq!(s, 422);
+}
+
+// ---------------------------------------------------------------- starting from empty with typed and imported money
+
+async fn add(app: &TestApp, b: Value) -> String {
+    let (s, r) = app.as_role(Role::Owner).post("/api/finance/transactions", b).await;
+    assert_eq!(s, 200, "{r}");
+    r["id"].as_str().unwrap().to_string()
+}
+
+fn first_account(app: &TestApp) -> String {
+    app.conn().query_row("SELECT id FROM fin_accounts LIMIT 1", [], |r| r.get(0)).unwrap()
+}
+
+/// Reads a bank file with the guessed columns and brings it in. Returns (guess, check, commit).
+async fn bring_in(app: &TestApp, csv: &str) -> (Value, Value, Value) {
+    let owner = app.as_role(Role::Owner);
+    let (s, r) = owner.post("/api/finance/import", json!({ "filename": "bank.csv", "csv": csv })).await;
+    assert_eq!(s, 200, "{r}");
+    let id = r["id"].as_str().unwrap().to_string();
+    let (s, c) = owner.post(&format!("/api/finance/import/{id}/check"), r["mapping"].clone()).await;
+    assert_eq!(s, 200, "{c}");
+    let (s, done) = owner.post(&format!("/api/finance/import/{id}/commit"), r["mapping"].clone()).await;
+    assert_eq!(s, 200, "{done}");
+    (r["mapping"].clone(), c, done)
+}
+
+#[tokio::test]
+async fn a_starting_balance_already_holds_what_came_before_it() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let acc = first_account(&app);
+    let (s, _) = owner.patch(&format!("/api/finance/accounts/{acc}"), json!({ "opening_cents": 100_000, "opening_date": d(t - Duration::days(10)) })).await;
+    assert_eq!(s, 200);
+    // Before the starting balance: in it already.
+    ab_gift(&app, "OLD", t - Duration::days(30), 50_000, 2_000, "old", None, true);
+    add(&app, json!({ "date": d(t - Duration::days(20)), "direction": "in", "amount_cents": 20_000, "payee": "Robin Vale", "method": "check", "category_id": cat(&app, "checks") })).await;
+    // Since then.
+    ab_gift(&app, "NEW", t - Duration::days(2), 10_000, 400, "new", None, false);
+    add(&app, json!({ "date": d(t - Duration::days(10)), "direction": "in", "amount_cents": 5_000, "payee": "Sky Ode", "method": "cash", "category_id": cat(&app, "checks") })).await;
+    add(&app, json!({ "date": d(t), "direction": "out", "amount_cents": 3_000, "payee": "Print Co", "memo": "Yard signs" })).await;
+    let want = 100_000 + 10_000 - 400 + 5_000 - 3_000;
+    let (_, o) = owner.get("/api/finance/overview").await;
+    assert_eq!(o["cash"]["total_cents"], want, "{}", o["cash"]);
+    assert_eq!(o["cash"]["opening_cents"], 100_000);
+    assert_eq!(o["summary"]["cash_on_hand_cents"], want);
+    let (_, f) = owner.get("/api/finance/forecast").await;
+    assert_eq!(f["start_cents"].as_i64().or(f["cash_cents"].as_i64()).unwrap_or(want), want);
+    // The accounts sheet adds up to the same number, and doesn't add the starting balance twice.
+    let (_, a) = owner.get("/api/finance/accounts").await;
+    let sum: i64 = a["items"].as_array().unwrap().iter().map(|r| r["balance_cents"].as_i64().unwrap()).sum();
+    assert_eq!(sum, want, "{a}");
+    // Any range still ties, whichever side of the starting balance it is on.
+    for (x, y) in [(40, 15), (40, 0), (10, 0), (5, 0), (11, 10)] {
+        let (_, v) = owner.get(&format!("/api/finance/reports/tieout?from={}&to={}", d(t - Duration::days(x)), d(t - Duration::days(y)))).await;
+        let line = |code: &str| v["lines"].as_array().unwrap().iter().find(|l| l["line"] == code).unwrap()["period_cents"].as_i64().unwrap();
+        assert_eq!(v["book_cash_cents"].as_i64().unwrap(), line("27"), "{x} to {y} days back");
+    }
+    // Counting gifts when paid out: the new one isn't in the bank yet.
+    owner.patch("/api/finance/settings", json!({ "actblue_basis": "paid_out" })).await;
+    let (_, o) = owner.get("/api/finance/overview").await;
+    assert_eq!(o["cash"]["total_cents"], want - 9_600);
+    // A balance typed with no date counts from today.
+    let (_, n) = owner.post("/api/finance/accounts", json!({ "name": "Petty cash", "kind": "cash", "opening_cents": 1_000 })).await;
+    let od: String = app.conn().query_row("SELECT opening_date FROM fin_accounts WHERE id = ?1", [n["id"].as_str()], |r| r.get(0)).unwrap();
+    assert_eq!(od, d(t));
+}
+
+#[tokio::test]
+async fn goods_are_not_cash_and_budgets_add_up() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let month = d(t)[..7].to_string();
+    // Only the category says it is goods; the form's switch was left off.
+    let g = add(&app, json!({ "date": d(t), "direction": "in", "amount_cents": 7_500, "category_id": cat(&app, "in_kind"), "payee": "Lee Park", "method": "other", "memo": "Printing" })).await;
+    let (_, g) = owner.get(&format!("/api/finance/transactions/{g}")).await;
+    assert_eq!(g["in_kind"], 1);
+    add(&app, json!({ "date": d(t), "direction": "in", "amount_cents": 2_000, "payee": "Kit Moss", "method": "check", "contributor_type": "individual" })).await;
+    let (_, l) = owner.get("/api/finance/transactions").await;
+    assert_eq!((l["totals"]["in_cents"].as_i64(), l["totals"]["in_kind_cents"].as_i64()), (Some(2_000), Some(7_500)));
+    let (_, sum) = owner.get("/api/finance/summary").await;
+    assert_eq!((sum["cash_on_hand_cents"].as_i64(), sum["other_income_cents"].as_i64()), (Some(2_000), Some(2_000)));
+    // A person's check with no category is on one report line, not two.
+    let (_, v) = owner.get(&format!("/api/finance/reports/tieout?from={}&to={}", d(t), d(t))).await;
+    let line = |code: &str| v["lines"].as_array().unwrap().iter().find(|l| l["line"] == code).unwrap()["period_cents"].as_i64().unwrap();
+    assert_eq!((line("11a(ii)"), line("15"), line("27")), (9_500, 0, 2_000));
+    assert_eq!(v["book_cash_cents"], 2_000);
+
+    // The budget counts a hidden category and spending with no category, so its foot matches the ledger.
+    let (dig, field) = (cat(&app, "digital"), cat(&app, "field"));
+    for (c, n) in [(json!(dig), 1_000), (json!(field), 400), (Value::Null, 250)] {
+        add(&app, json!({ "date": d(t), "direction": "out", "amount_cents": n, "category_id": c, "payee": "Shop", "memo": "Flyers" })).await;
+    }
+    owner.patch(&format!("/api/finance/categories/{field}"), json!({ "archived": true })).await;
+    let (_, b) = owner.get(&format!("/api/finance/budget?from={month}&to={month}")).await;
+    assert_eq!(b["spent_cents"], 1_650);
+    assert_eq!(b["totals"][0]["spent_cents"], 1_650);
+    let rows: i64 = b["rows"].as_array().unwrap().iter().map(|r| r["spent_cents"].as_i64().unwrap()).sum();
+    assert_eq!(rows + b["uncategorized_cents"].as_i64().unwrap(), 1_650);
+}
+
+#[tokio::test]
+async fn the_same_bank_file_twice_adds_nothing() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let day = |n: i64| (t - Duration::days(n)).format("%m/%d/%Y").to_string();
+    // Typed by hand first: a check that clears a week later, and two checks taken to the bank together.
+    let paid = add(&app, json!({ "date": d(t - Duration::days(12)), "direction": "out", "amount_cents": 45_000, "payee": "Hilltop Print", "memo": "Yard signs", "method": "check", "reference": "1021" })).await;
+    for (who, c) in [("Ana Reyes", 10_000), ("Bo Lindt", 15_000)] {
+        add(&app, json!({ "date": d(t - Duration::days(9)), "direction": "in", "amount_cents": c, "payee": who, "method": "check", "category_id": cat(&app, "checks"), "deposited_on": d(t - Duration::days(8)) })).await;
+    }
+    // Chase's own layout. Two identical coffees are two payments.
+    let csv = format!(
+        "Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\nCHECK,{},CHECK 1021,-450.00,CHECK_PAID,100.00,1021\nDSLIP,{},REMOTE DEPOSIT,250.00,DEPOSIT,550.00,\nDEBIT,{},CORNER COFFEE,-4.50,DEBIT_CARD,300.00,\nDEBIT,{},CORNER COFFEE,-4.50,DEBIT_CARD,295.50,\nCREDIT,{},ACTBLUE PAYOUT,96.00,ACH_CREDIT,391.50,\n",
+        day(5), day(8), day(3), day(3), day(2)
+    );
+    let (m, c, done) = bring_in(&app, &csv).await;
+    assert_eq!((m["date"].as_i64(), m["description"].as_i64(), m["amount"].as_i64(), m["reference"].as_i64()), (Some(1), Some(2), Some(3), Some(6)), "{m}");
+    assert_eq!((c["new"].as_i64(), c["duplicates"].as_i64(), c["problems"].as_i64()), (Some(2), Some(2), Some(1)), "{c}");
+    assert_eq!(done["added"], 2);
+    let (_, p) = owner.get(&format!("/api/finance/transactions/{paid}")).await;
+    assert_eq!(p["reconciled"], 1, "the bank has now seen it");
+    // Someone tidies one line and deletes the other: the file still adds nothing.
+    let ids: Vec<String> = {
+        let c = app.conn();
+        let mut st = c.prepare("SELECT id FROM fin_transactions WHERE source = 'csv' ORDER BY id").unwrap();
+        let v = st.query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect();
+        v
+    };
+    owner.patch(&format!("/api/finance/transactions/{}", ids[0]), json!({ "payee": "Corner Cafe", "memo": "Volunteer coffee", "date": d(t - Duration::days(4)), "category_id": cat(&app, "field") })).await;
+    owner.send(axum::http::Method::DELETE, &format!("/api/finance/transactions/{}", ids[1]), None).await;
+    let before: i64 = app.conn().query_row("SELECT COUNT(*) FROM fin_transactions", [], |r| r.get(0)).unwrap();
+    let (_, c, _) = bring_in(&app, &csv).await;
+    assert_eq!((c["new"].as_i64(), c["duplicates"].as_i64()), (Some(0), Some(4)), "{c}");
+    let after: i64 = app.conn().query_row("SELECT COUNT(*) FROM fin_transactions", [], |r| r.get(0)).unwrap();
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn bank_files_of_different_shapes_are_read_right() {
+    let app = app().await;
+    let t = today(&app);
+    let day = |n: i64| (t - Duration::days(n)).format("%m/%d/%Y").to_string();
+    // A summary above the real header.
+    let boa = format!("Description,,Summary Amt.\nBeginning balance as of {},,\"1,000.00\"\n\nDate,Description,Amount,Running Bal.\n{},\"MOUNTAIN SIGNS\",\"-1,200.00\",\"800.00\"\n{},\"Counter Credit\",\"75.00\",\"875.00\"\n", day(9), day(8), day(7));
+    let (_, c, _) = bring_in(&app, &boa).await;
+    assert_eq!((c["rows"].as_i64(), c["in_cents"].as_i64(), c["out_cents"].as_i64()), (Some(2), Some(7_500), Some(120_000)), "{c}");
+    // No header at all.
+    let wf = format!("\"{}\",\"-33.10\",\"*\",\"\",\"RIVER HARDWARE\"\n\"{}\",\"20.00\",\"*\",\"\",\"ATM DEPOSIT\"\n", day(6), day(5));
+    let (_, c, _) = bring_in(&app, &wf).await;
+    assert_eq!((c["rows"].as_i64(), c["new"].as_i64(), c["in_cents"].as_i64(), c["out_cents"].as_i64()), (Some(2), Some(2), Some(2_000), Some(3_310)), "{c}");
+    // Amounts with no minus signs and a column that says which way.
+    let typed = format!("Date,Description,Transaction Type,Amount\n{},PINE SUPPLY,Debit,12.00\n{},BRANCH DEPOSIT,Credit,40.00\n", day(4), day(3));
+    let (m, c, _) = bring_in(&app, &typed).await;
+    assert_eq!(m["kind"], 2, "{m}");
+    assert_eq!((c["in_cents"].as_i64(), c["out_cents"].as_i64()), (Some(4_000), Some(1_200)), "{c}");
+}
+
+#[tokio::test]
+async fn one_person_by_check_and_online_adds_up_together() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    ab_gift(&app, "A1", t - Duration::days(3), 15_000, 0, "Quill", Some("Shop"), false);
+    let check = json!({ "date": d(t - Duration::days(2)), "direction": "in", "amount_cents": 10_000, "category_id": cat(&app, "checks"), "payee": "pat  quill", "method": "check", "contributor_zip": "06001-1234", "contributor_employer": "Shop", "contributor_occupation": "Clerk" });
+    add(&app, check).await;
+    // Same name, another town: someone else.
+    add(&app, json!({ "date": d(t - Duration::days(2)), "direction": "in", "amount_cents": 9_000, "category_id": cat(&app, "checks"), "payee": "Pat Quill", "method": "check", "contributor_zip": "80202" })).await;
+    let (_, r) = owner.get(&format!("/api/finance/reports/itemized?from={}&to={}", d(t - Duration::days(5)), d(t))).await;
+    let items = r["items"].as_array().unwrap();
+    assert_eq!((items.len(), r["total_cents"].as_i64()), (2, Some(25_000)), "{r}");
+    assert_eq!(items.iter().map(|r| r["aggregate_cents"].as_i64().unwrap()).max(), Some(25_000));
+}
+
+#[tokio::test]
+async fn limits_follow_the_compliance_rules() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let (s, r) = owner.put("/api/finance/compliance/settings", json!({ "rule_set": "colorado", "office": "state_house" })).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, l) = owner.get("/api/finance/limits").await;
+    assert_eq!(l["limits"]["preset"], "compliance");
+    let person = l["limits"]["rows"].as_array().unwrap().iter().find(|r| r["who"] == "individual").unwrap().clone();
+    // Saved too, so Fundraising uses the same limit; limits someone picked themselves are left alone.
+    let saved: Option<Value> = app.state.settings.get("finance.limits").await.unwrap();
+    assert!(saved.unwrap()["rows"].as_array().unwrap().iter().any(|r| r["amount_cents"] == person["amount_cents"]));
+    let (_, comp) = owner.get("/api/finance/compliance").await;
+    let sum = |v: &Value, kind: &str| v.as_array().unwrap().iter().filter(|a| a["kind"] == kind).count();
+    let over = person["amount_cents"].as_i64().unwrap() + 100;
+    ab_gift(&app, "L1", t - Duration::days(1), over, 0, "big", Some("Firm"), false);
+    let (_, comp2) = owner.get("/api/finance/compliance").await;
+    let (_, al) = owner.get("/api/finance/alerts").await;
+    assert_eq!(sum(&comp["issues"], "over_limit"), 0);
+    assert_eq!(sum(&comp2["issues"], "over_limit"), 1);
+    assert_eq!(sum(&al["items"], "limit"), 1, "{al}");
+    assert_eq!(al["items"].as_array().unwrap().iter().find(|a| a["kind"] == "limit").unwrap()["amount_cents"], 100);
+    let (_, al) = app.as_role(Role::Viewer).get("/api/finance/alerts").await;
+    assert!(!al.to_string().contains("Pat big"), "{al}");
+}
+
+#[tokio::test]
+async fn paying_a_bill_and_resuming_a_repeating_one() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let (_, b) = owner.post("/api/finance/debts", json!({ "name": "Mailer invoice", "kind": "unpaid_bill", "lender": "Hilltop Print", "original_cents": 50_000 })).await;
+    let url = format!("/api/finance/debts/{}", b["id"].as_str().unwrap());
+    let (s, _) = owner.patch(&url, json!({ "pay_cents": 60_000 })).await;
+    assert_eq!(s, 422, "more than is owed");
+    let (s, r) = owner.patch(&url, json!({ "pay_cents": 20_000 })).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, sum) = owner.get("/api/finance/summary").await;
+    assert_eq!((sum["debts_cents"].as_i64(), sum["cash_on_hand_cents"].as_i64(), sum["spent_cents"].as_i64()), (Some(30_000), Some(-20_000), Some(20_000)));
+    owner.patch(&url, json!({ "pay_cents": 30_000 })).await;
+    let (_, l) = owner.get("/api/finance/debts").await;
+    assert!(l["items"][0]["closed_at"].is_string() && l["open_cents"] == 0, "{l}");
+    // The candidate's loan goes on the repayment line by itself.
+    let (_, b) = owner.post("/api/finance/debts", json!({ "name": "Start-up loan", "kind": "candidate_loan", "original_cents": 5_000 })).await;
+    let (_, r) = owner.patch(&format!("/api/finance/debts/{}", b["id"].as_str().unwrap()), json!({ "pay_cents": 5_000 })).await;
+    let (_, line) = owner.get(&format!("/api/finance/transactions/{}", r["transaction_id"].as_str().unwrap())).await;
+    assert_eq!(line["category_id"], cat(&app, "repay_candidate"));
+
+    // Rent paused for months posts nothing for them when it is switched back on.
+    let (_, r) = owner.post("/api/finance/recurring", json!({ "name": "Rent", "amount_cents": 1_000, "cadence": "monthly", "next_date": d(t + Duration::days(5)), "direction": "out" })).await;
+    let rid = r["id"].as_str().unwrap().to_string();
+    owner.patch(&format!("/api/finance/recurring/{rid}"), json!({ "active": false })).await;
+    app.conn().execute("UPDATE fin_recurring SET next_date = ?2 WHERE id = ?1", params![rid, d(t - Duration::days(100))]).unwrap();
+    owner.patch(&format!("/api/finance/recurring/{rid}"), json!({ "active": true })).await;
+    let next: String = app.conn().query_row("SELECT next_date FROM fin_recurring WHERE id = ?1", [&rid], |r| r.get(0)).unwrap();
+    assert!(next >= d(t), "{next}");
+}
+
+#[tokio::test]
+async fn no_reply_names_a_donor_to_a_viewer() {
+    let app = app().await;
+    let t = today(&app);
+    add(&app, json!({ "date": d(t), "direction": "in", "amount_cents": 30_000, "category_id": cat(&app, "checks"), "payee": "Zelda Quartz", "memo": "Check from Zelda Quartz", "method": "check", "contributor_state": "CO" })).await;
+    add(&app, json!({ "date": d(t), "direction": "out", "amount_cents": 30_000, "category_id": cat(&app, "refunds"), "payee": "Zelda Quartz", "memo": "Refund to Zelda Quartz", "method": "check" })).await;
+    ab_gift(&app, "Z1", t, 40_000, 0, "Quartz", None, false);
+    let v = app.as_role(Role::Viewer);
+    let range = format!("from={}&to={}", d(t - Duration::days(3)), d(t));
+    for path in [
+        "transactions".to_string(), "transactions?sort=payee".into(), "vendors".into(), "vendors?q=zel".into(), "overview".into(), "alerts".into(), "forecast".into(), "debts".into(),
+        "accounts".into(), "compliance".into(), format!("reports/disbursements?{range}"), format!("reports/tieout?{range}"), format!("compliance/report?{range}"),
+    ] {
+        let (s, b) = v.get(&format!("/api/finance/{path}")).await;
+        assert_eq!(s, 200, "{path}: {b}");
+        assert!(!b.to_string().to_lowercase().contains("quartz"), "{path}: {b}");
+    }
+    let (_, b) = v.get("/api/finance/transactions?q=quartz").await;
+    assert_eq!(b["totals"]["count"], 0, "searching must not say which lines a name is on");
+}
+
+/// A big check with no employer is a detail to fix on the report too, not only an ActBlue gift.
+#[tokio::test]
+async fn report_check_counts_checks_missing_details() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let url = format!("/api/finance/reports/tieout?from={}&to={}", d(t), d(t));
+    let look = |v: &Value| v["checks"].as_array().unwrap().iter().find(|x| x["title"] == "Donor details are complete").unwrap().clone();
+    let (_, v) = owner.get(&url).await;
+    assert_eq!(look(&v)["ok"], true);
+    let mut gift = json!({ "date": d(t), "direction": "in", "amount_cents": 30_000, "category_id": cat(&app, "checks"), "payee": "Wren Hollis", "method": "check" });
+    let (_, made) = owner.post("/api/finance/transactions", gift.clone()).await;
+    let (_, v) = owner.get(&url).await;
+    assert_eq!(look(&v)["ok"], false);
+    assert_eq!(look(&v)["detail"], "1 check or cash gift is missing an employer or occupation. Ask the donors.");
+    gift["contributor_employer"] = json!("School");
+    gift["contributor_occupation"] = json!("Teacher");
+    let (s, _) = owner.patch(&format!("/api/finance/transactions/{}", made["id"].as_str().unwrap()), gift).await;
+    assert_eq!(s, 200);
+    let (_, v) = owner.get(&url).await;
+    assert_eq!(look(&v)["ok"], true);
 }

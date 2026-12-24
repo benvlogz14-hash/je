@@ -4,7 +4,7 @@
 import { html } from '/js/lib/html.js';
 import { useApi } from '/js/lib/api.js';
 import { EmptyState, Button, Badge } from '/js/ui/index.js';
-import { moneyCompact } from '/js/lib/format.js';
+import { moneyCompact, todayKey } from '/js/lib/format.js';
 
 /** Topics that change finance numbers: our own edits and new ActBlue gifts. */
 export const LIVE = ['finance.*', 'actblue.*'];
@@ -22,10 +22,9 @@ export function monthName(ym, short = false) {
   return `${short ? name.slice(0, 3) : name} ${y}`;
 }
 
-/** The month key of a date string or Date, "YYYY-MM". */
-export function monthKey(d = new Date()) {
-  if (typeof d === 'string') return d.slice(0, 7);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+/** The month of a "YYYY-MM-DD" date, "YYYY-MM"; this month in the campaign's time zone when left out. */
+export function monthKey(d = todayKey()) {
+  return String(d).slice(0, 7);
 }
 
 /** Adds n months to a "YYYY-MM" key. */
@@ -46,7 +45,7 @@ export function monthBounds(ym) {
 export function shortDay(iso) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
-  return `${MONTHS[m - 1].slice(0, 3)} ${d}${y !== new Date().getFullYear() ? `, ${y}` : ''}`;
+  return `${MONTHS[m - 1].slice(0, 3)} ${d}${y !== Number(todayKey().slice(0, 4)) ? `, ${y}` : ''}`;
 }
 
 /** "Dec 14, 2026" from "2026-12-14": always with the year, for ranges that cross years. */

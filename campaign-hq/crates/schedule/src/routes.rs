@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/presets", get(presets))
         .route("/key-dates", get(key_dates).post(add_key_date))
         .route("/feed", get(feed_info).post(feed_change))
+        .route("/refresh", post(crate::google::refresh_now))
         .route("/calendars", get(list_calendars))
         .route("/calendars/ical", post(add_ical))
         .route("/calendars/{id}", patch(update_calendar).delete(remove_calendar))
@@ -1236,12 +1237,21 @@ struct IcalIn {
 }
 
 async fn add_ical(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<IcalIn>) -> Result<(StatusCode, Json<Value>)> {
-    user.need(Perm::ManageConnections)?;
+    crate::google::need_connect(&user)?;
     let raw = b.url.trim().replacen("webcal://", "https://", 1);
     if raw.is_empty() {
         return Err(invalid("Please paste the calendar's secret address (it usually ends in .ics)."));
     }
+    if !raw.to_ascii_lowercase().starts_with("https://") {
+        return Err(invalid("That is not a calendar address. It starts with https:// and ends in .ics."));
+    }
+    let host = url_host(&raw).unwrap_or_default().to_ascii_lowercase();
+    if host.ends_with("google.com") && !raw.split('?').next().unwrap_or("").ends_with(".ics") {
+        return Err(invalid("That is a Google page, not the secret address. Copy the one called Secret address in iCal format. It ends in .ics."));
+    }
     let checked = http::check_public_url(&raw).await?;
+    // Read it before keeping it, so a wrong address is said now and not found out later.
+    crate::jobs::try_ical(checked.as_str()).await?;
     let name = model::text(b.name.as_deref(), 80, "calendar name")?.unwrap_or_else(|| "Other calendar".into());
     let tone = b.tone.filter(|t| model::TONES.contains(&t.as_str())).unwrap_or_else(|| "slate".into());
     let id = ids::new_id("cal");
@@ -1273,7 +1283,7 @@ struct CalIn {
 }
 
 async fn update_calendar(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Json(b): Json<CalIn>) -> Result<Json<Value>> {
-    user.need(Perm::ManageConnections)?;
+    crate::google::need_connect(&user)?;
     if let Some(t) = &b.tone {
         if !model::TONES.contains(&t.as_str()) {
             return Err(invalid("Please pick one of the colours."));
@@ -1314,7 +1324,7 @@ async fn update_calendar(State(state): State<AppState>, AuthUser(user): AuthUser
 }
 
 async fn remove_calendar(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
-    user.need(Perm::ManageConnections)?;
+    crate::google::need_connect(&user)?;
     let id2 = id.clone();
     let provider: Option<String> = state
         .db

@@ -47,8 +47,8 @@ export default function Budget() {
       </div>
       ${q.error && !d ? html`<${LoadError} error=${q.error} reload=${q.reload} what="the budget" />` : html`
       <div class="fin-stats fin-stats--3">
-        <${Stat} filled size="lg" tone="sage" class="fin-stats__key" label="Left to spend" loading=${!d} value=${d ? money(d.left_cents) : null}
-          sub=${d ? `Of ${money(d.budget_cents)} planned for these months` : ''} />
+        <${Stat} filled size="lg" tone="sage" class="fin-stats__key" label="Left to spend" loading=${!d} value=${d ? (d.budget_cents ? money(d.left_cents) : 'No plan yet') : null}
+          sub=${d && d.budget_cents ? `Of ${money(d.budget_cents)} planned for these months` : ''} />
         <${Stat} label="Planned" icon="calculator" tone="sky" loading=${!d} value=${d ? money(d.budget_cents) : null}
           sub=${cur ? `${money(cur.budget_cents)} in ${monthName(cur.month)}` : ''} />
         <${Stat} label="Spent" icon="receipt" tone="peach" loading=${!d} value=${d ? money(d.spent_cents) : null}
@@ -89,7 +89,10 @@ function BudgetGrid({ d, canEdit }) {
         <${Cell} cat=${r} cell=${c} canEdit=${canEdit} /></td>`)}
       ${d.months.length > 1 && html`<td><div class="fin-cellsum"><strong class="fin-num">${money(r.budget_cents)}</strong>
         <span class=${r.left_cents < 0 ? 'fin-bad' : 'fin-muted'}>${r.left_cents < 0 ? `${money(-r.left_cents)} over` : `${money(r.left_cents)} left`}</span></div></td>`}
-    </tr>`)}</tbody>
+    </tr>`)}
+    ${d.uncategorized_cents > 0 && html`<tr><th scope="row" class="fin-grid__cat"><${CatName} /></th>
+      ${d.uncategorized_cells.map((c) => html`<td key=${c.month} class=${c.month === d.current_month ? 'is-now' : ''}><div class="fin-cell"><span class="fin-muted">${c.spent_cents ? `${money(c.spent_cents)} spent` : 'Nothing spent'}</span></div></td>`)}
+      ${d.months.length > 1 && html`<td><div class="fin-cellsum"><span class="fin-muted">${money(d.uncategorized_cents)} spent</span></div></td>`}</tr>`}</tbody>
     <tfoot><tr><th scope="row" class="fin-grid__cat">In all</th>
       ${d.totals.map((t) => html`<td key=${t.month}><div class="fin-cellsum"><strong class="fin-num">${money(t.budget_cents)}</strong>
         <span class="fin-muted">${money(t.spent_cents)} spent</span></div></td>`)}

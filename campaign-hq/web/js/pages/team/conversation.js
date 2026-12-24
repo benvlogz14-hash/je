@@ -7,7 +7,7 @@ import { useLive, onReconnect } from '/js/lib/live.js';
 import { useSession } from '/js/lib/store.js';
 import { time as fmtTime, dateTime, bytes as fmtBytes } from '/js/lib/format.js';
 import {
-  Avatar, Button, IconButton, Icon, Menu, Skeleton, EmptyState, Tile, Badge, toast, confirm, cx,
+  Avatar, Button, IconButton, Icon, Menu, Skeleton, EmptyState, Tile, Badge, toast, confirm, cx, inSimple,
 } from '/js/ui/index.js';
 import { richText, dayHeading, dayKeyIn, refIcon, roleLabel, usePeople } from './shared.js';
 
@@ -79,6 +79,14 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [st.items.length, st.loading]);
+  // The box changing size (the window, the text box growing, a picture arriving) must not hide the newest message.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || !window.ResizeObserver) return undefined;
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const onScroll = () => {
     const el = list.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -163,13 +171,14 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
             onSave=${(body) => save(r.m, body)} onDelete=${() => remove(r.m)} onJump=${jumpTo} />`))}
     </div>
     <${Composer} key=${room} room=${room} people=${people} me=${session.user} replyTo=${replyTo} onCancelReply=${() => setReplyTo(null)}
-      onSend=${send} placeholder=${room === 'general' ? 'Message everyone' : room.startsWith('dm:') ? `Message ${meta.title || ''}`.trim() : 'Add to the discussion'} />
+      onSend=${send} placeholder=${compact && session.simple ? 'Write here' : room === 'general' ? 'Message everyone' : room.startsWith('dm:') ? `Message ${meta.title || ''}`.trim() : 'Add to the discussion'} />
   </section>`;
 }
 
 function ConvoHeader({ room, meta, fallbackTitle, fallbackHref, onBack, extra }) {
   const titleText = meta.title || fallbackTitle || 'Conversation';
   const link = meta.href || fallbackHref;
+  const simple = !!useSession().simple;
   let lead; let sub;
   if (room === 'general') { lead = html`<${Tile} icon="users" size=${40} />`; sub = 'Everyone on the team'; }
   else if (room.startsWith('dm:')) {
@@ -188,7 +197,7 @@ function ConvoHeader({ room, meta, fallbackTitle, fallbackHref, onBack, extra })
       <h2 class="team-convo__title">${titleText}</h2>
       <p class="team-convo__sub">${sub}</p>
     </div>
-    ${link && html`<${Button} size="sm" href=${link} icon="external-link">Open<//>`}
+    ${link && (!simple || inSimple(link)) && html`<${Button} size="sm" href=${link} icon="external-link">Open<//>`}
     ${extra}
   </header>`;
 }
@@ -370,7 +379,7 @@ export function Composer({ room, people, me, replyTo, onCancelReply, onSend, pla
       <${Button} variant="primary" icon="send" loading=${busy} disabled=${(!text.trim() && !files.length) || uploading > 0}
         onClick=${submit} class="team-composer__send" aria-label="Send">Send<//>
     </div>
-    <p class="team-composer__hint">Press Enter to send, Shift and Enter for a new line. Type @ to mention someone.</p>
+    <p class="team-composer__hint">${useSession().simple ? 'Press Enter to send.' : 'Press Enter to send, Shift and Enter for a new line. Type @ to mention someone.'}</p>
   </div>`;
 }
 

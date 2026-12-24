@@ -36,19 +36,20 @@ export default function FinanceOverview() {
         Legal timers for deposits, donor details or notices. Each one says what to do.
       <//>`}
       ${d && d.empty && html`<${Callout} tone="info" title="No money recorded yet">
-        Money from ActBlue shows up here by itself once ActBlue is connected. Add checks, cash and payments under Money in and out.
+        Start with what is in the bank today, then add checks, cash and payments. Money from ActBlue shows up by itself once ActBlue is connected.
+        ${canEdit && html`<div class="fin-row fin-start"><${Button} size="sm" variant="primary" href="/finance/ledger?tool=accounts">Set the bank balance<//><${Button} size="sm" href="/finance/ledger?tool=import">Bring in a bank file<//></div>`}
       <//>`}
       <div class="fin-stats fin-stats--5">
         <${Stat} filled size="lg" tone="sage" class="fin-stats__key fin-fit" label="Money in the bank" loading=${!d}
           value=${d ? money(d.cash.total_cents) : null}
           sub=${d ? freeWords(d) : ''} />
-        <${Stat} label="Raised this month" icon="hand-coins" tone="mint" loading=${!d} value=${sum ? money(sum.raised_cents) : null}
-          sub=${d ? `${plural(d.gifts_month, 'ActBlue gift')}${sum.other_income_cents ? `, plus ${money(sum.other_income_cents)} other money in` : ''}` : ''} />
+        <${Stat} label="Money in this month" icon="hand-coins" tone="mint" loading=${!d} value=${sum ? money(sum.raised_cents + sum.other_income_cents) : null}
+          sub=${d ? inWords(d) : ''} />
         <${Stat} label="Spent this month" icon="receipt" tone="peach" loading=${!d} value=${sum ? money(sum.spent_cents) : null}
           sub=${sum ? (sum.budget_cents ? `${Math.round((sum.budget_used_cents / sum.budget_cents) * 100)}% of this month's budget` : 'No budget set for this month') : ''}
           href="/finance/ledger" />
         <${Stat} label="Weeks of money left" icon="hourglass" tone="butter" loading=${!d}
-          value=${d ? weeksText(d.weeks_left) : null}
+          value=${d ? weeksText(d) : null}
           sub=${d ? (d.weekly_burn_cents ? `Spending about ${money(d.weekly_burn_cents)} a week` : 'Not enough spending yet to tell') : ''}
           href="/finance/forecast" />
         <${Stat} label="Days to the election" icon="vote" tone="sky" loading=${!d}
@@ -102,14 +103,27 @@ export default function FinanceOverview() {
 
 function freeWords(d) {
   const parts = [];
-  if (d.reserve_cents || d.summary.debts_cents) parts.push(`${money(Math.max(0, d.free_to_spend_cents))} free to spend after the cushion and debts`);
+  if ((d.reserve_cents || d.summary.debts_cents) && d.free_to_spend_cents < 0) parts.push(`${money(-d.free_to_spend_cents)} short of the cushion and debts`);
+  else if (d.reserve_cents || d.summary.debts_cents) parts.push(`${money(d.free_to_spend_cents)} free to spend after the cushion and debts`);
   else parts.push('Counting ActBlue gifts ' + (d.basis === 'paid_out' ? 'when paid out' : 'when given'));
   if (d.basis === 'paid_out' && d.on_the_way_cents) parts.push(`${money(d.on_the_way_cents)} more on the way from ActBlue`);
   return parts.join('. ');
 }
 
-function weeksText(w) {
-  if (w === null || w === undefined) return 'Plenty';
+/** Where this month's money came from, so checks and ActBlue both show. */
+function inWords(d) {
+  const { raised_cents: online, other_income_cents: other } = d.summary;
+  if (!online && !other) return 'Nothing yet this month';
+  const parts = [];
+  if (online) parts.push(`${money(online)} from ${plural(d.gifts_month, 'ActBlue gift')}`);
+  if (other) parts.push(`${money(other)} in checks, cash and other`);
+  const less = d.fees_month_cents + d.refunds_month_cents;
+  return `${parts.join(', ')}${less ? `, before ${money(less)} in fees and refunds` : ''}`;
+}
+
+function weeksText(d) {
+  const w = d.weeks_left;
+  if (w === null || w === undefined) return 'Not known yet';
   if (w <= 0) return 'None';
   return `${w >= 10 ? Math.round(w) : w.toFixed(1).replace(/\.0$/, '')}`;
 }
@@ -144,6 +158,7 @@ function CashCard({ d, canEdit, reload }) {
       { label: 'Money out', value: html`<span class="fin-num">\u2212 ${moneyExact(c.out_cents)}</span>` },
       { label: html`<strong>Money in the bank</strong>`, value: html`<strong class="fin-num">${moneyExact(c.total_cents)}</strong>` },
     ]} />
+    ${c.opening_cents !== 0 && html`<p class="fin-note">A starting balance already has everything from before its date in it, so older money in and out is not added again.</p>`}
     <p class="fin-note">${d.basis === 'paid_out'
       ? `Counting ActBlue gifts once ActBlue sends them to your bank, so this matches the bank statement.${d.on_the_way_cents ? ` ${money(d.on_the_way_cents)} has been given but not paid out yet.` : ''}`
       : 'Counting ActBlue gifts the day the donor gives, so new money shows at once. The bank sees it a few days later.'}
@@ -159,6 +174,9 @@ function WeeksChart({ weeks }) {
 
 export function ForecastChart({ f, weeks, height = 280 }) {
   const ws = weeks || f.weeks;
+  if (ws && ws.length && ws.every((w) => !w.balance_cents && !w.in_cents && !w.out_cents)) {
+    return html`<${EmptyState} icon="chart-line" title="Nothing to forecast yet">Add your bank balance, some money in or a budget and the weeks ahead show here.<//>`;
+  }
   if (!ws || !ws.length) return html`<${EmptyState} icon="chart-line" title="Nothing to forecast yet" />`;
   const pts = ws.map((w) => ({ x: shortDay(w.week), y: w.balance_cents }));
   const el = ws.find((w) => w.election);

@@ -35,7 +35,7 @@ const TONES: &[&str] = &["mint", "sky", "peach", "lavender", "butter", "rose", "
 const MAX_CENTS: i64 = 10_000_000_000; // $100 million
 
 fn audit_money(cents: i64) -> String {
-    money::fmt_whole(cents)
+    if cents % 100 == 0 { money::fmt_whole(cents) } else { money::fmt(cents) }
 }
 
 // ---------------------------------------------------------------- categories
@@ -192,20 +192,9 @@ async fn remove_category(State(state): State<AppState>, AuthUser(user): AuthUser
 
 async fn list_accounts(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
-    let items = state
-        .db
-        .call(|c| {
-            db::rows(
-                c,
-                "SELECT a.id, a.name, a.kind, a.opening_cents, a.opening_date, a.sort, a.archived,
-                        a.opening_cents
-                          + COALESCE((SELECT SUM(CASE WHEN direction='in' THEN amount_cents ELSE -amount_cents END) FROM fin_transactions t
-                                      WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.in_kind = 0), 0) AS ledger_balance_cents
-                 FROM fin_accounts a ORDER BY a.archived, a.sort, a.name",
-                [],
-            )
-        })
-        .await?;
+    let now = Now::load(&state).await?;
+    let paid_out = FinSettings::load(&state).await?.paid_out();
+    let items = state.db.call(move |c| common::account_balances(c, now.today, now.tz, paid_out)).await?;
     Ok(Json(json!({ "items": items, "next": null })))
 }
 
@@ -243,7 +232,9 @@ async fn add_account(State(state): State<AppState>, AuthUser(user): AuthUser, Js
     let (nid, n2) = (id.clone(), name.clone());
     let kind = b.kind.unwrap_or_else(|| "bank".into());
     let opening = b.opening_cents.unwrap_or(0);
-    let date = b.opening_date.filter(|d| !d.trim().is_empty());
+    // A starting balance always has a date: without one, older lines would be added on top of it.
+    let today = Now::load(&state).await?.today;
+    let date = b.opening_date.filter(|d| !d.trim().is_empty()).or_else(|| (opening != 0).then(|| ds(today)));
     state
         .db
         .tx(move |tx| {
@@ -268,6 +259,7 @@ async fn edit_account(State(state): State<AppState>, AuthUser(user): AuthUser, P
         None => None,
     };
     let aid = id.clone();
+    let today = Now::load(&state).await?.today;
     let label = state
         .db
         .tx(move |tx| {
@@ -286,6 +278,7 @@ async fn edit_account(State(state): State<AppState>, AuthUser(user): AuthUser, P
                 let d = Some(d).filter(|d| !d.trim().is_empty());
                 tx.execute("UPDATE fin_accounts SET opening_date = ?2 WHERE id = ?1", params![aid, d])?;
             }
+            tx.execute("UPDATE fin_accounts SET opening_date = ?2 WHERE id = ?1 AND opening_cents != 0 AND opening_date IS NULL", params![aid, ds(today)])?;
             if let Some(a) = b.archived {
                 tx.execute("UPDATE fin_accounts SET archived = ?2 WHERE id = ?1", params![aid, a as i64])?;
             }
@@ -305,7 +298,7 @@ async fn remove_account(State(state): State<AppState>, AuthUser(user): AuthUser,
         .tx(move |tx| {
             let name: Option<String> = tx.query_row("SELECT name FROM fin_accounts WHERE id = ?1", [&aid], |r| r.get(0)).optional()?;
             let name = name.ok_or_else(|| not_found("account"))?;
-            let used: i64 = db::one(tx, "SELECT COUNT(*) FROM fin_transactions WHERE account_id = ?1", [&aid])?;
+            let used: i64 = db::one(tx, "SELECT (SELECT COUNT(*) FROM fin_transactions WHERE account_id = ?1) + (SELECT COUNT(*) FROM fin_recurring WHERE account_id = ?1)", [&aid])?;
             if used > 0 {
                 tx.execute("UPDATE fin_accounts SET archived = 1 WHERE id = ?1", [&aid])?;
                 Ok((name, true))
@@ -330,6 +323,7 @@ struct VendorQ {
 async fn list_vendors(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<VendorQ>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let term = q.q.unwrap_or_default().trim().to_lowercase();
+    let see = user.can(Perm::ViewDonors);
     let items = state
         .db
         .call(move |c| {
@@ -339,10 +333,13 @@ async fn list_vendors(State(state): State<AppState>, AuthUser(user): AuthUser, Q
                         (SELECT COUNT(*) FROM fin_transactions t WHERE t.vendor_id = v.id AND t.deleted_at IS NULL) AS payments,
                         (SELECT COALESCE(SUM(amount_cents),0) FROM fin_transactions t WHERE t.vendor_id = v.id AND t.deleted_at IS NULL AND t.direction='out') AS paid_cents
                  FROM fin_vendors v
-                 WHERE ?1 = '' OR instr(lower(v.name), ?1) > 0
+                 WHERE (?1 = '' OR instr(lower(v.name), ?1) > 0)
+                   -- Someone who got a donation back is a donor: hidden from people who may not see donors.
+                   AND (?2 = 1 OR NOT EXISTS (SELECT 1 FROM fin_transactions t JOIN fin_categories k ON k.id = t.category_id
+                                              WHERE t.vendor_id = v.id AND k.report_line LIKE '20%'))
                  ORDER BY CASE WHEN ?1 != '' AND lower(v.name) LIKE ?1 || '%' ESCAPE '\\' THEN 0 ELSE 1 END, payments DESC, v.name
                  LIMIT 50",
-                params![term],
+                params![term, see as i64],
             )
         })
         .await?;
@@ -483,6 +480,15 @@ impl Txn {
     }
 }
 
+/// "2026-12-01" as "Dec 1, 2026".
+fn day_words(d: &str) -> String {
+    NaiveDate::parse_from_str(d, "%Y-%m-%d").map(|d| d.format("%b %-d, %Y").to_string()).unwrap_or_else(|_| d.to_string())
+}
+
+fn is_actblue(text: &str) -> bool {
+    text.to_lowercase().replace([' ', '-', '*'], "").contains("actblue")
+}
+
 /// Checks a line and fills defaults. Returns plain warnings that do not stop saving.
 fn validate(c: &Connection, t: &mut Txn, s: &FinSettings) -> Result<Vec<String>> {
     let date = t.date.as_deref().ok_or_else(|| invalid("Please pick the date."))?;
@@ -516,7 +522,7 @@ fn validate(c: &Connection, t: &mut Txn, s: &FinSettings) -> Result<Vec<String>>
             }
         }
         None => {
-            t.account_id = c.query_row("SELECT id FROM fin_accounts WHERE archived = 0 ORDER BY sort, name LIMIT 1", [], |r| r.get(0)).optional()?;
+            t.account_id = common::main_account(c)?;
         }
     }
     if let Some(m) = &t.method {
@@ -547,6 +553,19 @@ fn validate(c: &Connection, t: &mut Txn, s: &FinSettings) -> Result<Vec<String>>
     if t.method.as_deref() == Some("in_kind") {
         t.in_kind = Some(true);
     }
+    if dir == "in" {
+        // The "Gifts of goods or services" category means no cash moved, however the form was filled in.
+        let key: Option<String> = match &t.category_id {
+            Some(k) => c.query_row("SELECT COALESCE(system_key, '') FROM fin_categories WHERE id = ?1", [k], |r| r.get(0)).optional()?,
+            None => None,
+        };
+        if key.as_deref() == Some("in_kind") {
+            t.in_kind = Some(true);
+        }
+        if t.in_kind == Some(true) {
+            t.deposited_on = None;
+        }
+    }
     if dir == "out" {
         t.contributor_type = None;
         t.in_kind = Some(false);
@@ -558,6 +577,9 @@ fn validate(c: &Connection, t: &mut Txn, s: &FinSettings) -> Result<Vec<String>>
         }
     }
     let mut warn = Vec::new();
+    if dir == "in" && t.in_kind != Some(true) && is_actblue(&format!("{} {}", t.payee.as_deref().unwrap_or(""), t.memo.as_deref().unwrap_or(""))) {
+        warn.push("ActBlue gifts are counted from ActBlue by themselves. If this is a payout from ActBlue, delete it here so it isn't counted twice.".to_string());
+    }
     if dir == "out" && calc::weak_purpose(t.memo.as_deref().unwrap_or("")) {
         warn.push("Add a clearer description, like \"yard signs\" or \"catering costs\". Reports need one for anyone paid more than $200.".to_string());
     }
@@ -585,6 +607,15 @@ fn insert_txn(c: &Connection, id: &str, t: &Txn, source: &str, source_ref: Optio
         ],
     )?;
     Ok(())
+}
+
+/// Checks and writes one line, as if typed on the ledger. Returns its id.
+pub(crate) fn write_line(c: &Connection, t: Txn, by: &str) -> Result<String> {
+    let mut t = t.tidy();
+    validate(c, &mut t, &FinSettings::default())?;
+    let id = ids::new_id("txn");
+    insert_txn(c, &id, &t, "manual", None, Some(by))?;
+    Ok(id)
 }
 
 fn describe(t: &Txn, cat: Option<&str>) -> String {
@@ -638,11 +669,16 @@ fn load_txn(c: &Connection, id: &str) -> Result<Txn> {
     Ok(serde_json::from_value(Value::Object(obj))?)
 }
 
-/// Donor details are blanked for people who may not see them (money from a person who is not a committee).
+/// Donor details are blanked for people who may not see them: money from a person who is not a committee, and a donation
+/// given back to someone.
 fn blank_donor(v: &mut Value) {
     let individual = v["direction"] == "in" && matches!(v["contributor_type"].as_str(), Some("individual") | Some("candidate") | None);
-    if individual {
-        for k in ["payee", "contributor_addr", "contributor_city", "contributor_zip", "contributor_employer", "contributor_occupation", "reference"] {
+    let refund = v["report_line"].as_str().is_some_and(|l| l.starts_with("20"));
+    if individual || refund {
+        for k in [
+            "payee", "vendor_id", "vendor_name", "memo", "contributor_addr", "contributor_city", "contributor_state", "contributor_zip",
+            "contributor_employer", "contributor_occupation", "reference", "receipt_file_id", "receipt_name", "bank_key",
+        ] {
             if v.get(k).map(|x| !x.is_null()).unwrap_or(false) {
                 v[k] = Value::Null;
             }
@@ -651,6 +687,9 @@ fn blank_donor(v: &mut Value) {
     }
 }
 
+/// The same rule as `blank_donor`, for a WHERE clause.
+const DONOR_ROW: &str = "((t.direction = 'in' AND COALESCE(t.contributor_type, 'individual') IN ('individual', 'candidate')) OR COALESCE(k.report_line, '') LIKE '20%')";
+
 async fn get_transaction(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
     let mut v = state
@@ -658,7 +697,7 @@ async fn get_transaction(State(state): State<AppState>, AuthUser(user): AuthUser
         .call(move |c| {
             db::row(
                 c,
-                "SELECT t.*, k.name AS category_name, k.tone AS category_tone, a.name AS account_name, v.name AS vendor_name,
+                "SELECT t.*, k.name AS category_name, k.tone AS category_tone, k.report_line, a.name AS account_name, v.name AS vendor_name,
                         f.name AS receipt_name
                  FROM fin_transactions t
                  LEFT JOIN fin_categories k ON k.id = t.category_id
@@ -767,7 +806,7 @@ pub struct TxnQ {
 }
 
 /// The WHERE clause and its parameters for a ledger filter. Every value is a parameter; sort names are a fixed list.
-fn txn_filter(q: &TxnQ) -> Result<(String, Vec<Sql>)> {
+fn txn_filter(q: &TxnQ, see_donors: bool) -> Result<(String, Vec<Sql>)> {
     let mut w = vec!["t.deleted_at IS NULL".to_string()];
     let mut p: Vec<Sql> = Vec::new();
     if let Some(f) = q.from.as_deref().filter(|s| !s.is_empty()) {
@@ -797,17 +836,19 @@ fn txn_filter(q: &TxnQ) -> Result<(String, Vec<Sql>)> {
     if let Some(term) = q.q.as_deref().map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()) {
         p.push(Sql::Text(term.chars().take(80).collect()));
         let n = p.len();
+        // Searching must not tell someone who may not see donors which lines a name is on.
+        let open = if see_donors { "1" } else { &format!("NOT {DONOR_ROW}") };
         w.push(format!(
-            "(instr(lower(COALESCE(t.payee,'')), ?{n}) > 0 OR instr(lower(COALESCE(t.memo,'')), ?{n}) > 0 OR instr(lower(COALESCE(t.reference,'')), ?{n}) > 0 OR instr(lower(COALESCE(v.name,'')), ?{n}) > 0 OR instr(lower(COALESCE(k.name,'')), ?{n}) > 0)"
+            "(({open} AND (instr(lower(COALESCE(t.payee,'')), ?{n}) > 0 OR instr(lower(COALESCE(t.memo,'')), ?{n}) > 0 OR instr(lower(COALESCE(t.reference,'')), ?{n}) > 0 OR instr(lower(COALESCE(v.name,'')), ?{n}) > 0)) OR instr(lower(COALESCE(k.name,'')), ?{n}) > 0)"
         ));
     }
     Ok((w.join(" AND "), p))
 }
 
-fn txn_order(q: &TxnQ) -> String {
+fn txn_order(q: &TxnQ, see_donors: bool) -> String {
     let col = match q.sort.as_deref() {
         Some("amount") | Some("amount_cents") => "t.amount_cents",
-        Some("payee") => "lower(COALESCE(t.payee, v.name, ''))",
+        Some("payee") if see_donors => "lower(COALESCE(t.payee, v.name, ''))",
         Some("category") => "lower(COALESCE(k.name,''))",
         _ => "t.date",
     };
@@ -817,8 +858,9 @@ fn txn_order(q: &TxnQ) -> String {
 
 async fn list_transactions(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<TxnQ>) -> Result<Json<Value>> {
     user.need(Perm::ViewMoney)?;
-    let (wh, p) = txn_filter(&q)?;
-    let order = txn_order(&q);
+    let see = user.can(Perm::ViewDonors);
+    let (wh, p) = txn_filter(&q, see)?;
+    let order = txn_order(&q, see);
     let limit = q.limit.unwrap_or(50).clamp(1, 500);
     let offset: i64 = q.cursor.as_deref().and_then(|c| c.parse().ok()).unwrap_or(0).max(0);
     let (mut items, totals) = state
@@ -831,7 +873,7 @@ async fn list_transactions(State(state): State<AppState>, AuthUser(user): AuthUs
             let items = db::rows(
                 c,
                 &format!(
-                    "SELECT t.id, t.date, t.direction, t.amount_cents, t.category_id, k.name AS category_name, k.tone AS category_tone,
+                    "SELECT t.id, t.date, t.direction, t.amount_cents, t.category_id, k.name AS category_name, k.tone AS category_tone, k.report_line,
                             t.account_id, a.name AS account_name, t.vendor_id, v.name AS vendor_name, t.payee, t.memo, t.method, t.reference,
                             t.contributor_type, t.in_kind, t.receipt_file_id, t.deposited_on, t.reconciled, t.source, t.recurring_id, t.refcode,
                             t.event_id, t.contributor_addr, t.contributor_city, t.contributor_state, t.contributor_zip,
@@ -846,7 +888,8 @@ async fn list_transactions(State(state): State<AppState>, AuthUser(user): AuthUs
                 c,
                 &format!(
                     "SELECT COUNT(*) AS count,
-                            COALESCE(SUM(CASE WHEN t.direction='in' THEN t.amount_cents END),0) AS in_cents,
+                            COALESCE(SUM(CASE WHEN t.direction='in' AND t.in_kind = 0 THEN t.amount_cents END),0) AS in_cents,
+                            COALESCE(SUM(CASE WHEN t.in_kind = 1 THEN t.amount_cents END),0) AS in_kind_cents,
                             COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount_cents END),0) AS out_cents
                      {base} WHERE {wh}"
                 ),
@@ -871,8 +914,9 @@ async fn list_transactions(State(state): State<AppState>, AuthUser(user): AuthUs
 
 async fn export_transactions(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<TxnQ>) -> Result<axum::response::Response> {
     user.need(Perm::ExportData)?;
-    let (wh, p) = txn_filter(&q)?;
-    let order = txn_order(&q);
+    let see = user.can(Perm::ViewDonors);
+    let (wh, p) = txn_filter(&q, see)?;
+    let order = txn_order(&q, see);
     let rows = state
         .db
         .call(move |c| {
@@ -896,9 +940,10 @@ async fn export_transactions(State(state): State<AppState>, AuthUser(user): Auth
     // Only owners and admins can export today, and both may see donors; this keeps it so if that ever changes.
     let see_donors = user.can(Perm::ViewDonors);
     for r in &rows {
-        let person = r["direction"] == "in" && matches!(r["contributor_type"].as_str(), Some("individual") | Some("candidate") | None);
+        let person = (r["direction"] == "in" && matches!(r["contributor_type"].as_str(), Some("individual") | Some("candidate") | None))
+            || r["report_line"].as_str().is_some_and(|l| l.starts_with("20"));
         let s = |k: &str| {
-            if !see_donors && person && (k == "payee" || k == "reference" || (k.starts_with("contributor_") && k != "contributor_type")) {
+            if !see_donors && person && (k == "payee" || k == "reference" || k == "memo" || (k.starts_with("contributor_") && k != "contributor_type")) {
                 return if k == "payee" { "A donor".to_string() } else { String::new() };
             }
             r[k].as_str().unwrap_or("").to_string()
@@ -1039,6 +1084,7 @@ async fn add_recurring(State(state): State<AppState>, AuthUser(user): AuthUser, 
 async fn edit_recurring(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Json(b): Json<RecurringIn>) -> Result<Json<Value>> {
     user.need(Perm::EditFinance)?;
     let rid = id.clone();
+    let today = Now::load(&state).await?.today;
     let name = state
         .db
         .tx(move |tx| {
@@ -1074,7 +1120,18 @@ async fn edit_recurring(State(state): State<AppState>, AuthUser(user): AuthUser,
                 tx.execute("UPDATE fin_recurring SET end_date = ?2 WHERE id = ?1", params![rid, clean(Some(v.clone()), 10)])?;
             }
             if let Some(v) = b.active {
+                let (was, next, cadence): (i64, String, String) =
+                    tx.query_row("SELECT active, next_date, cadence FROM fin_recurring WHERE id = ?1", [&rid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
                 tx.execute("UPDATE fin_recurring SET active = ?2 WHERE id = ?1", params![rid, v as i64])?;
+                if v && was == 0 && b.next_date.is_none() {
+                    // Switched back on: carry on from the next date, without posting what was skipped while it was off.
+                    if let Ok(mut n) = NaiveDate::parse_from_str(&next, "%Y-%m-%d") {
+                        while n < today {
+                            n = calc::add_cadence(n, &cadence);
+                        }
+                        tx.execute("UPDATE fin_recurring SET next_date = ?2 WHERE id = ?1", params![rid, ds(n)])?;
+                    }
+                }
             }
             Ok(cur)
         })
@@ -1206,8 +1263,19 @@ async fn import_preview(State(state): State<AppState>, AuthUser(user): AuthUser,
     if all.len() < 2 {
         return Err(invalid("That file has no rows to bring in. It needs a header row and at least one payment."));
     }
-    let headers = all.remove(0);
-    let guess = guess_mapping(&headers);
+    // Some banks put a summary above the real header row, and some have no header row at all.
+    let (headers, first_row) = match header_row(&all) {
+        Some(i) => {
+            let h = all[i].clone();
+            all.drain(..=i);
+            (h, i + 2)
+        }
+        None => ((1..=all[0].len()).map(|i| format!("Column {i}")).collect(), 1),
+    };
+    if all.is_empty() {
+        return Err(invalid("That file has no rows to bring in. It needs a header row and at least one payment."));
+    }
+    let guess = guess_mapping(&headers, &all);
     let id = ids::new_id("fimp");
     let (iid, by) = (id.clone(), user.id.clone());
     let fname = clean(b.filename, 120);
@@ -1218,8 +1286,8 @@ async fn import_preview(State(state): State<AppState>, AuthUser(user): AuthUser,
         .db
         .tx(move |tx| {
             tx.execute(
-                "INSERT INTO finance_imports (id, filename, headers_json, rows_json, mapping_json, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![iid, fname, h, r, g, by, time::now()],
+                "INSERT INTO finance_imports (id, filename, headers_json, rows_json, mapping_json, created_by, created_at, first_row) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![iid, fname, h, r, g, by, time::now(), first_row as i64],
             )?;
             Ok(())
         })
@@ -1227,28 +1295,86 @@ async fn import_preview(State(state): State<AppState>, AuthUser(user): AuthUser,
     Ok(Json(json!({ "id": id, "headers": headers, "sample": all.iter().take(8).collect::<Vec<_>>(), "rows": count, "mapping": guess })))
 }
 
-/// Which column holds what, by header words.
-fn guess_mapping(headers: &[String]) -> Value {
-    let find = |words: &[&str]| -> Value {
-        headers
-            .iter()
-            .position(|h| {
-                let h = h.to_lowercase();
-                words.iter().any(|w| h.contains(w))
-            })
-            .map(|i| json!(i))
-            .unwrap_or(Value::Null)
+/// The row with the column names: the first one that names a date and an amount. None when the rows start right away.
+fn header_row(rows: &[Vec<String>]) -> Option<usize> {
+    let has = |r: &[String], words: &[&str]| r.iter().any(|c| words.iter().any(|w| c.to_lowercase().contains(w)));
+    let found = rows.iter().take(20).position(|r| {
+        !r.iter().any(|c| calc::parse_bank_date(c).is_some())
+            && has(r, &["date", "posted"])
+            && has(r, &["amount", "debit", "credit", "withdrawal", "deposit", "value", "paid", "money", "sum"])
+    });
+    if found.is_some() {
+        return found;
+    }
+    let data = |r: &[String]| r.iter().any(|c| calc::parse_bank_date(c).is_some()) && r.iter().any(|c| calc::parse_bank_amount(c).is_some());
+    if data(&rows[0]) { None } else { Some(0) }
+}
+
+const OUT_WORDS: &[&str] = &["debit", "dr", "withdrawal", "out", "payment", "-", "check"];
+const IN_WORDS: &[&str] = &["credit", "cr", "deposit", "in", "+"];
+
+/// Money out (true), money in (false), or not a word we know.
+fn type_word(s: &str) -> Option<bool> {
+    let t = s.trim().to_lowercase();
+    if OUT_WORDS.contains(&t.as_str()) {
+        Some(true)
+    } else if IN_WORDS.contains(&t.as_str()) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Which column holds what, by header words (the first word that fits any column wins), else by what the cells look like.
+fn guess_mapping(headers: &[String], rows: &[Vec<String>]) -> Value {
+    let low: Vec<String> = headers.iter().map(|h| h.trim().to_lowercase()).collect();
+    let find = |words: &[&str], not: &[&str]| -> Option<usize> {
+        words.iter().find_map(|w| {
+            let fits = |h: &String| !not.iter().any(|n| h.contains(n));
+            low.iter().position(|h| h == w).or_else(|| low.iter().position(|h| h.contains(w) && fits(h)))
+        })
     };
-    let debit = find(&["debit", "withdrawal", "money out", "paid out"]);
-    let credit = find(&["credit", "deposit", "money in", "paid in"]);
-    let amount = if debit.is_null() && credit.is_null() { find(&["amount", "value", "sum"]) } else { Value::Null };
+    let sample = &rows[..rows.len().min(50)];
+    let cell = |r: &Vec<String>, i: usize| r.get(i).cloned().unwrap_or_default();
+    let mostly = |i: usize, f: &dyn Fn(&str) -> bool| {
+        let v: Vec<String> = sample.iter().map(|r| cell(r, i)).filter(|c| !c.is_empty()).collect();
+        !v.is_empty() && v.iter().filter(|c| f(c)).count() * 10 >= v.len() * 8
+    };
+    // A column whose cells say "Debit" or "Credit" is not an amount.
+    let types: Vec<usize> = (0..headers.len()).filter(|i| mostly(*i, &|c| type_word(c).is_some())).collect();
+    let money_col = |i: Option<usize>| i.filter(|i| !types.contains(i));
+    let mut debit = money_col(find(&["debit", "withdrawal", "money out", "paid out"], &["card", "date"]));
+    let mut credit = money_col(find(&["credit", "deposit", "money in", "paid in"], &["card", "date"]));
+    let mut amount = find(&["amount", "value", "sum"], &["date"]);
+    if debit.is_some() && debit == credit {
+        // One "Debit/Credit" column with signed amounts.
+        amount = debit;
+        debit = None;
+        credit = None;
+    }
+    let mut date = find(&["posted date", "posting date", "post date", "transaction date", "date", "posted"], &[]);
+    let mut description = find(&["description", "payee", "narrative", "memo", "name", "details"], &["date"]).filter(|i| !types.contains(i));
+    if debit.is_some() || credit.is_some() {
+        amount = None;
+    } else if amount.is_none() || date.is_none() {
+        date = date.or_else(|| (0..headers.len()).find(|i| mostly(*i, &|c| calc::parse_bank_date(c).is_some())));
+        amount = amount.or_else(|| (0..headers.len()).find(|i| Some(*i) != date && mostly(*i, &|c| calc::parse_bank_amount(c).is_some())));
+    }
+    if description.is_none() {
+        let len = |i: usize| sample.iter().map(|r| cell(r, i).chars().filter(|c| c.is_alphabetic()).count()).sum::<usize>();
+        description = (0..headers.len()).filter(|i| Some(*i) != date && Some(*i) != amount && !types.contains(i)).max_by_key(|i| len(*i)).filter(|i| len(*i) > 0);
+    }
+    // The "Debit"/"Credit" word only decides when the amounts themselves have no minus signs.
+    let signed = amount.is_some_and(|a| sample.iter().any(|r| calc::parse_bank_amount(&cell(r, a)).is_some_and(|c| c < 0)));
+    let kind = if amount.is_some() && !signed { types.first().copied() } else { None };
     json!({
-        "date": find(&["posted", "date"]),
-        "description": find(&["description", "payee", "memo", "details", "name", "narrative"]),
+        "date": date,
+        "description": description,
         "amount": amount,
         "debit": debit,
         "credit": credit,
-        "reference": find(&["check", "cheque", "reference", "ref"]),
+        "kind": kind,
+        "reference": find(&["check or slip", "check number", "check", "cheque", "reference", "ref"], &["date", "amount"]).filter(|i| !types.contains(i)),
         "negative_is_out": true,
     })
 }
@@ -1261,6 +1387,9 @@ struct Mapping {
     debit: Option<usize>,
     credit: Option<usize>,
     reference: Option<usize>,
+    /// A column that says "Debit" or "Credit", for files whose amounts have no minus signs.
+    #[serde(default)]
+    kind: Option<usize>,
     #[serde(default = "yes")]
     negative_is_out: bool,
     account_id: Option<String>,
@@ -1282,21 +1411,131 @@ struct Parsed {
     description: String,
     reference: Option<String>,
     problem: Option<String>,
-    duplicate: bool,
+    /// Why it is already in the books, in plain words.
+    duplicate: Option<String>,
+    /// The line as the bank wrote it.
+    bank_key: String,
+    /// Ledger lines typed by hand (or by a repeating bill) that this bank line is.
+    typed: Vec<String>,
 }
 
-fn parse_rows(c: &Connection, rows: &[Vec<String>], m: &Mapping) -> Result<Vec<Parsed>> {
+fn bank_key(date: NaiveDate, direction: &str, cents: i64, description: &str, reference: Option<&str>) -> String {
+    format!("{}|{direction}|{cents}|{}|{}", ds(date), common::norm_name(description), common::norm_name(reference.unwrap_or("")))
+}
+
+fn check_no(s: &str) -> String {
+    let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+    d.trim_start_matches('0').to_string()
+}
+
+/// A real word the bank's text and ours share ("SQ *HILLTOP PRINT 0412" and "Hilltop Printing").
+fn shares_word(a: &str, b: &str) -> bool {
+    const PLAIN: &[&str] = &["check", "deposit", "payment", "online", "transfer", "purchase", "debit", "credit", "card", "bank", "from", "with", "ach", "the", "and", "for", "inc", "llc"];
+    let words = |s: &str| -> Vec<String> {
+        s.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| w.len() >= 4 && !PLAIN.contains(w)).map(str::to_string).collect()
+    };
+    let b = words(b);
+    words(a).iter().any(|x| b.iter().any(|y| x.starts_with(y.as_str()) || y.starts_with(x.as_str())))
+}
+
+/// Ledger lines a bank row may already be, each used at most once.
+struct Books {
+    rows: Vec<Value>,
+    used: Vec<bool>,
+}
+
+impl Books {
+    fn load(c: &Connection) -> Result<Books> {
+        let rows = db::rows(
+            c,
+            "SELECT id, date, direction, amount_cents, payee, memo, reference, source, bank_key, deposited_on, deleted_at IS NOT NULL AS gone
+             FROM fin_transactions WHERE in_kind = 0 AND (deleted_at IS NULL OR bank_key IS NOT NULL) ORDER BY gone, date, created_at, id",
+            [],
+        )?;
+        let used = vec![false; rows.len()];
+        Ok(Books { rows, used })
+    }
+    fn take(&mut self, f: impl Fn(&Value) -> bool) -> Option<Value> {
+        let i = (0..self.rows.len()).find(|i| !self.used[*i] && f(&self.rows[*i]))?;
+        self.used[i] = true;
+        Some(self.rows[i].clone())
+    }
+
+    /// The same line from this file (or an overlapping one) brought in before.
+    fn before(&mut self, key: &str, date: &str, dir: &str, cents: i64, desc: &str) -> Option<String> {
+        if let Some(r) = self.take(|r| r["bank_key"] == key) {
+            return Some(if r["gone"] == 1 { "You brought this line in before and deleted it.".into() } else { "Already brought in from the bank.".to_string() });
+        }
+        // One deposit slip that was matched to several typed checks.
+        let slip = format!("{key}#slip");
+        if self.take(|r| r["bank_key"] == slip.as_str()).is_some() {
+            while self.take(|r| r["bank_key"] == slip.as_str()).is_some() {}
+            return Some("Already matched to the checks you typed.".into());
+        }
+        // Lines brought in before the bank's own text was kept.
+        let d = common::norm_name(desc);
+        self.take(|r| {
+            r["source"] == "csv" && r["bank_key"].is_null() && r["date"] == date && r["direction"] == dir && r["amount_cents"] == cents
+                && (d.is_empty() || common::norm_name(r["payee"].as_str().unwrap_or("")) == d || common::norm_name(r["memo"].as_str().unwrap_or("")) == d)
+        })
+        .map(|_| "Already brought in from the bank.".to_string())
+    }
+
+    /// The same payment typed by hand or posted by a repeating bill: by check number, on the same day, or within a few
+    /// days with a name in common. Then a deposit that is the sum of checks typed with that deposit day.
+    fn typed(&mut self, date: NaiveDate, dir: &str, cents: i64, desc: &str, reference: Option<&str>) -> Option<(String, Vec<String>)> {
+        let open = |r: &Value| r["source"] != "csv" && r["bank_key"].is_null() && r["gone"] == 0 && r["direction"] == dir;
+        let gap = |r: &Value, k: &str| r[k].as_str().and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()).map(|d| (date - d).num_days());
+        let same = |r: &Value| open(r) && r["amount_cents"] == cents;
+        let no = check_no(reference.unwrap_or(""));
+        let no = if no.is_empty() && desc.to_lowercase().contains("check") { check_no(desc) } else { no };
+        let near = |r: &Value| gap(r, "date").is_some_and(|g| (-1..=10).contains(&g)) || gap(r, "deposited_on").is_some_and(|g| (-1..=5).contains(&g));
+        let text = |r: &Value| format!("{} {}", r["payee"].as_str().unwrap_or(""), r["memo"].as_str().unwrap_or(""));
+        let hit = self
+            .take(|r| same(r) && !no.is_empty() && check_no(r["reference"].as_str().unwrap_or("")) == no && gap(r, "date").is_some_and(|g| (-3..=200).contains(&g)))
+            .or_else(|| self.take(|r| same(r) && near(r) && shares_word(desc, &text(r))))
+            .or_else(|| self.take(|r| same(r) && (gap(r, "date") == Some(0) || gap(r, "deposited_on") == Some(0))));
+        if let Some(r) = hit {
+            let who = r["payee"].as_str().or(r["memo"].as_str()).map(|p| format!(" ({p})")).unwrap_or_default();
+            return Some((format!("Already in the ledger on {}{who}.", day_words(r["date"].as_str().unwrap_or(""))), vec![r["id"].as_str().unwrap_or("").to_string()]));
+        }
+        if dir == "in" {
+            for back in 0..=4 {
+                let day = ds(date - chrono::Duration::days(back));
+                let set: Vec<usize> = (0..self.rows.len()).filter(|i| !self.used[*i] && open(&self.rows[*i]) && self.rows[*i]["deposited_on"] == day.as_str()).collect();
+                if set.len() > 1 && set.iter().map(|i| self.rows[*i]["amount_cents"].as_i64().unwrap_or(0)).sum::<i64>() == cents {
+                    let ids = set.iter().map(|i| self.rows[*i]["id"].as_str().unwrap_or("").to_string()).collect();
+                    for i in &set {
+                        self.used[*i] = true;
+                    }
+                    return Some((format!("Adds up to the {} gifts you marked as deposited on {}.", set.len(), day_words(&day)), ids));
+                }
+            }
+        }
+        None
+    }
+}
+
+fn parse_rows(c: &Connection, rows: &[Vec<String>], m: &Mapping, first_row: usize) -> Result<Vec<Parsed>> {
     let date_col = m.date.ok_or_else(|| invalid("Please tell us which column has the date."))?;
     if m.amount.is_none() && m.debit.is_none() && m.credit.is_none() {
         return Err(invalid("Please tell us which column has the amount (or the money out and money in columns)."));
     }
+    let gifts_here: i64 = db::one(c, "SELECT COUNT(*) FROM ab_contributions", [])?;
+    let mut books = Books::load(c)?;
     let cell = |r: &Vec<String>, i: Option<usize>| i.and_then(|i| r.get(i)).cloned().unwrap_or_default();
     let mut out = Vec::new();
     for (i, r) in rows.iter().enumerate() {
         let date = calc::parse_bank_date(&cell(r, Some(date_col)));
         let cents: Option<i64>;
         if let Some(a) = m.amount {
-            cents = calc::parse_bank_amount(&cell(r, Some(a))).map(|c| if m.negative_is_out { c } else { -c });
+            let word = m.kind.and_then(|k| type_word(&cell(r, Some(k))));
+            cents = calc::parse_bank_amount(&cell(r, Some(a))).map(|c| match word {
+                Some(true) => -c.abs(),
+                Some(false) => c.abs(),
+                None if m.negative_is_out => c,
+                None => -c,
+            });
         } else {
             let d = calc::parse_bank_amount(&cell(r, m.debit)).map(|c| c.abs());
             let cr = calc::parse_bank_amount(&cell(r, m.credit)).map(|c| c.abs());
@@ -1312,35 +1551,39 @@ fn parse_rows(c: &Connection, rows: &[Vec<String>], m: &Mapping) -> Result<Vec<P
             Some("We could not read the date.".to_string())
         } else if cents.map(|c| c == 0).unwrap_or(true) {
             Some("We could not read the amount.".to_string())
-        } else if cents.unwrap_or(0) > 0 && description.to_lowercase().replace(' ', "").contains("actblue") {
+        } else if cents.unwrap_or(0) > 0 && is_actblue(&description) {
             // Money in the bank already counts ActBlue gifts straight from ActBlue, so a payout line would count twice.
-            Some("This looks like an ActBlue payout. Those gifts are already counted from ActBlue, so it is left out.".to_string())
+            Some(if gifts_here > 0 {
+                "This is an ActBlue payout. Those gifts are already counted from ActBlue, so it is left out.".to_string()
+            } else {
+                "This is an ActBlue payout, so it is left out. Bring in the gifts themselves from ActBlue (Fundraising) and they will count here.".to_string()
+            })
         } else {
             None
         };
         let c_ = cents.unwrap_or(0);
         let direction = if c_ < 0 { "out" } else { "in" };
-        let mut duplicate = false;
-        if problem.is_none() {
-            let d = ds(date.unwrap());
-            let n: i64 = db::one(
-                c,
-                "SELECT COUNT(*) FROM fin_transactions WHERE deleted_at IS NULL AND date = ?1 AND amount_cents = ?2 AND direction = ?3
-                   AND (?4 = '' OR lower(COALESCE(memo,'')) = lower(?4) OR lower(COALESCE(payee,'')) = lower(?4) OR source = 'manual' OR source = 'recurring')",
-                params![d, c_.abs(), direction, description],
-            )?;
-            duplicate = n > 0;
+        let key = date.map(|d| bank_key(d, direction, c_.abs(), &description, reference.as_deref())).unwrap_or_default();
+        let duplicate = match date {
+            Some(d) if problem.is_none() => books.before(&key, &ds(d), direction, c_.abs(), &description),
+            _ => None,
+        };
+        out.push(Parsed { row: i + first_row, date, direction, cents: c_.abs(), description, reference, problem, duplicate, bank_key: key, typed: vec![] });
+    }
+    // Then what was typed by hand, so a line already brought in never uses up a typed one.
+    for p in out.iter_mut().filter(|p| p.problem.is_none() && p.duplicate.is_none()) {
+        if let Some((why, ids)) = books.typed(p.date.expect("checked"), p.direction, p.cents, &p.description, p.reference.as_deref()) {
+            p.duplicate = Some(why);
+            p.typed = ids;
         }
-        out.push(Parsed { row: i + 2, date, direction, cents: c_.abs(), description, reference, problem, duplicate });
     }
     Ok(out)
 }
 
-fn load_import(c: &Connection, id: &str) -> Result<(Vec<String>, Vec<Vec<String>>, String, Option<String>)> {
-    let r = db::row(c, "SELECT headers_json, rows_json, status, filename FROM finance_imports WHERE id = ?1", [id])?.ok_or_else(|| not_found("import"))?;
-    let headers: Vec<String> = serde_json::from_value(r["headers"].clone()).unwrap_or_default();
+fn load_import(c: &Connection, id: &str) -> Result<(usize, Vec<Vec<String>>, String, Option<String>)> {
+    let r = db::row(c, "SELECT first_row, rows_json, status, filename FROM finance_imports WHERE id = ?1", [id])?.ok_or_else(|| not_found("import"))?;
     let rows: Vec<Vec<String>> = serde_json::from_value(r["rows"].clone()).unwrap_or_default();
-    Ok((headers, rows, r["status"].as_str().unwrap_or("").to_string(), r["filename"].as_str().map(str::to_string)))
+    Ok((r["first_row"].as_i64().unwrap_or(2) as usize, rows, r["status"].as_str().unwrap_or("").to_string(), r["filename"].as_str().map(str::to_string)))
 }
 
 async fn import_get(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
@@ -1361,23 +1604,28 @@ async fn import_check(State(state): State<AppState>, AuthUser(user): AuthUser, P
     let v = state
         .db
         .call(move |c| {
-            let (_, rows, status, _) = load_import(c, &id)?;
+            let (first, rows, status, _) = load_import(c, &id)?;
             if status == "done" {
                 return Err(conflict("This file was already brought in."));
             }
-            let parsed = parse_rows(c, &rows, &m)?;
+            let parsed = parse_rows(c, &rows, &m, first)?;
             let total = parsed.len();
             let problems = parsed.iter().filter(|p| p.problem.is_some()).count();
-            let dups = parsed.iter().filter(|p| p.duplicate).count();
+            let dups = parsed.iter().filter(|p| p.duplicate.is_some()).count();
             let preview: Vec<Value> = parsed
                 .iter()
                 .take(200)
                 .map(|p| {
                     json!({ "row": p.row, "date": p.date.map(ds), "direction": p.direction, "amount_cents": p.cents,
-                            "description": p.description, "reference": p.reference, "problem": p.problem, "duplicate": p.duplicate })
+                            "description": p.description, "reference": p.reference, "problem": p.problem, "duplicate": p.duplicate.is_some(), "why": p.duplicate })
                 })
                 .collect();
-            Ok(json!({ "rows": total, "new": total - problems - dups, "duplicates": dups, "problems": problems, "preview": preview }))
+            let good: Vec<&Parsed> = parsed.iter().filter(|p| p.problem.is_none()).collect();
+            let sum = |dir: &str| good.iter().filter(|p| p.direction == dir && p.duplicate.is_none()).map(|p| p.cents).sum::<i64>();
+            // A whole file going one way usually means the minus signs are the other way round, or there are none.
+            let one_way = good.len() >= 4 && good.iter().all(|p| p.direction == good[0].direction);
+            Ok(json!({ "rows": total, "new": total - problems - dups, "duplicates": dups, "problems": problems, "preview": preview,
+                       "in_cents": sum("in"), "out_cents": sum("out"), "one_way": if one_way { Some(good[0].direction) } else { None } }))
         })
         .await?;
     Ok(Json(v))
@@ -1389,7 +1637,7 @@ async fn import_commit(State(state): State<AppState>, AuthUser(user): AuthUser, 
     let (added, dups, problems, fname) = state
         .db
         .tx(move |tx| {
-            let (_, rows, status, fname) = load_import(tx, &iid)?;
+            let (first, rows, status, fname) = load_import(tx, &iid)?;
             if status == "done" {
                 return Err(conflict("This file was already brought in."));
             }
@@ -1409,17 +1657,22 @@ async fn import_commit(State(state): State<AppState>, AuthUser(user): AuthUser, 
                     }
                     Some(a.to_string())
                 }
-                None => tx.query_row("SELECT id FROM fin_accounts WHERE archived = 0 ORDER BY sort LIMIT 1", [], |r| r.get(0)).optional()?,
+                None => common::main_account(tx)?,
             };
-            let parsed = parse_rows(tx, &rows, &m)?;
+            let parsed = parse_rows(tx, &rows, &m, first)?;
             let (mut added, mut dups, mut problems) = (0usize, 0usize, 0usize);
             for p in parsed {
                 if p.problem.is_some() {
                     problems += 1;
                     continue;
                 }
-                if p.duplicate && !m.include_duplicates {
+                if p.duplicate.is_some() && !m.include_duplicates {
                     dups += 1;
+                    // The bank has now seen what was typed: tick it off, and remember which bank line it is.
+                    let key = if p.typed.len() > 1 { format!("{}#slip", p.bank_key) } else { p.bank_key.clone() };
+                    for t in &p.typed {
+                        tx.execute("UPDATE fin_transactions SET bank_key = ?2, reconciled = 1, updated_at = ?3 WHERE id = ?1", params![t, key, time::now()])?;
+                    }
                     continue;
                 }
                 let sref = format!("{iid}:{}", p.row);
@@ -1432,7 +1685,7 @@ async fn import_commit(State(state): State<AppState>, AuthUser(user): AuthUser, 
                     payee: Some(p.description.clone()).filter(|s| !s.is_empty()).map(|s| s.chars().take(120).collect()),
                     memo: None,
                     reference: p.reference.clone(),
-                    method: Some("ach".into()),
+                    method: Some(if p.description.to_lowercase().starts_with("check") { "check" } else { "ach" }.into()),
                     reconciled: Some(true),
                     deposited_on: if p.direction == "in" { p.date.map(ds) } else { None },
                     ..Default::default()
@@ -1445,7 +1698,7 @@ async fn import_commit(State(state): State<AppState>, AuthUser(user): AuthUser, 
                 }
                 let tid = ids::new_id("txn");
                 insert_txn(tx, &tid, &t, "csv", Some(&sref), Some(&by))?;
-                tx.execute("UPDATE fin_transactions SET import_id = ?2 WHERE id = ?1", params![tid, iid])?;
+                tx.execute("UPDATE fin_transactions SET import_id = ?2, bank_key = ?3 WHERE id = ?1", params![tid, iid, p.bank_key])?;
                 added += 1;
             }
             let result = json!({ "added": added, "duplicates": dups, "problems": problems });

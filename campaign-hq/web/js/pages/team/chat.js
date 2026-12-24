@@ -5,6 +5,7 @@ import { html, useMemo, useState } from '/js/lib/html.js';
 import { useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
+import { useSession } from '/js/lib/store.js';
 import { relTime } from '/js/lib/format.js';
 import { Page, Avatar, Tile, Skeleton, EmptyState, SearchInput, usePhone, cx } from '/js/ui/index.js';
 import { Conversation } from './conversation.js';
@@ -38,11 +39,14 @@ export default function ChatPage() {
   useCss('/css/pages/team.css');
   const route = useRoute();
   const phone = usePhone();
+  const simple = !!useSession().simple;
   const rooms = useApi('/api/team/chat/rooms', { live: ['team.chat.*', 'team.people.*', 'presence.changed'] });
   const [q, setQ] = useState('');
   const items = (rooms.data && rooms.data.items) || [];
   const wanted = route.query.room;
-  const selected = wanted || (phone ? null : 'general');
+  // The simple view with nobody else to write to yet is one chat, without a list beside it.
+  const only = simple && !!rooms.data && items.length <= 1;
+  const selected = wanted || (phone && !only ? null : 'general');
   const pick = (room) => setQuery({ room }, { replace: !phone });
   const current = items.find((r) => r.room === selected);
 
@@ -51,31 +55,31 @@ export default function ChatPage() {
     const match = (r) => !ql || String(r.title).toLowerCase().includes(ql);
     return [
       { id: 'general', label: null, rows: items.filter((r) => r.kind === 'general' && match(r)) },
-      { id: 'dm', label: 'Direct messages', rows: items.filter((r) => r.kind === 'dm' && match(r)) },
+      { id: 'dm', label: simple ? 'One person' : 'Direct messages', rows: items.filter((r) => r.kind === 'dm' && match(r)) },
       { id: 'thread', label: 'Discussions', rows: items.filter((r) => r.kind === 'thread' && match(r)) },
     ].filter((g) => g.rows.length);
-  }, [items, q]);
+  }, [items, q, simple]);
 
   const unread = items.reduce((n, r) => n + (r.unread || 0), 0);
-  const showList = !phone || !selected;
+  const showList = !only && (!phone || !selected);
   const showConvo = !phone || !!selected;
   const roomOk = selected === 'general' || !!current || (selected && selected.startsWith('thread:')) || (selected && selected.startsWith('dm:'));
 
-  return html`<${Page} title="Team" subtitle=${unread ? `${unread} unread ${unread === 1 ? 'message' : 'messages'}` : 'Talk with everyone on the campaign'} wide>
-    <div class=${cx('team-chat', phone && selected && 'is-convo')}>
+  return html`<${Page} title=${simple ? 'Team chat' : 'Team'} subtitle=${unread ? `${unread} unread ${unread === 1 ? 'message' : 'messages'}` : 'Talk with everyone on the campaign'} wide>
+    <div class=${cx('team-chat', phone && selected && 'is-convo', only && 'is-only')}>
       ${showList && html`<aside class="team-chat__rooms" aria-label="Conversations">
-        <div class="team-chat__search"><${SearchInput} value=${q} onInput=${setQ} placeholder="Find a person or discussion" /></div>
+        ${(!simple || items.length > 9) && html`<div class="team-chat__search"><${SearchInput} value=${q} onInput=${setQ} placeholder="Find a person or discussion" /></div>`}
         ${rooms.loading && !rooms.data ? html`<div class="team-chat__skel">${[0, 1, 2, 3, 4].map((i) => html`<${Skeleton} key=${i} h=${52} />`)}</div>`
           : groups.length === 0 ? html`<p class="team-chat__none">Nobody matches "${q}".</p>`
             : groups.map((g) => html`<div key=${g.id} class="team-chat__group">
                 ${g.label && html`<h3 class="team-chat__group-title">${g.label}</h3>`}
                 <ul class="team-chat__list" role="list">${g.rows.map((r) => html`<${RoomRow} key=${r.room} r=${r} selected=${r.room === selected} onPick=${pick} />`)}</ul>
               </div>`)}
-        ${!rooms.loading && items.filter((r) => r.kind === 'dm').length === 0 && html`<p class="team-chat__none">Invite teammates on Settings, People to message them here.</p>`}
+        ${!simple && !rooms.loading && items.filter((r) => r.kind === 'dm').length === 0 && html`<p class="team-chat__none">Invite teammates on Settings, People to message them here.</p>`}
       </aside>`}
       ${showConvo && html`<div class="team-chat__main">
         ${selected && roomOk
-          ? html`<${Conversation} room=${selected} onRead=${() => rooms.reload()} onBack=${phone ? () => setQuery({ room: null }, { replace: false }) : null} />`
+          ? html`<${Conversation} room=${selected} onRead=${() => rooms.reload()} onBack=${phone && !only ? () => setQuery({ room: null }, { replace: false }) : null} />`
           : html`<${EmptyState} icon="message-circle" title="Pick a conversation">Choose Everyone or a teammate on the left.<//>`}
       </div>`}
     </div>

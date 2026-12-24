@@ -7,8 +7,8 @@
 //
 // Opens every page at 1440, 834 and 390 px wide, fails on any console error, page error, failed request or unexpected
 // error reply, and on a page wider than the window. Adds, edits, deletes (and undoes) a payment, brings in a bank
-// file twice (the second time everything is a duplicate), types a budget, tries the forecast sliders, adds and removes
-// a debt and a report deadline, marks a timer handled, changes a rule, checks live updates between two browsers,
+// file twice (the second time everything is a duplicate), types a budget, tries the forecast sliders, adds, pays
+// part of and removes a debt and a report deadline, marks a timer handled, changes a rule, checks live updates between two browsers,
 // tries injection through the filters, checks a viewer never sees a donor's name, and saves screenshots to
 // tests/e2e/shots/finance/.
 
@@ -151,7 +151,7 @@ async function main() {
     const sum = await api(page, 'GET', '/api/finance/summary');
     const keys = ['cash_on_hand_cents', 'raised_cents', 'other_income_cents', 'spent_cents', 'net_cents', 'burn_30d_cents', 'runway_days', 'days_to_election', 'budget_cents', 'budget_used_cents', 'debts_cents'];
     check(sum.status === 200 && keys.every((k) => k in sum.data) && Object.keys(sum.data).length === keys.length, 'the summary has exactly the agreed keys');
-    for (const label of ['Money in the bank', 'Raised this month', 'Spent this month', 'Weeks of money left', 'Days to the election']) {
+    for (const label of ['Money in the bank', 'Money in this month', 'Spent this month', 'Weeks of money left', 'Days to the election']) {
       await expectVisible(page.getByText(label, { exact: true }), `the overview shows "${label}"`, `the overview is missing "${label}"`);
     }
     await expectVisible(page.getByText('How we work out money in the bank'), 'the cash explainer shows', 'no cash explainer');
@@ -325,6 +325,14 @@ async function main() {
     await dialog(page).getByLabel('Amount at the start').fill('300');
     await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
     await expectVisible(page.locator('#fin-debts').getByText(name), 'a debt is added', 'the debt did not show');
+    // Paying part of it takes it off what is owed and puts the payment in the ledger.
+    await page.locator('#fin-debts').getByText(name).click();
+    await dialog(page).getByRole('button', { name: 'Record a payment' }).click();
+    await dialog(page).getByLabel('Amount paid').fill('120');
+    await dialog(page).getByRole('button', { name: 'Record the payment' }).click();
+    await expectVisible(page.locator('#fin-debts tr', { hasText: name }).getByText('$180.00'), 'a payment lowers what is owed', 'the debt did not go down');
+    const paid = await page.evaluate((n) => fetch(`/api/finance/transactions?q=${encodeURIComponent(n)}`).then((r) => r.json()), name);
+    check(paid.items.length === 1 && paid.items[0].amount_cents === 12000, 'the payment is in the ledger once');
     await page.locator('#fin-debts').getByText(name).click();
     await dialog(page).getByRole('button', { name: 'Delete' }).click();
     await confirmBox(page).getByRole('button', { name: 'Delete' }).click();
@@ -371,9 +379,13 @@ async function main() {
   {
     const page = await open('owner', 1440, '/finance/limits');
     const al = await api(page, 'GET', '/api/finance/alerts');
-    if (al.data.items.length) {
-      const first = al.data.items[0];
-      await page.locator('.fin-alert').first().getByRole('button', { name: 'Handled' }).click();
+    // Items from the Compliance rules are handled on Compliance; the others (deposits) right here.
+    const cards = page.locator('.fin-alert');
+    let at = -1;
+    for (let i = 0; i < await cards.count() && at < 0; i++) if (await cards.nth(i).getByRole('button', { name: 'Handled' }).count()) at = i;
+    if (at >= 0) {
+      const first = al.data.items[at];
+      await cards.nth(at).getByRole('button', { name: 'Handled' }).click();
       await expectVisible(page.getByText('Marked as handled.'), 'a timer can be marked handled', 'marking handled did not work');
       const al2 = await api(page, 'GET', '/api/finance/alerts');
       check(!al2.data.items.some((a) => a.key === first.key), 'the handled timer leaves the list');
@@ -381,7 +393,7 @@ async function main() {
       await settle(page, 800);
       const al3 = await api(page, 'GET', '/api/finance/alerts');
       check(al3.data.items.some((a) => a.key === first.key), 'undo brings it back');
-    } else ok('no timers to mark (nothing due)');
+    } else ok('no timers to mark here');
     await page.getByRole('button', { name: 'Use a preset' }).click();
     await expectVisible(dialog(page).getByText('Use a preset').first(), 'the preset sheet opens', 'no preset sheet');
     await page.screenshot({ path: join(SHOTS, 'limits-preset-1440.png'), fullPage: true });

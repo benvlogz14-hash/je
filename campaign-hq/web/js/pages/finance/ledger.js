@@ -12,7 +12,7 @@ import { api, useApi, upload } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
 import { useCss } from '/js/lib/css.js';
-import { money, moneyExact, num, plural } from '/js/lib/format.js';
+import { moneyExact, plural, todayKey as today } from '/js/lib/format.js';
 import {
   LIVE, LoadError, useLists, METHODS, methodLabel, CONTRIBUTOR_TYPES, CADENCES, TONE_OPTIONS, CatName, Signed, shortDay,
   cleanParams, csvHref,
@@ -111,11 +111,11 @@ export default function Ledger() {
         </div>
         ${filtered && html`<${Button} variant="ghost" size="sm" icon="filter-x" onClick=${() => { setDir(''); setQ(''); setCat(''); setAcct(''); setFrom(''); setTo(''); }}>Clear<//>`}
       </div>
-      ${totals && html`<p class="fin-totals" aria-live="polite">${`${plural(totals.count, 'entry', 'entries')}: `}<span class="fin-amt fin-amt--in">${moneyExact(totals.in_cents)} in</span>${' and '}<span class="fin-amt fin-amt--out">${moneyExact(totals.out_cents)} out</span>.</p>`}
+      ${totals && html`<p class="fin-totals" aria-live="polite">${`${plural(totals.count, 'entry', 'entries')}: `}<span class="fin-amt fin-amt--in">${moneyExact(totals.in_cents)} in</span>${' and '}<span class="fin-amt fin-amt--out">${moneyExact(totals.out_cents)} out</span>${totals.in_kind_cents ? `, plus ${moneyExact(totals.in_kind_cents)} in goods or services (no cash)` : ''}.</p>`}
       ${list.error && !list.data ? html`<${LoadError} error=${list.error} reload=${list.reload} what="the ledger" />` : html`
       <${Card} flush>
         <${Table} columns=${columns} rows=${items} loading=${list.loading && !list.data} sort=${sort} onSort=${setSort}
-          onRowClick=${(r) => setSheet({ id: r.id })} caption="Money in and out"
+          onRowClick=${(r) => setSheet({ id: r.id })} caption="Money in and out" class="fin-ledger"
           empty=${html`<${EmptyState} icon="receipt" title=${filtered ? 'Nothing matches these filters' : 'Nothing recorded yet'}
             action=${!filtered && canEdit && html`<${Button} icon="plus" onClick=${() => setSheet({ direction: 'out' })}>Record a payment<//>`}>
             ${filtered ? 'Try fewer filters.' : 'Add a payment, a check or cash here, or bring in a file from the bank.'}<//>`} />
@@ -137,7 +137,6 @@ const TXN_FIELDS = ['date', 'direction', 'amount_cents', 'category_id', 'account
   'contributor_type', 'in_kind', 'event_id', 'refcode', 'receipt_file_id', 'deposited_on', 'reconciled', 'contributor_addr',
   'contributor_city', 'contributor_state', 'contributor_zip', 'contributor_employer', 'contributor_occupation'];
 
-const today = () => new Date().toLocaleDateString('en-CA');
 const blank = (direction) => ({
   direction, date: today(), amount_cents: null, category_id: '', account_id: '', payee: '', memo: '', method: direction === 'in' ? 'check' : 'card',
   reference: '', contributor_type: direction === 'in' ? 'individual' : '', in_kind: false, deposited_on: '', receipt_file_id: null,
@@ -170,7 +169,8 @@ function TxnSheet({ init, lists, canEdit, canDonors, onClose, onDelete }) {
     if (Object.keys(e).length) return;
     const body = {};
     for (const k of TXN_FIELDS) if (k in t) body[k] = t[k] === '' ? null : t[k];
-    if (hidden) for (const k of ['payee', 'contributor_addr', 'contributor_city', 'contributor_zip', 'contributor_employer', 'contributor_occupation', 'reference']) delete body[k];
+    // What the server hid from us must not be saved back as empty.
+    if (hidden) for (const k of ['payee', 'vendor_id', 'memo', 'receipt_file_id', 'contributor_addr', 'contributor_city', 'contributor_state', 'contributor_zip', 'contributor_employer', 'contributor_occupation', 'reference']) if (!body[k]) delete body[k];
     setBusy(true);
     try {
       const r = editing ? await api.patch(`/api/finance/transactions/${init.id}`, body) : await api.post('/api/finance/transactions', body);
@@ -286,7 +286,7 @@ function VendorInput({ value, onInput, onPick, disabled }) {
 
 const FIELDS = [
   { key: 'date', label: 'Date', need: true }, { key: 'description', label: 'Description' }, { key: 'amount', label: 'Amount (one column)' },
-  { key: 'debit', label: 'Money out column' }, { key: 'credit', label: 'Money in column' }, { key: 'reference', label: 'Reference or check number' },
+  { key: 'kind', label: 'Says debit or credit' }, { key: 'debit', label: 'Money out column' }, { key: 'credit', label: 'Money in column' }, { key: 'reference', label: 'Reference or check number' },
 ];
 
 function ImportSheet({ open, onClose, lists }) {
@@ -313,7 +313,7 @@ function ImportSheet({ open, onClose, lists }) {
   };
   const body = () => {
     const b = {};
-    for (const k of ['date', 'description', 'amount', 'debit', 'credit', 'reference']) b[k] = map[k] === '' || map[k] === null || map[k] === undefined ? null : Number(map[k]);
+    for (const k of ['date', 'description', 'amount', 'kind', 'debit', 'credit', 'reference']) b[k] = map[k] === '' || map[k] === null || map[k] === undefined ? null : Number(map[k]);
     return { ...b, negative_is_out: !!map.negative_is_out, account_id: map.account_id || null, category_in: map.category_in || null,
       category_out: map.category_out || null, include_duplicates: !!map.include_duplicates };
   };
@@ -361,14 +361,17 @@ function ImportSheet({ open, onClose, lists }) {
         <div class="fin-chips">
           <${Badge} tone="mint">${plural(check.new, 'new line')}<//>
           <${Badge} tone="butter">${plural(check.duplicates, 'already in the ledger', 'already in the ledger')}<//>
-          ${check.problems > 0 && html`<${Badge} tone="rose">${plural(check.problems, 'line we could not read', 'lines we could not read')}<//>`}
+          ${check.problems > 0 && html`<${Badge} tone="rose">${plural(check.problems, 'line left out', 'lines left out')}<//>`}
         </div>
+        <p class="fin-note">The new lines add ${moneyExact(check.in_cents)} in and ${moneyExact(check.out_cents)} out.</p>
+        ${check.one_way && html`<${Callout} tone="warn" title=${`Every line in this file is money ${check.one_way}`}>
+          If that is not right, go back and change "Amounts below zero are money out", or pick the column that says debit or credit.<//>`}
         ${check.duplicates > 0 && html`<${Toggle} checked=${!!map.include_duplicates} onChange=${setM('include_duplicates')} label="Bring in the lines that look like duplicates too" />`}
-        <div class="fin-scroll"><table class="fin-mini"><thead><tr><th>Line</th><th>Date</th><th>Description</th><th class="is-num">Amount</th><th>Note</th></tr></thead>
+        <div class="fin-scroll"><table class="fin-mini fin-check"><thead><tr><th>Line</th><th>Date</th><th>Description</th><th class="is-num">Amount</th><th>Note</th></tr></thead>
           <tbody>${check.preview.slice(0, 60).map((p) => html`<tr key=${p.row} class=${p.problem ? 'is-bad' : p.duplicate ? 'is-dup' : ''}>
-            <td>${p.row}</td><td>${p.date ? shortDay(p.date) : ''}</td><td>${p.description || ''}</td>
+            <td>${p.row}</td><td>${p.date ? shortDay(p.date) : ''}</td><td>${p.description || ''}<span class="fin-check__note">${p.problem || (p.duplicate ? p.why || 'Already in the ledger' : 'New')}</span></td>
             <td class="is-num">${p.amount_cents !== null && p.amount_cents !== undefined ? html`<${Signed} cents=${p.amount_cents} dir=${p.direction} fmt=${moneyExact} />` : ''}</td>
-            <td>${p.problem || (p.duplicate ? 'Already in the ledger' : 'New')}</td></tr>`)}</tbody></table></div>`}
+            <td>${p.problem || (p.duplicate ? p.why || 'Already in the ledger' : 'New')}</td></tr>`)}</tbody></table></div>`}
     </div>
   <//>`;
 }
@@ -442,18 +445,18 @@ const KINDS = [{ value: 'bank', label: 'Bank account' }, { value: 'card', label:
 
 function AccountsSheet({ open, onClose, lists, canEdit }) {
   const [edit, setEdit] = useState(null);
-  return html`<${Sheet} open=${open} onClose=${onClose} title="Accounts" size="md" subtitle="Where the money sits. The starting balance is what was there before you began using this."
+  return html`<${Sheet} open=${open} onClose=${onClose} title="Accounts" size="md" subtitle="Where the money sits. The starting balance is what the bank showed that morning; older entries are already in it."
     footer=${canEdit && html`<div class="fin-sheet-foot"><span class="fin-grow"></span><${Button} variant="primary" icon="plus" onClick=${() => setEdit({})}>Add an account<//></div>`}>
     <${List} inset=${false}>${lists.accounts.map((a) => html`<${ListRow} key=${a.id} leading=${a.kind === 'card' ? 'credit-card' : a.kind === 'cash' ? 'banknote' : 'landmark'} tone=${a.archived ? 'slate' : 'sage'}
-      title=${a.name} subtitle=${`${(KINDS.find((k) => k.value === a.kind) || {}).label || a.kind}. Started with ${moneyExact(a.opening_cents)}${a.archived ? '. Closed' : ''}`}
-      value=${html`<span class="fin-num">${moneyExact(a.opening_cents + a.ledger_balance_cents)}</span>`} onClick=${canEdit ? () => setEdit(a) : undefined} />`)}<//>
-    <p class="fin-note">The number on the right is the starting balance plus ledger entries in that account. ActBlue money is counted on the Overview.</p>
+      title=${a.name} subtitle=${`${(KINDS.find((k) => k.value === a.kind) || {}).label || a.kind}. Started with ${moneyExact(a.opening_cents)}${a.opening_date ? ` on ${shortDay(a.opening_date)}` : ''}${a.archived ? '. Closed' : ''}`}
+      value=${html`<span class="fin-num">${moneyExact(a.balance_cents)}</span>`} onClick=${canEdit ? () => setEdit(a) : undefined} />`)}<//>
+    <p class="fin-note">The number on the right is what is in the account now: the starting balance plus everything since. ActBlue money counts in your main bank account. Together they add up to Money in the bank on the Overview.</p>
     ${edit && html`<${AccountForm} a=${edit} onDone=${() => { setEdit(null); lists.reloadAccounts(); }} />`}
   <//>`;
 }
 
 function AccountForm({ a, onDone }) {
-  const [f, setF] = useState({ name: a.name || '', kind: a.kind || 'bank', opening_cents: a.opening_cents || 0, opening_date: a.opening_date || '' });
+  const [f, setF] = useState({ name: a.name || '', kind: a.kind || 'bank', opening_cents: a.opening_cents || 0, opening_date: a.opening_date || today() });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const save = async () => {
@@ -471,7 +474,7 @@ function AccountForm({ a, onDone }) {
     <div class="fin-form__row">
       <${Field} label="Kind"><${Select} value=${f.kind} onChange=${set('kind')} options=${KINDS} /><//>
       <${Field} label="Starting balance"><${MoneyInput} cents=${f.opening_cents} onChange=${set('opening_cents')} /><//>
-      <${Field} label="On" optional><${DateInput} value=${f.opening_date} onChange=${(v) => set('opening_date')(v || '')} /><//>
+      <${Field} label="Balance on"><${DateInput} value=${f.opening_date} onChange=${(v) => set('opening_date')(v || '')} /><//>
     </div>
     ${a.id && a.archived ? html`<${Button} size="sm" onClick=${async () => { await api.patch(`/api/finance/accounts/${a.id}`, { archived: false }); toast('Opened again.'); onDone(); }}>Open it again<//>` : null}
     <div class="fin-sheet-foot">${a.id && !a.archived && html`<${Button} variant="ghost" tone="rose" onClick=${del}>Remove<//>`}<span class="fin-grow"></span>

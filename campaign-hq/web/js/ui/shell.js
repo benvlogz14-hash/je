@@ -1,6 +1,6 @@
 // The app shell: the floating glass sidebar (an icon rail on tablets), the glass top bar the large title slides under,
 // the phone tab bar with a More sheet, search, the bell, the "Sample data" pill, the person menu (simple view,
-// appearance, sign out) and the room: the page wall takes the tone of the area you are in.
+// appearance, sign out; in the simple view only choices that cannot strand the person) and the room: the page wall takes the tone of the area you are in.
 //
 // Hooks for the Home builder (or any page) to fill the bell and search:
 //
@@ -16,15 +16,16 @@
 import { html, useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect } from '/js/lib/html.js';
 import { Link, navigate } from '/js/lib/router.js';
 import { initials } from '/js/lib/format.js';
-import { api } from '/js/lib/api.js';
+import { api, useApi } from '/js/lib/api.js';
 import { createStore, useStore } from '/js/lib/store.js';
-import { phoneTabs, visibleAreas } from '/js/pages/registry.js';
+import { phoneTabs, visibleAreas, resolve } from '/js/pages/registry.js';
 import { cx, Icon, ShellCtx, usePhone, useMedia, toneOf, nextIndex } from './base.js';
 import { IconButton, Menu, Popover, SearchInput, Toggle, Button } from './controls.js';
 import { Avatar, AvatarStack, List, ListRow } from './data.js';
-import { Sheet } from './overlays.js';
+import { Sheet, confirm } from './overlays.js';
 import { EmptyState } from './surfaces.js';
 import { Page } from './layout.js';
+import { useHeld } from '/js/pages/team/answer.js';
 
 // ---------------------------------------------------------------- Hooks for other builders
 
@@ -39,7 +40,8 @@ export function setShellBell(bell) {
   return () => { if (hooks.get().bell === bell) hooks.set({ bell: null }); };
 }
 
-/** Small counts beside areas in the navigation, by area id: setShellCounts({ inbox: 3 }). Pass {} or null to clear. */
+/** Small counts beside areas in the navigation, by area id: setShellCounts({ inbox: 3 }); Pass {} or null to clear.
+ *  The simple view counts for itself (useWaiting). */
 export function setShellCounts(counts) {
   hooks.set({ counts: counts || {} });
   return () => { if (hooks.get().counts === counts) hooks.set({ counts: {} }); };
@@ -70,8 +72,22 @@ function navItems(areas, simple) {
 
 function isCurrent(item, area, tab, simple) {
   if (!area) return false;
-  if (simple) return item.areaId === area.id && (!tab || item.tabId === tab.id || (area.tabs.length === 1));
+  if (simple) return item.areaId === area.id && (!tab || item.tabId === tab.id);
   return item.areaId === area.id;
+}
+
+/** The simple view's numbers beside its pages, by tab: what waits for a yes, new chat messages, new emails. */
+function useWaiting(on) {
+  const get = (path, live, params) => useApi(on ? path : null, { live, params, quiet: true, skip: !on }).data;
+  const yes = get('/api/team/approvals', ['team.approval.*'], { status: 'pending' });
+  const chat = get('/api/team/chat/unread', ['team.chat.*']);
+  const mail = get('/api/mail/account', ['mail.*']);
+  const held = useHeld();
+  return on ? {
+    approvals: yes && yes.items ? yes.items.filter((a) => a.can_decide && !held[a.id]).length : 0,
+    chat: (chat && chat.total) || 0,
+    email: (mail && mail.unread) || 0,
+  } : {};
 }
 
 // ---------------------------------------------------------------- The shell
@@ -91,8 +107,13 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   const extra = items.filter((i) => i.areaId === 'settings');
   const tabsForPhone = useMemo(() => {
     if (simple) {
-      const first = items.slice(0, 5);
-      return first.map((i) => ({ id: i.key, go: i.go, label: i.short, href: i.href, icon: i.icon, tone: i.tone, item: i }));
+      // The bar holds five. Emails must be on it; what does not fit is under More.
+      const all = items.filter((i) => i.areaId !== 'settings');
+      const as = (i) => ({ id: i.key, go: i.go, label: i.short, href: i.href, icon: i.icon, tone: i.tone, item: i });
+      if (all.length <= 5) return all.map(as);
+      const bar = ['home', undefined, 'calendar', 'email'].map((t) => all.find((i) => i.tabId === t)).filter(Boolean);
+      for (const i of all) if (bar.length < 4 && !bar.includes(i)) bar.push(i);
+      return [...bar.map(as), { id: 'more', label: 'More', icon: 'ellipsis', areas: all.filter((i) => !bar.includes(i)).map((i) => ({ ...i, id: i.key })) }];
     }
     try {
       const v = phoneTabs(can, false);
@@ -114,6 +135,7 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   const shellRef = useRef(null);
   const h = useStore(hooks);
   const counts = h.counts || {};
+  const waiting = useWaiting(simple && can('use_team'));
 
   // The room.
   useEffect(() => {
@@ -164,20 +186,24 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
   useEffect(() => {
     const onKey = (e) => {
       const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
-      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !simple && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) {
         e.preventDefault();
         setSearchOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [simple]);
 
-  const ctx = useMemo(() => ({ inShell: true, area, tab, route, actionsEl, setPageInfo }), [area, tab, route, actionsEl]);
+  // In the simple view the sidebar already has every page, so a page does not repeat its area's tabs under the title.
+  const ctx = useMemo(() => ({ inShell: true, area: simple && area && tab ? { ...area, tabs: [tab] } : area, tab, route, actionsEl, setPageInfo }), [area, tab, route, actionsEl, simple]);
   const campaign = session.campaign || {};
   const user = session.user || {};
   const title = (pageInfo && pageInfo.title) || (tab && area && area.tabs.length > 1 ? tab.label : area && area.label) || '';
-  const back = pageInfo && pageInfo.back;
+  // A page the simple view does not list (opened from a link) always has a way back to Home at the top.
+  const away = simple && route.path !== '/' && !items.some((i) => i.href === route.path);
+  const back = (pageInfo && pageInfo.back) || (away ? { href: '/', label: 'Home' } : null);
+  const candidate = user.role === 'candidate';
   const others = (session.peopleOnline || []).filter((p) => p.id !== user.id).map((p) => ({ ...p, presence: 'online' }));
   const reconnecting = connection === 'reconnecting' || connection === 'offline';
 
@@ -197,11 +223,12 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
         <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${18} /></span><span class="hq-nav__label">${it.label}</span></button></li>`;
     }
     const on = isCurrent(it, area, tab, simple);
+    const n = simple ? waiting[it.tabId] : counts[it.areaId];
     return html`<li key=${it.key}><${Link} href=${it.href} class=${cx('hq-nav__item', on && 'is-current', isMail(it) && 'hq-nav__item--mail')} data-tone=${it.tone}
       aria-current=${on ? 'page' : undefined} data-tip=${rail ? it.label : undefined}>
       <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${isMail(it) ? 23 : 18} /></span>
       <span class="hq-nav__label">${rail ? it.short : it.label}</span>
-      ${counts[it.areaId] > 0 && html`<span class="hq-nav__count" aria-label=${`${counts[it.areaId]} new`}>${counts[it.areaId] > 99 ? '99+' : counts[it.areaId]}</span>`}
+      ${n > 0 && html`<span class="hq-nav__count" aria-label=${`${n} new`}>${n > 99 ? '99+' : n}</span>`}
     <//></li>`;
   };
 
@@ -230,12 +257,13 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
           <p class="hq-topbar__title" aria-hidden="true">${title}</p>
           <div class="hq-topbar__tools">
             <div class="hq-topbar__actions" ref=${setActionsEl}></div>
-            ${SEE_AS && HERE.includes(user.email) && !phone && html`<${SeeAs} user=${user} />`}
+            ${candidate && !simple && html`<${Button} size="sm" variant="primary" icon="arrow-left" class="hq-seeas" onClick=${() => toggleSimple(session)}>Simple view<//>`}
+            ${SEE_AS && HERE.includes(user.email) && !phone && !(candidate && simple) && html`<${SeeAs} user=${user} />`}
             ${session.sampleData && html`<${SampleDataPill} can=${can('manage_settings')} />`}
-            ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${phone ? 'Offline' : 'Reconnecting'}</span>`}
-            ${!phone && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
+            ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${simple ? 'Not connected. Trying again.' : phone ? 'Offline' : 'Reconnecting'}</span>`}
+            ${!phone && !simple && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
             <${IconButton} icon="search" label="Search" onClick=${() => setSearchOpen(true)} class="hq-topbar__btn" />
-            ${h.chat && !phone && html`<${h.chat} />`}
+            ${h.chat && !phone && !simple && html`<${h.chat} />`}
             <${Bell} hook=${h.bell} />
           </div>
         </header>
@@ -249,7 +277,7 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
               <${Icon} name=${t.icon} size=${24} /><span class="hq-tabbar__label">${t.label}</span></button>`;
           }
           if (t.id === 'more') {
-            const on = area && !tabsForPhone.some((x) => x.area === area.id);
+            const on = simple ? t.areas.some((x) => isCurrent(x, area, tab, true)) : area && !tabsForPhone.some((x) => x.area === area.id);
             return html`<button key="more" type="button" class=${cx('hq-tabbar__item', on && 'is-current')} aria-haspopup="dialog" aria-expanded=${moreOpen}
               onClick=${() => setMoreOpen(true)}><${Icon} name="ellipsis" size=${24} /><span class="hq-tabbar__label">More</span></button>`;
           }
@@ -262,7 +290,8 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
       <${Sheet} open=${moreOpen} onClose=${() => setMoreOpen(false)} title="More" size="sm">
         <${List}>
           ${(tabsForPhone.find((t) => t.id === 'more') || { areas: [] }).areas.map((a) => html`<${ListRow} key=${a.id} title=${a.label}
-            leading=${a.icon} tone=${a.tone} href=${a.href} selected=${area && area.id === a.id} onClick=${() => setMoreOpen(false)} />`)}
+            leading=${a.icon} tone=${a.tone} href=${a.href} selected=${simple ? isCurrent(a, area, tab, true) : area && area.id === a.id}
+            trailing=${simple && waiting[a.tabId] > 0 ? html`<span class="hq-nav__count">${waiting[a.tabId]}</span>` : undefined} onClick=${() => setMoreOpen(false)} />`)}
         <//>
         <${YouList} session=${session} />
       <//>
@@ -292,14 +321,54 @@ export function setGray(session, on) {
 
 async function toggleSimple(session) {
   if (!session.setSimple) return;
-  try { await session.setSimple(!session.simple); } catch { /* the api layer already said why */ }
+  const role = (session.user || {}).role;
+  if (session.simple && !await confirm({
+    title: 'Show every page?',
+    body: `You will see all the pages the team uses, in smaller letters. To come back, press Simple view ${role === 'candidate' ? 'at the top of the screen' : 'in this menu'}.`,
+    confirmLabel: 'Show every page', cancelLabel: 'Stay here',
+  })) return;
+  try { await session.setSimple(!session.simple); } catch { return; /* the api layer already said why */ }
+  navigate('/');
+}
+
+// Bigger or smaller letters, one press at a time (Settings, Appearance has the same sizes).
+const SIZES = [['small', -1], ['default', 0], ['large', 1], ['larger', 2], ['largest', 3]];
+const sizeStep = (session) => Number((session.appearance || {}).textSize) || 0;
+function resize(session, by) {
+  const next = SIZES.find(([, n]) => n === sizeStep(session) + by);
+  if (!next || !session.setAppearance) return;
+  session.setAppearance({ textSize: next[1] });
+  api.patch('/api/settings/appearance', { text_size: next[0] }, { quiet: true }).catch(() => {});
+}
+
+/** The simple view's few choices, for the menu and for the phone. Nothing here can strand the person. */
+function simpleChoices(session) {
+  const user = session.user || {};
+  const here = SEE_AS && HERE.includes(user.email); // the program on this computer signs them in by itself
+  const team = async () => {
+    if (await confirm({ title: "Open the team's screen?", body: 'It has every page the team works in. To come back, press Candidate view at the top of the screen.', confirmLabel: 'Open it', cancelLabel: 'Stay here' })) {
+      location.assign('/auth/see-as/owner');
+    }
+  };
+  const leave = async () => {
+    if (await confirm({ title: 'Sign out?', body: 'You will need your email address and password to get back in.', confirmLabel: 'Sign out', cancelLabel: 'Stay signed in', danger: true })) signOut();
+  };
+  return [
+    { label: 'Bigger letters', icon: 'zoom-in', disabled: sizeStep(session) >= 3, onClick: () => resize(session, 1) },
+    { label: 'Smaller letters', icon: 'zoom-out', disabled: sizeStep(session) <= -1, onClick: () => resize(session, -1) },
+    isGray(session) && { label: 'Turn the colors back on', icon: 'contrast', onClick: () => setGray(session, false) },
+    'divider',
+    here && user.role === 'candidate' ? { label: "Open the team's screen", icon: 'users', onClick: team }
+      : { label: 'Show every page', icon: 'eye', onClick: () => toggleSimple(session) },
+    !here && { label: 'Sign out', icon: 'log-out', onClick: leave },
+  ].filter(Boolean);
 }
 
 /** The signed-in person at the bottom of the sidebar, with their menu. */
 function PersonMenu({ session, rail }) {
   const user = session.user || {};
-  const items = [
-    { label: 'Simple view', hint: 'Fewer pages, larger text', icon: 'eye', checked: !!session.simple, onClick: () => toggleSimple(session) },
+  const items = session.simple ? simpleChoices(session) : [
+    { label: 'Simple view', hint: 'Fewer pages, larger text', icon: 'eye', checked: false, onClick: () => toggleSimple(session) },
     { label: 'Grayscale', hint: 'Black, gray and white', icon: 'contrast', checked: isGray(session), onClick: () => setGray(session, !isGray(session)) },
     'divider',
     { label: 'Appearance settings', icon: 'settings', href: '/settings/appearance' },
@@ -315,6 +384,9 @@ function PersonMenu({ session, rail }) {
 
 /** The person's own settings as a grouped list (phones: in More and behind the avatar). */
 function YouList({ session }) {
+  if (session.simple) {
+    return html`<div class="hq-you">${simpleChoices(session).filter((c) => c !== 'divider').map((c) => html`<${Button} key=${c.label} full icon=${c.icon} disabled=${c.disabled} onClick=${c.onClick}>${c.label}<//>`)}</div>`;
+  }
   return html`<div class="hq-you">
     <div class="hq-you__group">
       <${Toggle} label="Simple view" hint="Fewer pages and larger text" checked=${!!session.simple} onChange=${() => toggleSimple(session)} />
@@ -363,6 +435,9 @@ function Bell({ hook }) {
   <//>`;
 }
 
+/** True for an address the simple view has a place for. */
+export function inSimple(href) { const r = resolve(String(href || '').split(/[?#]/)[0] || '/'); return !!(r && r.simple); }
+
 /** Search: pages of the app, plus whatever a page added with setShellSearch. */
 function SearchSheet({ open, onClose, hook, session }) {
   const [q, setQ] = useState('');
@@ -372,13 +447,13 @@ function SearchSheet({ open, onClose, hook, session }) {
   useEffect(() => { if (!open) { setQ(''); setExtra({ q: '', items: [], busy: false }); setActive(0); } }, [open]);
   const pages = useMemo(() => {
     let areas = [];
-    try { areas = visibleAreas(session.can || (() => true), false); } catch { areas = []; }
+    try { areas = visibleAreas(session.can || (() => true), !!session.simple); } catch { areas = []; }
     const out = [];
     for (const a of areas) for (const t of a.tabs) {
-      out.push({ title: a.tabs.length > 1 ? `${a.label}, ${t.label}` : a.label, subtitle: 'Page', href: t.path, icon: a.icon, tone: a.tone });
+      out.push({ title: session.simple ? SIMPLE_NAMES[t.id] || t.label : a.tabs.length > 1 ? `${a.label}, ${t.label}` : a.label, subtitle: 'Page', href: t.path, icon: a.icon, tone: a.tone });
     }
     return out;
-  }, [session.perms]);
+  }, [session.perms, session.simple]);
   const needle = q.trim().toLowerCase();
   const pageHits = needle ? pages.filter((p) => p.title.toLowerCase().includes(needle)).slice(0, 8) : pages.slice(0, 6);
   useEffect(() => {
@@ -387,12 +462,15 @@ function SearchSheet({ open, onClose, hook, session }) {
     setExtra((e) => ({ ...e, busy: true }));
     const t = setTimeout(() => {
       Promise.resolve(hook.search(q.trim())).then(
-        (items) => { if (live) setExtra({ q: needle, items: Array.isArray(items) ? items.slice(0, 20) : [], busy: false }); },
+        (all) => {
+          const items = (Array.isArray(all) ? all : []).filter((r) => !session.simple || !r.href || inSimple(r.href));
+          if (live) setExtra({ q: needle, items: items.slice(0, 20), busy: false });
+        },
         () => { if (live) setExtra({ q: needle, items: [], busy: false }); },
       );
     }, 180);
     return () => { live = false; clearTimeout(t); };
-  }, [needle, hook]);
+  }, [needle, hook, session.simple]);
   const results = [...extra.items, ...pageHits];
   useEffect(() => { setActive(0); }, [needle, extra.items.length]);
   const go = (r) => { if (!r) return; onClose(); if (r.href) navigate(r.href); else if (r.onClick) r.onClick(); };
@@ -407,7 +485,7 @@ function SearchSheet({ open, onClose, hook, session }) {
   };
   return html`<${Sheet} open=${open} onClose=${onClose} title="Search" size="md" class="hq-search">
     <div onKeyDown=${onKey}>
-      <${SearchInput} value=${q} onInput=${setQ} autofocus placeholder=${(hook && hook.placeholder) || 'Search pages'}
+      <${SearchInput} value=${q} onInput=${setQ} autofocus placeholder=${session.simple ? 'Type a name or a word' : (hook && hook.placeholder) || 'Search pages'}
         role="combobox" aria-expanded="true" aria-controls="hq-search-results" aria-activedescendant=${results.length ? `hq-sr-${active}` : undefined} />
       <p class="hq-search__hint" aria-live="polite">${extra.busy ? 'Searching' : needle ? (results.length ? `${results.length} found` : 'Nothing matches that yet.') : 'Pages you can open'}</p>
       <ul class="hq-list hq-list--inset hq-search__list" id="hq-search-results" role="listbox" aria-label="Results" ref=${listRef}>

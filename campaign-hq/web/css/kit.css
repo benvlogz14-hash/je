@@ -1497,7 +1497,7 @@ html[data-simple] .hq-nav__item { height: 52px; }
 /* The candidate's Emails button: a larger red tile. It grows outward, so its word still lines up with the others. */
 .hq-nav__item--mail .hq-nav__tile, .hq-nav__item--mail.is-current .hq-nav__tile { width: 42px; height: 42px; margin: 0 -5px; border-radius: 13px; background: #f08a84; color: #4a0f0c; }
 .hq-nav__item--mail.is-current { background: #fcdedb; color: #5c1a16; }
-@media (max-width: 1099px) and (min-width: 640px) { html[data-simple] .hq-nav__item--mail { height: 66px; } .hq-nav__item--mail .hq-nav__tile, .hq-nav__item--mail.is-current .hq-nav__tile { margin: 0; } }
+@media (max-width: 1099px) and (min-width: 640px) { html[data-simple] { --rail-w: 104px; } html[data-simple] .hq-nav__item { font-size: 13px; height: 58px; } html[data-simple] .hq-nav__item--mail { height: 70px; } .hq-nav__item--mail .hq-nav__tile, .hq-nav__item--mail.is-current .hq-nav__tile { margin: 0; } }
 .hq-tabbar__item--go { background: var(--accent); color: var(--ink-on-accent); }
 
 /* The desktop app's sample campaign: the button that switches between the team's and the candidate's screen. */

@@ -76,6 +76,8 @@ pub struct Report {
     pub unitemized_cents: i64,
     pub payments: Vec<PaymentLine>,
     pub unitemized_payments_cents: i64,
+    /// The part of it that is refunds and loan repayments, which the preview shows on their own rows.
+    pub unitemized_own_rows_cents: i64,
     pub loans: Vec<LoanLine>,
     pub debts: Vec<LoanLine>,
 }
@@ -100,11 +102,15 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
     if rules.key == "federal" {
         fs.itemize_cents = rules.itemize.cents;
     }
+    // The lists below show each gift in full and ActBlue's fees as a payment, so the totals have to as well.
+    fs.fees_as_spending = true;
     let totals = crate::reports::buckets(c, tz, &fs, f, t)?;
     let cycle_totals = crate::reports::buckets(c, tz, &fs, cycle, t)?;
     let gifts = checks::load_gifts(c, rules.primary.as_deref())?;
     let (fs_, ts_) = (ds(f), ds(t));
-    let mut sorted: Vec<&Gift> = gifts.iter().filter(|g| g.cents > 0 && g.date.as_str() <= ts_.as_str()).collect();
+    // A refund is its own line of money out, so gifts are listed as given.
+    let gross = |g: &Gift| g.cents + g.refunded_cents;
+    let mut sorted: Vec<&Gift> = gifts.iter().filter(|g| gross(g) > 0 && !g.other_money && g.date.as_str() <= ts_.as_str()).collect();
     sorted.sort_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
     // Aggregates: for the cycle (federal) or for the period (Colorado), per giver.
     let mut agg: HashMap<String, i64> = HashMap::new();
@@ -114,19 +120,19 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
     // Period totals per giver, to know who passes the line by the end of the period.
     let mut period_total: HashMap<String, i64> = HashMap::new();
     for g in sorted.iter().filter(|g| g.date >= start) {
-        *period_total.entry(g.donor_key.clone()).or_default() += g.cents;
+        *period_total.entry(g.donor_key.clone()).or_default() += gross(g);
     }
     let mut unitemized = 0;
     for g in sorted.iter().filter(|g| g.date >= start) {
         let total = agg.entry(g.donor_key.clone()).or_default();
-        *total += g.cents;
+        *total += gross(g);
         if g.date.as_str() < fs_.as_str() {
             continue;
         }
         let person = g.kind == "individual" || g.kind == "business" || g.kind == "llc";
         let itemize = !person || (g.kind == "llc" && rules.llc_rule == "colorado") || rules.itemize.hit(*period_total.get(&g.donor_key).unwrap_or(&0));
         if !itemize {
-            unitemized += g.cents;
+            unitemized += gross(g);
             continue;
         }
         lines.push(ReceiptLine {
@@ -142,7 +148,7 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
             zip: g.zip.clone(),
             employer: g.employer.clone(),
             occupation: g.occupation.clone(),
-            cents: g.cents,
+            cents: gross(g),
             aggregate_cents: *total,
             election: g.election.clone(),
             conduit: g.conduit.clone(),
@@ -152,7 +158,7 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
         });
     }
     // Payments: itemized over $200 a payee for the cycle (federal) or $20 or more in the period (Colorado).
-    let pay = db::rows(
+    let mut pay = db::rows(
         c,
         "SELECT t.id, t.date, t.amount_cents, COALESCE(v.name, t.payee, '') AS payee, COALESCE(t.memo, '') AS memo,
                 COALESCE(k.name, '') AS category, COALESCE(k.report_line, '17') AS line, COALESCE(k.fec_code, '') AS fec_code,
@@ -163,6 +169,33 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
         params![start, ts_],
     )?;
     let s = |r: &Value, k: &str| r[k].as_str().unwrap_or("").trim().to_string();
+    // ActBlue's fees (one payment for the days before the period, one for the period) and the gifts given back through it.
+    let before = f - chrono::Duration::days(1);
+    for (a, b) in [(start.clone(), before), (fs_.clone(), t)] {
+        let Ok(a) = NaiveDate::parse_from_str(&a, "%Y-%m-%d") else { continue };
+        if a > b {
+            continue;
+        }
+        let fees = crate::common::ab_sums(c, a, b, tz)?.fees_cents;
+        if fees > 0 {
+            pay.push(json!({ "id": format!("abfees:{}", ds(b)), "date": ds(b), "amount_cents": fees, "payee": "ActBlue", "memo": "Credit card processing fees", "category": "ActBlue fees", "line": "17" }));
+        }
+    }
+    let back = db::rows(
+        c,
+        "SELECT lineitem_id, first_name, last_name, addr1, city, state, zip, refunded_at, COALESCE(refund_cents, amount_cents) AS cents
+         FROM ab_contributions WHERE refunded_at IS NOT NULL AND refunded_at >= ?1 AND refunded_at < ?2",
+        params![
+            crate::common::start_utc(NaiveDate::parse_from_str(&start, "%Y-%m-%d").unwrap_or(f), tz),
+            crate::common::end_utc(t, tz)
+        ],
+    )?;
+    for r in back {
+        let day = time::parse(&s(&r, "refunded_at")).map(|x| ds(x.with_timezone(&tz).date_naive())).unwrap_or_else(|| ts_.clone());
+        pay.push(json!({ "id": format!("abback:{}", s(&r, "lineitem_id")), "date": day, "amount_cents": r["cents"], "payee": format!("{} {}", s(&r, "first_name"), s(&r, "last_name")).trim(),
+            "memo": "Refund of a contribution", "category": "Refunds to donors", "line": "20a", "addr1": r["addr1"], "city": r["city"], "state": r["state"], "zip": r["zip"] }));
+    }
+    pay.sort_by(|a, b| a["date"].as_str().cmp(&b["date"].as_str()).then(a["id"].as_str().cmp(&b["id"].as_str())));
     let mut pay_total: HashMap<String, i64> = HashMap::new();
     for r in &pay {
         *pay_total.entry(s(r, "payee").to_lowercase()).or_default() += r["amount_cents"].as_i64().unwrap_or(0);
@@ -170,7 +203,7 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
     let pay_line = Threshold2 { cents: if rules.key == "federal" { 20_000 } else { rules.itemize.cents.max(1) }, inclusive: rules.key != "federal" };
     let mut pay_agg: HashMap<String, i64> = HashMap::new();
     let mut payments = Vec::new();
-    let mut unitemized_pay = 0;
+    let (mut unitemized_pay, mut small_own_rows) = (0, 0);
     for r in &pay {
         let key = s(r, "payee").to_lowercase();
         let cents = r["amount_cents"].as_i64().unwrap_or(0);
@@ -181,6 +214,9 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
         }
         if !pay_line.hit(*pay_total.get(&key).unwrap_or(&0)) {
             unitemized_pay += cents;
+            if s(r, "line").starts_with("20") || s(r, "line").starts_with("19") {
+                small_own_rows += cents;
+            }
             continue;
         }
         let memo = s(r, "memo");
@@ -221,7 +257,7 @@ pub fn build(c: &Connection, tz: Tz, fs: &FinSettings, rules: &RuleSet, f: Naive
         };
         if l.kind == "unpaid_bill" { debts.push(l) } else { loans.push(l) }
     }
-    Ok(Report { from: f, to: t, totals, cycle_totals, receipts: lines, unitemized_cents: unitemized, payments, unitemized_payments_cents: unitemized_pay, loans, debts })
+    Ok(Report { from: f, to: t, totals, cycle_totals, receipts: lines, unitemized_cents: unitemized, payments, unitemized_payments_cents: unitemized_pay, unitemized_own_rows_cents: small_own_rows, loans, debts })
 }
 
 struct Threshold2 {
@@ -241,7 +277,8 @@ pub fn summary(r: &Report, rules: &RuleSet) -> Value {
     let itemized: i64 = r.receipts.iter().filter(|l| matches!(l.kind.as_str(), "individual" | "business" | "llc")).map(|l| l.cents).sum();
     let by_purpose = {
         let mut m: HashMap<String, i64> = HashMap::new();
-        for p in &r.payments {
+        // Refunds and loan repayments have their own rows.
+        for p in r.payments.iter().filter(|p| !p.line.starts_with("20") && !p.line.starts_with("19")) {
             *m.entry(if p.category.is_empty() { "No category yet".into() } else { p.category.clone() }).or_default() += p.cents;
         }
         let mut v: Vec<(String, i64)> = m.into_iter().collect();
@@ -266,6 +303,9 @@ pub fn summary(r: &Report, rules: &RuleSet) -> Value {
             "other_cents": g("other_out") + g("transfer_out"), "total_cents": disb,
             "itemized_cents": r.payments.iter().map(|p| p.cents).sum::<i64>(), "unitemized_cents": r.unitemized_payments_cents,
             "by_category": by_purpose,
+            // Payments too small to list, and gifts of goods or services (money in and money out at once).
+            "small_cents": r.unitemized_payments_cents - r.unitemized_own_rows_cents,
+            "in_kind_cents": disb - r.payments.iter().map(|p| p.cents).sum::<i64>() - r.unitemized_payments_cents,
         },
         "cash": {
             "start_cents": start, "receipts_cents": receipts, "disbursements_cents": disb, "end_cents": g("cash_end"),
@@ -599,7 +639,7 @@ pub fn tracer_expenditures(r: &Report) -> String {
     let mut out = String::from("Expenditure Date,Amount,Expenditure Type,Payee Type,Organization Name,Address 1,City,State,Zip,Purpose,Category,Explanation\r\n");
     for p in &r.payments {
         let kind = if p.line.starts_with("20") { "Returned Contribution" } else if p.line.starts_with("19") { "Loan Repayment" } else { "Monetary (Itemized)" };
-        let row = [p.date.clone(), csv_money(p.cents), kind.into(), "Business".into(), p.payee.clone(), p.addr.clone(), p.city.clone(), p.state.clone(), p.zip.clone(), p.purpose.clone(), p.category.clone(), String::new()];
+        let row = [p.date.clone(), csv_money(p.cents), kind.into(), if p.line == "20a" { "Individual" } else { "Business" }.into(), p.payee.clone(), p.addr.clone(), p.city.clone(), p.state.clone(), p.zip.clone(), p.purpose.clone(), p.category.clone(), String::new()];
         out.push_str(&row.iter().map(|c| csv_cell(c)).collect::<Vec<_>>().join(","));
         out.push_str("\r\n");
     }

@@ -209,21 +209,63 @@ pub struct Cash {
     pub total_cents: i64,
 }
 
-/// Cash on hand: opening balances + ActBlue money (on the chosen basis) + other money in − money out.
-pub fn cash_at(c: &Connection, d: NaiveDate, tz: Tz, paid_out: bool) -> Result<Cash> {
-    let opening: i64 = db::one(
+/// The account ActBlue money and lines without an account belong to: the first open bank account, else the first one.
+pub fn main_account(c: &Connection) -> Result<Option<String>> {
+    Ok(c.query_row("SELECT id FROM fin_accounts ORDER BY archived, kind != 'bank', sort, name LIMIT 1", [], |r| r.get(0)).optional()?)
+}
+
+/// ActBlue money already inside the main account's starting balance when that balance is dated `opening`: gifts paid out
+/// to the bank before that day. A gift with no payout date (some exports leave it out) counts as paid out a week later.
+fn ab_before_opening(c: &Connection, opening: NaiveDate, tz: Tz, paid_out: bool) -> Result<i64> {
+    let start = start_utc(opening, tz);
+    // On the "when paid out" basis, gifts with no payout date never count, so there is nothing to leave out.
+    let old = if paid_out { String::new() } else { ds(opening - Duration::days(7)) };
+    let had = "((disbursed_at IS NOT NULL AND disbursed_at < ?1) OR (disbursed_at IS NULL AND local_date < ?2))";
+    let got: i64 = db::one(
         c,
-        "SELECT COALESCE(SUM(opening_cents),0) FROM fin_accounts WHERE opening_date IS NULL OR opening_date <= ?1",
-        params![ds(d)],
+        &format!("SELECT COALESCE(SUM(amount_cents - COALESCE(fee_cents,0)),0) FROM ab_contributions WHERE {had}"),
+        params![start, old],
     )?;
-    let ab = ab_cash_through(c, d, tz, paid_out)?;
-    let (inn, out) = c.query_row(
-        "SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount_cents END),0),
-                COALESCE(SUM(CASE WHEN direction='out' THEN amount_cents END),0)
-         FROM fin_transactions WHERE deleted_at IS NULL AND in_kind = 0 AND date <= ?1",
-        params![ds(d)],
-        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+    let back: i64 = db::one(
+        c,
+        &format!("SELECT COALESCE(SUM(COALESCE(refund_cents, amount_cents)),0) FROM ab_contributions WHERE {had} AND refunded_at IS NOT NULL AND refunded_at < ?1"),
+        params![start, old],
     )?;
+    Ok(got - back)
+}
+
+/// Cash on hand: starting balances + ActBlue money (on the chosen basis) + other money in − money out.
+///
+/// A starting balance is what the account held at the start of its date, so everything dated before that is already in
+/// it and is left out here. The same amount is left out whatever day is asked for, so cash always moves by exactly the
+/// money in and out between two days (and works backwards for days before the starting balance).
+pub fn cash_at(c: &Connection, d: NaiveDate, tz: Tz, paid_out: bool) -> Result<Cash> {
+    let main = main_account(c)?;
+    let mut ab = ab_cash_through(c, d, tz, paid_out)?;
+    if let Some(m) = &main {
+        let od: Option<String> = db::one(c, "SELECT opening_date FROM fin_accounts WHERE id = ?1", [m])?;
+        if let Some(od) = od.and_then(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").ok()) {
+            ab -= ab_before_opening(c, od, tz, paid_out)?;
+        }
+    }
+    let opening: i64 = db::one(c, "SELECT COALESCE(SUM(opening_cents),0) FROM fin_accounts", [])?;
+    let day = ds(d);
+    let sums = |cond: &str| -> Result<(i64, i64)> {
+        Ok(c.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(CASE WHEN t.direction='in' THEN t.amount_cents END),0),
+                        COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount_cents END),0)
+                 FROM fin_transactions t LEFT JOIN fin_accounts a ON a.id = COALESCE(t.account_id, ?2)
+                 WHERE t.deleted_at IS NULL AND t.in_kind = 0 AND {cond}"
+            ),
+            params![day, main],
+            |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+        )?)
+    };
+    let (inn, out) = sums("t.date <= ?1 AND (a.opening_date IS NULL OR t.date >= a.opening_date)")?;
+    // Only for a day before an account's starting balance: work back from it.
+    let (later_in, later_out) = sums("t.date > ?1 AND a.opening_date IS NOT NULL AND t.date < a.opening_date")?;
+    let opening = opening - later_in + later_out;
     Ok(Cash {
         opening_cents: opening,
         actblue_cents: ab,
@@ -231,6 +273,88 @@ pub fn cash_at(c: &Connection, d: NaiveDate, tz: Tz, paid_out: bool) -> Result<C
         out_cents: out,
         total_cents: opening + ab + inn - out,
     })
+}
+
+/// Each account with its balance today: its starting balance, plus what moved since (ActBlue goes to the main one), so
+/// the accounts add up to cash on hand.
+pub fn account_balances(c: &Connection, d: NaiveDate, tz: Tz, paid_out: bool) -> Result<Vec<Value>> {
+    let main = main_account(c)?;
+    let ab = cash_at(c, d, tz, paid_out)?.actblue_cents;
+    let mut rows = db::rows(
+        c,
+        "SELECT a.id, a.name, a.kind, a.opening_cents, a.opening_date, a.sort, a.archived,
+                a.opening_cents
+                  + COALESCE((SELECT SUM(CASE WHEN direction='in' THEN amount_cents ELSE -amount_cents END) FROM fin_transactions t
+                              WHERE COALESCE(t.account_id, ?2) = a.id AND t.deleted_at IS NULL AND t.in_kind = 0 AND t.date <= ?1
+                                AND (a.opening_date IS NULL OR t.date >= a.opening_date)), 0) AS ledger_balance_cents
+         FROM fin_accounts a ORDER BY a.archived, a.sort, a.name",
+        params![ds(d), main],
+    )?;
+    for r in rows.iter_mut() {
+        let online = if r["id"].as_str() == main.as_deref() { ab } else { 0 };
+        r["actblue_cents"] = json!(online);
+        r["balance_cents"] = json!(r["ledger_balance_cents"].as_i64().unwrap_or(0) + online);
+    }
+    Ok(rows)
+}
+
+/// A name for comparing: lower case, single spaces.
+pub fn norm_name(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn zip5(s: &str) -> String {
+    s.chars().filter(|c| c.is_ascii_digit()).take(5).collect()
+}
+
+/// One ActBlue donor's key for adding up their gifts.
+pub fn ab_person_key(r: &Value) -> String {
+    let s = |k: &str| r[k].as_str().unwrap_or("").trim().to_string();
+    if !s("donor_id").is_empty() {
+        return format!("d:{}", s("donor_id"));
+    }
+    if !s("email").is_empty() {
+        return format!("e:{}", s("email").to_lowercase());
+    }
+    format!("n:{}|{}", norm_name(&format!("{} {}", s("first_name"), s("last_name"))), s("zip"))
+}
+
+/// Finds the ActBlue donor behind a check typed into the ledger, so one person's gifts add up together however they
+/// gave. Same name and same ZIP, or the same name with no ZIP to compare and only one ActBlue donor of that name.
+pub struct People {
+    by_name: std::collections::HashMap<String, Vec<(String, String)>>,
+}
+
+impl People {
+    pub fn load(c: &Connection) -> Result<People> {
+        let mut by_name: std::collections::HashMap<String, Vec<(String, String)>> = Default::default();
+        for r in db::rows(c, "SELECT DISTINCT donor_id, email, first_name, last_name, zip FROM ab_contributions", [])? {
+            let name = norm_name(&format!("{} {}", r["first_name"].as_str().unwrap_or(""), r["last_name"].as_str().unwrap_or("")));
+            if name.is_empty() {
+                continue;
+            }
+            let entry = (zip5(r["zip"].as_str().unwrap_or("")), ab_person_key(&r));
+            let list = by_name.entry(name).or_default();
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
+        }
+        Ok(People { by_name })
+    }
+    pub fn key(&self, name: &str, zip: &str) -> String {
+        let n = norm_name(name);
+        let z = zip5(zip);
+        if let Some(list) = self.by_name.get(&n) {
+            if let Some((_, k)) = list.iter().find(|(az, _)| !z.is_empty() && *az == z) {
+                return k.clone();
+            }
+            let first = &list[0].1;
+            if list.iter().all(|(az, k)| k == first && (z.is_empty() || az.is_empty())) {
+                return first.clone();
+            }
+        }
+        format!("l:{n}")
+    }
 }
 
 /// Money out over the `days` days ending today.

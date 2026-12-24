@@ -21,7 +21,7 @@ pub fn register(r: &mut JobRegistry) {
         }
     });
     r.on("schedule.ical.tick", |state: AppState, _job: Job| async move { ical_all(&state).await });
-    r.every("schedule.ical.tick", Duration::from_secs(15 * 60));
+    r.every("schedule.ical.tick", Duration::from_secs(5 * 60));
 }
 
 async fn remember(state: &AppState, event_id: &str, kind: &str) -> Result<bool> {
@@ -133,6 +133,20 @@ async fn ical_all(state: &AppState) -> Result<()> {
         if let Err(e) = ical_sync(state, &id).await {
             tracing::info!("schedule: calendar link {id} not read: {e}");
         }
+    }
+    Ok(())
+}
+
+/// Checks that an address answers with a calendar.
+pub async fn try_ical(url: &str) -> Result<()> {
+    let no = || invalid("We could not open that address. Copy it again from Google Calendar and check the internet connection.");
+    let res = http::fetch_public(url).await.map_err(|_| no())?;
+    if !res.status().is_success() {
+        return Err(invalid("Google did not accept that address. Copy the Secret address in iCal format again (not the public one)."));
+    }
+    let bytes = http::read_capped(res, 8_000_000).await.map_err(|_| no())?.ok_or_else(|| invalid("That calendar is too big to read (over 8 MB)."))?;
+    if !String::from_utf8_lossy(&bytes).contains("BEGIN:VCALENDAR") {
+        return Err(invalid("That address did not send a calendar. Use the Secret address in iCal format. It ends in .ics."));
     }
     Ok(())
 }

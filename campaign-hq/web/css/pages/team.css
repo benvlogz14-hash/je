@@ -533,3 +533,8 @@ html[data-simple] .team-ap__title { font-size: var(--fs-title1); }
 .team-dock .team-composer__hint { display: none; }
 .team-dock .team-composer__send { width: 44px; padding: 0; }
 .team-dock .team-composer__send .hq-btn__label { display: none; }
+
+/* The candidate's chat with nobody else to write to yet: one box. The page has no tabs, so the chat is taller. */
+.team-chat.is-only { grid-template-columns: minmax(0, 900px); }
+@media (min-width: 640px) { html[data-simple] .team-chat { height: max(420px, calc(100dvh - 190px)); } }
+html[data-simple] .team-composer__hint { font-size: var(--fs-footnote); color: var(--ink-2); }

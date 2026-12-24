@@ -61,10 +61,12 @@ export function TodoCard({ board, big }) {
   const { data, reload } = board.todos;
   const [busy, setBusy] = useState({});
   const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
   const items = data ? data.items : null;
 
   const tick = async (t) => {
     const done = !t.done;
+    if (done) setTicked((x) => [...x, t.id]);
     setBusy((b) => ({ ...b, [t.id]: done ? 'done' : 'todo' }));
     try {
       await api.patch(`/api/home/todos/${t.id}`, { done });
@@ -75,16 +77,21 @@ export function TodoCard({ board, big }) {
 
   const open = data ? data.counts.open : 0;
   const late = data ? data.counts.overdue : 0;
-  const sub = !data ? 'Loading your list' : open === 0 ? 'Nothing open. Nice work.'
+  // The simple view starts with the first few, and keeps the ones ticked just now in place.
+  const [ticked, setTicked] = useState([]);
+  const few = items ? items.filter((t, i, l) => !t.done && (t.priority >= 2 || l.filter((x) => !x.done).indexOf(t) < 4)).map((t) => t.id) : [];
+  const shown = !items || !big || all || items.length <= 5 ? items : items.filter((t) => few.includes(t.id) || ticked.includes(t.id));
+  const sub = !data ? 'Loading your list' : open === 0 ? (big ? 'Nothing to do right now' : 'Nothing open. Nice work.')
     : `${plural(open, 'thing')} to do${late ? `, ${late} late` : ''}`;
 
   return html`<${Card} title="Your to-dos" subtitle=${sub} icon="list-todo" iconTone="butter" class=${cx('home-todo', big && 'is-big')}
       action=${html`<${Button} size="sm" icon="plus" onClick=${() => setAdding(true)}>Add a to-do<//>`}>
     ${!items ? html`<${Skeleton} lines=${3} h=${22} />`
+      : items.length === 0 && big ? null
       : items.length === 0 ? html`<${EmptyState} icon="list-todo" title="Your list is clear">
           Add a to-do for yourself, or wait for one from the team.<//>`
       : html`<ul class="home-todos" role="list">
-          ${items.map((t) => {
+          ${shown.map((t) => {
             const state = busy[t.id];
             const done = state ? state === 'done' : t.done;
             const due = dueWords({ ...t, done, overdue: t.overdue && !done }, data.today);
@@ -104,14 +111,19 @@ export function TodoCard({ board, big }) {
               </div>
             </li>`;
           })}
-        </ul>`}
-    <${TodoSheet} open=${adding} onClose=${() => setAdding(false)} onSaved=${() => { setAdding(false); reload(); }} />
+        </ul>
+        ${shown.length < items.length && html`<${Button} full variant="ghost" onClick=${() => setAll(true)}>Show all ${items.length}<//>`}`}
+    <${TodoSheet} simple=${big} open=${adding} onClose=${() => setAdding(false)} onSaved=${() => { setAdding(false); setAll(true); reload(); }} />
   <//>`;
 }
 
 function emptyTodo() { return { title: '', notes: '', due_date: '', due_time: '', priority: 0 }; }
 
-function TodoFields({ form, set, autofocus }) {
+function TodoFields({ form, set, autofocus, simple }) {
+  if (simple) {
+    return html`<${Field} label="What needs doing"><${Input} value=${form.title} onInput=${set('title')} maxlength="200" autofocus=${autofocus} /><//>
+      <${Field} label="By what day" optional><${DateInput} value=${form.due_date} onChange=${set('due_date')} /><//>`;
+  }
   return html`
     <${Field} label="What needs doing"><${Input} value=${form.title} onInput=${set('title')} maxlength="200" autofocus=${autofocus}
       placeholder="Call back the volunteer coordinator" /><//>
@@ -132,12 +144,13 @@ function todoBody(form) {
   };
 }
 
-function TodoSheet({ open, onClose, onSaved }) {
+function TodoSheet({ open, onClose, onSaved, simple }) {
   const [form, setForm] = useState(emptyTodo);
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (open) setForm(emptyTodo()); }, [open]);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v ?? '' }));
   const save = async () => {
+    if (saving) return;
     if (!form.title.trim()) { toast('Please say what needs doing.', { tone: 'warn' }); return; }
     setSaving(true);
     try {
@@ -149,7 +162,7 @@ function TodoSheet({ open, onClose, onSaved }) {
   };
   return html`<${Sheet} open=${open} onClose=${onClose} title="Add a to-do" subtitle="Only on your own list." size="sm"
       footer=${html`<${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${saving} onClick=${save}>Add it<//>`}>
-    <div class="home-form"><${TodoFields} form=${form} set=${set} autofocus /></div>
+    <form class="home-form" onSubmit=${(e) => { e.preventDefault(); save(); }}><${TodoFields} form=${form} set=${set} autofocus simple=${simple} /></form>
   <//>`;
 }
 
@@ -173,7 +186,7 @@ export function AnnouncementsCard({ board, big }) {
   const { data, reload } = board.anns;
   const [view, setView] = useState('inbox');
   const can = data && data.can_send;
-  const items = data ? (view === 'sent' ? data.sent : data.items) : null;
+  let items = data ? (view === 'sent' ? data.sent : data.items) : null;
 
   const markRead = async (a) => {
     if (a.read_at) return;
@@ -185,8 +198,14 @@ export function AnnouncementsCard({ board, big }) {
     try { await api.del(`/api/home/announcements/${a.id}`); toast('Taken back', { tone: 'good' }); reload(); } catch (e) { /* toast */ }
   };
 
+  if (big) {
+    // The simple view: only news that is new or from the last two days, and no card without any. Big ones have a banner.
+    items = (items || []).filter((a) => (a.read_at ? Date.now() - Date.parse(a.sent_at) < 2 * 86400000 : a.importance !== 'big')).slice(0, 3);
+    if (!items.length) return null;
+  }
+
   const sub = !data ? 'Loading' : data.unread ? `${plural(data.unread, 'new one', 'new ones')}` : 'You are all caught up';
-  return html`<${Card} title="Announcements" subtitle=${sub} icon="megaphone" iconTone="sky" class=${cx('home-anns', big && 'is-big')}
+  return html`<${Card} title=${big ? 'News from the team' : 'Announcements'} subtitle=${sub} icon="megaphone" iconTone="sky" class=${cx('home-anns', big && 'is-big')}
       action=${can && html`<${Segmented} size="sm" value=${view} onChange=${setView} label="Which announcements"
         options=${[{ value: 'inbox', label: 'To me' }, { value: 'sent', label: 'Sent', count: data.sent.length || undefined }]} />`}>
     ${!items ? html`<${Skeleton} lines=${3} h=${22} />`
@@ -207,7 +226,7 @@ export function AnnouncementsCard({ board, big }) {
                   : html`<span>${(a.sent_by_name || 'Someone').split(' ')[0]} · ${relTime(a.sent_at)}</span>`}
               </span>
             </div>
-            ${view === 'inbox' && !a.read_at && a.importance !== 'big' && html`<${Button} size="sm" variant="ghost" onClick=${() => markRead(a)}>Mark read<//>`}
+            ${view === 'inbox' && !a.read_at && a.importance !== 'big' && html`<${Button} size="sm" variant=${big ? 'secondary' : 'ghost'} onClick=${() => markRead(a)}>${big ? 'Got it' : 'Mark read'}<//>`}
             ${view === 'sent' && html`<${IconButton} icon="trash" size="sm" label="Take it back" onClick=${() => withdraw(a)} />`}
           </li>`)}
         </ul>`}

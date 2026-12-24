@@ -14,7 +14,9 @@
 .scal-row__text b { font-size: 1.3rem; font-weight: 650; line-height: 1.25; }
 .scal-row__leave { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-weight: 700; }
 .scal-none { margin: 0; color: var(--ink-2); font-size: 1.25rem; }
-.scal-more { justify-self: start; }
+.scal-first { margin-top: 18px; }
+.scal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.scal-foot p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: 1.1rem; }
 .scal-what { display: grid; gap: 22px; font-size: 1.2rem; line-height: 1.45; }
 .scal-what p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .scal-what h3 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 700; color: var(--ink-2); }
@@ -26,3 +28,29 @@
 @media (max-width: 639px) {
   .scal-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 18px; }
 }
+
+/* Google Calendar line: a large green Refresh, what happened, and the way to connect. */
+.gcal { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 16px 20px; border-radius: 24px; background: var(--surface, #fff); }
+.gcal-line { flex: 1 1 16rem; margin: 0; display: grid; gap: 2px; font-size: 1.1rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.gcal-line b { font-size: 1.25rem; color: var(--ink); }
+.gcal-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--accent-soft); color: var(--accent-ink); }
+.gcal-refresh { display: inline-flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 28px; border: 0; border-radius: 24px; background: #52c196; color: #03301f; font: inherit; font-size: 1.35rem; font-weight: 700; cursor: pointer; }
+.gcal-refresh:hover { filter: brightness(.97); }
+.gcal-refresh:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+.gcal-refresh:disabled { cursor: default; }
+.gcal-refresh.is-busy svg { animation: gcal-turn 1s linear infinite; }
+@keyframes gcal-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .gcal-refresh.is-busy svg { animation-duration: 4s; } }
+.gcal-sheet { display: grid; gap: 24px; font-size: 1.15rem; line-height: 1.45; }
+.gcal-sheet section { display: grid; gap: 14px; justify-items: start; }
+.gcal-sheet h3 { margin: 0; font-size: 1.35rem; }
+.gcal-sheet p { margin: 0; }
+.gcal-soft { color: var(--ink-2); }
+.gcal-steps { list-style: none; counter-reset: g; margin: 0; padding: 0; display: grid; gap: 20px; width: 100%; }
+.gcal-steps li { counter-increment: g; position: relative; display: grid; gap: 12px; justify-items: start; padding-left: 52px; min-height: 36px; align-content: center; }
+.gcal-steps li::before { content: counter(g); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.gcal-steps li > .hq-field { width: 100%; }
+.gcal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.gcal-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 14px 18px; border-radius: 18px; background: var(--accent-soft); }
+.gcal-list li span { grid-row: 2; color: var(--ink-2); }
+.gcal-list li .hq-btn { grid-row: 1 / 3; grid-column: 2; }

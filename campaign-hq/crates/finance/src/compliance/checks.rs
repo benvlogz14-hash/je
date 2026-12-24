@@ -44,6 +44,9 @@ pub struct Gift {
     /// Earmarked through a conduit (ActBlue).
     pub conduit: Option<String>,
     pub memo: String,
+    /// Money in that is neither a gift from a person nor a committee and has no category (bank interest): checked, but
+    /// on the report it is other money in, not a gift.
+    pub other_money: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -481,13 +484,6 @@ pub fn load_gifts(c: &Connection, primary: Option<&str>) -> Result<Vec<Gift>> {
         let date = s(&r, "local_date");
         let refund = if s(&r, "status") == "refunded" { r["amount_cents"].as_i64().unwrap_or(0) } else { r["refund_cents"].as_i64().unwrap_or(0) };
         let (election, designated) = election_for(&date, &s(&r, "recipient_election"), primary);
-        let key = if !s(&r, "donor_id").is_empty() {
-            format!("d:{}", s(&r, "donor_id"))
-        } else if !s(&r, "email").is_empty() {
-            format!("e:{}", s(&r, "email").to_lowercase())
-        } else {
-            format!("n:{}|{}|{}", s(&r, "first_name").to_lowercase(), s(&r, "last_name").to_lowercase(), s(&r, "zip"))
-        };
         out.push(Gift {
             id: format!("ab:{}", s(&r, "lineitem_id")),
             source: "actblue".into(),
@@ -505,7 +501,7 @@ pub fn load_gifts(c: &Connection, primary: Option<&str>) -> Result<Vec<Gift>> {
             country: s(&r, "country"),
             employer: s(&r, "employer"),
             occupation: s(&r, "occupation"),
-            donor_key: key,
+            donor_key: crate::common::ab_person_key(&r),
             election,
             designated,
             conduit: Some("ActBlue".into()),
@@ -525,6 +521,7 @@ pub fn load_gifts(c: &Connection, primary: Option<&str>) -> Result<Vec<Gift>> {
                 OR (COALESCE(k.system_key, '') = '' AND COALESCE(k.report_line, '') = '' AND t.contributor_type IS NOT NULL))",
         [],
     )?;
+    let people = crate::common::People::load(c)?;
     for r in led {
         let date = s(&r, "date");
         let payee = s(&r, "payee");
@@ -555,7 +552,7 @@ pub fn load_gifts(c: &Connection, primary: Option<&str>) -> Result<Vec<Gift>> {
             method: s(&r, "method"),
             kind: kind.into(),
             in_kind: r["in_kind"].as_i64().unwrap_or(0) == 1 || skey == "in_kind",
-            donor_key: format!("l:{}", payee.to_lowercase()),
+            donor_key: people.key(&payee, &s(&r, "contributor_zip")),
             first,
             last,
             name: payee,
@@ -566,6 +563,7 @@ pub fn load_gifts(c: &Connection, primary: Option<&str>) -> Result<Vec<Gift>> {
             employer: s(&r, "contributor_employer"),
             occupation: s(&r, "contributor_occupation"),
             memo: s(&r, "memo"),
+            other_money: skey.is_empty() && line.is_empty() && ctype == "other",
             election,
             designated,
             date,

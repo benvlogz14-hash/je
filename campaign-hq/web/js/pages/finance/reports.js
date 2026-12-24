@@ -12,7 +12,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useRoute, setQuery, navigate } from '/js/lib/router.js';
 import { useCss } from '/js/lib/css.js';
-import { money, moneyExact, plural } from '/js/lib/format.js';
+import { money, moneyExact, plural, todayKey } from '/js/lib/format.js';
 import { LIVE, LoadError, shortDay, daysWords, csvHref, monthBounds, monthKey } from './shared.js';
 
 const STATUS = { open: ['Open', 'sky'], due: ['Due soon', 'butter'], late: ['Late', 'rose'], filed: ['Filed', 'mint'] };
@@ -23,9 +23,10 @@ export default function Reports() {
   const route = useRoute();
   const view = (route.query && route.query.view) || 'deadlines';
   const canDonors = s.can('view_donors');
+  const small = usePhone();
   const views = [
-    { value: 'deadlines', label: 'Deadlines' }, { value: 'tieout', label: 'Report numbers' },
-    ...(canDonors ? [{ value: 'donors', label: 'Donors by name' }] : []), { value: 'payments', label: 'Payments' },
+    { value: 'deadlines', label: small ? 'Dates' : 'Deadlines' }, { value: 'tieout', label: small ? 'Numbers' : 'Report numbers' },
+    ...(canDonors ? [{ value: 'donors', label: small ? 'Donors' : 'Donors by name' }] : []), { value: 'payments', label: 'Payments' },
   ];
   const periods = useApi('/api/finance/periods', { live: ['finance.period.*'] });
   const [range, setRange] = useState(null); // { period_id } | { from, to }
@@ -141,13 +142,13 @@ function PeriodSheet({ p, onClose }) {
 
 function PresetSheet({ open, onClose }) {
   const [profile, setProfile] = useState('ct');
-  const [year, setYear] = useState(new Date().getFullYear() + 1);
+  const [year, setYear] = useState(Number(todayKey().slice(0, 4)) + 1);
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     try { const r = await api.post('/api/finance/periods/presets', { profile, year: Number(year) }); toast(r.added ? `Added ${plural(r.added, 'report date')} for ${r.year}.` : 'Those dates were already there.', { tone: 'success' }); onClose(); } finally { setBusy(false); }
   };
-  const ys = []; for (let y = new Date().getFullYear() - 1; y <= new Date().getFullYear() + 3; y++) ys.push({ value: y, label: String(y) });
+  const ys = []; const thisYear = Number(todayKey().slice(0, 4)); for (let y = thisYear - 1; y <= thisYear + 3; y++) ys.push({ value: y, label: String(y) });
   return html`<${Sheet} open=${open} onClose=${onClose} title="Add a year of report dates"
     footer=${html`<div class="fin-sheet-foot"><span class="fin-grow"></span><${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} onClick=${go}>Add the dates<//></div>`}>
     <div class="fin-form">
@@ -264,7 +265,7 @@ function Payments({ range, canExport }) {
         columns=${[
           { key: 'name', label: 'Category', render: (r) => html`<span class="fin-cat"><span class="fin-dot" data-tone=${r.tone || 'slate'}></span><span>${r.name}</span></span>` },
           { key: 'line', label: 'Report line', render: (r) => (r.report_line ? r.report_line : html`<${Badge} tone="butter">Not set<//>`) },
-          { key: 'n', label: 'Payments', num: true, render: (r) => String(r.payments) },
+          { key: 'n', label: 'Payments', num: true, render: (r) => (r.payments === null ? '' : String(r.payments)) },
           { key: 'cents', label: 'Amount', num: true, render: (r) => moneyExact(r.cents) },
         ]} />
     <//>

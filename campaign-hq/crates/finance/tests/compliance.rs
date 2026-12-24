@@ -291,3 +291,42 @@ async fn contractor_list_and_the_hourly_job() {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert!(!rows[0].contains("Dana"));
 }
+
+#[tokio::test]
+async fn report_lists_and_spreadsheets_add_up_to_the_totals() {
+    let app = app().await;
+    choose(&app, json!({ "rule_set": "colorado", "office": "state_house" })).await;
+    ab(&app, "g1", "2026-03-01", 10_000, "Ann", "Bell", Some("School"), Some("Teacher"));
+    ab(&app, "g2", "2026-03-02", 1_500, "Cy", "Dunn", None, None);
+    ab(&app, "g3", "2026-03-03", 4_000, "Di", "Eck", None, None);
+    app.conn().execute("UPDATE ab_contributions SET fee_cents = amount_cents * 395 / 10000", []).unwrap();
+    app.conn().execute("UPDATE ab_contributions SET status = 'refunded', refunded_at = '2026-03-09T15:00:00Z', refund_cents = 4000 WHERE lineitem_id = 'g3'", []).unwrap();
+    ledger(&app, "2026-03-10", 5_000, "Fay Gunn", "check", "individual", json!({})).await;
+    ledger(&app, "2026-03-11", 20_000, "Peaks PAC", "check", "pac", json!({})).await;
+    ledger(&app, "2026-03-12", 120, "Bank interest", "other", "other", json!({ "category_id": null })).await;
+    ledger(&app, "2026-03-13", 3_000, "Hal Ives", "in_kind", "individual", json!({ "in_kind": true })).await;
+    let owner = app.as_role(Role::Owner);
+    for (c, who) in [(8_000, "Print Co"), (900, "Corner Cafe")] {
+        owner.post("/api/finance/transactions", json!({ "date": "2026-03-14", "direction": "out", "amount_cents": c, "payee": who, "memo": "Printing yard signs" })).await;
+    }
+    let (_, r) = owner.get("/api/finance/compliance/report?from=2026-01-01&to=2026-03-31").await;
+    let (i, o) = (&r["summary"]["receipts"], &r["summary"]["disbursements"]);
+    let n = |v: &Value, k: &str| v[k].as_i64().unwrap();
+    let parts: i64 = ["itemized_people_cents", "unitemized_people_cents", "party_cents", "pac_cents", "candidate_cents", "loans_cents", "other_cents"].iter().map(|k| n(i, k)).sum();
+    assert_eq!((parts, n(i, "total_cents")), (43_620, 43_620), "{i}");
+    let fees = 395 + 59 + 158;
+    let cats: i64 = o["by_category"].as_array().unwrap().iter().map(|c| c["cents"].as_i64().unwrap()).sum();
+    let parts = cats + n(o, "small_cents") + n(o, "in_kind_cents") + n(o, "refunds_cents") + n(o, "loan_repayments_cents");
+    assert_eq!((parts, n(o, "total_cents")), (8_900 + fees + 4_000 + 3_000, 8_900 + fees + 4_000 + 3_000), "{o}");
+    assert_eq!(n(o, "in_kind_cents"), 3_000);
+    assert_eq!(r["summary"]["cash"]["adds_up"], true);
+    // The spreadsheets carry the same money (goods given are only on the contributions one).
+    for (kind, want) in [("contributions", 43_620 - 120), ("expenditures", 8_900 + fees + 4_000)] {
+        let t = owner.send(axum::http::Method::GET, &format!("/api/finance/compliance/report.csv?from=2026-01-01&to=2026-03-31&kind={kind}"), None).await.text();
+        let rows: Vec<&str> = t.trim().split("\r\n").collect();
+        let cols = rows[0].split(',').count();
+        assert!(rows.iter().all(|r| r.split(',').count() == cols), "{t}");
+        let sum: i64 = rows[1..].iter().map(|r| (r.split(',').nth(1).unwrap().parse::<f64>().unwrap() * 100.0).round() as i64).sum();
+        assert_eq!(sum, want, "{kind}: {t}");
+    }
+}
