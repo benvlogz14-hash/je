@@ -7,5 +7,5 @@ OUT="$PWD/out/${1:-Campaign HQ}.exe"
 npx electron-builder --win dir --x64
 build/check-installer.sh
 NSIS=$(build/check-installer.sh --where)
-NSISDIR="$(dirname "$(dirname "$NSIS")")" "$NSIS" -V2 "-DAPP=$PWD/out/win-unpacked" "-DOUT=$OUT" "-DICON=$PWD/build/icon.ico" -WX build/installer.nsi
+NSISDIR="$(dirname "$(dirname "$NSIS")")" "$NSIS" -V2 "-DAPP=$PWD/out/win-unpacked" "-DOUT=$OUT" "-DICON=$PWD/build/icon.ico" "-DVER=$(node -p "require('./package.json').version")" -WX build/installer.nsi
 ls -la "$OUT"

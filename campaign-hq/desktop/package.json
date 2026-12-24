@@ -1,7 +1,7 @@
 {
   "name": "campaign-hq-desktop",
   "productName": "Campaign HQ",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Campaign HQ in its own window, with ActBlue inside it",
   "author": "Euclidean Media",
   "private": true,
@@ -22,7 +22,8 @@
       "address.html",
       "address-preload.js",
       "note.html",
-      "rules.js"
+      "rules.js",
+      "update.js"
     ],
     "extraResources": [
       {

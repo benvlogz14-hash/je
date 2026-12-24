@@ -184,27 +184,85 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build the program
+      # Two copies: an older one with sample names in it, as somebody has it on their computer, and the newer one with
+      # nobody's name in it, which is the very file that goes live. The older one updates itself to the newer one below.
+      - name: Build the programs
         env:
-          HQ_BUILD_CANDIDATE: Pat Example
-          HQ_BUILD_OWNER: Sam Example
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
+          mkdir -p built/old built/new
+          HQ_BUILD_CANDIDATE="Pat Example" HQ_BUILD_OWNER="Sam Example" cargo build --release --locked -p hq-server
+          cp target/release/campaign-hq.exe built/old/
           cargo build --release --locked -p hq-server
-          mkdir -p desktop/server && cp target/release/campaign-hq.exe desktop/server/
-      - name: Pack the desktop app
+          cp target/release/campaign-hq.exe built/new/
+      - name: Pack them
         working-directory: campaign-hq/desktop
         run: |
           npm ci
-          npx electron-builder --win dir --x64
           command -v makensis || [ -f "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
           export PATH="$PATH:/c/Program Files (x86)/NSIS"
-          MSYS_NO_PATHCONV=1 makensis -V2 "-DAPP=$(cygpath -w "$PWD/out/win-unpacked")" "-DOUT=$(cygpath -w "$PWD/out/setup.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/installer.nsi")"
-      - name: Install it the way a person does, then try it
+          VER=$(node -p "require('./package.json').version"); echo "VER=$VER" >> "$GITHUB_ENV"
+          mkdir -p server setup
+          for w in old new; do
+            [ $w = old ] && V=0.9.0 || V=$VER
+            cp ../built/$w/campaign-hq.exe server/
+            npx electron-builder --win dir --x64 -c.extraMetadata.version=$V
+            MSYS_NO_PATHCONV=1 makensis -V2 "-DVER=$V" "-DAPP=$(cygpath -w "$PWD/out/win-unpacked")" "-DOUT=$(cygpath -w "$PWD/setup/$w.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/installer.nsi")"
+          done
+      - name: Install the older one the way a person does, and let it update itself
+        timeout-minutes: 12
         run: |
-          MSYS_NO_PATHCONV=1 desktop/out/setup.exe /S
+          MSYS_NO_PATHCONV=1 desktop/setup/old.exe /S
           APP="$(cygpath "$LOCALAPPDATA")/Programs/Campaign HQ"
           ls "$APP" "$(cygpath "$USERPROFILE")/Desktop"
           test -f "$(cygpath "$USERPROFILE")/Desktop/Campaign HQ.lnk"
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y >/dev/null && npm install playwright --ignore-scripts --no-audit --no-fund
           cd "$GITHUB_WORKSPACE/campaign-hq"
-          HQ_PLAYWRIGHT="$(cygpath -w "$RUNNER_TEMP/pw/node_modules/playwright")" HQ_APP="$(cygpath -w "$APP/Campaign HQ.exe")" node tests/desktop.mjs
+          HQ_PLAYWRIGHT="$(cygpath -w "$RUNNER_TEMP/pw/node_modules/playwright")"; HQ_APP="$(cygpath -w "$APP/Campaign HQ.exe")"
+          echo "HQ_PLAYWRIGHT=$HQ_PLAYWRIGHT" >> "$GITHUB_ENV"; echo "HQ_APP=$HQ_APP" >> "$GITHUB_ENV"
+          export HQ_PLAYWRIGHT HQ_APP
+          HQ_SETUP="$(cygpath -w "$PWD/desktop/setup/new.exe")" HQ_SETUP_VERSION="$VER" node tests/update.mjs
+      - name: Try everything in the new one
+        timeout-minutes: 15
+        run: node tests/desktop.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: campaign-hq-setup
+          path: campaign-hq/desktop/setup/new.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # Everybody's app updates itself from here. Only when desktop/live.json says so, only from the working branch, only after
+  # every check above passed, and only when desktop/package.json has a newer version than the one that is live.
+  live:
+    name: Put the new version live
+    needs: [test, desktop]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/claude/exciting-goldberg-qihxrm'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: campaign-hq-live
+    steps:
+      - uses: actions/checkout@v4
+      - id: ask
+        run: |
+          VER=$(jq -r .version desktop/package.json)
+          NOW=$(curl -fsSL "https://github.com/$GH_REPO/releases/download/$TAG/latest.json" 2>/dev/null | jq -r .version || true)
+          echo "this one: $VER, live now: ${NOW:-nothing}"
+          if [ "$(jq -r .live desktop/live.json)" = true ] && [ "$VER" != "$NOW" ] && [ "$(printf '%s\n' "${NOW:-0.0.0}" "$VER" | sort -V | tail -1)" = "$VER" ]; then echo "go=$VER" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ask.outputs.go
+        uses: actions/download-artifact@v4
+        with:
+          name: campaign-hq-setup
+          path: campaign-hq/new
+      - if: steps.ask.outputs.go
+        run: |
+          VER=${{ steps.ask.outputs.go }}; F="Campaign-HQ-$VER.exe"; cd new; mv new.exe "$F"
+          jq -n --arg v "$VER" --arg f "$F" --arg s "$(sha256sum "$F" | cut -d' ' -f1)" --argjson n "$(stat -c %s "$F")" '{version:$v,file:$f,sha256:$s,size:$n}' > latest.json
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --target "$GITHUB_SHA" --title "Campaign HQ updates" --notes "The app updates itself from here."
+          gh release upload "$TAG" "$F" --clobber
+          gh release upload "$TAG" latest.json --clobber # last: only now does anyone hear of it
+          cat latest.json

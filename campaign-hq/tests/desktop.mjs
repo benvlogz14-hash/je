@@ -18,7 +18,7 @@ const data = mkdtempSync(join(tmpdir(), 'hq-desk-'));
 const DESK = join(HERE, '../desktop');
 const APP = process.env.HQ_APP || join(DESK, 'node_modules/electron/dist/electron');
 const ARGS = ['--no-sandbox', `--user-data-dir=${join(data, 'user')}`, ...(process.env.HQ_APP ? [] : [DESK])];
-const ENV = { ...process.env, HQ_DATA_DIR: join(data, 'hq') };
+const ENV = { ...process.env, HQ_DATA_DIR: join(data, 'hq'), HQ_NO_UPDATE: '1' };
 const SERVER = process.env.HQ_SERVER || join(dirname(APP), 'resources', 'server', process.platform === 'win32' ? 'campaign-hq.exe' : 'campaign-hq');
 const start = (env = {}) => _electron.launch({ executablePath: APP, args: ARGS, env: { ...ENV, ...env }, timeout: 60000 });
 const standIn = (app) => app.evaluate(({ session, shell }) => {

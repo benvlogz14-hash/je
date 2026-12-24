@@ -1,6 +1,7 @@
 ; Campaign HQ for Windows: open it once and it installs for this person only (no administrator password), puts an icon
 ; on the desktop and in the Start menu, and opens. Opening a newer copy updates it; what is saved stays.
-; Built by build/pack.sh:  makensis -DAPP=<unpacked app folder> -DOUT=<file.exe> -DICON=<icon.ico> installer.nsi
+; Built by build/pack.sh:  makensis -DAPP=<unpacked app folder> -DOUT=<file.exe> -DICON=<icon.ico> -DVER=1.2.3 installer.nsi
+; /S works without a window; the app updates itself with /S /OPEN, which opens the app again afterwards (update.js).
 Unicode true
 !ifdef NSIS_WIN32_MAKENSIS
   !define SEP "\"
@@ -9,6 +10,10 @@ Unicode true
 !endif
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
+!ifndef VER
+  !define VER "1.0.0"
+!endif
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CampaignHQ"
 Name "Campaign HQ"
 Caption "Campaign HQ"
@@ -28,12 +33,12 @@ BrandingText " "
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "1.0.0.0"
+VIProductVersion "${VER}.0"
 VIAddVersionKey "ProductName" "Campaign HQ"
 VIAddVersionKey "FileDescription" "Campaign HQ setup"
 VIAddVersionKey "CompanyName" "Euclidean Media"
 VIAddVersionKey "LegalCopyright" "Euclidean Media"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "${VER}"
 
 ; Closes the copy installed here, its small server too, even one left behind by a crash. Other programs are left alone.
 ; When its window stays open (it is asking about something not saved yet), the person is told before it is ended.
@@ -74,6 +79,18 @@ Function un.onInit
   !insertmacro Begin
 FunctionEnd
 
+; Opens the app: always after a setup somebody watched, and after a silent one that was asked to.
+Function OpenApp
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/OPEN" $R1
+  ${If} ${Errors}
+  ${AndIf} ${Silent}
+    Return
+  ${EndIf}
+  Exec '"$INSTDIR\Campaign HQ.exe"'
+FunctionEnd
+
 Function Failed
   SetOutPath "$TEMP"
   ; Stopped between the two renames: the copy that worked goes back, however long another program holds on to it.
@@ -91,6 +108,9 @@ Function Failed
   RMDir /r "$INSTDIR.new"
   ${If} ${FileExists} "$INSTDIR\Campaign HQ.exe"
     MessageBox MB_ICONEXCLAMATION "The new version could not be put on this computer. The one you had still works, and what you saved is safe. Restart the computer, then open this file again." /SD IDOK
+    ${If} ${Silent}
+      Call OpenApp ; an update that did not go in: they still get the app back
+    ${EndIf}
   ${Else}
     MessageBox MB_ICONSTOP "Campaign HQ could not be put on this computer. Check that the disk is not full, restart the computer, then open this file again." /SD IDOK
   ${EndIf}
@@ -158,13 +178,12 @@ Section
   CreateShortCut "$SMPROGRAMS\Campaign HQ.lnk" "$INSTDIR\Campaign HQ.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Campaign HQ"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Campaign HQ.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${KEY}" "Publisher" "Euclidean Media"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Remove Campaign HQ.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
-  IfSilent +2
-    Exec '"$INSTDIR\Campaign HQ.exe"'
+  Call OpenApp
 SectionEnd
 
 Section "Uninstall"

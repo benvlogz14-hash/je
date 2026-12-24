@@ -9,6 +9,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isActBlue, isWeb, isPhone, isSignIn, homeOrigin } = require('./rules.js');
 
+const update = require('./update.js');
+
 const PARTITION = 'persist:actblue';
 let win = null;
 let asker = null;
@@ -71,7 +73,66 @@ function ready() {
   });
   // The page itself crashed: a blank window otherwise.
   wc.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && !quitting) { if (few(crashed, 3)) open(); else trouble('Its window stopped by itself.'); } });
-  open();
+  // A newer version that came down last time goes in first. Whatever happens with it, the app opens.
+  const next = update.waiting();
+  if (next) putIn(next); else open();
+  const look = () => update.look().then((r) => { if (r === 'ready') offer(); });
+  setTimeout(look, 5000); setInterval(look, update.EVERY);
+  wc.on('did-finish-load', () => { if (offering) offer(); });
+}
+
+// ---- newer versions (update.js) ----
+let updating = false; // the setup file is working and is about to close this window
+let offering = false; // the card is up (each page that loads gets it again)
+let later = false; // they pressed Later: not again until the app is opened next time
+async function putIn(next) {
+  if (updating || !win || quitting) return;
+  updating = true; offering = false;
+  const mine = ++turn;
+  busy = true; stayed = false;
+  await say('Getting the newest version', 'This takes about a minute. Campaign HQ closes and opens again by itself. Everything you saved stays.');
+  if (stayed) { busy = updating = false; return; } // something on the page was not saved yet
+  if (mine === turn && !quitting) {
+    await stopServer();
+    keepCopy();
+    await update.install(next);
+  }
+  updating = false;
+  if (win && !quitting) open(); // still here: it did not work, so the version they have opens as always
+}
+/** What is saved, as it was before the newer version first opened it. Only the last one is kept. */
+function keepCopy() {
+  const db = path.join(process.env.HQ_DATA_DIR || path.join(app.getPath('userData'), 'sample'), 'campaign-hq.db');
+  try { for (const x of ['', '-wal']) if (fs.existsSync(db + x)) fs.copyFileSync(db + x, `${db}.before-update${x}`); else fs.rmSync(`${db}.before-update${x}`, { force: true }); } catch { /* a full disk does not stop it */ }
+}
+/** A small card in the corner: Update now, or Later (then it goes in when the app is opened next). */
+async function offer() {
+  if (!win || updating || quitting || later) return;
+  const next = update.waiting();
+  const at = win.webContents.getURL();
+  if (!next || !home || !at.startsWith(`${home}/`) || /^\/auth\//.test(pathOf(at))) return;
+  offering = true;
+  const said = await win.webContents.executeJavaScript(`new Promise((done) => {
+    if (document.getElementById('hq-desk-new')) return done('');
+    const e = document.createElement('div'); e.id = 'hq-desk-new'; e.setAttribute('role', 'status');
+    e.style.cssText = 'position:fixed;z-index:80;right:24px;top:84px;width:min(22rem,calc(100vw - 48px));box-sizing:border-box;padding:20px 22px;border-radius:24px;background:#fff;color:#1d1d1f;box-shadow:0 10px 40px rgb(0 40 60 / .22);font:18px/1.4 "Segoe UI",system-ui,sans-serif';
+    const t = document.createElement('b'); t.textContent = 'A new version is ready'; t.style.cssText = 'display:block;font-size:20px';
+    const d = document.createElement('p'); d.textContent = 'It takes about a minute. Everything you saved stays.'; d.style.cssText = 'margin:6px 0 14px';
+    const b = (words, css, what) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = words; x.style.cssText = 'border:0;border-radius:18px;padding:14px 20px;font:inherit;font-weight:700;cursor:pointer;margin-right:8px;' + css; x.onclick = () => { e.remove(); done(what); }; return x; };
+    e.append(t, d, b('Update now', 'background:#52c196;color:#03301f', 'now'), b('Later', 'background:#eef1f3;color:#1d1d1f', 'later'));
+    document.body.append(e);
+  })`).catch(() => '');
+  if (said === 'later') { later = true; offering = false; }
+  if (said === 'now') putIn(next);
+}
+async function lookNow() {
+  if (!win || updating) return;
+  const tell = (message, detail = '') => dialog.showMessageBox(win, { title: 'Campaign HQ', message, detail, buttons: ['OK'] });
+  if (update.waiting()) { later = false; putIn(update.waiting()); return; }
+  const r = await update.look();
+  if (!win) return;
+  if (r === 'ready' && update.waiting()) { later = false; offer(); } else if (r === 'failed') tell('The newest version could not be fetched', 'Check that this computer is on the internet. It is tried again by itself.');
+  else tell('You have the newest version', `Version ${app.getVersion()}`);
 }
 const renewed = []; const crashed = [];
 /** True up to `n` times in five minutes, so nothing repeats for ever. */
@@ -91,7 +152,7 @@ function again() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.focus();
-  if (asker || busy || mending) return; // already on its way
+  if (asker || busy || mending || updating) return; // already on its way
   const at = win.webContents.getURL();
   if (!saved() && !alive() && !isNote(at)) mend();
   else if (lost || isNote(at) || (!saved() && /^\/(login$|auth\/)/.test(pathOf(at)))) open();
@@ -234,7 +295,7 @@ function stopServer() {
  */
 let mending = false;
 async function mend() {
-  if (quitting || !win || saved() || mending) return;
+  if (quitting || !win || saved() || mending || updating) return;
   mending = true;
   try { await mendNow(); } finally { mending = false; }
 }
@@ -357,6 +418,7 @@ function menu() {
       { type: 'separator' },
       { label: "Your campaign's address...", click: ask },
       { label: 'Sign out of ActBlue on this computer', click: forget },
+      { label: 'Look for a new version', click: lookNow },
       { type: 'separator' },
       { role: 'quit', label: 'Close Campaign HQ' },
     ] },
