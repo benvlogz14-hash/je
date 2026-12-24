@@ -388,3 +388,37 @@ async fn see_as_switches_only_between_the_two_sample_people() {
     };
     assert_eq!(real, 403, "never from a real account");
 }
+
+#[tokio::test]
+async fn the_program_asks_once_whose_computer_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let (state, _) = build(&opts(dir.path())).await.unwrap();
+    let people = hq_core::app::ensure_sample_people(&state).await.unwrap();
+    let router = hq_server::launch::routes(axum::Router::new(), &state);
+    let owner = people.iter().find(|u| u.role == hq_core::Role::Owner).unwrap().id.clone();
+    let link = |by: Option<&str>| {
+        let c = state.db.conn().unwrap();
+        hq_core::auth::create_login_link(&c, &state.cfg, &owner, by, None).unwrap().token
+    };
+    let ask = |method: &str, path: String, host: &str| {
+        let r = Request::builder().method(method).uri(path).header(header::HOST, host).body(Body::empty()).unwrap();
+        router.clone().oneshot(r)
+    };
+    let here = "127.0.0.1:4300";
+    let t = link(Some(hq_server::launch::LAUNCHER));
+    let r = ask("GET", format!("/auth/who/{t}"), here).await.unwrap();
+    assert_eq!(r.status(), 200);
+    let page = String::from_utf8(axum::body::to_bytes(r.into_body(), 100_000).await.unwrap().to_vec()).unwrap();
+    assert!(page.contains("Who is this computer for?") && page.contains("The campaign team"));
+    // Only a link the program itself made, on this computer, and only the two choices.
+    assert_eq!(ask("GET", format!("/auth/who/{}", link(None)), here).await.unwrap().status(), 410);
+    assert_eq!(ask("POST", format!("/auth/who/{t}/candidate"), "hq.example.org").await.unwrap().status(), 410);
+    assert_eq!(ask("POST", format!("/auth/who/{t}/admin"), here).await.unwrap().status(), 410);
+    let r = ask("POST", format!("/auth/who/{t}/candidate"), here).await.unwrap();
+    assert_eq!(r.status(), 303);
+    let to = r.headers()[header::LOCATION].to_str().unwrap().rsplit('/').next().unwrap().to_string();
+    let c = state.db.conn().unwrap();
+    let inv = hq_core::auth::find_invite(&c, &to, "login_link", hq_core::time::now_utc()).unwrap().unwrap();
+    assert_eq!(inv.email.as_deref(), Some("candidate@example.org"));
+    assert_eq!(state.settings.get::<String>("launch.who").await.unwrap().as_deref(), Some("candidate"));
+}

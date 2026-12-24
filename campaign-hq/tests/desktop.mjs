@@ -33,6 +33,8 @@ const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/d
 await standIn(app);
 let page = await app.firstWindow(); page.setDefaultTimeout(20000);
 page.on('pageerror', (e) => bad.push(e.message));
+await page.getByText('Who is this computer for?').waitFor({ timeout: 60000 }); await shot('who');
+await page.getByRole('button', { name: /The campaign team/ }).click();
 await page.waitForURL(/127\.0\.0\.1:\d+\/$/, { timeout: 60000 });
 await page.waitForSelector('.home-desk');
 ok(true, 'the app opens signed in on Home');
