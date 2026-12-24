@@ -156,7 +156,8 @@ async fn nobody_else_sees_her_brief_or_her_email_in_theirs() {
 async fn it_is_written_once_a_day_at_her_time_in_the_campaign_time_zone() {
     let t = app().await;
     // Denver in December is UTC-7: 6:59 local is 13:59 UTC.
-    let at = |h, m| Utc.with_ymd_and_hms(2026, 12, 22, h, m, 0).unwrap();
+    // Years away from any real day, so the real clock's own tick never writes one of these.
+    let at = |h, m| Utc.with_ymd_and_hms(2035, 12, 22, h, m, 0).unwrap();
     assert_eq!(hq_brief::tick(&t.state, at(13, 59)).await.unwrap(), 0);
     assert_eq!(hq_brief::tick(&t.state, at(14, 0)).await.unwrap(), 1, "only the candidate is on by default");
     // Queued twice, written once.
@@ -171,8 +172,8 @@ async fn it_is_written_once_a_day_at_her_time_in_the_campaign_time_zone() {
         st.query_map([&cand_id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<Vec<_>>>().unwrap()
     };
     // (The real clock's own tick may also write today's real brief while the jobs run.)
-    let ours: Vec<_> = rows.iter().filter(|r| r.0 == "2026-12-22").collect();
-    assert_eq!(ours, vec![&("2026-12-22".to_string(), "morning".to_string())]);
+    let ours: Vec<_> = rows.iter().filter(|r| r.0 == "2035-12-22").collect();
+    assert_eq!(ours, vec![&("2035-12-22".to_string(), "morning".to_string())]);
     assert_eq!(hq_brief::tick(&t.state, at(18, 0)).await.unwrap(), 0, "once a day");
     // The next morning again; a teammate who turned it on at 6:30 gets theirs too.
     let staff = t.as_role(Role::Staff);
