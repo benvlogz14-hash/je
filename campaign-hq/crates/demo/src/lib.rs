@@ -524,6 +524,15 @@ pub async fn start_real(state: &AppState, timezone: Option<&str>) -> Result<()> 
     if c.name.trim().is_empty() || Some(&c.name) == sample_name.as_ref() {
         state.settings.set("campaign.name", &format!("{} Campaign", cand.full), None).await?;
     }
+    // Legal words the sample made up are not left standing for the real ones: these are typed in by the campaign.
+    for f in ["office", "committee_name", "paid_for_by"] {
+        let key = format!("campaign.{f}");
+        let now: Option<String> = state.settings.get(&key).await?;
+        let made_up = [c.name.clone(), format!("{} Campaign", cand.full), format!("Paid for by {}", c.name), format!("Paid for by {} Campaign", cand.full), "Campaign HQ demo".into()];
+        if now.is_some_and(|v| made_up.contains(&v)) {
+            state.settings.delete(&key).await?;
+        }
+    }
     state.settings.set("campaign.candidate_first_name", &cand.first, None).await?;
     if let Some(tz) = timezone.map(str::trim).filter(|t| time::parse_tz(t).is_some()) {
         if state.settings.get::<String>("campaign.timezone").await?.is_none() {

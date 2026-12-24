@@ -83,5 +83,8 @@ async fn the_program_on_a_computer_starts_real() {
     }
     let camp = Campaign::load(&t.state).await.unwrap();
     assert_eq!((camp.name.as_str(), camp.timezone.as_str()), ("Pat Example Campaign", "America/Denver"));
+    for f in ["office", "committee_name", "paid_for_by"] {
+        assert_eq!(t.state.settings.get::<String>(&format!("campaign.{f}")).await.unwrap(), None, "{f} is left for the campaign to type");
+    }
     assert!(!t.state.settings.get_or("campaign.sample_data", true).await.unwrap());
 }
