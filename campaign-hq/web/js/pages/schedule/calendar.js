@@ -21,7 +21,8 @@ import {
   toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta,
 } from './shared.js';
 
-const HOUR = 48;
+const STAFF_HOUR = 48; // how tall an hour is, in px (the candidate's is taller: her blocks carry larger words)
+const BIG_HOUR = 68;
 const SNAP = 15;
 
 function rangeFor(view, date) {
@@ -83,7 +84,7 @@ function BigCalendar({ view }) {
       ${!r.data && r.error ? html`<${EmptyState} icon="circle-alert" title="Your calendar did not load" action=${html`<${Button} variant="primary" onClick=${r.reload}>Try again<//>`}>It is still safe. This is usually the internet connection.<//>`
       : !r.data ? html`<${Skeleton} h=${420} />`
       : view === 'month' ? html`<${MonthView} date=${date} from=${from} items=${items} onOpen=${open} canEdit=${canEdit} onAdd=${(d) => setAdding({ date: d })} onDay=${(d) => go({ view: 'day', date: d })} conflicts=${NONE} />`
-      : html`<${TimeGrid} days=${view === 'day' ? [date] : Array.from({ length: 7 }, (_, i) => addDays(from, i))} items=${items} onOpen=${open} canEdit=${canEdit} onAdd=${setAdding} conflicts=${NONE} onDay=${(d) => go({ view: 'day', date: d })} />`}
+      : html`<${TimeGrid} days=${view === 'day' ? [date] : Array.from({ length: 7 }, (_, i) => addDays(from, i))} items=${items} onOpen=${open} hour=${BIG_HOUR} canEdit=${canEdit} onAdd=${setAdding} conflicts=${NONE} onDay=${(d) => go({ view: 'day', date: d })} />`}
     </div>
     <${What} id=${q.event || null} onClose=${() => setQuery({ event: undefined })} />
     ${adding && html`<${Block} at=${adding} onClose=${() => setAdding(null)} onSaved=${(e) => { if (e.start_date < from || e.start_date > to) go({ date: e.start_date }); }} />`}
@@ -258,7 +259,7 @@ function layout(events) {
   return out;
 }
 
-function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, conflicts, onDay, onQuick }) {
+function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, conflicts, onDay, onQuick, hour: HOUR = STAFF_HOUR }) {
   const [dropAt, setDropAt] = useState(null);
   const scroller = useRef(null);
   const cols = useRef(null);

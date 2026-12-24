@@ -56,10 +56,10 @@
 .gcal-list li .hq-btn { grid-row: 1 / 3; grid-column: 2; }
 
 /* The buttons she uses most, together at the top of the box. */
-.gcal-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 14px; }
-.gcal-acts .hq-btn { min-height: 64px; padding-inline: 26px; border-radius: 24px; font-size: 1.25rem; font-weight: 700; }
+.gcal-acts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 10px; }
+.gcal-acts .hq-btn { min-height: 64px; padding-inline: 20px; border-radius: 24px; font-size: 1.2rem; font-weight: 700; }
 .gcal-acts .hq-btn svg { width: 28px; height: 28px; }
-.gcal-acts .gcal-refresh { font-size: 1.25rem; }
+.gcal-acts .gcal-refresh { padding-inline: 20px; font-size: 1.2rem; }
 .scal-add__two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .scal-add__note { margin: 0; color: var(--ink-2); }
 .scal-add .hq-tones__swatch { width: 44px; height: 44px; }
@@ -71,7 +71,7 @@
 .sch-cal--big .sch-toolbar__title { font-size: 1.6rem; }
 .sch-cal--big .hq-seg { font-size: 1.1rem; }
 .sch-bighint { margin: 0; color: var(--ink-2); font-size: 1.15rem; }
-.sch-cal--big .sch-ev__title { font-size: 1rem; line-height: 1.15; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.sch-cal--big .sch-ev__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 0 0 auto; font-size: .98rem; line-height: 1.15; font-weight: 700; white-space: normal; overflow-wrap: break-word; }
 .sch-cal--big .sch-ev__time { font-size: .9rem; }
 .sch-cal--big .sch-grid__hour { font-size: .95rem; }
 .sch-cal--big .sch-grid__day b { font-size: 1.5rem; }
