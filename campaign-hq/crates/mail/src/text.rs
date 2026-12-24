@@ -41,6 +41,71 @@ pub struct Parsed {
     /// The message ids this one answers, oldest first (References).
     #[serde(default)]
     pub refs: Vec<String>,
+    /// What is attached. The files themselves are never kept: they are read from the mailbox when asked for.
+    #[serde(default)]
+    pub files: Vec<File>,
+    /// Only the start of a big email was read, so `files` may be missing some.
+    #[serde(default)]
+    pub cut: bool,
+}
+
+/// One attachment, described.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct File {
+    /// Which one it is in the email, counted from 0.
+    pub index: usize,
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+    /// A little picture that belongs to the email's design (a logo in a signature), not worth listing.
+    #[serde(default)]
+    pub small: bool,
+}
+
+impl Parsed {
+    /// Whether `files` is the whole list (an email kept before the list was, or a big one, has to be read again).
+    pub fn files_known(&self) -> bool {
+        !self.cut && self.files.len() == self.attachments
+    }
+
+    pub fn shown_files(&self) -> Vec<&File> {
+        self.files.iter().filter(|f| !f.small).collect()
+    }
+}
+
+/// The most attachments listed for one email.
+pub const FILES_MAX: usize = 100;
+
+fn file(index: usize, p: &mail_parser::MessagePart) -> File {
+    use mail_parser::MimeHeaders;
+    let mime = match p.content_type() {
+        Some(c) => format!("{}/{}", c.ctype(), c.subtype().unwrap_or("octet-stream")).to_ascii_lowercase(),
+        None if p.is_message() => "message/rfc822".into(),
+        None => "application/octet-stream".into(),
+    };
+    let mime: String = mime.chars().filter(|c| c.is_ascii_graphic()).take(100).collect();
+    let given = clean_line(p.attachment_name().unwrap_or(""));
+    let name = if !given.is_empty() {
+        hq_core::files::clean_name(&given)
+    } else if p.is_message() {
+        "Forwarded email.eml".into()
+    } else if let Some(kind) = mime.strip_prefix("image/") {
+        format!("Picture.{}", if kind == "jpeg" { "jpg" } else { kind }.chars().filter(char::is_ascii_alphanumeric).take(8).collect::<String>())
+    } else if mime == "text/calendar" {
+        "Invitation.ics".into()
+    } else {
+        "Attachment".into()
+    };
+    let asked = p.content_disposition().is_some_and(|d| d.is_attachment());
+    let size = p.contents().len();
+    File { index, name, small: !asked && p.content_id().is_some() && mime.starts_with("image/") && size < 40_000, mime, size }
+}
+
+/// The bytes of one attachment out of a whole email.
+pub fn attachment(raw: &[u8], index: usize) -> Option<(File, Vec<u8>)> {
+    let m = MessageParser::default().parse(raw)?;
+    let p = m.attachment(u32::try_from(index).ok()?)?;
+    Some((file(index, p), p.contents().to_vec()))
 }
 
 /// The most addresses kept from one header, and the most message ids kept from References.
@@ -133,12 +198,14 @@ pub fn parse(raw: &[u8]) -> Parsed {
         root_id,
         date,
         truncated,
-        attachments: m.attachment_count(),
+        attachments: m.attachment_count().min(FILES_MAX),
         sent: false,
         reply_to,
         to_addrs,
         cc_addrs,
         refs,
+        files: (0..m.attachment_count().min(FILES_MAX)).filter_map(|i| m.attachment(i as u32).map(|p| file(i, p))).collect(),
+        cut: false,
     }
 }
 

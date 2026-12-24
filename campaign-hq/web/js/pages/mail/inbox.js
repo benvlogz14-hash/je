@@ -1,8 +1,10 @@
-// Emails (/inbox/email): all of your own email addresses in one list, private to you. A list on the left (search, which
+// Emails (/inbox/email). The candidate in the simple view gets a much plainer screen (simple.js). Everyone else, and the
+// candidate in the full view: all of your own email addresses in one list, private to you. A list on the left (search, which
 // address, All / Unread / Needs a reply / Shared by me / Shared with me), the conversation on the right (on a phone, one
 // at a time) with a Reply box under it that answers from the address that got the email. "New email" writes one from
 // the address you pick. Nothing is sent until you press Send.
-// From a conversation: mark it "needs a reply", share it with the team or chosen people (and stop sharing), make a
+// From a conversation: open and download attachments, answer with files, forward, Archive, Delete (to the mailbox's own
+// Trash, with Undo), mark it unread or "needs a reply", share it with the team or chosen people (and stop sharing), make a
 // to-do from it, or put it on the schedule. "Shared with me" shows the conversations teammates chose to share.
 // Email bodies are plain text made on the server; links are only made clickable for http, https and mailto.
 // Query: ?thread=<key> opens one of yours, ?shared=<id> one shared with you, ?connected=1 / ?error=<text> after Google.
@@ -12,37 +14,26 @@ import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
-import { relTime, dateTime, todayKey, plural } from '/js/lib/format.js';
+import { relTime, dateTime, todayKey } from '/js/lib/format.js';
 import {
   Page, Card, Button, IconButton, Segmented, SearchInput, Badge, Avatar, Callout, EmptyState, Skeleton, Sheet, Field, Input, Textarea,
-  DateInput, TimeInput, Radio, Checkbox, Select, Chip, toast, confirm, usePhone,
+  DateInput, TimeInput, Radio, Checkbox, Select, Icon, Menu, toast, confirm, usePhone,
 } from '/js/ui/index.js';
 import { AddAddress, ConnectEmail, ConnectedEmail } from './connect.js';
-import { NewEmail, ReplyBox } from './write.js';
+import { BoxTag, Boxes, Files, LinkedText, Refresh, linked, markNew, putAway, shortName, troubled, useCheckNow, useDeepSearch, useRefresh } from './parts.js';
+import { Deep, SimpleEmail } from './simple.js';
+import { NewEmail, ReplyBox, boxName, toPass } from './write.js';
 
 const LIVE = ['mail.inbox.changed', 'mail.shared.changed'];
 
-// Plain text with http(s) and mailto links made clickable; everything else stays text.
-const LINK = /\b(https?:\/\/[^\s<>()"']+[^\s<>()"'.,;:!?]|mailto:[^\s<>()"']+)/g;
-export function LinkedText({ text }) {
-  const s = String(text || '');
-  const out = [];
-  let last = 0;
-  for (const m of s.matchAll(LINK)) {
-    if (m.index > last) out.push(s.slice(last, m.index));
-    out.push(html`<a href=${m[0]} target="_blank" rel="noopener noreferrer nofollow">${m[0].replace(/^mailto:/, '')}</a>`);
-    last = m.index + m[0].length;
-  }
-  if (last < s.length) out.push(s.slice(last));
-  return html`<div class="mail-body">${out}</div>`;
-}
+export { LinkedText };
 
 function who(m) { return m.from_name || m.from_addr || 'Unknown sender'; }
 
 // `label`: say which of your addresses it came to (only useful with more than one).
 function Row({ t, open, onOpen, label }) {
   const name = t.owner_name ? `${t.owner_name} shared` : (t.people && t.people.length ? t.people.join(', ') : who(t));
-  return html`<button type="button" class=${`mail-row${open ? ' is-open' : ''}${t.unread ? ' is-unread' : ''}`} onClick=${onOpen}
+  return html`<button type="button" class=${`mail-row${open ? ' is-open' : ''}${t.unread ? ' is-unread' : ''}`} data-mailc=${label ? t.mailbox_color : undefined} onClick=${onOpen}
       aria-current=${open ? 'true' : undefined}>
     <${Avatar} name=${t.from_name || t.from_addr || '?'} size=${36} />
     <span class="mail-row__main">
@@ -50,13 +41,13 @@ function Row({ t, open, onOpen, label }) {
         <span class="mail-row__who">${name}</span>
         <time class="mail-row__at" datetime=${t.last_at} title=${dateTime(t.last_at)}>${relTime(t.last_at)}</time>
       </span>
-      <span class="mail-row__subj">${t.subject || '(no subject)'}${t.count > 1 ? html` <span class="mail-row__n">${t.count}</span>` : ''}</span>
+      <span class="mail-row__subj">${t.subject || '(no subject)'}${t.count > 1 ? html` <span class="mail-row__n">${t.count}</span>` : ''}${t.files ? html` <${Icon} name="paperclip" size=${14} label="Has an attachment" />` : ''}</span>
       <span class="mail-row__snip">${t.snippet}</span>
       <span class="mail-row__tags">
         ${t.needs_reply && html`<${Badge} tone="warn">Needs a reply<//>`}
         ${t.shared && !t.owner_name && html`<${Badge} tone="info">Shared<//>`}
         ${t.note && html`<span class="mail-row__note">"${t.note}"</span>`}
-        ${label && t.mailbox_address && html`<span class="mail-row__box">${t.mailbox_address}</span>`}
+        ${label && t.mailbox_address && html`<${BoxTag} color=${t.mailbox_color} name=${t.mailbox_label || t.mailbox_address} title=${t.mailbox_address} />`}
       </span>
     </span>
   </button>`;
@@ -147,7 +138,7 @@ function ScheduleSheet({ open, onClose, thread }) {
   <//>`;
 }
 
-function Messages({ messages }) {
+function Messages({ messages, own }) {
   return html`<div class="mail-msgs">
     ${messages.map((m) => html`<article class="mail-msg" key=${m.id}>
       <header class="mail-msg__head">
@@ -159,17 +150,16 @@ function Messages({ messages }) {
         <time class="mail-muted" datetime=${m.received_at}>${dateTime(m.received_at)}</time>
       </header>
       <${LinkedText} text=${m.body} />
-      ${(m.truncated || m.attachments > 0) && html`<p class="mail-muted mail-msg__foot">
-        ${m.attachments > 0 ? `${plural(m.attachments, 'attachment')} (open your mailbox to see ${m.attachments === 1 ? 'it' : 'them'}). ` : ''}
-        ${m.truncated ? 'This email is long; the rest is in your mailbox.' : ''}
-      </p>`}
+      <${Files} m=${m} own=${own} />
+      ${m.truncated && html`<p class="mail-muted mail-msg__foot">This email is very long; the rest is in your mailbox.</p>`}
     </article>`)}
   </div>`;
 }
 
-function Reader({ k, onBack, onChanged }) {
+function Reader({ k, boxes, onBack, onLeave, onChanged, onSent }) {
   const r = useApi(`/api/mail/threads/${k}`, { live: LIVE, quiet: true });
   const [sheet, setSheet] = useState(null);
+  const [pass, setPass] = useState(null);
   const t = r.data;
   if (r.error) return html`<${EmptyState} icon="mail" title="This conversation is gone">It may have left your inbox.<//>`;
   if (!t) return html`<div class="mail-reader"><${Skeleton} lines=${8} /></div>`;
@@ -185,23 +175,35 @@ function Reader({ k, onBack, onChanged }) {
     r.reload();
     onChanged();
   };
+  const act = (what) => putAway(what, k, { leave: onLeave, changed: onChanged });
+  const forward = async () => { try { setPass(await toPass(t)); } catch { /* already said why */ } };
   const s = t.share;
-  return html`<div class="mail-reader">
+  const many = boxes.length > 1;
+  return html`<div class="mail-reader" data-mailb=${many ? t.mailbox_color : undefined}>
+    ${many && html`<p class="mail-from" data-mailc=${t.mailbox_color}>Came to <b>${t.mailbox_label ? `${t.mailbox_label} (${t.mailbox_address})` : t.mailbox_address}</b></p>`}
     <div class="mail-reader__bar">
       ${onBack && html`<${IconButton} icon="arrow-left" label="Back to the list" onClick=${onBack} />`}
       <h2 class="mail-reader__subj">${t.subject || '(no subject)'}</h2>
     </div>
     <div class="mail-acts">
+      ${t.can_change && html`<${Button} size="sm" icon="trash-2" onClick=${() => act('delete')}>Delete<//>`}
+      ${t.can_change && t.in_inbox && html`<${Button} size="sm" icon="archive" onClick=${() => act('archive')}>Archive<//>`}
+      ${t.can_send && html`<${Button} size="sm" icon="forward" onClick=${forward}>Forward<//>`}
       <${Button} size="sm" icon="flag" variant=${t.needs_reply ? 'primary' : 'secondary'} aria-pressed=${t.needs_reply} onClick=${toggleNeeds}>${t.needs_reply ? 'Needs a reply' : 'Mark needs a reply'}<//>
       ${s ? html`<${Button} size="sm" icon="share-2" onClick=${unshare}>Stop sharing<//>` : html`<${Button} size="sm" icon="share-2" onClick=${() => setSheet('share')}>Share this conversation<//>`}
-      <${Button} size="sm" icon="list-checks" onClick=${() => setSheet('todo')}>Make a to-do from this<//>
-      <${Button} size="sm" icon="calendar-plus" onClick=${() => setSheet('schedule')}>Add to schedule<//>
+      <${Menu} align="end" label="More" trigger=${html`<${Button} size="sm" icon="ellipsis">More<//>`} items=${[
+        t.can_change && { label: 'Mark unread', icon: 'mail', onClick: () => markNew(k, { leave: onLeave, changed: onChanged }) },
+        { label: 'Make a to-do from this', icon: 'list-checks', onClick: () => setSheet('todo') },
+        { label: 'Add to schedule', icon: 'calendar-plus', onClick: () => setSheet('schedule') },
+      ].filter(Boolean)} />
     </div>
+    ${!t.can_change && html`<p class="mail-muted">${t.why_not_change}</p>`}
     ${s && html`<${Callout} tone="info" icon="users">
       Shared with ${s.audience === 'team' ? 'the team' : (s.people || []).map((p) => p.name).join(', ')} ${relTime(s.created_at)}.${s.note ? ` Your note: "${s.note}"` : ''}
     <//>`}
-    <${Messages} messages=${t.messages} />
-    <${ReplyBox} key=${k} t=${t} onSent=${() => { r.reload(); onChanged(); }} />
+    <${Messages} messages=${t.messages} own />
+    <${ReplyBox} key=${k} t=${t} many=${many} onSent=${() => { r.reload(); onChanged(); }} />
+    ${pass && html`<${NewEmail} boxes=${boxes} from=${t.mailbox_id} pass=${pass} onClose=${() => setPass(null)} onSent=${(v) => { onChanged(); onSent(v); }} />`}
     ${sheet === 'share' && html`<${ShareSheet} open onClose=${() => setSheet(null)} thread=${t} onDone=${() => { r.reload(); onChanged(); }} />`}
     ${sheet === 'todo' && html`<${TodoSheet} open onClose=${() => setSheet(null)} thread=${t} />`}
     ${sheet === 'schedule' && html`<${ScheduleSheet} open onClose=${() => setSheet(null)} thread=${t} />`}
@@ -223,21 +225,30 @@ function SharedReader({ id, onBack }) {
   </div>`;
 }
 
+const SHEETS = { share: ShareSheet, todo: TodoSheet, schedule: ScheduleSheet };
+
 export default function EmailPage() {
+  const session = useSession();
+  return session.user?.role === 'candidate' && session.simple ? html`<${SimpleEmail} sheets=${SHEETS} />` : html`<${FullEmail} />`;
+}
+
+function FullEmail() {
   useCss('/css/pages/mail.css');
+  useCheckNow();
   const route = useRoute();
   const q0 = route.query || {};
   const phone = usePhone();
   const acct = useApi('/api/mail/account', { live: LIVE });
   const [show, setShow] = useState(q0.shared ? 'with_me' : 'all');
   const [box, setBox] = useState('');
-  const [win, setWin] = useState(null); // 'new' | 'add' | 'manage'
+  const [win, setWin] = useState(null); // 'new' | 'add' | 'manage' | { again: address }
   const [q, setQ] = useState('');
   const [qd, setQd] = useState('');
   useEffect(() => { const id = setTimeout(() => setQd(q.trim()), 250); return () => clearTimeout(id); }, [q]);
   useEffect(() => {
     if (q0.connected) { toast('Your Gmail is connected for reading. Reading the last 30 days now.', { tone: 'good' }); setQuery({ connected: null }); }
   }, [q0.connected]);
+  const refresh = useRefresh(() => { list.reload(); acct.reload(); });
   const a = acct.data;
   const mine = show !== 'with_me';
   const boxes = (a && a.mailboxes) || [];
@@ -246,6 +257,7 @@ export default function EmailPage() {
   const list = useApi(mine ? (a && a.connected ? '/api/mail/threads' : null) : '/api/mail/shared', {
     params: mine ? { q: qd || undefined, show: show === 'all' ? undefined : show, mailbox: inBox || undefined } : undefined, live: LIVE, skip: mine && !(a && a.connected),
   });
+  const deep = useDeepSearch(mine ? qd : '', inBox);
   const openKey = q0.thread || null;
   const openShared = q0.shared || null;
   const open = (t) => (t.owner_name ? setQuery({ shared: t.id, thread: null }, { replace: false }) : setQuery({ thread: t.key, shared: null }, { replace: false }));
@@ -253,30 +265,32 @@ export default function EmailPage() {
 
   if (!a) return html`<${Page} title="Emails"><${Skeleton} h=${300} /><//>`;
   const items = (list.data && list.data.items) || [];
-  const shown = mine ? items : items.filter((t) => !qd || `${t.subject} ${t.snippet} ${t.owner_name}`.toLowerCase().includes(qd.toLowerCase()));
+  const older = mine && qd ? (deep.items || []).filter((t) => !items.some((x) => x.key === t.key)) : [];
+  const shown = mine ? [...items, ...older] : items.filter((t) => !qd || `${t.subject} ${t.snippet} ${t.owner_name}`.toLowerCase().includes(qd.toLowerCase()));
   const reading = openKey || openShared;
   // Real addresses still on their very first read (it can take a few minutes for a full inbox).
-  const looking = boxes.filter((b) => (!inBox || b.id === inBox) && !b.sample && !b.last_sync_at && b.status !== 'error');
+  const looking = boxes.filter((b) => (!inBox || b.id === inBox) && b.getting);
   const checked = boxes.find((b) => b.id === inBox) || boxes[0];
 
   const views = [
-    ...(a.connected ? [{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread', count: a.unread || undefined }, { value: 'needs_reply', label: 'Needs a reply', count: a.needs_reply || undefined }, { value: 'shared', label: 'Shared by me' }] : []),
+    ...(a.connected ? [{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread', count: a.unread || undefined }, { value: 'needs_reply', label: 'Needs a reply', count: a.needs_reply || undefined }, { value: 'sent', label: 'Sent' }, { value: 'shared', label: 'Shared by me' }] : []),
     { value: 'with_me', label: 'Shared with me' },
   ];
   const changed = () => { list.reload(); acct.reload(); };
+  // What was just sent opens as its own conversation.
+  const sent = (v) => { changed(); setShow('all'); setQuery({ thread: v.key, shared: null }, { replace: false }); };
   const pickBox = (id) => { setBox(id); close(); };
-  const bad = boxes.filter((b) => b.status === 'error');
+  const bad = troubled(boxes, refresh);
   const actions = boxes.some((b) => b.can_send) && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setWin('new')}>New email<//>`;
-  const addButton = boxes.length < a.max_mailboxes && html`<${Button} size="sm" icon="plus" onClick=${() => setWin('add')}>Add another address<//>`;
-  const boxRow = a.connected && mine && html`<div class="mail-boxes" role="group" aria-label="Which address">
-    ${many && (phone ? html`<${Select} value=${inBox} onChange=${pickBox} aria-label="Which address"
-        options=${[{ value: '', label: `All addresses${a.unread ? ` (${a.unread})` : ''}` }, ...boxes.map((b) => ({ value: b.id, label: b.unread ? `${b.address} (${b.unread})` : b.address }))]} />`
-      : html`<${Chip} selected=${!inBox} count=${a.unread || undefined} onClick=${() => pickBox('')}>All addresses<//>
-        ${boxes.map((b) => html`<${Chip} key=${b.id} selected=${inBox === b.id} count=${b.unread || undefined} onClick=${() => pickBox(b.id)}>${b.address}<//>`)}`)}
-    ${!many && html`<strong class="mail-boxes__one">${boxes[0].address}</strong>`}
-    ${addButton}
-    <${Button} size="sm" variant="ghost" icon="settings" onClick=${() => setWin('manage')}>Your addresses<//>
-  </div>`;
+  const addButton = boxes.length < a.max_mailboxes && html`<${Button} size="sm" icon="plus" onClick=${() => setWin('add')}>Add another email<//>`;
+  const boxRow = a.connected && mine && html`
+    <${Boxes} boxes=${boxes} value=${inBox} unread=${a.unread} onChange=${pickBox} />
+    <div class="mail-boxes">
+      ${!many && html`<strong class="mail-boxes__one">${boxName(boxes[0])}</strong>`}
+      <${Refresh} r=${refresh} />
+      ${addButton}
+      <${Button} size="sm" variant="ghost" icon="settings" onClick=${() => setWin('manage')}>Your addresses<//>
+    </div>`;
   const header = html`<div class="mail-tools">
     <${SearchInput} value=${q} onInput=${setQ} placeholder="Search your email" />
     ${phone ? html`<${Select} value=${show} onChange=${(v) => { setShow(v); close(); }} aria-label="Which email to show"
@@ -287,16 +301,18 @@ export default function EmailPage() {
   const listPane = html`<div class="mail-list">
     ${!list.data ? html`<${Skeleton} lines=${8} />`
       : !shown.length ? html`<${EmptyState} icon=${show === 'with_me' ? 'share-2' : 'inbox'} title=${show === 'with_me' ? 'Nothing shared with you yet' : qd ? 'No email matches' : show === 'all' && looking.length ? 'Getting your email' : 'Nothing here'}>
-          ${show === 'with_me' ? 'When a teammate shares a conversation with you, it shows here.' : qd ? 'Try other words.' : show !== 'all' ? 'New email shows up within a few minutes.' : looking.length ? 'The newest shows up first. The first time can take a few minutes.'
-            : `No email in the last 30 days.${checked && checked.last_sync_at ? ` Last checked ${relTime(checked.last_sync_at)}.` : ''}`}
+          ${show === 'with_me' ? 'When a teammate shares a conversation with you, it shows here.' : qd ? 'It may be older than 30 days.' : show !== 'all' ? 'New email shows up by itself.' : looking.length ? 'The newest shows up first. The first time can take a few minutes.'
+            : `No email yet. Press Refresh to look again.${checked && checked.last_sync_at ? ` Last checked ${relTime(checked.last_sync_at)}.` : ''}`}
         <//>`
-      : html`${mine && show === 'all' && looking.length > 0 && html`<p class="mail-muted mail-looking" role="status">Still getting your email. More is on the way.</p>`}${shown.map((t) => html`<${Row} key=${t.key || t.id} t=${t} open=${(t.key && t.key === openKey) || (t.id && t.id === openShared)} onOpen=${() => open(t)} label=${many && !inBox} />`)}`}
+      : html`${mine && show === 'all' && looking.length > 0 && html`<p class="mail-muted mail-looking" role="status">Still getting your email. More is on the way.</p>`}${shown.map((t) => html`<${Row} key=${t.key || t.id} t=${t} open=${(t.key && t.key === openKey) || (t.id && t.id === openShared)} onOpen=${() => open(t)} label=${many && mine} />`)}`}
+    ${mine && qd.length > 1 && list.data && html`<${Deep} deep=${deep} size="md" />`}
   </div>`;
   const readerPane = openShared ? html`<${SharedReader} id=${openShared} onBack=${phone ? close : null} />`
-    : openKey ? html`<${Reader} k=${openKey} onBack=${phone ? close : null} onChanged=${changed} />`
+    : openKey ? html`<${Reader} key=${openKey} k=${openKey} boxes=${boxes} onLeave=${close} onBack=${phone ? close : null} onChanged=${changed} onSent=${sent} />`
     : html`<div class="mail-reader mail-reader--empty"><${EmptyState} icon="mail-open" title="Pick a conversation">It opens here. Only you can see your email.<//></div>`;
 
-  return html`<${Page} title="Emails" subtitle="All your addresses in one list. Private to you unless you share a conversation." actions=${actions}>
+  return html`<${Page} title="Emails" subtitle="All your addresses in one list. Private to you unless you share a conversation." actions=${phone ? null : actions}>
+    ${phone && actions && html`<div class="smail-top mail-gapb">${actions}</div>`}
     ${q0.error && html`<${Callout} tone="warn" icon="circle-alert" title="Google sign-in did not finish">${q0.error}<//>`}
     ${!a.connected && show !== 'with_me'
       ? html`<${Card} title="Connect your email" icon="mail" class="mail-connect-card">
@@ -304,19 +320,19 @@ export default function EmailPage() {
           <p class="mail-muted mail-gap">Teammates may have shared conversations with you: <button type="button" class="mail-linkbtn" onClick=${() => setShow('with_me')}>see Shared with me</button>.</p>
         <//>`
       : html`
-        ${bad.map((b) => html`<${Callout} key=${b.id} tone="warn" icon="circle-alert" title=${`${b.address} stopped updating`}>${b.last_error} <button type="button" class="mail-linkbtn" onClick=${() => setWin('add')}>Sign in to it again</button><//>`)}
         ${boxRow}
+        ${mine && bad.map((b) => html`<${Callout} key=${b.id} tone="warn" icon="circle-alert" title=${`${shortName(b)} is not updating`}>${linked(b.why)}${b.sign_in && html` <button type="button" class="mail-linkbtn" onClick=${() => setWin({ again: b.address })}>Sign in to it again</button>`}<//>`)}
         ${header}
         <div class=${`mail-split${reading ? ' is-reading' : ''}`}>
           ${(!phone || !reading) && listPane}
           ${(!phone || reading) && readerPane}
         </div>`}
     ${win === 'new' && html`<${NewEmail} boxes=${boxes} from=${inBox} onClose=${() => setWin(null)}
-      onSent=${(v) => { changed(); setShow('all'); setQuery({ thread: v.key, shared: null }, { replace: false }); }} />`}
-    ${win === 'add' && html`<${AddAddress} acct=${a} onClose=${() => setWin(null)} onDone=${changed} />`}
+      onSent=${sent} />`}
+    ${(win === 'add' || win?.again) && html`<${AddAddress} again=${win.again} acct=${a} onClose=${() => setWin(null)} onDone=${changed} />`}
     ${win === 'manage' && html`<${Sheet} open onClose=${() => setWin(null)} title="Your addresses" subtitle="Only you can see their email here.">
       <${ConnectedEmail} acct=${a} onGone=${async () => { await close(); await new Promise((r) => setTimeout(r, 60)); }}
-        onDone=${() => { changed(); if (boxes.length < 2) setWin(null); }} />
+        onDone=${() => { changed(); if (boxes.length < 2) setWin(null); }} onAgain=${(again) => setWin({ again })} />
       ${addButton}
     <//>`}
   <//>`;

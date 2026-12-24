@@ -17,7 +17,7 @@ async fn practice() -> std::net::SocketAddr {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
-                let mb = std::sync::Arc::new(std::sync::Mutex::new(sample::practice_mailbox()));
+                let mb = std::sync::Arc::new(std::sync::Mutex::new(standin::Mailbox { frozen: true, ..sample::practice_mailbox() }));
                 tx.send(standin::imap(mb).await.unwrap()).unwrap();
                 std::future::pending::<()>().await;
             });
@@ -34,8 +34,10 @@ async fn a_connection_that_drops_is_an_error_not_an_empty_inbox() {
     let server = hq_mail::imap::Server { host: addr.ip().to_string(), port: addr.port(), tls: false };
     let since = (time::now_utc() - chrono::Duration::days(30)).date_naive();
     let (tx, _rx) = tokio::sync::mpsc::channel(9);
-    let read = || hq_mail::imap::fetch(&server, sample::PRACTICE_USER, sample::PRACTICE_PASSWORD, since, None, 50, 100_000, tx.clone());
-    assert!(!read().await.unwrap().present.is_empty());
+    let login = hq_mail::imap::Login { server, user: sample::PRACTICE_USER.into(), password: sample::PRACTICE_PASSWORD.into() };
+    let want = hq_mail::imap::Want { since, have: Default::default(), limit: 50, quiet: 50, most: 500, max_bytes: 100_000 };
+    let read = || hq_mail::imap::fetch(&login, want.clone(), tx.clone());
+    assert!(!read().await.unwrap().inbox.present.is_empty());
     // Taken for an empty inbox, this would delete the emails kept here.
     mb.lock().unwrap().drop_on_search = true;
     assert!(read().await.is_err());

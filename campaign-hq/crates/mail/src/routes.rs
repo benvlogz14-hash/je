@@ -8,17 +8,22 @@
 
 use std::collections::BTreeMap;
 
+use axum::extract::DefaultBodyLimit;
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::Duration as CDuration;
 use hq_core::prelude::*;
 
 use crate::store::{self, Mail};
 use crate::sync::{self, Account};
-use crate::{boxes, gmail, imap, send, smtp};
+use crate::change::Dest;
+use crate::{actions, boxes, files, gmail, imap, place, send, smtp, text};
+
+/// The biggest request that sends an email (its files travel as base64, a third bigger).
+const MAX_SEND: usize = 32_000_000;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/account", get(get_account).delete(disconnect))
+        .route("/account", get(get_account).patch(rename).delete(disconnect))
         .route("/account/imap", post(connect_imap))
         .route("/account/gmail", post(connect_gmail))
         .route("/account/sync", post(sync_now))
@@ -27,8 +32,15 @@ pub fn routes() -> Router<AppState> {
         .route("/threads/{key}/share", post(share).delete(unshare))
         .route("/threads/{key}/todo", post(todo))
         .route("/threads/{key}/schedule", post(schedule))
-        .route("/threads/{key}/reply", post(reply))
-        .route("/send", post(send_new))
+        .route("/threads/{key}/reply", post(reply).layer(DefaultBodyLimit::max(MAX_SEND)))
+        .route("/threads/{key}/delete", post(delete))
+        .route("/threads/{key}/archive", post(archive))
+        .route("/undo", post(undo))
+        .route("/send", post(send_new).layer(DefaultBodyLimit::max(MAX_SEND)))
+        .route("/messages/{id}/files", get(file_list))
+        .route("/messages/{id}/files/{n}", get(file_one))
+        .route("/search", post(search))
+        .route("/contacts", get(contacts))
         .route("/shared", get(shared_list))
         .route("/shared/{id}", get(shared_one))
         .route("/people", get(people))
@@ -62,6 +74,8 @@ async fn own_thread(state: &AppState, user: &User, key: &str) -> Result<String> 
 #[derive(Deserialize)]
 struct BoxQ {
     mailbox: Option<String>,
+    /// The page asking by itself, not a press: just checking a moment ago is not worth saying.
+    quiet: Option<String>,
 }
 
 fn account_json(a: &Account) -> Value {
@@ -76,20 +90,30 @@ async fn get_account(State(state): State<AppState>, AuthUser(user): AuthUser) ->
     need(&user)?;
     let all = sync::accounts(&state, &user.id).await?;
     let ids: Vec<String> = all.iter().map(|a| a.user_id.clone()).collect();
-    let counts: Vec<(i64, i64)> = state
+    let counts: Vec<(i64, i64, i64)> = state
         .db
         .call(move |c| {
             let mut out = Vec::new();
             for id in &ids {
                 let u: i64 = c.query_row("SELECT COUNT(*) FROM mail_messages WHERE user_id = ?1 AND unread = 1 AND read_here = 0", [id], |r| r.get(0))?;
-                let n: i64 = c.query_row("SELECT COUNT(*) FROM mail_threads WHERE user_id = ?1 AND needs_reply = 1", [id], |r| r.get(0))?;
-                out.push((u, n));
+                let n: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM mail_threads t WHERE t.user_id = ?1 AND t.needs_reply = 1
+                     AND EXISTS (SELECT 1 FROM mail_messages m WHERE m.user_id = t.user_id AND m.thread_key = t.thread_key)",
+                    [id],
+                    |r| r.get(0),
+                )?;
+                let k: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM mail_messages WHERE user_id = ?1 AND external_id NOT LIKE 'imapall:%' AND external_id NOT LIKE 'imapold:%' AND external_id NOT LIKE 'gmailold:%'",
+                    [id],
+                    |r| r.get(0),
+                )?;
+                out.push((u, n, k));
             }
             Ok(out)
         })
         .await?;
-    let mailboxes: Vec<Value> = all.iter().zip(&counts).map(|(a, (u, _))| boxes::json(a, *u)).collect();
-    let (unread, needs) = counts.iter().fold((0, 0), |(u, n), (a, b)| (u + a, n + b));
+    let mailboxes: Vec<Value> = all.iter().zip(&counts).map(|(a, (u, _, k))| boxes::json(a, *u, *k)).collect();
+    let (unread, needs) = counts.iter().fold((0, 0), |(u, n), (a, b, _)| (u + a, n + b));
     let client = gmail::client(&state).await?.is_some();
     let practice = if state.cfg.dev { imap::practice() } else { None };
     let presets: Vec<Value> = imap::PRESETS
@@ -136,6 +160,13 @@ async fn connect_imap(State(state): State<AppState>, AuthUser(user): AuthUser, J
     let password: String = if b.provider == "gmail" { b.password.chars().filter(|c| !c.is_whitespace()).collect() } else { b.password.trim().to_string() };
     if password.is_empty() || password.len() > 300 {
         return Err(invalid("Please paste the app password."));
+    }
+    // Google's app passwords are always 16 letters; anything else is the normal password, which never works.
+    if b.provider == "gmail" && !(password.len() == 16 && password.bytes().all(|c| c.is_ascii_alphabetic())) {
+        return Err(invalid(format!(
+            "That does not look like an app password. Google's app passwords are 16 letters, like abcd efgh ijkl mnop. It is not your normal Google password. Make one here: {}",
+            imap::APP_PASSWORDS
+        )));
     }
     let (host, port, tls, provider) = match b.provider.as_str() {
         "practice" => {
@@ -227,29 +258,94 @@ async fn gmail_callback(State(state): State<AppState>, MaybeUser(user): MaybeUse
     }
 }
 
-/// Checks for new email: one mailbox (`?mailbox=`), or all of them.
+/// How long a press on Refresh waits for the answer. A longer read goes on, and the page says so.
+const PRESS_WAITS: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// Checks for new email in one mailbox (`?mailbox=`), or all of them. A press reads right now, whatever the timer says,
+/// and answers how it went for each address. `?quiet=1` is the page asking by itself: it only asks for a read soon.
 async fn sync_now(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<BoxQ>) -> Result<Json<Value>> {
     need(&user)?;
     let list = match &q.mailbox {
         Some(id) => vec![boxes::one(&state, &user, id).await?],
         None => sync::accounts(&state, &user.id).await?,
     };
+    if q.quiet.is_some() {
+        for a in list.iter().filter(|a| !a.sample) {
+            // An address whose password was refused is only tried again by a press or its own timer.
+            let refused = a.status == "error" && a.fails == 0;
+            let just = a.last_error.is_none() && a.last_sync_at.as_deref().and_then(time::parse).is_some_and(|l| time::now_utc() - l < CDuration::seconds(30));
+            if !refused && !just {
+                sync::queue(&state, &a.user_id).await?;
+            }
+        }
+        return Ok(Json(json!({ "ok": true })));
+    }
     if list.is_empty() {
         return Err(invalid("Connect your email first."));
     }
-    let real: Vec<&Account> = list.iter().filter(|a| !a.sample).collect();
-    if real.is_empty() {
-        return Ok(Json(json!({ "ok": true, "sample": true })));
+    let until = tokio::time::Instant::now() + PRESS_WAITS;
+    let reads: Vec<_> = list
+        .iter()
+        .map(|a| {
+            // On its own, so it goes on when the page is closed.
+            let (state, id) = (state.clone(), a.user_id.clone());
+            tokio::spawn(async move { sync::check(&state, &id).await })
+        })
+        .collect();
+    let mut results = Vec::new();
+    for (a, read) in list.iter().zip(reads) {
+        let mut v = json!({ "id": a.user_id, "address": a.address, "label": a.label, "sample": a.sample, "new": 0, "more": false, "checking": false, "error": null });
+        match tokio::time::timeout_at(until, read).await {
+            Err(_) => v["checking"] = json!(true),
+            Ok(Ok(Ok(out))) => {
+                v["new"] = json!(out.new);
+                v["more"] = json!(out.more);
+                v["error"] = json!(out.error);
+            }
+            Ok(_) => v["error"] = json!("Something went wrong while reading your email. Press Refresh to try again."),
+        }
+        results.push(v);
     }
-    let just = |a: &Account| a.status != "error" && a.last_sync_at.as_deref().and_then(time::parse).is_some_and(|l| time::now_utc() - l < CDuration::seconds(30));
-    let due: Vec<&&Account> = real.iter().filter(|a| !just(a)).collect();
-    if due.is_empty() {
-        return Err(AppError::TooMany("It just checked. Please wait half a minute.".into()));
+    let new: i64 = results.iter().filter_map(|r| r["new"].as_i64()).sum();
+    Ok(Json(json!({ "ok": true, "new": new, "results": results })))
+}
+
+#[derive(Deserialize)]
+struct ChangeIn {
+    label: Option<String>,
+    color: Option<String>,
+}
+
+/// What the person calls one of their addresses ("Campaign"; empty: just the address), and its colour in the list.
+async fn rename(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<BoxQ>, Json(b): Json<ChangeIn>) -> Result<Json<Value>> {
+    need(&user)?;
+    let a = boxes::one(&state, &user, q.mailbox.as_deref().unwrap_or(&user.id)).await?;
+    let label = b.label.map(|l| text::clean_line(&l).trim().chars().take(40).collect::<String>());
+    if b.color.as_deref().is_some_and(|c| !boxes::COLORS.contains(&c)) {
+        return Err(invalid("Pick one of the colors."));
     }
-    for a in due {
-        sync::queue(&state, &a.user_id).await?;
-    }
-    Ok(Json(json!({ "ok": true })))
+    let (l, uid) = (label.clone(), user.id.clone());
+    state
+        .db
+        .tx(move |tx| {
+            if let Some(l) = l {
+                tx.execute("UPDATE mail_accounts SET label = NULLIF(?2, '') WHERE user_id = ?1", params![a.user_id, l])?;
+            }
+            if let Some(c) = b.color {
+                // The others keep the colour they are shown with now.
+                let all = sync::account_rows(tx, &uid)?;
+                if all.iter().any(|x| x.user_id != a.user_id && x.color.as_ref() == Some(&c)) {
+                    return Err(conflict("Another of your addresses has that color. Pick a different one."));
+                }
+                for x in &all {
+                    tx.execute("UPDATE mail_accounts SET color = ?2 WHERE user_id = ?1", params![x.user_id, if x.user_id == a.user_id { Some(&c) } else { x.color.as_ref() }])?;
+                }
+            }
+            Ok(())
+        })
+        .await?;
+    state.bus.publish("mail.inbox.changed", json!({}));
+    Ok(Json(json!({ "ok": true, "label": label.filter(|l| !l.is_empty()) })))
 }
 
 /// Disconnects one mailbox (`?mailbox=`, or the first one) and deletes its copy here. The others stay.
@@ -267,6 +363,7 @@ async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser, Que
     }
     let _ = state.jobs.cancel_key(&format!("mail.sync:{}", a.user_id)).await;
     store::wipe(&state, &a.user_id).await?;
+    files::forget();
     audit::log(&state, Some(&user), "mail.disconnected", &format!("{} disconnected their email and its copy here was deleted", user.first_name()), None, json!({})).await?;
     state.bus.publish("mail.inbox.changed", json!({}));
     state.bus.publish("mail.shared.changed", json!({}));
@@ -361,7 +458,7 @@ async fn threads(State(state): State<AppState>, AuthUser(user): AuthUser, Query(
     if let Some(m) = only {
         boxes::one(&state, &user, m).await?;
     }
-    let addresses: BTreeMap<String, String> = sync::accounts(&state, &user.id).await?.into_iter().map(|a| (a.user_id, a.address)).collect();
+    let accts = sync::accounts(&state, &user.id).await?;
     let mails = store::mine_all(&state, &user.id, only).await?;
     let (needs, shared) = flags(&state, &user.id).await?;
     let query = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(100).collect::<String>());
@@ -379,13 +476,12 @@ async fn threads(State(state): State<AppState>, AuthUser(user): AuthUser, Query(
             "unread" => unread,
             "needs_reply" => nr,
             "shared" => shared.contains(&key),
-            _ => true,
+            "sent" => ms.iter().any(|m| m.p.sent && !place::found(&m.external_id)),
+            // Words are looked for everywhere; without any, this is the inbox.
+            _ => query.is_some() || nr || ms.iter().any(|m| place::in_inbox(&m.external_id)),
         };
         if ok {
-            let mut v = summary(&key, &ms, nr, shared.contains(&key), true);
-            v["mailbox_id"] = json!(ms[0].mailbox);
-            v["mailbox_address"] = json!(addresses.get(&ms[0].mailbox));
-            items.push(v);
+            items.push(row(&accts, &key, &ms, nr, shared.contains(&key)));
         }
     }
     let total = items.len();
@@ -393,13 +489,136 @@ async fn threads(State(state): State<AppState>, AuthUser(user): AuthUser, Query(
     Ok(Json(json!({ "items": items, "total": total, "next": null })))
 }
 
+/// One of the person's own conversations as a list row.
+fn row(accts: &[Account], key: &str, ms: &[&Mail], needs: bool, shared: bool) -> Value {
+    let a = accts.iter().find(|a| a.user_id == ms[0].mailbox);
+    let mut v = summary(key, ms, needs, shared, true);
+    v["mailbox_id"] = json!(ms[0].mailbox);
+    v["mailbox_address"] = json!(a.map(|a| &a.address));
+    v["mailbox_color"] = json!(a.map(|a| &a.color));
+    v["mailbox_label"] = json!(a.and_then(|a| a.label.as_ref()));
+    v["can_change"] = json!(a.is_some_and(|a| actions::can_change(a).is_ok()));
+    v["in_inbox"] = json!(ms.iter().any(|m| place::in_inbox(&m.external_id)));
+    v["files"] = json!(ms.iter().any(|m| !m.p.shown_files().is_empty()));
+    v
+}
+
+#[derive(Deserialize)]
+struct SearchIn {
+    q: String,
+    mailbox: Option<String>,
+}
+
+/// Looks through all of the person's email in the mailboxes themselves (older than what is kept here). An address that
+/// does not answer is named, and never keeps the others from answering.
+async fn search(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<SearchIn>) -> Result<Json<Value>> {
+    need(&user)?;
+    let words: String = text::clean_line(&b.q).trim().chars().take(100).collect();
+    if words.chars().count() < 2 {
+        return Err(invalid("Type a name or a word to look for."));
+    }
+    let list = match b.mailbox.as_deref().filter(|m| !m.is_empty()) {
+        Some(m) => vec![boxes::one(&state, &user, m).await?],
+        None => sync::accounts(&state, &user.id).await?,
+    };
+    let found = futures::future::join_all(list.iter().map(|a| async {
+        tokio::time::timeout(Duration::from_secs(150), sync::search(&state, a, &words, 30)).await.unwrap_or_else(|_| Err(upstream("The mail server is slow.".to_string())))
+    }))
+    .await;
+    let (needs, shared) = flags(&state, &user.id).await?;
+    let (mut items, mut failed) = (Vec::new(), Vec::new());
+    for (a, r) in list.iter().zip(found) {
+        match r {
+            Ok(keys) => {
+                let mails = store::mine(&state, &a.user_id, None).await?;
+                for (key, ms) in group(&mails).into_iter().filter(|(k, _)| keys.contains(k)) {
+                    items.push(row(&list, &key, &ms, needs.contains(&key), shared.contains(&key)));
+                }
+            }
+            Err(e) => {
+                tracing::info!(error = %e.reason(), "a mailbox could not be searched");
+                failed.push(a.address.clone());
+            }
+        }
+    }
+    items.sort_by(|a, b| b["last_at"].as_str().cmp(&a["last_at"].as_str()));
+    Ok(Json(json!({ "items": items, "failed": failed })))
+}
+
+/// The people this person writes with, from their own email only: the ones they wrote to first, then the most frequent.
+async fn contacts(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
+    need(&user)?;
+    let own: Vec<String> = sync::accounts(&state, &user.id).await?.into_iter().map(|a| a.address.to_lowercase()).collect();
+    let mut by: BTreeMap<String, (String, i64)> = BTreeMap::new();
+    let mut add = |addr: &str, name: &str, score: i64| {
+        let low = addr.to_lowercase();
+        let machine = ["no-reply", "noreply", "donotreply", "do-not-reply", "mailer-daemon", "notifications@", "bounce"].iter().any(|w| low.contains(w));
+        if own.contains(&low) || machine || send::address(addr).is_err() {
+            return;
+        }
+        let e = by.entry(low).or_default();
+        if e.0.is_empty() && !name.contains('@') {
+            e.0 = text::clean_line(name).chars().take(80).collect();
+        }
+        e.1 += score;
+    };
+    for m in store::mine_all(&state, &user.id, None).await? {
+        if m.p.sent {
+            m.p.to_addrs.iter().chain(&m.p.cc_addrs).for_each(|a| add(a, "", 5));
+        } else {
+            add(&m.p.from_addr, &m.p.from_name, 1);
+        }
+    }
+    let mut v: Vec<(String, (String, i64))> = by.into_iter().collect();
+    v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    v.truncate(500);
+    Ok(Json(json!({ "items": v.into_iter().map(|(a, (n, _))| json!({ "address": a, "name": n })).collect::<Vec<_>>() })))
+}
+
 fn message_json(m: &Mail) -> Value {
     json!({
+        "files": m.p.shown_files().iter().map(|f| file_json(f)).collect::<Vec<_>>(),
+        "files_known": m.p.files_known() || !files::can_open(m),
+        "can_open": files::can_open(m),
         "id": m.id, "from_name": m.p.from_name, "from_addr": m.p.from_addr, "to": m.p.to, "cc": m.p.cc,
         "subject": m.p.subject, "body": m.p.body, "received_at": m.received_at, "unread": m.unread,
         "truncated": m.p.truncated, "attachments": m.p.attachments,
         "sent": m.p.sent,
     })
+}
+
+fn file_json(f: &text::File) -> Value {
+    json!({ "index": f.index, "name": f.name, "mime": f.mime, "size": f.size, "program": files::is_program(&f.name),
+        "picture": matches!(f.mime.as_str(), "image/png" | "image/jpeg" | "image/gif" | "image/webp") })
+}
+
+/// One of the person's own emails and its mailbox; a 404 for anyone else's.
+async fn own_message(state: &AppState, user: &User, id: &str) -> Result<(Mail, Account)> {
+    let m = store::one(state, &user.id, id).await?.ok_or_else(|| not_found("email"))?;
+    let a = boxes::one(state, user, &m.mailbox).await?;
+    Ok((m, a))
+}
+
+async fn file_list(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
+    need(&user)?;
+    let (m, a) = own_message(&state, &user, &id).await?;
+    let list = files::list(&state, &a, m).await?;
+    Ok(Json(json!({ "items": list.iter().filter(|f| !f.small).map(file_json).collect::<Vec<_>>() })))
+}
+
+#[derive(Deserialize)]
+struct ViewQ {
+    view: Option<String>,
+}
+
+async fn file_one(State(state): State<AppState>, AuthUser(user): AuthUser, Path((id, n)): Path<(String, usize)>, Query(q): Query<ViewQ>) -> Result<Response> {
+    need(&user)?;
+    let (m, a) = own_message(&state, &user, &id).await?;
+    let (f, bytes) = files::one(&state, &a, &m, n).await?;
+    if files::is_program(&f.name) {
+        return Err(invalid("This file is a program, and programs that come by email are often harmful, so it is not opened here."));
+    }
+    files::answer(&f, bytes, q.view.is_some())
 }
 
 async fn share_info(state: &AppState, owner: &str, key: &str) -> Result<Option<Value>> {
@@ -441,8 +660,10 @@ async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(ke
                 != 0)
         })
         .await?;
+    actions::opened(&state, &acct, &mails);
     let share = share_info(&state, &mb, &key).await?;
     let can = send::can_send(&acct);
+    let change = actions::can_change(&acct);
     // Oldest first, like a conversation.
     let msgs: Vec<Value> = mails.iter().rev().map(message_json).collect();
     Ok(Json(json!({
@@ -456,6 +677,11 @@ async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(ke
         "can_send": can.is_ok(),
         "why_not_send": can.err(),
         "practice": send::is_practice(&acct),
+        "mailbox_label": acct.label,
+        "mailbox_color": acct.color,
+        "can_change": change.is_ok(),
+        "why_not_change": change.err(),
+        "in_inbox": mails.iter().any(|m| place::in_inbox(&m.external_id)),
         // Who an answer would go to, so the person sees it before pressing Send.
         "reply": send::plan(&mails, &own).map(|p| json!({ "to": p.to, "all_to": p.all_to, "all_cc": p.all_cc })),
     })))
@@ -464,10 +690,31 @@ async fn thread(State(state): State<AppState>, AuthUser(user): AuthUser, Path(ke
 // ----------------------------------------------------------------------------------- sending
 
 #[derive(Deserialize)]
+struct FileIn {
+    name: String,
+    /// base64
+    data: String,
+}
+
+fn take(list: Vec<FileIn>) -> Result<Vec<send::Attached>> {
+    use base64::Engine;
+    let mut out = Vec::new();
+    for f in list {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(f.data.as_bytes()).map_err(|_| invalid("One of the files did not come through. Attach it again."))?;
+        out.push(send::Attached { name: f.name, bytes });
+    }
+    send::check_files(&mut out)?;
+    Ok(out)
+}
+
+#[derive(Deserialize)]
 struct ReplyIn {
+    #[serde(default)]
     body: String,
     #[serde(default)]
     all: bool,
+    #[serde(default)]
+    files: Vec<FileIn>,
 }
 
 /// Answers a conversation from the address it came to.
@@ -482,7 +729,8 @@ async fn reply(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key
         return Err(invalid("This email has no address to answer."));
     }
     let (to, cc) = if b.all { (p.all_to, p.all_cc) } else { (p.to, Vec::new()) };
-    let out = send::Outgoing { to, cc, subject: p.subject, body: b.body, in_reply_to: p.in_reply_to, refs: p.refs, thread: Some(key) };
+    let files = take(b.files)?;
+    let out = send::Outgoing { to, cc, subject: p.subject, body: b.body, in_reply_to: p.in_reply_to, refs: p.refs, thread: Some(key), files, ..Default::default() };
     let d = send::send(&state, &user, &acct, out).await?;
     Ok(Json(json!({ "ok": true, "key": d.thread, "mailbox_id": mb, "practice": d.practice })))
 }
@@ -492,18 +740,90 @@ struct SendIn {
     mailbox_id: String,
     to: String,
     #[serde(default)]
+    cc: String,
+    #[serde(default)]
     subject: String,
+    #[serde(default)]
     body: String,
+    #[serde(default)]
+    files: Vec<FileIn>,
+    /// One of the person's own emails to pass on, and which of its files go along.
+    forward_of: Option<String>,
+    #[serde(default)]
+    keep: Vec<usize>,
 }
 
-/// A new email from one of the person's own addresses.
+/// The forwarded email as text, under a short heading like every mail program writes.
+fn quoted(m: &Mail) -> String {
+    let who = |name: &str, addr: &str| if name.is_empty() { addr.to_string() } else { format!("{name} <{addr}>") };
+    let when = time::parse(&m.received_at).map(|t| t.format("%B %-d, %Y").to_string()).unwrap_or_default();
+    format!(
+        "---------- Forwarded message ----------\nFrom: {}\nDate: {when}\nSubject: {}\nTo: {}\n\n{}",
+        who(&m.p.from_name, &m.p.from_addr),
+        m.p.subject,
+        m.p.to,
+        m.p.body
+    )
+}
+
+/// A new email from one of the person's own addresses, or one of their emails passed on.
 async fn send_new(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<SendIn>) -> Result<Json<Value>> {
     need(&user)?;
     let acct = boxes::one(&state, &user, &b.mailbox_id).await?;
     let to = send::recipients(&b.to)?;
-    let out = send::Outgoing { to, cc: Vec::new(), subject: b.subject, body: b.body, in_reply_to: None, refs: Vec::new(), thread: None };
+    let cc = if b.cc.trim().is_empty() { Vec::new() } else { send::recipients(&b.cc)? };
+    let mut files = take(b.files)?;
+    let mut text = String::new();
+    if let Some(id) = &b.forward_of {
+        let (mut m, from) = own_message(&state, &user, id).await?;
+        if m.p.cut {
+            // Only the start of a long email is kept: pass on all of it.
+            files::list(&state, &from, m).await?;
+            m = own_message(&state, &user, id).await?.0;
+        }
+        text = quoted(&m);
+        for n in b.keep.iter().take(send::MAX_FILES) {
+            let (f, bytes) = files::one(&state, &from, &m, *n).await?;
+            files.push(send::Attached { name: f.name, bytes });
+        }
+    }
+    let out = send::Outgoing { to, cc, subject: b.subject, body: b.body, quoted: text, files, ..Default::default() };
     let d = send::send(&state, &user, &acct, out).await?;
     Ok(Json(json!({ "ok": true, "key": d.thread, "mailbox_id": acct.user_id, "practice": d.practice })))
+}
+
+// ----------------------------------------------------------------------------------- deleting, archiving, Undo
+
+async fn out_of(state: AppState, user: User, key: String, dest: Dest) -> Result<Json<Value>> {
+    need(&user)?;
+    let mb = own_thread(&state, &user, &key).await?;
+    let acct = boxes::one(&state, &user, &mb).await?;
+    let token = actions::move_out(&state, &user, &acct, &key, dest).await?;
+    state.bus.publish("mail.inbox.changed", json!({}));
+    state.bus.publish("mail.shared.changed", json!({}));
+    Ok(Json(json!({ "ok": true, "undo": token })))
+}
+
+/// Moves a conversation to the mailbox's Trash folder. Never a permanent delete.
+async fn delete(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>) -> Result<Json<Value>> {
+    out_of(state, user, key, Dest::Trash).await
+}
+
+async fn archive(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>) -> Result<Json<Value>> {
+    out_of(state, user, key, Dest::Archive).await
+}
+
+#[derive(Deserialize)]
+struct UndoIn {
+    undo: String,
+}
+
+async fn undo(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<UndoIn>) -> Result<Json<Value>> {
+    need(&user)?;
+    let key = actions::undo(&state, &user, &b.undo).await?;
+    state.bus.publish("mail.inbox.changed", json!({}));
+    state.bus.publish("mail.shared.changed", json!({}));
+    Ok(Json(json!({ "ok": true, "key": key })))
 }
 
 #[derive(Deserialize)]
@@ -515,6 +835,14 @@ struct MarkIn {
 async fn mark(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(b): Json<MarkIn>) -> Result<Json<Value>> {
     need(&user)?;
     let mb = own_thread(&state, &user, &key).await?;
+    if let Some(u) = b.unread {
+        // The mailbox itself first, so the next check for new email agrees with what is shown here.
+        let acct = boxes::one(&state, &user, &mb).await?;
+        let mails = store::mine(&state, &mb, Some(&key)).await?;
+        let theirs = mails.iter().filter(|m| place::in_inbox(&m.external_id));
+        let which: Vec<&Mail> = if u { theirs.take(1).collect() } else { theirs.collect() };
+        actions::seen(&state, &acct, &which, !u).await?;
+    }
     let (uid, k) = (mb, key.clone());
     let found = state
         .db
@@ -534,7 +862,7 @@ async fn mark(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key)
                 c.execute("UPDATE mail_messages SET read_here = ?3 WHERE user_id = ?1 AND thread_key = ?2", params![uid, k, (!u) as i64])?;
                 if u {
                     c.execute(
-                        "UPDATE mail_messages SET unread = 1 WHERE id = (SELECT id FROM mail_messages WHERE user_id = ?1 AND thread_key = ?2 AND external_id NOT LIKE 'sent:%' ORDER BY received_at DESC LIMIT 1)",
+                        "UPDATE mail_messages SET unread = 1 WHERE id = (SELECT id FROM mail_messages WHERE user_id = ?1 AND thread_key = ?2 AND external_id NOT LIKE 'sent:%' AND external_id NOT LIKE 'imapsent:%' AND external_id NOT LIKE 'gmailsent:%' ORDER BY received_at DESC LIMIT 1)",
                         params![uid, k],
                     )?;
                 }

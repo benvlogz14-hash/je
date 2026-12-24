@@ -68,6 +68,9 @@ pub async fn send(server: &Server, user: &str, password: &str, message: Message)
     } else {
         return Err(invalid("Email has to be sent over a secure connection."));
     };
+    let raw = message.formatted();
+    // A big attachment over a slow line needs longer: 90 seconds, plus one for every 40 KB.
+    let limit = Duration::from_secs(90 + raw.len() as u64 / 40_000);
     let transport = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(addr.ip().to_string())
         .port(addr.port())
         .tls(tls)
@@ -75,7 +78,7 @@ pub async fn send(server: &Server, user: &str, password: &str, message: Message)
         .authentication(vec![Mechanism::Plain, Mechanism::Login])
         .timeout(Some(Duration::from_secs(30)))
         .build();
-    match tokio::time::timeout(Duration::from_secs(90), transport.send(message)).await {
+    match tokio::time::timeout(limit, transport.send_raw(message.envelope(), &raw)).await {
         Err(_) => Err(slow(&server.host)),
         Ok(Ok(_)) => Ok(()),
         Ok(Err(e)) => {
@@ -86,6 +89,7 @@ pub async fn send(server: &Server, user: &str, password: &str, message: Message)
                 Some(530 | 534 | 535 | 538) => invalid(
                     "The mail server did not accept the saved password for sending, so nothing was sent. Disconnect this address and connect it again with a new app password.",
                 ),
+                Some(552) => invalid("The mail server says this email is too big, so nothing was sent. Take a file off and try again."),
                 Some(500..=599) => invalid("The mail server refused this email, so nothing was sent. Check the addresses and try again."),
                 Some(_) => upstream("The mail server is busy and did not take this email. Nothing was sent. Try again in a few minutes."),
                 None if e.is_timeout() => slow(&server.host),

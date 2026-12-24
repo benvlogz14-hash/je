@@ -77,6 +77,8 @@ const SECOND: &[&str] = &["questionnaire", "dana", "yardsign", "elliot", "theo",
 
 pub const PRACTICE_USER_2: &str = "practice.two@example.org";
 pub const PRACTICE_PASSWORD_2: &str = "practice-password-two";
+pub const PRACTICE_USER_3: &str = "practice.three@example.org";
+pub const PRACTICE_PASSWORD_3: &str = "practice-password-three";
 pub const PRACTICE_USER: &str = "practice@example.org";
 pub const PRACTICE_PASSWORD: &str = "practice-password";
 
@@ -163,6 +165,8 @@ pub async fn seed(state: &AppState) -> Result<usize> {
             message_id: format!("sample-{i}@example.org"),
             date: (now - CDuration::hours(*hours)).timestamp(),
             to_addrs: vec![address.to_string()],
+            attachments: (*thread == "endorse") as usize,
+            files: if *thread == "endorse" { vec![text::File { index: 0, name: "Endorsement letter.txt".into(), mime: "text/plain".into(), size: LETTER.len(), small: false }] } else { Vec::new() },
             ..Default::default()
         };
         let at = time::fmt(now - CDuration::hours(*hours));
@@ -198,6 +202,21 @@ pub async fn seed(state: &AppState) -> Result<usize> {
     Ok(n)
 }
 
+/// A one-line PDF and a small picture, for the practice emails that have something attached.
+pub const PDF: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 120]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 51>>stream\nBT /F1 14 Tf 20 60 Td (Practice: run of show) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+pub const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44,
+    0x41, 0x54, 0x78, 0x9c, 0x63, 0x64, 0x60, 0xf8, 0xcf, 0, 0, 2, 7, 1, 1, 0x86, 0x5c, 0x0b, 0x2d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// The sample letter attached to one of the sample emails.
+pub const LETTER: &str = "North Hills Neighborhood Council (made-up sample group)\n\nThe council voted to endorse the campaign.\n";
+
+/// The sample email that has the letter on it, whole.
+pub fn letter_email() -> Vec<u8> {
+    standin::email_with("Rosa Delgado <rosa.delgado@example.org>", ADDRESS, "Endorsement letter attached", "The letter is attached.", "sample-letter@example.org", None, 0, &[("Endorsement letter.txt", "text/plain", LETTER.as_bytes())])
+}
+
 /// The practice mailbox (dev mode with `HQ_MAIL_STANDIN=1`): a few made-up emails behind a made-up password.
 pub fn practice_mailbox() -> Mailbox {
     let now = time::now_utc().timestamp();
@@ -206,8 +225,9 @@ pub fn practice_mailbox() -> Mailbox {
         StandinMail {
             uid: 11,
             seen: false,
+            deleted: false,
             at: now - 3600,
-            raw: standin::email(
+            raw: standin::email_with(
                 "Avery Ellery <avery.ellery@example.org>",
                 me,
                 "Forum on Thursday: run of show",
@@ -215,11 +235,13 @@ pub fn practice_mailbox() -> Mailbox {
                 "practice-forum@example.org",
                 None,
                 now - 3600,
+                &[("Run of show.pdf", "application/pdf", PDF), ("Map.png", "image/png", PNG)],
             ),
         },
         StandinMail {
             uid: 12,
             seen: false,
+            deleted: false,
             at: now - 7200,
             raw: standin::email(
                 "Priya Natarajan <priya.n@example.com>",
@@ -234,6 +256,7 @@ pub fn practice_mailbox() -> Mailbox {
         StandinMail {
             uid: 13,
             seen: true,
+            deleted: false,
             at: now - 86_400,
             raw: b"From: Westside Food Bank <volunteer@example.org>\r\nTo: practice@example.org\r\nSubject: Thank you for volunteering\r\nMessage-ID: <practice-food@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><head><style>p{color:red}</style><script>alert('no')</script></head><body><p>Thank you for helping on <b>Saturday</b>!</p><p>See the photos at <a href=\"https://example.org/photos\">our page</a>.</p></body></html>\r\n".to_vec(),
         },
@@ -243,6 +266,7 @@ pub fn practice_mailbox() -> Mailbox {
         StandinMail {
             uid: 21,
             seen: false,
+            deleted: false,
             at: now - 1800,
             raw: format!(
                 "From: Sam Ortiz <sam.ortiz@example.org>\r\nTo: {two}, Casey Brooks <casey.brooks@example.org>\r\nCc: Dana Whitfield <dana.w@example.org>\r\nSubject: Volunteer shifts next week\r\nDate: {}\r\nMessage-ID: <practice-shifts-2@example.org>\r\nIn-Reply-To: <practice-shifts-1@example.org>\r\nReferences: <practice-shifts-1@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nWe need four more people on Tuesday evening. Can you ask your list?\r\n\r\nSam\r\n",
@@ -253,19 +277,35 @@ pub fn practice_mailbox() -> Mailbox {
         StandinMail {
             uid: 22,
             seen: true,
+            deleted: false,
             at: now - 90_000,
             raw: standin::email("Lena Fischer <lena.fischer@example.com>", two, "Coffee in January", "I'd be glad to host a small coffee. Would the 14th work?\n\nLena", "practice-coffee@example.com", None, now - 90_000),
         },
     ];
-    Mailbox {
-        user: PRACTICE_USER.into(),
-        password: PRACTICE_PASSWORD.into(),
-        validity: 7,
-        mails,
-        log: Vec::new(),
-        drop_on_search: false,
-        others: vec![(PRACTICE_USER_2.into(), PRACTICE_PASSWORD_2.into(), second)],
-    }
+    let mut one = standin::Person::gmail(me, PRACTICE_PASSWORD, mails);
+    // Only in All Mail: older than what is kept here, for trying "Search all of my email".
+    let old = now - 200 * 86_400;
+    one.put(
+        "All Mail",
+        standin::email("Harbor Street Neighbors <neighbors@example.org>", me, "Garden party photos", "Thank you for coming to the garden party in the spring. We hope to see you next year.", "practice-garden@example.org", None, old),
+        old,
+        true,
+    );
+    let two = standin::Person::gmail(two, PRACTICE_PASSWORD_2, second);
+    let me = PRACTICE_USER_3;
+    let third = [
+        (31, false, 5_400, "Noor Haddad <noor.haddad@example.org>", "Yard signs are in", "The first box of yard signs came today. Where should I keep them?\n\nNoor"),
+        (32, true, 180_000, "Riverside Library <events@example.org>", "Your room is booked", "The meeting room is yours on the 20th from 5 to 7.\n\nRiverside Library"),
+    ]
+    .map(|(uid, seen, ago, from, subject, body)| StandinMail {
+        uid,
+        seen,
+        deleted: false,
+        at: now - ago,
+        raw: standin::email(from, me, subject, body, &format!("practice-three-{uid}@example.org"), None, now - ago),
+    });
+    let three = standin::Person::gmail(me, PRACTICE_PASSWORD_3, third.to_vec());
+    Mailbox { people: vec![one, two, three], ..Default::default() }
 }
 
 /// The texts in the sample mailbox (for the tests that check no real person is named).

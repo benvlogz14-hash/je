@@ -2,20 +2,26 @@
 //!
 //! A person connects their own mailboxes, up to ten (the Emails page): an app password over IMAP (the default; Gmail,
 //! Outlook, iCloud, Yahoo or any IMAP server) or Google sign-in with the `gmail.readonly` scope through the campaign's
-//! own Google project. The last 30 days of each inbox are copied here, then new mail every few minutes, all in one list.
+//! own Google project. The last 30 days of each inbox and Sent folder are copied here, then new mail about every minute
+//! while the person has Campaign HQ open, all in one list. Older email can be searched for in the mailbox itself.
 //! Every email is sealed with that mailbox's own key ([`store`]); every route reaches the signed-in person's own
 //! mailboxes only, so nobody else, the campaign's owner included, can read them. The person can share one thread with
 //! the team or chosen people, and take it back.
 //!
 //! An answer or a new email goes out ([`send`], [`smtp`]) only when the mailbox's owner presses Send, from the address
-//! they chose, with that mailbox's app password. Reading never changes anything in the mailbox itself.
+//! they chose, with that mailbox's app password. Reading in the background never changes anything in the mailbox itself; what a
+//! person presses does ([`actions`], [`change`]): opening marks read, Archive, and Delete, which moves to the Trash.
 //!
 //! Other parts of Campaign HQ use [`facts_for`] (the morning brief, for the person's own brief only).
 
+pub mod actions;
 pub mod boxes;
+pub mod change;
 pub mod connector;
+pub mod files;
 pub mod gmail;
 pub mod imap;
+pub mod place;
 mod routes;
 pub mod sample;
 pub mod send;
@@ -91,6 +97,20 @@ pub const MIGRATIONS: &[(&str, &str)] = &[(
     "mail_002_sending",
     "ALTER TABLE mail_accounts ADD COLUMN smtp_host TEXT;
      ALTER TABLE mail_accounts ADD COLUMN smtp_port INTEGER;",
+), (
+    // What the person calls the address, how far the Sent folder was read, and lost connections in a row.
+    "mail_003_sent_and_names",
+    "ALTER TABLE mail_accounts ADD COLUMN label TEXT;
+     ALTER TABLE mail_accounts ADD COLUMN sent_validity INTEGER;
+     ALTER TABLE mail_accounts ADD COLUMN sent_uid INTEGER;
+     ALTER TABLE mail_accounts ADD COLUMN fails INTEGER NOT NULL DEFAULT 0;",
+), (
+    // Which connection this is (an address that is disconnected and connected again is a new one), whether there is
+    // more to read, and the address's colour in the list.
+    "mail_004_connection_and_color",
+    "ALTER TABLE mail_accounts ADD COLUMN conn TEXT;
+     ALTER TABLE mail_accounts ADD COLUMN more INTEGER NOT NULL DEFAULT 0;
+     ALTER TABLE mail_accounts ADD COLUMN color TEXT;",
 )];
 
 pub fn module() -> ModuleDef {

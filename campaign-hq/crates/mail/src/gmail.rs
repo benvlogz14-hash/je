@@ -201,6 +201,7 @@ async fn get_with(state: &AppState, token: &str, path: &str) -> Result<Value> {
             403 if reason.to_ascii_lowercase().contains("has not been used") || reason.to_ascii_lowercase().contains("disabled") => {
                 invalid("The Gmail API is not turned on in the campaign's Google project. An admin turns it on in Google Cloud, APIs and services.")
             }
+            404 => not_found("email"),
             429 => AppError::TooMany("Gmail asked us to slow down. We will try again in a few minutes.".into()),
             _ => upstream("Gmail did not answer as expected. We will try again in a few minutes."),
         });
@@ -236,43 +237,72 @@ pub struct Fetched {
     pub id: String,
     pub thread_id: String,
     pub unread: bool,
+    pub sent: bool,
     pub internal: Option<i64>,
     pub raw: Vec<u8>,
 }
 
-pub struct Batch {
-    pub mails: Vec<Fetched>,
+/// What Google lists: the ids in each place, newest first.
+pub struct Listed {
     pub unread: Vec<String>,
+    /// In the inbox, and in the Sent mail.
     pub present: Vec<String>,
+    pub sent: Vec<String>,
+    /// False when Google says the inbox holds emails and lists none.
+    pub sure: bool,
 }
 
-/// The inbox of the last `days` days: every message not already stored (`known`), each as its raw email.
-pub async fn fetch(state: &AppState, uid: &str, days: i64, known: &std::collections::HashSet<String>, limit: usize, max_bytes: usize) -> Result<Batch> {
-    let q = format!("in:inbox newer_than:{days}d");
-    let present = list(state, uid, &q, limit).await?;
-    let unread: Vec<String> = list(state, uid, &format!("{q} is:unread"), limit).await?.into_iter().map(|(i, _)| i).collect();
-    let mut mails = Vec::new();
-    for (id, _) in present.iter().filter(|(i, _)| !known.contains(i)) {
-        let v = get(state, uid, &format!("/messages/{}?format=raw", urlencoding::encode(id))).await?;
-        let raw = v["raw"]
-            .as_str()
-            .and_then(|r| {
-                base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(r.trim_end_matches('='))
-                    .ok()
-            })
-            .unwrap_or_default();
-        let raw = if raw.len() > max_bytes { raw[..max_bytes].to_vec() } else { raw };
-        let labels: Vec<&str> = v["labelIds"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
-        mails.push(Fetched {
-            id: id.clone(),
-            thread_id: v["threadId"].as_str().unwrap_or(id).to_string(),
-            unread: labels.contains(&"UNREAD"),
-            internal: v["internalDate"].as_str().and_then(|s| s.parse::<i64>().ok()).map(|ms| ms / 1000),
-            raw,
-        });
+/// One email as Google keeps it, cut at `max_bytes`.
+pub async fn message(state: &AppState, uid: &str, id: &str, max_bytes: usize) -> Result<Fetched> {
+    let v = get(state, uid, &format!("/messages/{}?format=raw", urlencoding::encode(id))).await?;
+    let mut raw = v["raw"].as_str().and_then(|r| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(r.trim_end_matches('=')).ok()).unwrap_or_default();
+    raw.truncate(max_bytes);
+    let has = |l: &str| v["labelIds"].as_array().is_some_and(|a| a.iter().any(|x| x == l));
+    Ok(Fetched {
+        id: id.to_string(),
+        thread_id: v["threadId"].as_str().unwrap_or(id).to_string(),
+        unread: has("UNREAD"),
+        sent: has("SENT") && !has("INBOX"),
+        internal: v["internalDate"].as_str().and_then(|s| s.parse::<i64>().ok()).map(|ms| ms / 1000),
+        raw,
+    })
+}
+
+/// One whole email (for an attachment).
+pub async fn whole(state: &AppState, uid: &str, id: &str, max_bytes: usize) -> Result<Vec<u8>> {
+    let raw = message(state, uid, id, max_bytes + 1).await?.raw;
+    if raw.len() > max_bytes {
+        return Err(invalid("That email is too big to open here. Open it in Gmail."));
     }
-    Ok(Batch { mails, unread, present: present.into_iter().map(|(i, _)| i).collect() })
+    Ok(raw)
+}
+
+/// What is in the inbox and the Sent mail of the last `days` days, at most `most` of each. When little or
+/// nothing came in for that long: the newest `quiet` emails of the inbox, whatever their age.
+pub async fn listed(state: &AppState, uid: &str, days: i64, most: usize, quiet: usize) -> Result<Listed> {
+    let ids = |v: Vec<(String, String)>| v.into_iter().map(|(i, _)| i).collect::<Vec<_>>();
+    let mut q = format!("in:inbox newer_than:{days}d");
+    let mut present = ids(list(state, uid, &q, most).await?);
+    let mut sure = true;
+    if present.len() < quiet {
+        q = "in:inbox".into();
+        present = ids(list(state, uid, &q, quiet).await?);
+        if present.is_empty() {
+            sure = get(state, uid, "/labels/INBOX").await.is_ok_and(|v| v["messagesTotal"] == 0);
+        }
+    }
+    let unread = ids(list(state, uid, &format!("{q} is:unread"), most).await?);
+    let sent: Vec<String> = ids(list(state, uid, &format!("in:sent newer_than:{days}d"), most).await?).into_iter().filter(|i| !present.contains(i)).collect();
+    Ok(Listed { unread, present, sent, sure })
+}
+
+/// Gmail's own search over everything (not the Trash or Spam), newest first.
+pub async fn search(state: &AppState, uid: &str, words: &str, limit: usize, max_bytes: usize) -> Result<Vec<Fetched>> {
+    let mut out = Vec::new();
+    for (id, _) in list(state, uid, words, limit).await? {
+        out.push(message(state, uid, &id, max_bytes).await?);
+    }
+    Ok(out)
 }
 
 /// Gives the sign-in back to Google (best effort).

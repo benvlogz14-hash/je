@@ -67,28 +67,33 @@ pub fn key_name(user_id: &str) -> String {
     format!("mail.{user_id}.key")
 }
 
+/// A saved secret, or None when there is none. One that the program's own key no longer opens (that key was replaced)
+/// counts as none too: what it protected is read again from the mailbox, or signed in to again.
+pub(crate) async fn secret(state: &AppState, name: &str) -> Result<Option<String>> {
+    match state.secrets.get(name).await {
+        Err(e) if e.reason().contains("could not be decrypted") => {
+            tracing::warn!("a saved mail secret does not open any more (the program's key changed)");
+            Ok(None)
+        }
+        r => r,
+    }
+}
+
 /// The person's mail key, made the first time it is needed.
 pub async fn key(state: &AppState, user_id: &str) -> Result<[u8; 32]> {
-    let name = key_name(user_id);
-    if let Some(k) = state.secrets.get(&name).await? {
-        let bytes = base64::engine::general_purpose::STANDARD.decode(k.trim()).map_err(|_| internal("bad mail key"))?;
-        return bytes.try_into().map_err(|_| internal("bad mail key length"));
+    if let Some(k) = key_if_any(state, user_id).await? {
+        return Ok(k);
     }
     let mut k = [0u8; 32];
     rand::rng().fill_bytes(&mut k);
-    state.secrets.set(&name, &base64::engine::general_purpose::STANDARD.encode(k)).await?;
+    state.secrets.set(&key_name(user_id), &base64::engine::general_purpose::STANDARD.encode(k)).await?;
     Ok(k)
 }
 
 /// The key if the person has one (None after a disconnect).
 pub async fn key_if_any(state: &AppState, user_id: &str) -> Result<Option<[u8; 32]>> {
-    match state.secrets.get(&key_name(user_id)).await? {
-        None => Ok(None),
-        Some(k) => {
-            let bytes = base64::engine::general_purpose::STANDARD.decode(k.trim()).map_err(|_| internal("bad mail key"))?;
-            Ok(Some(bytes.try_into().map_err(|_| internal("bad mail key length"))?))
-        }
-    }
+    let k = secret(state, &key_name(user_id)).await?;
+    Ok(k.and_then(|k| base64::engine::general_purpose::STANDARD.decode(k.trim()).ok()?.try_into().ok()))
 }
 
 pub fn seal(key: &[u8; 32], aad: &str, p: &Parsed) -> Result<(Vec<u8>, Vec<u8>)> {
@@ -152,6 +157,9 @@ pub struct Mail {
     /// The id of the mailbox it is in.
     #[serde(skip)]
     pub mailbox: String,
+    /// Which email it is in the mailbox (see [`crate::place`]).
+    #[serde(skip)]
+    pub external_id: String,
     pub thread_key: String,
     pub received_at: String,
     pub unread: bool,
@@ -204,13 +212,19 @@ pub async fn mine(state: &AppState, user_id: &str, thread: Option<&str>) -> Resu
     let uid = user_id.to_string();
     let t = thread.map(str::to_string);
     let rs = state.db.call(move |c| rows(c, &uid, t.as_deref())).await?;
-    Ok(rs
+    let all = rs.len();
+    let out: Vec<Mail> = rs
         .into_iter()
         .filter_map(|r| {
             let p = open(&k, &aad(user_id, &r.external_id), &r.nonce, &r.sealed)?;
-            Some(Mail { id: r.id, mailbox: user_id.to_string(), thread_key: r.thread_key, received_at: r.received_at, unread: r.unread, p })
+            Some(Mail { id: r.id, mailbox: user_id.to_string(), external_id: r.external_id, thread_key: r.thread_key, received_at: r.received_at, unread: r.unread, p })
         })
-        .collect())
+        .collect();
+    if out.len() < all {
+        // Never just hidden: the mailbox is read again, which replaces them.
+        crate::sync::mend(state, user_id).await;
+    }
+    Ok(out)
 }
 
 /// The email in all of a person's own mailboxes, or in one of them (`only`, which must be theirs).
@@ -279,6 +293,116 @@ pub async fn save_in(state: &AppState, user_id: &str, external_id: &str, thread:
                 params![ids::new_id("eml"), uid, ext, tk, at, unread as i64, nonce, sealed, sample as i64, time::now()],
             )?;
             Ok(n > 0)
+        })
+        .await
+}
+
+/// A read of one mailbox that is going on: the connection it belongs to and the key its emails are sealed with. What a
+/// read saves counts only while that same connection is there, so disconnecting in the middle of one leaves nothing.
+#[derive(Clone)]
+pub struct Reading {
+    pub mailbox: String,
+    pub stamp: String,
+    pub key: [u8; 32],
+}
+
+/// SQL for what tells one connection of an address from the next.
+pub const STAMP: &str = "COALESCE(conn, connected_at)";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Saved {
+    New,
+    Have,
+    /// The address was disconnected in the meantime.
+    Gone,
+}
+
+/// Whether the connection a read belongs to is still there.
+pub fn still(c: &Connection, r: &Reading) -> Result<bool> {
+    Ok(c.query_row(&format!("SELECT 1 FROM mail_accounts WHERE user_id = ?1 AND {STAMP} = ?2"), params![r.mailbox, r.stamp], |_| Ok(())).optional()?.is_some())
+}
+
+/// Saves one email a read brought in.
+pub async fn save_read(state: &AppState, r: &Reading, external_id: &str, conversation: &str, received_at: &str, unread: bool, p: &Parsed) -> Result<Saved> {
+    let (nonce, sealed) = seal(&r.key, &aad(&r.mailbox, external_id), p)?;
+    let (r, tk) = (r.clone(), thread_key(&r.mailbox, conversation));
+    let (ext, at) = (external_id.to_string(), received_at.to_string());
+    state
+        .db
+        .tx(move |tx| {
+            if !still(tx, &r)? {
+                return Ok(Saved::Gone);
+            }
+            let n = tx.execute(
+                "INSERT INTO mail_messages (id, user_id, external_id, thread_key, received_at, unread, nonce, sealed, sample, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9) ON CONFLICT(user_id, external_id) DO NOTHING",
+                params![ids::new_id("eml"), r.mailbox, ext, tk, at, unread as i64, nonce, sealed, time::now()],
+            )?;
+            Ok(if n > 0 { Saved::New } else { Saved::Have })
+        })
+        .await
+}
+
+/// Which emails are kept in a mailbox and can be opened. Rows that this key does not open are let go, so they are read
+/// again instead of staying hidden.
+pub async fn kept(state: &AppState, r: &Reading) -> Result<Vec<String>> {
+    let r = r.clone();
+    state
+        .db
+        .tx(move |tx| {
+            let mut good = Vec::new();
+            let mut bad = 0;
+            for row in rows(tx, &r.mailbox, None)? {
+                if open(&r.key, &aad(&r.mailbox, &row.external_id), &row.nonce, &row.sealed).is_some() {
+                    good.push(row.external_id);
+                } else if still(tx, &r)? {
+                    tx.execute("DELETE FROM mail_messages WHERE id = ?1", [&row.id])?;
+                    bad += 1;
+                }
+            }
+            if bad > 0 {
+                tracing::warn!(bad, "emails that could not be opened are read again");
+            }
+            Ok(good)
+        })
+        .await
+}
+
+/// One email by its id, with the person's own mailbox it is in. None for anyone else's.
+pub async fn one(state: &AppState, user_id: &str, id: &str) -> Result<Option<Mail>> {
+    let mid = id.to_string();
+    let found: Option<(String, String)> = state
+        .db
+        .call(move |c| Ok(c.query_row("SELECT user_id, thread_key FROM mail_messages WHERE id = ?1", [&mid], |r| Ok((r.get(0)?, r.get(1)?))).optional()?))
+        .await?;
+    let Some((mailbox, thread)) = found.filter(|(m, _)| owns(user_id, m)) else { return Ok(None) };
+    Ok(mine(state, &mailbox, Some(&thread)).await?.into_iter().find(|m| m.id == id))
+}
+
+/// Writes down more about an email already kept (its full list of attachments).
+pub async fn update(state: &AppState, m: &Mail) -> Result<()> {
+    let k = key(state, &m.mailbox).await?;
+    let (nonce, sealed) = seal(&k, &aad(&m.mailbox, &m.external_id), &m.p)?;
+    let (id, mb) = (m.id.clone(), m.mailbox.clone());
+    state
+        .db
+        .call(move |c| {
+            c.execute("UPDATE mail_messages SET nonce = ?3, sealed = ?4 WHERE id = ?1 AND user_id = ?2", params![id, mb, nonce, sealed])?;
+            Ok(())
+        })
+        .await
+}
+
+/// Lets go of some emails in one mailbox (they left it).
+pub async fn drop_rows(state: &AppState, mailbox: &str, externals: Vec<String>) -> Result<()> {
+    let mb = mailbox.to_string();
+    state
+        .db
+        .tx(move |tx| {
+            for e in &externals {
+                tx.execute("DELETE FROM mail_messages WHERE user_id = ?1 AND external_id = ?2", params![mb, e])?;
+            }
+            Ok(())
         })
         .await
 }

@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use hq_core::prelude::*;
 use lettre::message::header::ContentType;
-use lettre::message::Mailbox;
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::{Address, Message};
 
 use crate::store::{self, Mail};
@@ -20,6 +20,9 @@ use crate::{smtp, text};
 pub const MAX_PEOPLE: usize = 50;
 pub const MAX_BODY: usize = 50_000;
 pub const MAX_SUBJECT: usize = 300;
+/// The most that can be attached to one email: Gmail stops at 25 MB, and packing files for email makes them a third bigger.
+pub const MAX_FILES: usize = 20;
+pub const MAX_FILES_BYTES: usize = 18_500_000;
 /// What one person can send from here in an hour.
 pub const PER_HOUR: usize = 60;
 pub const PEOPLE_PER_HOUR: usize = 300;
@@ -107,6 +110,60 @@ fn clean_body(s: &str) -> Result<String> {
     Ok(b.trim_end().to_string())
 }
 
+/// A file to send along.
+pub struct Attached {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The type a file is sent as, by its ending; anything else goes as plain bytes, which every mail program can save.
+fn type_of(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).as_deref() {
+        Some("pdf") => "application/pdf",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("heic") => "image/heic",
+        Some("doc") => "application/msword",
+        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Some("xls") => "application/vnd.ms-excel",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("ppt") => "application/vnd.ms-powerpoint",
+        Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        Some("mp4") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("zip") => "application/zip",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Checks the files together: names, how many, how big.
+pub fn check_files(files: &mut [Attached]) -> Result<()> {
+    if files.len() > MAX_FILES {
+        return Err(invalid(format!("That is more than {MAX_FILES} files. Send them in two emails.")));
+    }
+    for f in files.iter_mut() {
+        f.name = hq_core::files::clean_name(&text::clean_line(&f.name));
+        if f.bytes.is_empty() {
+            return Err(invalid(format!("\"{}\" is empty, so it was not attached.", f.name)));
+        }
+        if crate::files::is_program(&f.name) {
+            return Err(invalid(format!("\"{}\" is a program. Mail servers refuse those, so take it off.", f.name)));
+        }
+    }
+    let total: usize = files.iter().map(|f| f.bytes.len()).sum();
+    if total > MAX_FILES_BYTES {
+        return Err(invalid(format!(
+            "Those files are {} MB together. Email can carry about 18 MB. Take one off, or share a big file with a link instead.",
+            total.div_ceil(1_000_000)
+        )));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
 pub struct Outgoing {
     pub to: Vec<String>,
     pub cc: Vec<String>,
@@ -117,6 +174,9 @@ pub struct Outgoing {
     pub refs: Vec<String>,
     /// The conversation it belongs to (None starts a new one).
     pub thread: Option<String>,
+    /// The email being forwarded, as text under the message.
+    pub quoted: String,
+    pub files: Vec<Attached>,
 }
 
 /// Who an answer goes to, worked out from the newest email someone else wrote.
@@ -130,7 +190,7 @@ pub struct Plan {
 }
 
 /// A message id that is safe to put in a header again.
-fn msg_id(s: &str) -> Option<String> {
+pub(crate) fn msg_id(s: &str) -> Option<String> {
     let s = s.trim().trim_start_matches('<').trim_end_matches('>');
     (!s.is_empty() && s.len() <= 300 && s.bytes().all(|b| b.is_ascii_graphic() && b != b'<' && b != b'>')).then(|| s.to_string())
 }
@@ -225,7 +285,16 @@ fn build(name: &str, from: &Address, message_id: &str, o: &Outgoing) -> Result<M
     if !refs.is_empty() {
         b = b.references(refs.join(" "));
     }
-    b.header(ContentType::TEXT_PLAIN).body(o.body.clone()).map_err(|_| invalid("That email could not be put together. Check the addresses and try again."))
+    let bad = |_| invalid("That email could not be put together. Check the addresses and try again.");
+    if o.files.is_empty() {
+        return b.header(ContentType::TEXT_PLAIN).body(o.body.clone()).map_err(bad);
+    }
+    let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(o.body.clone()));
+    for f in &o.files {
+        let kind = ContentType::parse(type_of(&f.name)).map_err(|_| internal("a file type"))?;
+        parts = parts.singlepart(Attachment::new(f.name.clone()).body(f.bytes.clone(), kind));
+    }
+    b.multipart(parts).map_err(bad)
 }
 
 /// Sends an email from one of `user`'s own mailboxes and keeps it in the conversation.
@@ -241,7 +310,16 @@ pub async fn send(state: &AppState, user: &User, acct: &Account, mut o: Outgoing
     if o.subject.chars().count() > MAX_SUBJECT {
         return Err(invalid("That subject is too long. Please shorten it."));
     }
-    o.body = clean_body(&o.body)?;
+    // A forward, or something with a file on it, needs no words of its own.
+    if o.body.trim().is_empty() && !(o.quoted.is_empty() && o.files.is_empty()) {
+        o.body.clear();
+    } else {
+        o.body = clean_body(&o.body)?;
+    }
+    if !o.quoted.is_empty() {
+        o.body = format!("{}\n\n{}", o.body, o.quoted).trim_start().to_string();
+    }
+    check_files(&mut o.files)?;
     for a in o.to.iter().chain(&o.cc) {
         address(a)?;
     }
@@ -277,6 +355,13 @@ pub async fn send(state: &AppState, user: &User, acct: &Account, mut o: Outgoing
         to_addrs: o.to,
         cc_addrs: o.cc,
         refs: o.refs,
+        attachments: o.files.len(),
+        files: o
+            .files
+            .iter()
+            .enumerate()
+            .map(|(index, f)| text::File { index, name: f.name.clone(), mime: type_of(&f.name).into(), size: f.bytes.len(), small: false })
+            .collect(),
         ..Default::default()
     };
     // An answer to it comes back naming this message (or the conversation's first one), so it lands in the same thread.
@@ -305,7 +390,9 @@ async fn keep(state: &AppState, mailbox: &str, thread: &str, message_id: &str, p
             c.execute("UPDATE mail_threads SET needs_reply = 0 WHERE user_id = ?1 AND thread_key = ?2", params![mb, t])?;
             Ok(())
         })
-        .await
+        .await?;
+    // The Sent folder may have been read while it was on its way.
+    sync::settle(state, mailbox, Vec::new()).await
 }
 
 #[cfg(test)]
@@ -339,14 +426,14 @@ mod tests {
     #[test]
     fn a_received_email_cannot_add_headers_to_the_answer() {
         let raw = b"From: Sam <sam@example.org>\r\nTo: me@example.org, pat@example.com\r\nCc: ME2@example.org, kai@example.com\r\nSubject: =?utf-8?Q?Hi=0D=0ABcc:_evil@example.net?=\r\nMessage-ID: <a1@example.org>\r\nReferences: <r0@example.org> <r1@example.org>\r\n\r\nHello\r\n";
-        let m = Mail { id: "1".into(), mailbox: "u".into(), thread_key: "t".into(), received_at: "".into(), unread: false, p: text::parse(raw) };
+        let m = Mail { external_id: "imap:1:1".into(), id: "1".into(), mailbox: "u".into(), thread_key: "t".into(), received_at: "".into(), unread: false, p: text::parse(raw) };
         let own = vec!["me@example.org".to_string(), "me2@example.org".to_string()];
         let p = plan(&[m], &own).unwrap();
         assert_eq!(p.to, ["sam@example.org"]);
         assert_eq!(p.all_to, ["sam@example.org", "pat@example.com"]);
         assert_eq!(p.all_cc, ["kai@example.com"]);
         assert_eq!(p.refs, ["r0@example.org", "r1@example.org", "a1@example.org"]);
-        let o = Outgoing { to: p.to, cc: vec![], subject: p.subject, body: "Yes".into(), in_reply_to: p.in_reply_to, refs: p.refs, thread: None };
+        let o = Outgoing { to: p.to, cc: vec![], subject: p.subject, body: "Yes".into(), in_reply_to: p.in_reply_to, refs: p.refs, ..Default::default() };
         let msg = build("Pat\r\nBcc: evil@example.net", &"me@example.org".parse().unwrap(), "x@example.org", &o).unwrap();
         let s = String::from_utf8(msg.formatted()).unwrap();
         assert!(!s.lines().any(|l| l.to_ascii_lowercase().starts_with("bcc")), "{s}");

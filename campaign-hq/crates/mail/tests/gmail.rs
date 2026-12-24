@@ -98,6 +98,34 @@ async fn gmail_sign_in_and_read() {
     let (st, _) = cand.post("/api/mail/send", json!({ "mailbox_id": mb["id"], "to": "sam@example.org", "body": "Hi" })).await;
     assert_eq!(st, 422);
 
+    // Nor can anything be changed in the mailbox, and the reason is as plain.
+    assert_eq!(mb["can_change"], false);
+    for what in ["delete", "archive"] {
+        let (st, v) = cand.post(&format!("/api/mail/threads/{key}/{what}"), json!({})).await;
+        assert_eq!(st, 422, "{v}");
+        assert!(v.to_string().contains("Google sign-in"), "{v}");
+    }
+    // An answer written in Gmail joins the conversation, and an old email is found by a search.
+    {
+        let mut m = g.lock().unwrap();
+        let thread = m.messages[0].1.clone();
+        let at = time::now_utc().timestamp();
+        let sent = standin::email("candidate.gmail@example.org", "sam@example.org", "Re: Tuesday", "Answered in Gmail.", "gs1@example.org", None, at);
+        m.messages.push(("s1".into(), thread, vec!["SENT".into()], at * 1000, sent));
+        let old = standin::email("Lee <lee@example.org>", "candidate.gmail@example.org", "Garden party", "Bring the cake.", "go1@example.org", None, at - 9_000_000);
+        m.messages.push(("o1".into(), "told".into(), vec!["OLD".into()], (at - 9_000_000) * 1000, old));
+    }
+    hq_mail::sync::queue(&t.state, &cand_id).await.unwrap();
+    t.run_jobs().await;
+    let (_, v) = cand.get(&format!("/api/mail/threads/{key}")).await;
+    assert_eq!(v["messages"].as_array().unwrap().len(), 3, "{v}");
+    assert_eq!(v["messages"][2]["sent"], true);
+    let (_, v) = cand.post("/api/mail/search", json!({ "q": "cake" })).await;
+    assert_eq!(v["items"][0]["subject"], "Garden party", "{v}");
+    let found = v["items"][0]["key"].as_str().unwrap().to_string();
+    assert_eq!(cand.get(&format!("/api/mail/threads/{found}")).await.0, 200);
+    assert_eq!(cand.get("/api/mail/threads").await.1["items"].as_array().unwrap().len(), 1);
+
     // The same address again is refused; another Google address becomes a second mailbox with its own sign-in.
     let sign_in = || async {
         let (_, v) = cand.post("/api/mail/account/gmail", json!({})).await;

@@ -20,7 +20,7 @@ fn servers() -> SharedOutbox {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
-                standin::imap(Arc::new(Mutex::new(sample::practice_mailbox()))).await.unwrap();
+                standin::imap(Arc::new(Mutex::new(standin::Mailbox { frozen: true, ..sample::practice_mailbox() }))).await.unwrap();
                 standin::smtp(o2).await.unwrap();
                 tx.send(()).unwrap();
                 std::future::pending::<()>().await;
