@@ -96,6 +96,12 @@ fn word_match(text: &str, words: &[String]) -> bool {
 
 /// Stores an inbound event and hands it on. Duplicates (the same message or comment delivered twice) are skipped.
 pub async fn receive(state: &AppState, inc: Incoming) -> Result<Received> {
+    receive_with(state, inc, false).await
+}
+
+/// `receive`, or with `quiet` for something old that was only now fetched (history, or the computer was off): it is
+/// stored and shown to the team, STOP and START are still honoured, but no automation, reply or notice follows.
+pub async fn receive_with(state: &AppState, inc: Incoming, quiet: bool) -> Result<Received> {
     let is_comment = matches!(inc.kind, InboundKind::Comment | InboundKind::LiveComment);
     let i2 = inc.clone();
     let stored = state
@@ -137,11 +143,16 @@ pub async fn receive(state: &AppState, inc: Incoming) -> Result<Received> {
                 InboundKind::Comment | InboundKind::LiveComment => format!("Commented: {}", inc.text.clone().unwrap_or_default()),
                 _ => inc.text.clone().unwrap_or_else(|| "Sent an attachment".into()),
             };
+            // Times only move forward: a message fetched late never hides a newer one or shortens the reply window.
             tx.execute(
-                "UPDATE msg_contacts SET last_message_at = ?2, last_message_text = ?3, last_message_dir = 'in', unread = unread + 1,
-                   last_inbound_at = CASE WHEN ?4 = 1 THEN last_inbound_at ELSE ?2 END, updated_at = ?2
+                "UPDATE msg_contacts SET
+                   last_message_text = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN ?3 ELSE last_message_text END,
+                   last_message_dir = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN 'in' ELSE last_message_dir END,
+                   last_message_at = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN ?2 ELSE last_message_at END,
+                   last_inbound_at = CASE WHEN ?4 = 1 OR COALESCE(last_inbound_at, '') > ?2 THEN last_inbound_at ELSE ?2 END,
+                   unread = unread + 1, updated_at = ?5
                  WHERE id = ?1",
-                params![contact.id, inc.at, clip(&preview, 200), is_comment as i64],
+                params![contact.id, inc.at, clip(&preview, 200), is_comment as i64, time::now()],
             )?;
             let who = contact.display_name();
             store::log(tx, Line {
@@ -167,6 +178,31 @@ pub async fn receive(state: &AppState, inc: Incoming) -> Result<Received> {
     let who = contact.display_name();
     let text = inc.text.clone().unwrap_or_default();
     let words_apply = matches!(inc.kind, InboundKind::Message | InboundKind::QuickReply | InboundKind::StoryReply);
+    if quiet {
+        if words_apply {
+            let stop: Vec<String> = state.settings.get("messaging.stop_words").await?.unwrap_or_else(default_stop_words);
+            let start: Vec<String> = START_WORDS.iter().map(|s| s.to_string()).collect();
+            let out = word_match(&text, &stop);
+            if out || word_match(&text, &start) {
+                let (cid, at) = (contact.id.clone(), out.then(|| inc.at.clone()));
+                state.db.call(move |c| Ok(c.execute("UPDATE msg_contacts SET opted_out_at = ?2 WHERE id = ?1", params![cid, at])?)).await?;
+                if let (true, Some(f)) = (out, state.services.flows()) {
+                    let _ = f.stop_for(state, &contact.id, "They asked us to stop messaging them.").await;
+                }
+            }
+        }
+        let summary = "This arrived while Campaign HQ was not watching, so no automation or automatic reply ran.";
+        if is_comment {
+            let (chid, cid, cmt) = (inc.channel.id.clone(), contact.id.clone(), inc.comment.as_ref().map(|c| c.id.clone()));
+            state
+                .db
+                .call(move |c| store::log(c, Line { channel_id: Some(&chid), contact_id: Some(&cid), comment_id: cmt.as_deref(), kind: "unhandled", status: "skipped", summary, ..Default::default() }).map(|_| ()))
+                .await?;
+        } else {
+            open_for_team(state, &contact.id, &inc.channel, summary).await?;
+        }
+        return Ok(Received { contact_id: contact.id, message_id: Some(mid), duplicate: false, handled: false, note: "Kept as history.".into() });
+    }
     if words_apply {
         let stop: Vec<String> = state.settings.get("messaging.stop_words").await?.unwrap_or_else(default_stop_words);
         let human: Vec<String> = state.settings.get("messaging.human_words").await?.unwrap_or_else(default_human_words);
@@ -339,11 +375,17 @@ pub async fn record_echo(state: &AppState, ch: &Channel, to_external: &str, mid:
                  VALUES (?1, ?2, ?3, 'out', 'text', ?4, ?5, 'agent', 'sent', ?6)",
                 params![id, contact.id, ch.id, t, mid, at],
             )?;
-            let until = time::fmt(time::now_utc() + CDuration::hours(pause.max(0)));
+            let sent = time::parse(&at).unwrap_or_else(time::now_utc);
+            let until = time::fmt(sent + CDuration::hours(pause.max(0)));
             tx.execute(
-                "UPDATE msg_contacts SET last_outbound_at = ?2, last_message_at = ?2, last_message_text = ?3, last_message_dir = 'out',
-                   automation_paused_until = ?4, updated_at = ?2 WHERE id = ?1",
-                params![contact.id, at, clip(&t, 200), until],
+                "UPDATE msg_contacts SET
+                   last_message_text = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN ?3 ELSE last_message_text END,
+                   last_message_dir = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN 'out' ELSE last_message_dir END,
+                   last_message_at = CASE WHEN last_message_at IS NULL OR ?2 >= last_message_at THEN ?2 ELSE last_message_at END,
+                   last_outbound_at = CASE WHEN COALESCE(last_outbound_at, '') > ?2 THEN last_outbound_at ELSE ?2 END,
+                   automation_paused_until = CASE WHEN ?4 > ?5 AND ?4 > COALESCE(automation_paused_until, '') THEN ?4 ELSE automation_paused_until END,
+                   updated_at = ?5 WHERE id = ?1",
+                params![contact.id, at, clip(&t, 200), until, time::now()],
             )?;
             let s = format!("Someone replied to {} from {} directly, so automation is paused for them.", contact.display_name(), ch.label());
             store::log(tx, Line { channel_id: Some(&ch.id), contact_id: Some(&contact.id), message_id: Some(&id), kind: "echo", status: "ok", summary: &s, ..Default::default() })?;

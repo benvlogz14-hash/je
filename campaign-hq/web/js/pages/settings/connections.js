@@ -1,14 +1,13 @@
-// Settings, Connections (/settings/connections): every outside service on one page, grouped, from
-// GET /api/connections (each module registers its own connector in the core registry). Each card says what it
-// unlocks, where it stands (a status light), when it last synced and what went wrong in plain words, and has
-// Connect / Change / Test / Disconnect plus the steps to get a key. Services with their own screen (ActBlue,
-// Instagram and Facebook, Google Calendar, Claude, VAN, imports, email, the voter file) open it; key-only services
-// (OpenFEC, Mobilize, Action Network, Slack, Twilio) are connected in a sheet here. Keys never come back from the
-// server: only "saved, ends in 4f2a". Owners and admins only (manage_connections).
+// Settings, Connections (/settings/connections): every outside service as one short row, from GET /api/connections
+// (each module registers its own connector in the core registry): what needs a look, what works, what to set up first,
+// extras, and tools that only have file exports. A row has one button; pressing the row opens the rest (when it last
+// synced, what went wrong, the steps to get a key, Test, Disconnect). Services with their own screen open it; key-only
+// services are connected in a sheet here. Keys never come back from the server: only "saved, ends in 4f2a". Owners
+// and admins only (manage_connections).
 
 import { html, useState, useEffect } from '/js/lib/html.js';
 import {
-  Page, Section, Grid, Card, Badge, Button, EmptyState, Skeleton, Sheet, Field, Input, Toggle, Callout, toast, confirm,
+  Page, Section, Badge, Button, Icon, EmptyState, Skeleton, Sheet, Field, Input, Toggle, Callout, toast, confirm,
 } from '/js/ui/index.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
@@ -19,7 +18,6 @@ const LIGHT = {
   connected: { tone: 'good', label: 'Connected' },
   attention: { tone: 'warn', label: 'Needs attention' },
   off: { tone: 'neutral', label: 'Not connected' },
-  soon: { tone: 'info', label: 'Coming soon' },
 };
 
 export default function ConnectionsPage() {
@@ -27,6 +25,7 @@ export default function ConnectionsPage() {
   const session = useSession();
   const allowed = session.can('manage_connections');
   const r = useApi(allowed ? '/api/connections' : null, { skip: !allowed, live: ['connections.changed'] });
+  const out = useApi(allowed ? '/api/outreach/setup' : null, { skip: !allowed, quiet: true });
   const [busy, setBusy] = useState(false);
 
   // Open the card named in the address (#conn-openfec), once the cards are there.
@@ -46,73 +45,84 @@ export default function ConnectionsPage() {
       return html`<${Page} title="Connections"><${EmptyState} icon="circle-alert" title="Connections could not load"
         action=${html`<${Button} onClick=${r.reload}>Try again<//>`}>${r.error.message}<//><//>`;
     }
-    return html`<${Page} title="Connections"><${Grid} min=${300}>${[1, 2, 3, 4, 5, 6].map((i) => html`<${Skeleton} key=${i} h=${220} round />`)}<//><//>`;
+    return html`<${Page} title="Connections"><div class="conn-list">${[1, 2, 3, 4, 5, 6].map((i) => html`<${Skeleton} key=${i} h=${64} round />`)}</div><//>`;
   }
   const d = r.data;
-  const checkAll = async () => {
+  // Asks every connected service for anything new, then checks the keys. It only reads; nothing is sent.
+  const refresh = async () => {
     setBusy(true);
+    const up = new Set(d.groups.flatMap((g) => g.items).filter((i) => i.level !== 'off' && !i.sample).map((i) => i.id));
     try {
+      await Promise.allSettled(PULL_NOW.filter(([id]) => up.has(id)).map(([, path]) => api.post(path, {}, { quiet: true })));
       const res = await api.post('/api/connections/check', {}, { quiet: true });
-      toast(res.checked ? `Checked ${res.checked} connection${res.checked === 1 ? '' : 's'}. Nothing was sent.` : 'Nothing to check yet.', { tone: 'good' });
+      toast(up.size || res.checked ? 'Everything is up to date.' : 'Nothing is connected yet.', { tone: 'good' });
       r.reload();
+      out.reload();
     } catch (e) { toast(e.message, { tone: 'bad' }); } finally { setBusy(false); }
   };
-  const c = d.counts || {};
+  // Texts and unsubscribes are fetched by Outreach: a failed fetch shows on their rows too.
+  const fetched = { twilio: out.data && out.data.texts, sendgrid: out.data && out.data.email_stops };
+  const items = d.groups.flatMap((g) => g.items).map((i) => {
+    const f = i.level === 'connected' && !i.sample && fetched[i.id];
+    if (!f) return i;
+    return f.last_error ? { ...i, level: 'attention', summary: 'The last check did not work', last_error: f.last_error } : { ...i, last_sync_at: f.last_ok_at || i.last_sync_at };
+  });
+  const at = (i) => { const n = FIRST.indexOf(i.id); return n < 0 ? 99 : n; };
+  const sorted = [...items].sort((a, b) => at(a) - at(b));
+  const bad = sorted.filter((i) => i.level === 'attention');
+  const on = sorted.filter((i) => i.level === 'connected');
+  const off = sorted.filter((i) => i.level === 'off');
+  const first = off.filter((i) => FIRST.includes(i.id));
+  const rest = off.filter((i) => !FIRST.includes(i.id));
+  const soon = d.groups.flatMap((g) => g.soon);
+  const list = (title, note, xs) => xs.length > 0 && html`<${Section} title=${title} subtitle=${note}>
+    <div class="conn-list">${xs.map((it) => html`<${ConnRow} key=${it.id} it=${it} alerts=${d.alerts} reload=${r.reload} />`)}</div>
+  <//>`;
   return html`<${Page} title="Connections"
-      subtitle="Link the campaign's outside services and keys here. Keys are kept locked on this computer and never shown again."
-      actions=${html`<${Button} icon="refresh-cw" loading=${busy} onClick=${checkAll}>Check all now<//>`}>
+      subtitle="Press Connect, paste the key, done. Campaign HQ then gets new things by itself while it is open."
+      actions=${html`<${Button} icon="refresh-cw" loading=${busy} onClick=${refresh}>Refresh<//>`}>
     <div class="conn-page">
-      <p class="conn-counts" aria-label="How the connections stand">
-        <${Badge} tone="good" dot>${c.connected || 0} connected<//>
-        ${c.attention ? html`<${Badge} tone="warn" dot>${c.attention} need${c.attention === 1 ? 's' : ''} attention<//>` : null}
-        <${Badge} tone="neutral" dot>${c.off || 0} not connected<//>
-        <span class="conn-counts__note">Campaign HQ checks each connected service once a day. The check only reads; it never sends anything.</span>
-      </p>
-      <${StartHere} d=${d} />
-      ${d.groups.map((g) => html`<${Section} key=${g.id} title=${g.label}>
-        <${Grid} min=${300} gap=${4}>
-          ${g.items.map((it) => html`<${ConnCard} key=${it.id} it=${it} alerts=${d.alerts} reload=${r.reload} />`)}
-          ${g.soon.map((it) => html`<${SoonCard} key=${it.id} it=${it} />`)}
-        <//>
-      <//>`)}
+      ${list('Needs a look', 'Press one to see what to do.', bad)}
+      ${list('Working', '', on)}
+      ${list('Set these up first', 'The ones that matter most, in order.', first)}
+      <${CallsRow} />
+      ${list('Extras', 'Only if the campaign uses them.', rest)}
+      ${soon.length > 0 && html`<${Section} title="Bring in with a file" subtitle="These have no direct connection yet. Export from them and drop the file here.">
+        <div class="conn-list">${soon.map((it) => html`<${SoonRow} key=${it.id} it=${it} />`)}</div>
+      <//>`}
+      <p class="conn-meta">Keys are kept locked and never shown again.</p>
     </div>
   <//>`;
 }
 
-// What to connect, in the order that matters, with a live tick. `key` says what to have ready.
-const FIRST = [
-  { id: 'online', title: 'Put Campaign HQ online', why: 'So phones can open it, and ActBlue and Meta can reach it.', key: 'A Render account, about $7.25 a month' },
-  { id: 'actblue', title: 'ActBlue', why: 'Every gift and donor comes in by itself.', key: 'Client ID and secret, free' },
-  { id: 'calls', title: 'The call list link', why: 'The Call time button opens straight on the list.', key: 'A link from ActBlue, free' },
-  { id: 'google', title: 'Google Calendar', why: 'The schedule on both sides stays the same.', key: 'Client ID and secret, free' },
-  { id: 'ai', title: 'Claude', why: 'Drafts replies and writes the morning brief.', key: 'API key, pay for what is used' },
-  { id: 'meta', title: 'Instagram and Facebook', why: 'Answer messages and comments. Start early: Meta has to approve it.', key: 'App ID and secret, free' },
-];
+// What to connect first, in the order that matters.
+const FIRST = ['actblue', 'google', 'email', 'twilio', 'meta', 'ai'];
 
-function StartHere({ d }) {
-  const session = useSession();
+// How often each one brings things in by itself while Campaign HQ is open. No webhook is needed for any of these.
+// Where to ask for new things right now.
+const PULL_NOW = [
+  ['actblue', '/api/actblue/sync'], ['google', '/api/schedule/refresh'], ['email', '/api/mail/account/sync'],
+  ['twilio', '/api/outreach/texts/refresh'], ['meta', '/api/channels/refresh'], ['folder', '/api/imports/folder/scan'],
+];
+const PULLS = {
+  actblue: 'New gifts every 15 minutes',
+  google: 'The calendar every 5 minutes',
+  email: 'New email every minute',
+  twilio: 'New texts every minute',
+  sendgrid: 'Unsubscribes every 10 minutes',
+  meta: 'New messages every minute',
+  folder: 'New files every minute',
+};
+
+/** The call list link lives on Home; it is shown here until it is set. */
+function CallsRow() {
   const calls = useApi('/api/schedule/calls/team', { quiet: true });
-  const all = Object.fromEntries(d.groups.flatMap((g) => g.items).map((i) => [i.id, i]));
-  const done = (id) => {
-    if (id === 'online') return location.protocol === 'https:' && !session.sampleData;
-    if (id === 'calls') return !!(calls.data && calls.data.settings && calls.data.settings.url);
-    return !!all[id] && all[id].level === 'connected' && !all[id].sample;
-  };
-  const href = (id) => (id === 'online' ? null : id === 'calls' ? '/' : (all[id] || {}).page);
-  const n = FIRST.filter((s) => done(s.id)).length;
-  return html`<${Card} title="Start here" icon="flag" tone="mint" class="conn-first"
-      subtitle=${n === FIRST.length ? 'All six are set up.' : `${n} of ${FIRST.length} set up. Do them in this order; the rest of this page is optional.`}>
-    <ol>${FIRST.map((s, i) => {
-      const ok = done(s.id);
-      const to = href(s.id);
-      return html`<li key=${s.id} class=${ok ? 'is-done' : ''}>
-        <span class="conn-first__n" aria-hidden="true">${ok ? '✓' : i + 1}</span>
-        <div><b>${s.title}</b><span>${s.why}</span><span class="conn-meta">You need: ${s.key}</span></div>
-        ${ok ? html`<${Badge} tone="good">Done<//>` : to ? html`<${Button} size="sm" href=${to}>${s.id === 'calls' ? 'Open Home' : 'Set up'}<//>` : html`<${Badge} tone="neutral">See the guide<//>`}
-      </li>`;
-    })}</ol>
-    ${!done('calls') && html`<p class="conn-note">The call list link goes on Home: the gear on the Call time card.</p>`}
-  <//>`;
+  if (!calls.data || (calls.data.settings && calls.data.settings.url)) return null;
+  return html`<div class="conn-list"><div class="conn-row" data-tone="mint">
+    <span class="conn-row__icon"><${Icon} name="phone" /></span>
+    <span class="conn-row__name"><b>Call list link</b><span>The Call time button opens straight on the list. Press the gear on Home's Call time card.</span></span>
+    <${Button} size="sm" href="/">Open Home<//>
+  </div></div>`;
 }
 
 /** What any federal candidate raised, spent and has left: public filings. */
@@ -158,7 +168,8 @@ function AddToSchedule({ e }) {
   return html`<${Button} size="sm" icon=${state === 'done' ? 'check' : 'calendar-plus'} disabled=${state === 'done'} loading=${state === 'busy'} onClick=${add}>${state === 'done' ? 'On the Schedule' : 'Add to Schedule'}<//>`;
 }
 
-function ConnCard({ it, alerts, reload }) {
+function ConnRow({ it, alerts, reload }) {
+  const [open, setOpen] = useState(location.hash === `#conn-${it.id}`);
   const [sheet, setSheet] = useState(false);
   const [testing, setTesting] = useState(false);
   const light = LIGHT[it.level] || LIGHT.off;
@@ -194,39 +205,39 @@ function ConnCard({ it, alerts, reload }) {
     reload();
   };
 
-  let buttons;
-  if (it.keyed) {
-    buttons = html`
-      <${Button} variant=${on ? 'secondary' : 'primary'} icon=${on ? 'key-round' : 'plug'} onClick=${() => setSheet(true)}>${on ? 'Change' : 'Connect'}<//>
-      ${on && html`<${Button} variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}
-      ${on && html`<${Button} variant="ghost" onClick=${disconnect}>Disconnect<//>`}`;
-  } else {
-    buttons = html`
-      <${Button} variant=${real ? 'secondary' : 'primary'} icon=${real ? 'arrow-right' : 'plug'} href=${it.page}>${real ? (it.per_person ? 'Open yours' : 'Open') : it.per_person ? 'Connect yours' : 'Connect'}<//>
-      ${it.can_test && real && html`<${Button} variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}`;
-  }
-
-  return html`<div id=${`conn-${it.id}`} class="conn-slot">
-    <${Card} tone=${it.tone} icon=${it.icon} title=${it.name} class="conn-card"
-      action=${html`<${Badge} tone=${light.tone} dot>${light.label}<//>`}
-      footer=${html`<div class="conn-actions">${buttons}</div>`}>
+  const go = it.keyed
+    ? html`<${Button} size="sm" variant=${on ? 'secondary' : 'primary'} onClick=${() => setSheet(true)}>${on ? 'Change' : 'Connect'}<//>`
+    : html`<${Button} size="sm" variant=${real ? 'secondary' : 'primary'} href=${it.page}>${real ? 'Open' : 'Connect'}<//>`;
+  const pulls = on && !it.sample && it.level === 'connected' && PULLS[it.id];
+  return html`<div id=${`conn-${it.id}`} class="conn-slot" data-tone=${it.tone}>
+    <div class="conn-row">
+      <button type="button" class="conn-row__open" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+        <span class="conn-row__icon"><${Icon} name=${it.icon} /></span>
+        <span class="conn-row__name"><b>${it.name}</b><span>${on ? it.last_error && it.level === 'attention' ? it.last_error : pulls || it.summary : it.about}</span></span>
+        <${Icon} name="chevron-down" class="conn-row__more" />
+      </button>
+      <${Badge} tone=${light.tone} dot>${it.sample ? `Sample: ${light.label}` : light.label}<//>
+      ${go}
+    </div>
+    ${open && html`<div class="conn-more">
       <p class="conn-about">${it.about}</p>
       <div class="conn-state">
-        ${(it.sample || it.summary !== light.label) && html`<p class="conn-summary">
-          ${it.sample && html`<${Badge} tone="info">Sample<//> `}
-          ${it.summary}
-        </p>`}
+        ${on && html`<p class="conn-summary">${it.summary}</p>`}
         ${it.last_sync_at && html`<p class="conn-meta" title=${dateTime(it.last_sync_at)}>Last synced ${relTime(it.last_sync_at)}</p>`}
         ${it.last_checked_at && html`<p class="conn-meta" title=${dateTime(it.last_checked_at)}>Last checked ${relTime(it.last_checked_at)}</p>`}
         ${(it.masks || []).map((m) => html`<p key=${m.label} class="conn-meta"><span class="conn-meta__k">${m.label}:</span> ${m.mask}</p>`)}
       </div>
       ${it.last_error && html`<${Callout} tone="warn" title="What went wrong">${it.last_error}<//>`}
-      ${it.keyed && html`<p class="conn-note">${it.use_today} Not tested with a real account yet.</p>`}
-      ${it.id === 'slack' && it.level !== 'off' && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
-      ${it.id === 'openfec' && it.level !== 'off' && html`<${FecLookup} />`}
-      ${it.id === 'mobilize' && it.level !== 'off' && html`<${MobilizeEvents} />`}
+      ${it.keyed && html`<p class="conn-note">${it.use_today}</p>`}
+      ${it.id === 'slack' && on && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
+      ${it.id === 'openfec' && on && html`<${FecLookup} />`}
+      ${it.id === 'mobilize' && on && html`<${MobilizeEvents} />`}
       <${Steps} it=${it} />
-    <//>
+      ${on && html`<div class="conn-actions">
+        ${(it.keyed || (it.can_test && real)) && html`<${Button} size="sm" variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}
+        ${it.keyed && html`<${Button} size="sm" variant="ghost" onClick=${disconnect}>Disconnect<//>`}
+      </div>`}
+    </div>`}
     ${it.keyed && html`<${KeySheet} it=${it} open=${sheet} onClose=${() => setSheet(false)} reload=${reload} />`}
   </div>`;
 }
@@ -240,15 +251,12 @@ function Steps({ it }) {
   </details>`;
 }
 
-function SoonCard({ it }) {
-  return html`<div id=${`conn-${it.id}`} class="conn-slot">
-    <${Card} icon=${it.icon} title=${it.name} class="conn-card conn-card--soon"
-      action=${html`<${Badge} tone="info" dot>Coming soon<//>`}
-      footer=${html`<div class="conn-actions"><${Button} variant="secondary" icon="file-up" href=${it.page}>Import files<//></div>`}>
-      <p class="conn-about">${it.about}</p>
-      <p class="conn-note">Today: ${it.today}</p>
-    <//>
-  </div>`;
+function SoonRow({ it }) {
+  return html`<div id=${`conn-${it.id}`} class="conn-slot"><div class="conn-row">
+    <span class="conn-row__icon"><${Icon} name=${it.icon} /></span>
+    <span class="conn-row__name"><b>${it.name}</b><span>${it.today}</span></span>
+    <${Button} size="sm" variant="secondary" href=${it.page}>Import files<//>
+  </div></div>`;
 }
 
 function KeySheet({ it, open, onClose, reload }) {

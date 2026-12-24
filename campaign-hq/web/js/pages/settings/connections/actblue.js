@@ -34,7 +34,7 @@ export function ActBlueConnection({ embedded }) {
     : html`<div class="ab-page ab-conn">
         <${Intro} c=${c} />
         <${ApiCard} c=${c} reload=${conn.reload} />
-        <${WebhookCard} c=${c} reload=${conn.reload} />
+        ${(c.webhook.https_ok || c.webhook.configured) && html`<${WebhookCard} c=${c} reload=${conn.reload} />`}
         <${AlertCard} c=${c} reload=${conn.reload} />
         <p class="ab-muted ab-center">See every gift and import on <${Link} href="/fundraising/data" class="ab-link">Fundraising, ActBlue data<//>.</p>
       </div>`;
@@ -48,14 +48,16 @@ export default function ActBlueConnectionPage({ route, embedded }) {
 }
 
 function Intro({ c }) {
+  const here = !c.webhook.https_ok && !c.webhook.configured; // on this computer only: ActBlue cannot call it, the sync does it all
   const done = (c.api.connected ? 1 : 0) + (c.webhook.configured ? 1 : 0);
-  return html`<${Card} tone="mint" icon="hand-coins" title=${done === 2 ? 'ActBlue is connected both ways' : done === 1 ? 'ActBlue is half connected' : 'Connect ActBlue'}>
+  return html`<${Card} tone="mint" icon="hand-coins" title=${here && c.api.connected ? 'ActBlue is connected' : done === 2 ? 'ActBlue is connected both ways' : done === 1 ? 'ActBlue is half connected' : 'Connect ActBlue'}>
     <p class="ab-lead">${done === 2
       ? 'New gifts arrive within seconds, and every 15 minutes ActBlue\'s own record is checked against ours.'
+      : here ? (c.api.connected ? 'New gifts come in by themselves every 15 minutes while Campaign HQ is open.' : 'Paste the two keys from ActBlue below. New gifts then come in by themselves every 15 minutes while Campaign HQ is open.')
       : 'Two parts, both free and both inside your ActBlue account. The sync is the record you can trust; webhooks make gifts show up within seconds. Doing both is best.'}</p>
     <${Stack} row gap=${2} wrap>
       <${Badge} tone=${c.api.connected ? 'good' : 'warn'} dot>${c.api.connected ? 'Sync connected' : 'Sync not connected'}<//>
-      <${Badge} tone=${c.webhook.configured ? 'good' : 'warn'} dot>${c.webhook.configured ? 'Webhooks on' : 'Webhooks off'}<//>
+      ${!here && html`<${Badge} tone=${c.webhook.configured ? 'good' : 'warn'} dot>${c.webhook.configured ? 'Webhooks on' : 'Webhooks off'}<//>`}
     <//>
   <//>`;
 }

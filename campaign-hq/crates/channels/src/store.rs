@@ -54,7 +54,37 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
          ALTER TABLE channels_deletions ADD COLUMN requested_by TEXT;     -- users.id when the team did it
          CREATE INDEX channels_del_at ON channels_deletions(requested_at);",
     ),
+    (
+        "channels_003_poll",
+        "CREATE TABLE channels_poll (
+           channel_id          TEXT PRIMARY KEY,
+           history_until       TEXT NOT NULL,   -- anything this old or older is history: no automations
+           last_checked_at     TEXT,
+           messages_ok_at      TEXT,
+           comments_checked_at TEXT,
+           comments_ok_at      TEXT,
+           last_error          TEXT,            -- plain English
+           next_try_at         TEXT,            -- set when Meta asks us to slow down
+           backoff_minutes     INTEGER NOT NULL DEFAULT 0
+         );
+         -- Ids already taken in (or recognised as known), so a deleted person's messages are not fetched back.
+         CREATE TABLE channels_seen (
+           channel_id  TEXT NOT NULL,
+           external_id TEXT NOT NULL,
+           seen_at     TEXT NOT NULL,
+           PRIMARY KEY (channel_id, external_id)
+         );",
+    ),
 ];
+
+/// Adds `last_checked_at` and `check_error` (from the every-minute check) to an account's JSON.
+pub fn add_check(c: &Connection, id: &str, v: &mut Value) -> Result<()> {
+    let row = db::row(c, "SELECT last_checked_at, last_error, next_try_at FROM channels_poll WHERE channel_id = ?1", [id])?.unwrap_or(Value::Null);
+    v["last_checked_at"] = row["last_checked_at"].clone();
+    v["check_error"] = row["last_error"].clone();
+    v["next_try_at"] = row["next_try_at"].clone();
+    Ok(())
+}
 
 /// A connected account (a row of `msg_channels`). The token is never here: it lives in secrets.
 #[derive(Clone, Debug, Serialize)]

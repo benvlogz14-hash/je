@@ -60,6 +60,24 @@ impl Connector for Meta {
             let sim = all.iter().any(|c| c.is_simulator());
             return Ok(ConnStatus::new(Level::Off, if sim { "Not connected (the phone simulator works for practice)" } else { "Not connected" }));
         }
+        let ids: Vec<String> = real.iter().map(|c| c.id.clone()).collect();
+        let (checked, check_error) = state
+            .db
+            .call(move |c| {
+                let (mut at, mut err) = (None::<String>, None::<String>);
+                for id in ids {
+                    let mut v = json!({});
+                    store::add_check(c, &id, &mut v)?;
+                    at = at.max(v["last_checked_at"].as_str().map(str::to_string));
+                    err = err.or_else(|| v["check_error"].as_str().map(str::to_string));
+                }
+                Ok((at, err))
+            })
+            .await?;
+        if let Some(e) = check_error {
+            return Ok(ConnStatus { last_error: Some(e), last_sync_at: checked, ..ConnStatus::new(Level::Attention, "Could not fetch the latest messages") });
+        }
+        let last = last.max(checked);
         let names: Vec<String> = real.iter().map(|c| c.name.clone()).collect();
         Ok(ConnStatus { last_sync_at: last, ..ConnStatus::new(Level::Connected, format!("Connected: {}", names.join(", "))) })
     }

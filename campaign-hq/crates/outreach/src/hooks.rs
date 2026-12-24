@@ -19,7 +19,10 @@ pub fn public_routes() -> Router<AppState> {
 
 /// Writes a "no more" for a number or address, and on every contact who has it.
 pub fn stop(c: &Connection, channel: &str, address: &str, why: &str) -> Result<()> {
-    let now = time::now();
+    stop_at(c, channel, address, why, &time::now())
+}
+
+fn stop_at(c: &Connection, channel: &str, address: &str, why: &str, now: &str) -> Result<()> {
     c.execute(
         "INSERT INTO out_stops (channel, address, why, at) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT (channel, address) DO UPDATE SET why = excluded.why WHERE out_stops.why = 'Marked by your team'",
@@ -68,15 +71,31 @@ async fn inbound(State(state): State<AppState>, h: HeaderMap, b: Bytes) -> Resul
     if from.is_empty() || sid.is_empty() {
         return Ok(twiml());
     }
-    let body: String = g(&f, "Body").chars().take(5000).collect();
     let pics = g(&f, "NumMedia").parse::<i64>().unwrap_or(0);
-    receive(&state, &from, &body, pics, &sid, g(&f, "OptOutType")).await?;
+    receive(&state, Incoming { from: &from, body: g(&f, "Body"), pics, sid: &sid, opt: g(&f, "OptOutType"), at: time::now(), quiet: false }).await?;
     Ok(twiml())
 }
 
+/// One text that came in, from the webhook or from asking Twilio.
+pub struct Incoming<'a> {
+    pub from: &'a str,
+    pub body: &'a str,
+    pub pics: i64,
+    pub sid: &'a str,
+    /// Twilio's own reading of it (only the webhook gets this).
+    pub opt: &'a str,
+    /// When it arrived.
+    pub at: String,
+    /// Old news found on a first look: filed and honoured, but nobody is pinged about it.
+    pub quiet: bool,
+}
+
 /// Files a text that came in. Twilio may deliver one twice, so its id is only taken once.
-pub async fn receive(state: &AppState, from: &str, body: &str, pics: i64, sid: &str, opt: &str) -> Result<()> {
+pub async fn receive(state: &AppState, m: Incoming<'_>) -> Result<()> {
+    let Incoming { from, body, pics, sid, opt, at, quiet } = m;
     let (from, sid) = (from.to_string(), sid.to_string());
+    let body: String = body.chars().take(5000).collect();
+    let body = body.as_str();
     let mut text = body.to_string();
     if pics > 0 {
         text = format!("{text}{}({} sent, see it in Twilio)", if text.is_empty() { "" } else { "\n" }, if pics == 1 { "a picture was" } else { "pictures were" });
@@ -108,11 +127,12 @@ pub async fn receive(state: &AppState, from: &str, body: &str, pics: i64, sid: &
             let (id, name) = who.unwrap_or_default();
             c.execute(
                 "INSERT INTO out_messages (id, person_id, channel, direction, address, body, status, provider_id, at) VALUES (?1, ?2, 'sms', 'in', ?3, ?4, 'received', ?5, ?6)",
-                params![ids::new_id("txt"), id, from, text, sid, now],
+                params![ids::new_id("txt"), id, from, text, sid, at],
             )?;
             if stopped {
-                stop(c, "sms", &from, "Replied STOP")?;
-            } else if start {
+                stop_at(c, "sms", &from, "Replied STOP", &at)?;
+            // A START found late never undoes a stop made after it was sent.
+            } else if start && c.query_row("SELECT COUNT(*) FROM out_stops WHERE channel = 'sms' AND address = ?1 AND at > ?2", params![from, at], |r| r.get::<_, i64>(0))? == 0 {
                 c.execute("DELETE FROM out_stops WHERE channel = 'sms' AND address = ?1", [&from])?;
                 c.execute("UPDATE ppl_people SET no_sms_at = NULL, no_sms_why = NULL, sms_ok = 1, sms_ok_how = 'Texted START' WHERE phone = ?1", [&from])?;
             }
@@ -121,7 +141,7 @@ pub async fn receive(state: &AppState, from: &str, body: &str, pics: i64, sid: &
         .await?;
     if let Some((id, name)) = who {
         state.bus.publish("outreach.text.new", json!({ "person_id": id }));
-        if !stopped {
+        if !stopped && !quiet {
             let mut n = Notice::new(To::Perm(Perm::ViewInbox), "inbox", &format!("{name} texted back"));
             n.route = Some(format!("/inbox/texts?person={id}"));
             notify::send(state, n).await?;
@@ -147,23 +167,32 @@ async fn status(State(state): State<AppState>, h: HeaderMap, b: Bytes) -> Result
     let Some(f) = verified(&state, "/hooks/twilio/status", &h, &b).await else {
         return Ok((StatusCode::FORBIDDEN, "The signature does not match.").into_response());
     };
-    let to = match g(&f, "MessageStatus") {
+    let code = g(&f, "ErrorCode").parse::<i64>().unwrap_or(0);
+    if let Some((blast, _)) = report(&state, g(&f, "MessageSid"), g(&f, "MessageStatus"), code).await? {
+        state.bus.publish("outreach.blast.changed", json!({ "id": blast }));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// What Twilio says became of one of our texts. Gives back its mass send's id (or "") and whether anything changed.
+pub async fn report(state: &AppState, sid: &str, status: &str, code: i64) -> Result<Option<(String, bool)>> {
+    let to = match status {
         "sent" => "sent",
         "delivered" | "read" => "delivered",
         "undelivered" | "failed" => "failed",
-        _ => return Ok(StatusCode::NO_CONTENT.into_response()),
+        _ => return Ok(None),
     };
-    let code = g(&f, "ErrorCode").parse::<i64>().unwrap_or(0);
     let err = (to == "failed").then(|| provider::code_text(code).unwrap_or_else(|| "It could not be delivered.".into()));
-    let sid = g(&f, "MessageSid").to_string();
-    let blast = state
+    let sid = sid.to_string();
+    state
         .db
         .tx(move |c| {
             let row: Option<(String, String, String, Option<String>)> = c
                 .query_row("SELECT id, status, address, blast_id FROM out_messages WHERE provider_id = ?1 AND direction = 'out'", [&sid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
                 .optional()?;
             let Some((id, was, addr, blast)) = row else { return Ok(None) };
-            if rank(to) > rank(&was) {
+            let newer = rank(to) > rank(&was);
+            if newer {
                 c.execute("UPDATE out_messages SET status = ?2, error = ?3 WHERE id = ?1", params![id, to, err])?;
             }
             if code == 30006 {
@@ -172,13 +201,9 @@ async fn status(State(state): State<AppState>, h: HeaderMap, b: Bytes) -> Result
             if code == 21610 {
                 stop(c, "sms", &addr, "Replied STOP")?;
             }
-            Ok(Some(blast.unwrap_or_default()))
+            Ok(Some((blast.unwrap_or_default(), newer)))
         })
-        .await?;
-    if let Some(b) = blast {
-        state.bus.publish("outreach.blast.changed", json!({ "id": b }));
-    }
-    Ok(StatusCode::NO_CONTENT.into_response())
+        .await
 }
 
 /// The secret part of SendGrid's report address, made the first time it is asked for.

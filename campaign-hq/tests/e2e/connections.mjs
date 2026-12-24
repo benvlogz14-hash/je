@@ -96,6 +96,8 @@ async function save(name, take) {
 }
 
 const card = (page, id) => page.locator(`#conn-${id}`);
+// Opens a row (Test, Disconnect and the steps are inside).
+const more = async (page, id) => { const b = card(page, id).locator('.conn-row__open'); if (await b.getAttribute('aria-expanded') !== 'true') await b.click(); };
 const sheet = (page) => page.locator('[role="dialog"]').last();
 
 async function main() {
@@ -104,22 +106,21 @@ async function main() {
     // ---- the hub
     console.log('owner at 1440 px');
     const page = await open('owner', 1440);
-    await waitText(page, 'Compliance', 'the hub shows its groups');
+    await waitText(page, 'Extras', 'the page shows its rows');
     const text = await page.locator('main').innerText();
-    for (const g of ['Money', 'Messaging', 'Calendar and email', 'Voters and field', 'Data in', 'AI', 'Team', 'Compliance']) check(text.includes(g), `group ${g}`);
     for (const n of ['ActBlue', 'OpenFEC', 'Mobilize', 'Action Network', 'Slack', 'Twilio', 'Colorado voter file', 'Google Calendar', 'Daisychain', 'Pingdex', 'Zoom']) check(text.includes(n), `card ${n}`);
     check((await card(page, 'actblue').innerText()).includes('Sample'), 'ActBlue shows its sample status');
     check((await card(page, 'google').innerText()).includes('Needs attention'), 'Google Calendar needs its sign-in (sample)');
-    check((await card(page, 'daisychain').innerText()).includes('Coming soon'), 'Daisychain is coming soon');
-    check((await page.locator('.conn-first li').count()) === 6 && /0 of 6 set up/.test(await page.locator('.conn-first').innerText()), 'Start here lists the six, and sample connections do not count');
+    check((await card(page, 'daisychain').innerText()).includes('Import files'), 'Daisychain comes in with a file');
     check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC starts not connected');
+    await more(page, 'openfec');
     await page.locator('#conn-openfec summary').click();
     await waitText(page, 'api.data.gov', 'OpenFEC shows how to get the key');
     await noSideways(page, 'hub 1440');
     await save('hub-1440', (f) => page.screenshot({ path: f, fullPage: true }));
 
     // ---- a refused key: plain words, nothing saved
-    await card(page, 'openfec').getByRole('button', { name: 'Connect' }).click();
+    await card(page, 'openfec').getByRole('button', { name: 'Connect', exact: true }).click();
     await page.waitForTimeout(400);
     page.__expect4xx = true;
     await sheet(page).locator('input').first().fill('badkeyE2E0123456789');
@@ -131,6 +132,7 @@ async function main() {
     await sheet(page).getByRole('button', { name: 'Test and save' }).click();
     await page.waitForTimeout(800);
     await settle(page);
+    await more(page, 'openfec');
     const c1 = await card(page, 'openfec').innerText();
     check(c1.includes('Connected') && !c1.includes('Not connected'), 'OpenFEC is connected');
     check(c1.includes(`saved, ends in ${KEY.slice(-4)}`), 'the key shows only as its last four');
@@ -141,20 +143,22 @@ async function main() {
     await save('openfec-connected', (f) => card(page, 'openfec').screenshot({ path: f }));
 
     // ---- Test: the stand-in now refuses that key
-    await card(page, 'openfec').getByRole('button', { name: 'Test' }).click();
+    await card(page, 'openfec').getByRole('button', { name: 'Test', exact: true }).click();
     await page.waitForTimeout(1200);
     await settle(page);
+    await more(page, 'openfec');
     check((await card(page, 'openfec').innerText()).includes('Needs attention'), 'after a failed Test OpenFEC needs attention');
     check((await card(page, 'openfec').innerText()).includes('did not accept'), 'and says why');
 
     // ---- Slack asks before posting
-    await card(page, 'slack').getByRole('button', { name: 'Connect' }).click();
+    await card(page, 'slack').getByRole('button', { name: 'Connect', exact: true }).click();
     await page.waitForTimeout(400);
     await sheet(page).locator('input').first().fill('https://hooks.slack.com/services/TE2E/BE2E/e2etestwebhook');
     await sheet(page).getByRole('button', { name: 'Save' }).click();
     await page.waitForTimeout(800);
     await settle(page);
-    await card(page, 'slack').getByRole('button', { name: 'Test' }).click();
+    await more(page, 'slack');
+    await card(page, 'slack').getByRole('button', { name: 'Test', exact: true }).click();
     await waitText(page, 'Post a test message in Slack?', 'Slack asks before posting', 5000, 'body');
     await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Cancel' }).click();
     await page.waitForTimeout(400);
@@ -170,15 +174,16 @@ async function main() {
 
     // ---- Disconnect OpenFEC: it leaves the banner
     await go(page, `${PATH}#conn-openfec`);
-    await card(page, 'openfec').getByRole('button', { name: 'Disconnect' }).click();
+    await card(page, 'openfec').getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page.waitForTimeout(300);
-    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect' }).click();
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page.waitForTimeout(800);
     await settle(page);
     check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC is disconnected');
-    await card(page, 'slack').getByRole('button', { name: 'Disconnect' }).click();
+    await more(page, 'slack');
+    await card(page, 'slack').getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page.waitForTimeout(300);
-    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect' }).click();
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page.waitForTimeout(800);
     await go(page, '/');
     await waitText(page, 'Google Calendar', 'the banner still has the sample Google sign-in', 15000, '.conn-health');
@@ -189,11 +194,11 @@ async function main() {
     // ---- phone width
     console.log('owner at 390 px');
     const phone = await open('owner', 390);
-    await waitText(phone, 'Compliance', 'the hub at phone width');
+    await waitText(phone, 'Extras', 'the hub at phone width');
     await noSideways(phone, 'hub 390');
     await save('hub-390', (f) => phone.screenshot({ path: f, fullPage: false }));
     await card(phone, 'mobilize').scrollIntoViewIfNeeded();
-    await card(phone, 'mobilize').getByRole('button', { name: 'Connect' }).click();
+    await card(phone, 'mobilize').getByRole('button', { name: 'Connect', exact: true }).click();
     await phone.waitForTimeout(500);
     await save('sheet-390', (f) => phone.screenshot({ path: f }));
     await noSideways(phone, 'connect sheet 390');

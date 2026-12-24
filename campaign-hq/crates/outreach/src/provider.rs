@@ -26,10 +26,24 @@ impl Fail {
     }
 }
 
+/// The number the way Twilio writes it (+13035550100), however it was typed. A Messaging Service stays as it is.
+fn sender(s: &str) -> String {
+    let s = s.trim();
+    if s.starts_with("MG") {
+        return s.to_string();
+    }
+    let d: String = s.chars().filter(char::is_ascii_digit).collect();
+    match d.len() {
+        10 => format!("+1{d}"),
+        0 => String::new(),
+        _ => format!("+{d}"),
+    }
+}
+
 pub struct Texter {
-    sid: String,
-    token: String,
-    sender: String,
+    pub(crate) sid: String,
+    pub(crate) token: String,
+    pub(crate) sender: String,
 }
 
 async fn plain(state: &AppState, id: &str, field: &str) -> Result<String> {
@@ -53,7 +67,7 @@ pub(crate) fn client() -> reqwest::Client {
 
 impl Texter {
     pub async fn load(state: &AppState) -> Result<Option<Texter>> {
-        let t = Texter { sid: secret(state, "twilio", "account_sid").await?, token: secret(state, "twilio", "auth_token").await?, sender: plain(state, "twilio", "sender").await? };
+        let t = Texter { sid: secret(state, "twilio", "account_sid").await?, token: secret(state, "twilio", "auth_token").await?, sender: sender(&plain(state, "twilio", "sender").await?) };
         Ok((!t.sid.is_empty() && !t.token.is_empty() && !t.sender.is_empty()).then_some(t))
     }
 
@@ -122,7 +136,7 @@ pub fn code_text(code: i64) -> Option<String> {
 }
 
 pub struct Mailer {
-    key: String,
+    pub(crate) key: String,
     pub from: String,
     name: String,
 }
@@ -222,5 +236,17 @@ mod tests {
         let url = "https://mycompany.com/myapp.php?foo=1&bar=2";
         assert!(twilio_ok("12345", url, &f, "RSOYDt4T1cUTdK1PDd93/VVr8B8="));
         assert!(!twilio_ok("12346", url, &f, "RSOYDt4T1cUTdK1PDd93/VVr8B8="));
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    #[test]
+    fn a_number_is_read_however_it_is_typed() {
+        for t in ["(303) 555-0100", "303.555.0100", "1 303 555 0100", " +13035550100 "] {
+            assert_eq!(super::sender(t), "+13035550100");
+        }
+        assert_eq!(super::sender("MG0123"), "MG0123");
+        assert_eq!(super::sender(""), "");
     }
 }

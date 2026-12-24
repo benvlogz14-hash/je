@@ -3,6 +3,7 @@
 //! * `hooks`: Meta's webhook (handshake, signature check before parsing, storing, turning deliveries into events),
 //!   the data deletion and deauthorize callbacks and the deletion status page.
 //! * `ingest`: one inbound event in our words: the person, the message, STOP / START / HUMAN, the inbound handlers.
+//! * `poll`: fetching messages and comments every minute, for a computer no webhook can reach.
 //! * `sender`: the Sender service every module sends through, with the sending rules.
 //! * `setup`: the Meta card under Settings, Connections (app details, sign-in, tests, token refresh).
 //! * `api`: the channel list, posts, ice breakers, the menu and the per-comment delivery log.
@@ -17,6 +18,7 @@ pub mod graph;
 pub mod hooks;
 pub mod ingest;
 pub mod legal;
+pub mod poll;
 pub mod privacy;
 pub mod review;
 pub mod sender;
@@ -63,6 +65,7 @@ pub fn routes() -> Router<AppState> {
         .route("/meta/verify-token", post(setup::rotate_token))
         .route("/meta/review", get(review::get_review))
         .route("/meta/review/tick", post(review::tick))
+        .route("/refresh", post(poll::refresh))
         .route("/legal", get(legal::get_legal).post(legal::save_legal))
         .route("/data-requests", get(privacy::list).post(privacy::erase_one))
         .route("/simulator", get(sim::overview))
@@ -101,6 +104,8 @@ fn jobs(r: &mut JobRegistry) {
     r.on("channels.webhook", hooks::webhook_job);
     r.on("channels.echo", hooks::echo_job);
     r.on("channels.send", sender::retry_job);
+    r.on("channels.poll", poll::job);
+    r.every("channels.poll", Duration::from_secs(poll::EVERY_SECONDS));
     r.on("channels.profile", ingest::profile_job);
     r.on("channels.refresh_tokens", setup::refresh_job);
     r.every("channels.refresh_tokens", Duration::from_secs(12 * 3600));

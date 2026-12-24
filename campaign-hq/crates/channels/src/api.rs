@@ -8,7 +8,18 @@ use crate::store::{self, clip, Channel};
 
 /// `GET /api/channels`: `{ items: [{ id, kind, name, username, avatar_url, status, last_error }] }`
 pub async fn list(State(state): State<AppState>, AuthUser(_user): AuthUser) -> Result<Json<Value>> {
-    let items: Vec<Value> = state.db.call(|c| store::channels(c)).await?.iter().map(Channel::public).collect();
+    let items: Vec<Value> = state
+        .db
+        .call(|c| {
+            let mut out = Vec::new();
+            for ch in store::channels(c)? {
+                let mut v = Channel::public(&ch);
+                store::add_check(c, &ch.id, &mut v)?;
+                out.push(v);
+            }
+            Ok(out)
+        })
+        .await?;
     Ok(Json(json!({ "items": items, "next": null })))
 }
 
@@ -257,7 +268,7 @@ pub async fn comments(State(state): State<AppState>, AuthUser(user): AuthUser, P
                     Some(s) if s["status"] == "blocked" => ("dm_blocked", s["summary"].as_str().map(|x| x.to_string())),
                     Some(s) if s["status"] == "queued" => ("dm_waiting", s["summary"].as_str().map(|x| x.to_string())),
                     Some(s) => ("dm_failed", s["summary"].as_str().map(|x| x.to_string())),
-                    None if steps.iter().any(|s| s["kind"] == "unhandled") => ("no_match", Some("No automation matched this comment, so nothing was sent.".to_string())),
+                    None if steps.iter().any(|s| s["kind"] == "unhandled") => ("no_match", steps.iter().find(|s| s["kind"] == "unhandled").and_then(|s| s["summary"].as_str().map(|x| x.to_string()))),
                     None if steps.iter().any(|s| s["kind"] == "handled") => ("handled", Some("An automation picked it up but did not send a private message.".to_string())),
                     None => ("waiting", None),
                 };

@@ -18,6 +18,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/setup", get(setup))
         .route("/audience", post(audience))
+        .route("/texts/refresh", post(crate::poll::refresh))
         .route("/blasts", get(list).post(create))
         .route("/blasts/{id}", get(detail).patch(update).delete(remove))
         .route("/blasts/{id}/preview", get(preview))
@@ -275,6 +276,7 @@ async fn setup(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resul
         "approval": state.settings.get_or("automations.broadcast_approval", true).await?,
         "hours": { "from": HOURS.0, "to": HOURS.1 },
         "inbound_url": state.cfg.url("/hooks/twilio/inbound"), "sendgrid_url": hook,
+        "texts": crate::poll::status(&state, crate::poll::TEXTS).await?, "email_stops": crate::poll::status(&state, crate::poll::EMAIL).await?,
     })))
 }
 

@@ -14,6 +14,12 @@ use crate::store::{self, Channel};
 const FB_SCOPES: &str = "pages_show_list,pages_manage_metadata,pages_messaging,pages_read_engagement,pages_read_user_content,pages_manage_engagement,instagram_basic,instagram_manage_messages,instagram_manage_comments,business_management";
 const IG_SCOPES: &str = "instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments";
 
+const FETCHED_NOTE: &str = "Meta cannot reach this computer, so messages are fetched every minute instead. Comments are fetched every 3 minutes.";
+
+fn reachable(state: &AppState) -> bool {
+    state.cfg.public_url.as_deref().is_some_and(|u| u.starts_with("https://"))
+}
+
 fn www_facebook() -> String {
     http::endpoint("META_WWW", "https://www.facebook.com")
 }
@@ -59,7 +65,7 @@ pub async fn setup_view(state: &AppState) -> Result<Value> {
         .call(|c| {
             let chs = store::channels(c)?;
             let sim = chs.iter().find(|c| c.is_simulator()).map(|c| c.id.clone());
-            let list: Vec<Value> = chs
+            let mut list: Vec<Value> = chs
                 .into_iter()
                 .filter(|c| !c.is_simulator())
                 .map(|ch| {
@@ -72,6 +78,10 @@ pub async fn setup_view(state: &AppState) -> Result<Value> {
                     v
                 })
                 .collect();
+            for v in &mut list {
+                let id = v["id"].as_str().unwrap_or_default().to_string();
+                store::add_check(c, &id, v)?;
+            }
             let recent = db::rows(
                 c,
                 "SELECT received_at, source, status, error FROM msg_webhook_events WHERE source != 'simulator' ORDER BY received_at DESC LIMIT 5",
@@ -99,6 +109,11 @@ pub async fn setup_view(state: &AppState) -> Result<Value> {
         "can_connect_facebook": app_id.is_some() && has_secret,
         "can_connect_instagram": (ig_app_id.is_some() || app_id.is_some()) && (has_ig_secret || has_secret),
         "channels": channels,
+        "polling": {
+            "every_seconds": crate::poll::EVERY_SECONDS,
+            "comments_every_seconds": crate::poll::COMMENTS_EVERY_SECONDS,
+            "note": if https { "Messages also get fetched every minute, in case Meta's delivery does not arrive." } else { FETCHED_NOTE },
+        },
         "simulator_id": sim,
         "recent_webhooks": recent,
     }))
@@ -392,7 +407,8 @@ async fn connect_facebook(state: &AppState, code: &str) -> std::result::Result<V
 }
 
 async fn note_subscription(state: &AppState, chid: &str, err: Option<GraphError>) {
-    if let Some(e) = err {
+    // Without a public address the subscription cannot work and is not needed: messages are fetched instead.
+    if let Some(e) = err.filter(|_| reachable(state)) {
         let msg = format!("Connected, but Meta would not send us its messages yet: {} Press Test to try again.", e.plain());
         let id = chid.to_string();
         let _ = state.db.call(move |c| store::set_status(c, &id, "needs_attention", Some(&msg))).await;
@@ -469,6 +485,7 @@ pub async fn test(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
         Ok(_) => checks.push(json!({ "label": "Signed in to Meta", "ok": true, "detail": format!("Meta recognises {}.", ch.name) })),
         Err(e) => checks.push(json!({ "label": "Signed in to Meta", "ok": false, "detail": e.plain() })),
     }
+    if reachable(&state) {
     let sub_node = graph::send_node(&ch);
     let sub_url = if ch.api() == "instagram" { format!("{base}/me/subscribed_apps") } else { format!("{base}/{}/subscribed_apps", enc(&sub_node)) };
     match graph::get(&state.http, &sub_url, &token).await {
@@ -476,11 +493,10 @@ pub async fn test(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
         Ok(_) => checks.push(json!({ "label": "Meta sends us its messages", "ok": false, "detail": "The account is not subscribed yet. Press Fix the subscription." })),
         Err(e) => checks.push(json!({ "label": "Meta sends us its messages", "ok": false, "detail": e.plain() })),
     }
-    if state.cfg.public_url.is_none() {
-        checks.push(json!({ "label": "A public address", "ok": false, "detail": "Campaign HQ has no public web address, so Meta cannot reach it. Until it has one, use the phone simulator." }));
-    } else {
         let last: Option<String> = state.settings.get("channels.meta.last_webhook_at").await?;
         checks.push(json!({ "label": "A public address", "ok": true, "detail": match last { Some(t) => format!("The last message from Meta arrived at {t}."), None => "Nothing has arrived from Meta yet. Send the account a message from another Instagram or Facebook account to check.".into() } }));
+    } else {
+        checks.push(json!({ "label": "Messages reach the Inbox", "ok": true, "detail": FETCHED_NOTE }));
     }
     let _ = user;
     finish_test(&state, &ch, checks).await
@@ -510,7 +526,12 @@ pub async fn subscribe(State(state): State<AppState>, AuthUser(user): AuthUser, 
     } else {
         format!("{base}/{}/subscribed_apps?subscribed_fields={}", enc(&graph::send_node(&ch)), enc(graph::PAGE_FIELDS))
     };
-    graph::post(&state.http, &url, &token, &json!({})).await.map_err(|e| upstream(e.plain()))?;
+    if let Err(e) = graph::post(&state.http, &url, &token, &json!({})).await {
+        if reachable(&state) {
+            return Err(upstream(e.plain()));
+        }
+        return Ok(Json(json!({ "ok": true, "note": FETCHED_NOTE })));
+    }
     let i = ch.id.clone();
     state.db.call(move |c| store::set_status(c, &i, "connected", None)).await?;
     audit::log(&state, Some(&user), "channels.channel.subscribed", &format!("{} renewed the webhook subscription for {}", user.first_name(), ch.name), Some(("channel", &ch.id)), json!({})).await?;

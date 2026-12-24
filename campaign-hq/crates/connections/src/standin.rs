@@ -97,7 +97,9 @@ fn router() -> Router {
         .route("/api/v2/people", get(action_network))
         .route("/services/{*rest}", post(slack))
         .route("/2010-04-01/Accounts/{sid}", get(twilio))
-        .route("/2010-04-01/Accounts/{sid}/Messages.json", post(twilio_send))
+        .route("/2010-04-01/Accounts/{sid}/Messages.json", get(twilio_list).post(twilio_send))
+        .route("/2010-04-01/Accounts/{sid}/Messages/{message}", get(twilio_message))
+        .route("/v3/suppression/{list}", get(sendgrid_suppressed))
         .route("/v2/PhoneNumbers/{number}", get(twilio_lookup))
         .route("/v3/scopes", get(sendgrid_scopes))
         .route("/v3/mail/send", post(sendgrid_send))
@@ -233,6 +235,68 @@ async fn twilio(APath(sid): APath<String>, h: HeaderMap) -> Response {
         return (StatusCode::NOT_FOUND, Json(json!({ "code": 20404, "message": "The requested resource was not found" }))).into_response();
     }
     Json(json!({ "sid": sid.trim_end_matches(".json"), "friendly_name": "Sample campaign account", "status": "active" })).into_response()
+}
+
+/// Texts the stand-in Twilio holds, by account id, and SendGrid's opt-outs, by key.
+static TEXTS: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
+static SUPPRESSED: Mutex<Vec<(String, String, Value)>> = Mutex::new(Vec::new());
+
+/// Adds a text, shaped like Twilio's Message resource, to one account.
+pub fn twilio_holds(account: &str, message: Value) {
+    TEXTS.lock().unwrap().push((account.to_string(), message));
+}
+
+/// Adds an address to `unsubscribes`, `bounces` or `spam_reports` for one key.
+pub fn sendgrid_holds(key: &str, list: &str, email: &str) {
+    SUPPRESSED.lock().unwrap().push((key.to_string(), list.to_string(), json!({ "email": email, "created": chrono::Utc::now().timestamp() })));
+}
+
+async fn twilio_refused(h: &HeaderMap) -> Option<Response> {
+    let auth = h.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Basic ")).unwrap_or("");
+    let token = base64_lite::decode(auth).split_once(':').map(|x| x.1.to_string()).unwrap_or_default();
+    (mode(&token).await != Mode::Ok).then(|| (StatusCode::UNAUTHORIZED, Json(json!({ "code": 20003, "message": "Authenticate" }))).into_response())
+}
+
+/// Newest first and in pages, with `next_page_uri`, as Twilio does. The date filter is left to the caller.
+async fn twilio_list(APath(sid): APath<String>, AQuery(q): AQuery<BTreeMap<String, String>>, h: HeaderMap) -> Response {
+    if let Some(r) = twilio_refused(&h).await {
+        return r;
+    }
+    let num = |k: &str, d: usize| q.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (size, page) = (num("PageSize", 50), num("Page", 0));
+    let all: Vec<Value> = TEXTS.lock().unwrap().iter().rev().filter(|(a, m)| *a == sid && q.get("To").is_none_or(|t| m["to"] == t.as_str())).map(|x| x.1.clone()).collect();
+    let next = ((page + 1) * size < all.len()).then(|| {
+        let to = q.get("To").map(|t| format!("&To={}", t.replace('+', "%2B"))).unwrap_or_default();
+        format!("/2010-04-01/Accounts/{sid}/Messages.json?PageSize={size}&Page={}{to}", page + 1)
+    });
+    Json(json!({ "messages": all.into_iter().skip(page * size).take(size).collect::<Vec<_>>(), "next_page_uri": next })).into_response()
+}
+
+async fn twilio_message(APath((sid, message)): APath<(String, String)>, h: HeaderMap) -> Response {
+    if let Some(r) = twilio_refused(&h).await {
+        return r;
+    }
+    let id = message.trim_end_matches(".json");
+    match TEXTS.lock().unwrap().iter().find(|(a, m)| *a == sid && m["sid"] == id) {
+        Some((_, m)) => Json(m.clone()).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({ "code": 20404 }))).into_response(),
+    }
+}
+
+/// A key containing `noperm` may send but not read opt-outs.
+async fn sendgrid_suppressed(APath(list): APath<String>, AQuery(q): AQuery<BTreeMap<String, String>>, h: HeaderMap) -> Response {
+    let key = bearer(&h);
+    if mode(&key).await != Mode::Ok {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if key.contains("noperm") {
+        return (StatusCode::FORBIDDEN, Json(json!({ "errors": [{ "message": "access forbidden" }] }))).into_response();
+    }
+    let since: i64 = q.get("start_time").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let offset: usize = q.get("offset").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let limit: usize = q.get("limit").and_then(|v| v.parse().ok()).unwrap_or(500);
+    let rows: Vec<Value> = SUPPRESSED.lock().unwrap().iter().filter(|(k, l, v)| *k == key && *l == list && v["created"].as_i64() >= Some(since)).skip(offset).take(limit).map(|x| x.2.clone()).collect();
+    Json(rows).into_response()
 }
 
 /// Enough base64 to read a Basic sign-in in the stand-in (keeps the crate free of another dependency).

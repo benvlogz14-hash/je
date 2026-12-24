@@ -86,11 +86,11 @@ function Intro({ s }) {
     : appOk ? 'Almost there: connect an account' : 'Connect Instagram and Facebook';
   return html`<${Card} tone="peach" icon="instagram" title=${title}>
     <p class="chn-lead">${live > 0
-      ? 'Comments and messages arrive within seconds. Every message we send follows Meta\'s rules: no messages after 24 hours unless a teammate writes it, nothing after someone says STOP, and one private reply per comment.'
-      : 'Three steps, all inside your own Meta developer account: make an app, point its webhook here, then sign in with the Facebook Page (and the Instagram account linked to it) you want to answer from.'}</p>
+      ? `Comments and messages arrive ${s.public_url ? 'within seconds' : 'within a few minutes'}. ` + 'Every message we send follows Meta\'s rules: no messages after 24 hours unless a teammate writes it, nothing after someone says STOP, and one private reply per comment.'
+      : 'All inside your own Meta developer account: make an app, paste its details here, then sign in with the Facebook Page (and the Instagram account linked to it) you want to answer from.'}</p>
     <${Stack} row gap=${2} wrap>
       <${Badge} tone=${appOk ? 'good' : 'warn'} dot>${appOk ? 'App details saved' : 'App details missing'}<//>
-      <${Badge} tone=${hookOk ? 'good' : 'warn'} dot>${hookOk ? 'Webhook checked by Meta' : 'Webhook not checked yet'}<//>
+      ${s.public_url && html`<${Badge} tone=${hookOk ? 'good' : 'warn'} dot>${hookOk ? 'Webhook checked by Meta' : 'Webhook not checked yet'}<//>`}
       <${Badge} tone=${live ? 'good' : 'warn'} dot>${live ? `${live} connected` : 'No accounts yet'}<//>
     <//>
   <//>`;
@@ -169,15 +169,19 @@ function WebhookCard({ s, reload }) {
     try { await api.post('/api/channels/meta/verify-token'); reload(); } finally { setBusy(false); }
   };
   const noAddress = !s.public_url;
+  // On this computer only: Meta cannot call it, so Campaign HQ asks Meta every minute instead.
+  if (noAddress) {
+    return html`<${Card} title="2. Nothing to do here" subtitle="Campaign HQ asks Meta for new messages every minute while it is open." icon="refresh-cw" iconTone="sky">
+      <p class="chn-small">In your Meta app, add this under Facebook Login for Business, Settings, Valid OAuth redirect URIs, so you can sign in.</p>
+      ${s.redirect_url && html`<${CopyRow} label="Sign-in return address" value=${s.redirect_url} />`}
+    <//>`;
+  }
   return html`<${Card} title="2. Point Meta's webhook here" subtitle="So comments and messages reach Campaign HQ within seconds." icon="webhook" iconTone="sky">
     <div class="chn-stack">
-      ${noAddress ? html`<${Callout} tone="warn" icon="globe" title="Campaign HQ has no public web address yet">
-          Meta can only send comments and messages to an https address it can reach on the internet, and its review needs one too. Until Campaign HQ is hosted with its own address (the founders' guide in the deploy folder shows how), nothing from Instagram or Facebook can arrive, so the addresses to paste into Meta are hidden for now. You can still try every automation in the <${Link} href="/simulator" class="chn-link">phone simulator<//>, which works the same way.
-        <//>`
-        : !s.https ? html`<${Callout} tone="warn" icon="lock-open" title="The address is not https">Meta only accepts https addresses. Ask whoever set up Campaign HQ to put it behind https.<//>`
+      ${!s.https ? html`<${Callout} tone="warn" icon="lock-open" title="The address is not https">Meta only accepts https addresses. Ask whoever set up Campaign HQ to put it behind https.<//>`
         : null}
-      ${s.webhook_url && !noAddress && html`<${CopyRow} label="Webhook address (Meta calls it Callback URL)" value=${s.webhook_url} hint="In your app: Messenger (and Instagram), Webhooks, Callback URL." />`}
-      ${!noAddress && html`<div class="chn-copy">
+      ${s.webhook_url && html`<${CopyRow} label="Webhook address (Meta calls it Callback URL)" value=${s.webhook_url} hint="In your app: Messenger (and Instagram), Webhooks, Callback URL." />`}
+      ${html`<div class="chn-copy">
         <div class="chn-copy__text">
           <span class="chn-copy__label">Check word (Meta calls it Verify token)</span>
           <code class="chn-code">${s.verify_token}</code>
@@ -188,9 +192,9 @@ function WebhookCard({ s, reload }) {
           <${Button} size="sm" variant="ghost" onClick=${rotate} loading=${busy}>New token<//>
         <//>
       </div>`}
-      ${!noAddress && html`<${CopyRow} label="Sign-in return address (Meta calls it Valid OAuth redirect URI)" value=${s.redirect_url} hint="Facebook Login for Business, Settings. Also under Instagram, Business login settings if you use Instagram Login." />`}
-      ${s.deletion_url && !noAddress && html`<${CopyRow} label="Data deletion address (Data deletion request URL)" value=${s.deletion_url} hint="App settings, Basic. Meta asks for it before the app can go live." />`}
-      ${s.deauthorize_url && !noAddress && html`<${CopyRow} label="Disconnect address (Deauthorize callback URL)" value=${s.deauthorize_url} hint="Facebook Login for Business, Settings." />`}
+      ${html`<${CopyRow} label="Sign-in return address (Meta calls it Valid OAuth redirect URI)" value=${s.redirect_url} hint="Facebook Login for Business, Settings. Also under Instagram, Business login settings if you use Instagram Login." />`}
+      ${s.deletion_url && html`<${CopyRow} label="Data deletion address (Data deletion request URL)" value=${s.deletion_url} hint="App settings, Basic. Meta asks for it before the app can go live." />`}
+      ${s.deauthorize_url && html`<${CopyRow} label="Disconnect address (Deauthorize callback URL)" value=${s.deauthorize_url} hint="Facebook Login for Business, Settings." />`}
       <div class="chn-kv">
         <div><span class="chn-copy__label">Checked by Meta</span><${Ago} at=${s.verified_at} empty="Not yet" /></div>
         <div><span class="chn-copy__label">Last message from Meta</span><${Ago} at=${s.last_webhook_at} empty="Nothing yet" /></div>
