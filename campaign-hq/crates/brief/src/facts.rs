@@ -4,6 +4,7 @@
 use hq_core::chrono::{Duration as CDuration, NaiveDate, NaiveTime};
 use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
+use hq_fundraising::raised;
 
 /// The sections of a brief, in order.
 pub const SECTIONS: &[&str] = &["Schedule", "People to get back to", "Money", "To-dos", "Heads-up"];
@@ -133,17 +134,13 @@ pub async fn gather(state: &AppState, user: &User, today: NaiveDate, now: hq_cor
             .into_iter()
             .map(|e| (e.0, e.2, e.5))
             .collect();
-            let overnight: (i64, i64) = c.query_row(
-                "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0), COUNT(*) FROM ab_contributions
-                 WHERE paid_at >= ?1 AND paid_at <= ?2 AND status != 'refunded'",
-                params![overnight_from, now_s],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?;
-            let total: i64 = c.query_row(
-                "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions WHERE status != 'refunded'",
-                [],
-                |r| r.get(0),
-            )?;
+            // Money is counted the shared way: ActBlue plus checks and cash. A check has no time of day of its own,
+            // so it is "overnight" when it is dated yesterday or today and was typed in since 5 PM yesterday.
+            let overnight = raised::load(c, today - CDuration::days(1), today, tz)?
+                .iter()
+                .filter(|e| e.counts && e.paid_at >= overnight_from && e.paid_at <= now_s)
+                .fold((0i64, 0i64), |(cents, gifts), e| (cents + e.kept, gifts + 1));
+            let total = raised::totals(&raised::load(c, raised::dawn(), today, tz)?, raised::dawn(), today).raised;
             // A money goal running today (without a refcode or form filter), else the campaign's overall goal.
             let g: Option<(String, i64, String)> = c
                 .query_row(
@@ -156,12 +153,8 @@ pub async fn gather(state: &AppState, user: &User, today: NaiveDate, now: hq_cor
                 .optional()?;
             let goal = match g {
                 Some((name, target, start)) => {
-                    let p: i64 = c.query_row(
-                        "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions
-                         WHERE status != 'refunded' AND local_date >= ?1 AND local_date <= ?2",
-                        params![start, t],
-                        |r| r.get(0),
-                    )?;
+                    let from = NaiveDate::parse_from_str(&start, "%Y-%m-%d").unwrap_or(today);
+                    let p = raised::toward(c, "amount", from, today, tz, None, None)?;
                     Some((name, target, p))
                 }
                 None if goal_cents > 0 => Some(("the campaign goal".to_string(), goal_cents, total)),

@@ -471,19 +471,27 @@ async fn the_weekly_summary_uses_only_counted_numbers() {
             )
             .unwrap();
     }
+    // A check typed into the Finance ledger counts like any other gift.
+    app.conn()
+        .execute(
+            "INSERT INTO fin_transactions (id, date, direction, amount_cents, payee, contributor_type, created_at, updated_at)
+             VALUES ('chk1', ?1, 'in', 4000, 'Sample Giver', 'individual', ?2, ?2)",
+            params![yesterday.to_string(), at],
+        )
+        .unwrap();
     // Without Claude: the plain summary, written in code.
     let (st, s) = app.as_role(Role::Candidate).post("/api/ai/summary", json!({})).await;
     assert_eq!(st, 200, "{s}");
     assert_eq!(s["summary"]["written_by"], "plain");
-    assert!(s["summary"]["text"].as_str().unwrap().contains("$175"), "{s}");
-    assert_eq!(s["summary"]["numbers"]["gifts"], 3);
+    assert!(s["summary"]["text"].as_str().unwrap().contains("$215"), "{s}");
+    assert_eq!(s["summary"]["numbers"]["gifts"], 4);
     let (st, _) = app.as_role(Role::Viewer).post("/api/ai/summary", json!({})).await;
     assert_eq!(st, 403);
     // With Claude: its wording, checked against the numbers.
     app.as_role(Role::Owner).put("/api/ai/key", json!({ "key": KEY })).await;
     let (_, s) = app.as_role(Role::Candidate).post("/api/ai/summary", json!({})).await;
     assert_eq!(s["summary"]["written_by"], "claude", "{s}");
-    assert!(s["summary"]["text"].as_str().unwrap().contains("$175"));
+    assert!(s["summary"]["text"].as_str().unwrap().contains("$215"));
     let (_, g) = app.as_role(Role::Candidate).get("/api/ai/summary").await;
     assert_eq!(g["summary"]["week"], s["summary"]["week"]);
     // The Monday job writes it once a week and rings the candidate's bell.

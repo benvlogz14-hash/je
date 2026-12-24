@@ -93,8 +93,12 @@ export function ConnectEmail({ acct, onDone, plain, again }) {
         <li><p>Paste it here.</p>
           <${Input} value=${password} onInput=${setPassword} type="password" autocomplete="off" placeholder=${google ? '16 letters' : ''} aria-label="App password" onEnter=${connect} /></li>
       </ol>
-      ${err && html`<${Callout} tone="bad" icon="circle-alert" title="That did not work">${linked(err)}<//>`}
-      <${Button} size="lg" variant="primary" icon="plug" loading=${busy} disabled=${!address || !password} onClick=${connect}>Connect my email<//>
+      ${err && html`<${Callout} tone="bad" icon="circle-alert" title=${/^(Type|Paste) /.test(err) ? 'One thing is missing' : 'That did not work'}>${linked(err)}<//>`}
+      <${Button} size="lg" variant="primary" icon="plug" loading=${busy} onClick=${() => {
+        if (!address.trim()) setErr('Type your email address first (step 1).');
+        else if (!password) setErr(google ? 'Paste the 16 letters from Google first (step 3).' : 'Paste the app password first (step 3).');
+        else connect();
+      }}>Connect my email<//>
       <p class="mail-muted">Your email is private. Nobody else on the team can read it.</p>
       <button type="button" class="mail-linkbtn mail-other" onClick=${() => setSimple(false)}>Another way to connect</button>
     </div>`;

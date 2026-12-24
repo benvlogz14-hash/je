@@ -6,7 +6,7 @@ import { Page, Card, Button, IconButton, Input, Textarea, Field, Segmented, Call
 import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
-import { useRoute, navigate } from '/js/lib/router.js';
+import { useRoute, navigate, Link } from '/js/lib/router.js';
 import { num, money, pct, plural, phone as fmtPhone, dateTime, todayKey } from '/js/lib/format.js';
 import { localToIso } from '../automations/bc-parts.js';
 import { Filters, tidy } from '../people/shared.js';
@@ -71,7 +71,6 @@ function Write({ b, setup, reload }) {
   const drop = async () => { if (await confirm({ title: 'Delete this draft?', confirmLabel: 'Delete', danger: true })) { try { await api.del(`/api/outreach/blasts/${b.id}`); navigate('/outreach'); } catch { /* shown */ } } };
   const p = shot.data;
   const texts = who && p && sms ? who.reach * p.segments : 0;
-  const left = who ? [[who.landlines, 'landlines'], [who.not_agreed, 'never agreed to texts'], [who.stopped, 'opted out'], [who.no_address, sms ? 'have no number' : 'have no email']].filter(([n]) => n > 0) : [];
 
   return html`<${Page} title=${sms ? 'New text' : 'New email'} subtitle=${saved ? 'Saved' : 'Saving'} back="/outreach" wide class="pp" actions=${html`<${IconButton} icon="trash-2" label="Delete draft" onClick=${drop} /><${Button} icon="send" onClick=${test}>Send a test<//>`}>
     <${SetupStrip} setup=${setup} channel=${b.channel} />
@@ -79,7 +78,7 @@ function Write({ b, setup, reload }) {
     <div class="wr"><div class="wr-form">
       <${Card}><div class="pp-form"><${Field} label="Name" hint="Only your team sees this."><${Input} value=${f.name} onInput=${up('name')} /><//>
         <div><h3>Who gets it</h3><div class="pp-bar pp-bar--in"><${Filters} value=${f.filter} set=${(x) => setF((o) => ({ ...o, filter: tidy({ ...o.filter, ...x }) }))} facets=${facets.data} lists=${lists.data} /></div>
-          <p class="wr-who"><strong>${who ? num(who.reach) : '…'}</strong> will get it${left.length ? html`<span>. Left out: ${left.map(([n, t]) => `${num(n)} ${t}`).join(', ')}</span>` : ''}</p></div></div><//>
+          <${Who} who=${who} sms=${sms} /></div></div><//>
       <${Card}><div class="pp-form">
         ${!sms && html`<${Field} label="Subject"><${Input} value=${f.subject} onInput=${up('subject')} maxLength=${200} /><//>`}
         <div ref=${box}><${Field} label="Message"><${Textarea} rows=${sms ? 4 : 9} autosize value=${f.body} onInput=${up('body')} maxLength=${sms ? 1500 : 50000} /><//></div>
@@ -101,6 +100,11 @@ function Write({ b, setup, reload }) {
   <//>`;
 }
 
+function Who({ who, sms }) {
+  const left = who ? [[who.landlines, who.landlines === 1 ? 'landline' : 'landlines'], [who.not_agreed, 'who never agreed to texts'], [who.stopped, 'who opted out'], [who.no_address, sms ? 'with no number' : 'with no email']].filter(([n]) => n > 0) : [];
+  return html`<p class="wr-who"><strong>${who ? num(who.reach) : '…'}</strong> will get it${left.length ? html`<span>. Left out: ${left.map(([n, t]) => `${num(n)} ${t}`).join(', ')}</span>` : ''}</p>`;
+}
+
 function Shot({ b, p, img }) {
   if (!p) return html`<${Skeleton} h=${300} />`;
   if (b.channel === 'sms') return html`<${PhoneFrame} title="Campaign"><${ChatBubble} side="in" text=${p.text} image=${img} /><//>`;
@@ -114,6 +118,10 @@ function Result({ b, setup, can, reload }) {
   const act = async (what, ask) => { if (ask && !(await confirm(ask))) return; try { await api.post(`/api/outreach/blasts/${b.id}/${what}`, {}); reload(); } catch { /* shown */ } };
   const copy = async () => { try { const x = await api.post('/api/outreach/blasts', { channel: b.channel, mode: b.mode, name: `${b.name} (copy)`, subject: b.subject || '', body: b.body, image_id: b.image_id || '', link_label: b.link_label || '', link_url: b.link_url || '', filter: b.filter }); navigate(`/outreach/${x.id}`); } catch { /* shown */ } };
   const total = Math.max(1, st.total);
+  // Before it goes out there are no results yet, so say who it is for.
+  const [who, setWho] = useState(null);
+  const ahead = can && ['waiting', 'scheduled'].includes(b.status);
+  useEffect(() => { if (ahead) api.post('/api/outreach/audience', { channel: b.channel, filter: b.filter || {} }).then(setWho).catch(() => {}); }, [ahead]);
   const tiles = [['sky', 'Sent', st.sent, st.sent / total], ['mint', 'Delivered', st.delivered, st.delivered / Math.max(1, st.sent)], ...(sms ? [['peach', 'Replied', st.replies, st.replies / Math.max(1, st.sent)]] : [['lavender', 'Opened', st.opened, st.opened / Math.max(1, st.sent)], ['butter', 'Clicked', st.clicked, st.clicked / Math.max(1, st.sent)]]), ...(st.raised_cents != null ? [['mint', 'Raised', money(st.raised_cents), null, plural(st.gifts, 'gift')]] : []), ['rose', 'Opted out', st.opt_outs, st.opt_outs / Math.max(1, st.sent)], ['slate', 'Not delivered', st.failed, st.failed / total]];
   const live = ['sending', 'paused'].includes(b.status);
   return html`<${Page} title=${b.name} subtitle=${b.send_at && !b.started_at ? `Goes out ${dateTime(b.send_at)}` : b.started_at ? `Started ${dateTime(b.started_at)}` : sms ? 'Text' : 'Email'} back="/outreach" wide class="pp" actions=${can && html`
@@ -124,6 +132,8 @@ function Result({ b, setup, can, reload }) {
     ${b.note && html`<${Callout} tone="warn" title=${b.note} />`}
     <div class="wr"><div class="wr-form">
       <div class="pp-row"><${StatusBadge} b=${b} />${live && html`<span>${num(st.waiting)} left of ${num(st.total)}</span>`}</div>
+      ${ahead && who && html`<${Who} who=${who} sms=${sms} />`}
+      ${b.status === 'waiting' && html`<p>Nothing goes out until the candidate or an admin says yes under <${Link} href="/team/approvals">Team, Approvals<//>.</p>`}
       ${live && html`<div class="ls-meter" data-tone="peach"><i style=${{ width: `${100 - (100 * st.waiting) / total}%` }}></i></div>`}
       ${b.mode === 'one' && b.status === 'sending' && can && html`<${OneByOne} b=${b} />`}
       ${b.started_at && html`<div class="rs">${tiles.map(([t, l, n, part, note]) => html`<div key=${l} data-tone=${t}><span>${l}</span><strong>${note ? n : num(n)}</strong>${!note && html`<i><u style=${{ width: `${Math.min(100, part * 100)}%` }}></u></i>`}<small>${note || pct(part, part > 0 && part < 0.01 ? 1 : 0)}</small></div>`)}</div>`}

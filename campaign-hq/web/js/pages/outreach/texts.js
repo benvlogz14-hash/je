@@ -60,7 +60,7 @@ function Talk({ id, canSend, setup, small }) {
       ${!n && html`<p class="pp-empty">No texts with them yet.</p>`}</div>
     ${t.stopped ? html`<${Callout} tone="warn" icon="ban" title="They asked for no more texts">Only they can turn texts back on, by texting START.<//>`
       : !t.phone ? html`<${Callout} tone="info" title="No phone number">Add one on their contact page.<//>`
-      : canSend && html`<form class="tx-box" onSubmit=${(e) => { e.preventDefault(); send(); }}>
+      : canSend && html`${t.line_type === 'landline' && html`<${Callout} tone="warn" icon="phone-off" title="This number is a landline">A text will not reach it. Call them instead.<//>`}<form class="tx-box" onSubmit=${(e) => { e.preventDefault(); send(); }}>
         <input ref=${file} type="file" accept="image/png,image/jpeg,image/gif" hidden onChange=${(e) => attach(e.target.files[0])} />
         <${IconButton} icon="image" label="Add a picture" onClick=${() => file.current.click()} />
         <div>${img && html`<span class="tx-pic"><img src=${img.url} alt="" /><${IconButton} size="sm" icon="x" label="Remove picture" onClick=${() => setImg(null)} /></span>`}

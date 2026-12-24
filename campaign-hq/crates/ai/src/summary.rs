@@ -6,6 +6,7 @@
 use chrono::{Datelike, Duration, Weekday};
 use hq_core::notify::{Notice, To};
 use hq_core::prelude::*;
+use hq_fundraising::raised;
 use hq_core::services::AiTier;
 
 use crate::answers::facts;
@@ -39,31 +40,22 @@ pub async fn compute(state: &AppState, today: chrono::NaiveDate) -> Result<Numbe
     let tz = time::tz(state);
     let from = today - Duration::days(7);
     let to = today - Duration::days(1);
-    let prev_from = from - Duration::days(7);
     let (a, b) = time::range_bounds_utc(&from.to_string(), &to.to_string(), tz)?;
-    let (pa, pb) = time::range_bounds_utc(&prev_from.to_string(), &(from - Duration::days(1)).to_string(), tz)?;
     let (na, nb) = time::range_bounds_utc(&today.to_string(), &(today + Duration::days(6)).to_string(), tz)?;
     let campaign = Campaign::load(state).await?;
     let days = campaign.days_to_election(today);
     let (f, t) = (from.to_string(), to.to_string());
+    let (from_day, to_day) = (from, to);
     let mut n = state
         .db
         .call(move |c| {
             let one = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> Result<i64> { Ok(c.query_row(sql, p, |r| r.get::<_, i64>(0))?) };
-            let raised = one(
-                "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions WHERE paid_at >= ?1 AND paid_at < ?2",
-                &[&a, &b],
-            )?;
-            let gifts = one("SELECT COUNT(*) FROM ab_contributions WHERE paid_at >= ?1 AND paid_at < ?2 AND status <> 'refunded'", &[&a, &b])?;
-            let new_donors = one(
-                "SELECT COUNT(*) FROM (SELECT donor_id, MIN(paid_at) AS first FROM ab_contributions WHERE donor_id IS NOT NULL GROUP BY donor_id)
-                 WHERE first >= ?1 AND first < ?2",
-                &[&a, &b],
-            )?;
-            let prev = one(
-                "SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions WHERE paid_at >= ?1 AND paid_at < ?2",
-                &[&pa, &pb],
-            )?;
+            // Money is counted the shared way: ActBlue plus checks and cash, refunds on the day they are paid back.
+            let week = from_day - Duration::days(7);
+            let all = raised::load(c, week, to_day, tz)?;
+            let now = raised::totals(&all, from_day, to_day);
+            let prev = raised::totals(&all, week, from_day - Duration::days(1)).raised;
+            let new_donors = raised::first_days(c, to_day, tz)?.values().filter(|d| **d >= from_day).count() as i64;
             let messages_in = one("SELECT COUNT(*) FROM msg_messages WHERE direction = 'in' AND at >= ?1 AND at < ?2", &[&a, &b])?;
             let new_people = one("SELECT COUNT(*) FROM msg_contacts WHERE first_seen_at >= ?1 AND first_seen_at < ?2", &[&a, &b])?;
             let open_conversations = one("SELECT COUNT(*) FROM msg_contacts WHERE status = 'open'", &[])?;
@@ -88,8 +80,8 @@ pub async fn compute(state: &AppState, today: chrono::NaiveDate) -> Result<Numbe
             Ok(Numbers {
                 from: f,
                 to: t,
-                raised_cents: raised,
-                gifts,
+                raised_cents: now.raised,
+                gifts: now.gifts,
                 new_donors,
                 prev_raised_cents: prev,
                 messages_in,

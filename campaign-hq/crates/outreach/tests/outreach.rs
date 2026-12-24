@@ -153,6 +153,9 @@ async fn import_matches_and_records_agreement() {
     let (_, p) = staff.post("/api/people/import", json!({ "text": text, "preview": true })).await;
     assert_eq!((p["new"].as_i64(), p["updated"].as_i64(), p["skipped"].as_i64()), (Some(1), Some(1), Some(1)), "{p}");
     assert_eq!(staff.get("/api/people").await.1["total"], 1, "a preview changes nothing");
+    let twice = json!({ "text": "Name,Email\nBo Ray,bo@example.com\nBo Ray,bo@example.com\n", "preview": true });
+    let (_, p) = staff.post("/api/people/import", twice).await;
+    assert_eq!((p["new"].as_i64(), p["updated"].as_i64()), (Some(1), Some(1)), "a repeat in the file is one new person: {p}");
     let (_, r) = staff.post("/api/people/import", json!({ "text": text, "agreed": true, "tag": "Fair", "list_name": "Fair signups" })).await;
     let (_, v) = staff.get(&format!("/api/people?list={}", r["list_id"].as_str().unwrap())).await;
     assert_eq!(v["total"], 2);

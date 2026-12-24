@@ -48,7 +48,7 @@ pub async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Pat
         .call(move |c| {
             let mut p = db::row(
                 c,
-                "SELECT id, name, phone, city, donor_id, no_sms_at, no_sms_why, sms_ok,
+                "SELECT id, name, phone, city, donor_id, no_sms_at, no_sms_why, sms_ok, line_type,
                     (SELECT COUNT(*) FROM out_stops s WHERE s.channel = 'sms' AND s.address = ppl_people.phone) AS stopped FROM ppl_people WHERE id = ?1",
                 [&id],
             )?

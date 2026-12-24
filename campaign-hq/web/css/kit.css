@@ -148,7 +148,7 @@ ul, ol { padding: 0; list-style: none; }
   transform: translateY(calc((1 - var(--title-p)) * 8px));
   pointer-events: none;
 }
-.hq-topbar__tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.hq-topbar__tools { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
 .hq-topbar__actions { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; }
 .hq-topbar__actions .hq-page__actions { flex-wrap: nowrap; }
 .hq-topbar__actions:empty { display: none; }
@@ -743,7 +743,7 @@ html[data-simple] .hq-tabbar__label { font-size: 11.5px; }
 .hq-timeline__body p { font-size: var(--fs-subhead); color: var(--ink-2); }
 
 /* ================================================================== Overlays */
-.hq-sheet-wrap { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; }
+.hq-sheet-wrap { position: fixed; inset: 0; z-index: 100; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px; } /* the column is the screen's width: a long line inside a sheet wraps instead of pushing it past the edges */
 .hq-scrim { position: absolute; inset: 0; background: var(--scrim); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
 .hq-sheet-wrap.is-open .hq-scrim { opacity: 1; }
 .hq-sheet {
@@ -775,6 +775,7 @@ html[data-simple] .hq-tabbar__label { font-size: 11.5px; }
 .hq-sheet__close:hover { background: var(--fill-hover); color: var(--ink); }
 .hq-sheet__body { padding: 12px 24px 20px; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--s-4); }
 .hq-sheet__foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px 20px; }
+.hq-sheet .hq-sheet__body .hq-btn--lg { max-width: 100%; height: auto; min-height: 50px; padding-block: 8px; white-space: normal; text-align: center; } /* a long button wraps on a narrow screen */
 .hq-dialog__body { color: var(--ink-2); font-size: var(--fs-callout); }
 @media (max-width: 639px) {
   .hq-sheet-wrap { place-items: end stretch; padding: 0; }

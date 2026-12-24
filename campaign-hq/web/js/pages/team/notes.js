@@ -2,7 +2,7 @@
 // Each note can stay private, go to chosen people (each can view or edit) or to the whole team. Pin and Sticky are
 // your own: a sticky note also sits on your Stickies board and can pop out onto your computer's screen.
 
-import { html, useState, useEffect, useMemo } from '/js/lib/html.js';
+import { html, useState, useEffect, useRef, useMemo } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery } from '/js/lib/router.js';
@@ -55,7 +55,15 @@ export default function NotesPage() {
   // On a wide screen with nothing picked, the first note (pinned ones come first) is open beside the list.
   const open = linked || (!selected && !phone && items && items[0]) || null;
 
-  const select = (id) => setQuery({ note: id || undefined });
+  // On a phone an open note is a step of its own, so Back (the phone's or the "Notes" button) returns to the list.
+  const pushed = useRef(false);
+  useEffect(() => { if (!selected) pushed.current = false; }, [selected]);
+  const select = (id) => {
+    if (!id && pushed.current) { pushed.current = false; history.back(); return; }
+    const push = phone && !!id && !selected;
+    if (push) pushed.current = true;
+    setQuery({ note: id || undefined }, { replace: !push });
+  };
   const replaceItem = (n) => set && set((d) => (d ? { ...d, items: d.items.map((x) => (x.id === n.id ? { ...x, ...n } : x)) } : d));
 
   const create = async () => {

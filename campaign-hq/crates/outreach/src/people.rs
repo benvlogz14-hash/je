@@ -760,6 +760,8 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
             let now = time::now();
             let tag = clean(b.tag, 40);
             let mut ids_in = Vec::new();
+            // A preview saves nothing, so it has to remember the file's own rows to count a repeat the way the import will.
+            let mut seen_rows = std::collections::HashSet::new();
             let how = agreed.then(|| clean(b.agreed_how, 160).unwrap_or_else(|| format!("Imported by {}, who said they agreed", u.name)));
             for m in &rows {
                 let g = |k: &str| m.get(k).cloned();
@@ -784,7 +786,13 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                 if let (None, Some(p)) = (&hit, &phone) {
                     hit = c.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE NOCASE AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
                 }
-                if hit.is_some() { updated += 1 } else { new += 1 }
+                let mut here = hit.is_some();
+                if preview {
+                    let keys = [email.clone(), phone.as_ref().map(|p| format!("{p} {}", name.to_ascii_lowercase()))];
+                    here |= keys.iter().flatten().any(|k| seen_rows.contains(k));
+                    seen_rows.extend(keys.into_iter().flatten());
+                }
+                if here { updated += 1 } else { new += 1 }
                 if preview {
                     continue;
                 }

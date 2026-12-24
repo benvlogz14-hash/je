@@ -188,3 +188,22 @@ async fn it_is_written_once_a_day_at_her_time_in_the_campaign_time_zone() {
     t.as_role(Role::Candidate).patch("/api/brief/prefs", json!({ "on": false })).await;
     assert_eq!(hq_brief::tick(&t.state, at(14, 0) + hq_core::chrono::Duration::days(2)).await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn checks_count_as_money_raised_in_the_brief() {
+    let t = app().await;
+    let today = hq_core::chrono::NaiveDate::from_ymd_opt(2035, 12, 22).unwrap();
+    // 7 AM in Denver; the check was typed in an hour before.
+    let now = Utc.with_ymd_and_hms(2035, 12, 22, 14, 0, 0).unwrap();
+    t.conn()
+        .execute(
+            "INSERT INTO fin_transactions (id, date, direction, amount_cents, payee, contributor_type, created_at, updated_at)
+             VALUES ('chk1', '2035-12-22', 'in', 25000, 'Sample Giver', 'individual', '2035-12-22T13:00:00Z', '2035-12-22T13:00:00Z')",
+            [],
+        )
+        .unwrap();
+    let cand = t.user(Role::Candidate).clone();
+    let text = hq_brief::facts::gather(&t.state, &cand, today, now).await.unwrap().text();
+    assert!(text.contains("Since 5 PM yesterday: $250 from 1 gift."), "{text}");
+    assert!(text.contains("$250") && !text.contains("Sample Giver"), "{text}");
+}
