@@ -331,6 +331,73 @@ pub const EVENT_TYPES: &[(&str, &str, &str, i64)] = &[
     ("other", "Other", "slate", 60),
 ];
 
+/// What the other modules' sample makers wrote (Field, imports, email, the brief, People). Their tables mark sample rows
+/// with `sample = 1`; rows that hang off those have no mark of their own, so they go by what they belong to.
+/// Returns the files on disk that went with them.
+fn clear_marked(tx: &hq_core::rusqlite::Transaction) -> Result<Vec<std::path::PathBuf>> {
+    let mut files = Vec::new();
+    let mut gone = |sql: &str, folder: &str, prefix: &str| -> Result<()> {
+        let mut st = tx.prepare(sql)?;
+        for f in st.query_map([], |r| r.get::<_, String>(0))? {
+            let f = f?;
+            if ids::is_id(&f, prefix) {
+                files.push(std::path::Path::new(folder).join(f));
+            }
+        }
+        Ok(())
+    };
+    let imports = has_table(tx, "imp_batches")?;
+    if imports {
+        gone("SELECT f.path FROM files f JOIN imp_batches b ON b.file_id = f.id WHERE b.sample = 1", "files", "fil")?;
+        tx.execute("DELETE FROM files WHERE id IN (SELECT file_id FROM imp_batches WHERE sample = 1)", [])?;
+    }
+    if has_table(tx, "fld_voters")? {
+        gone("SELECT path FROM fld_imports WHERE sample = 1 AND path IS NOT NULL", "field/uploads", "fup")?;
+        for t in ["fld_shares", "fld_list_doors", "fld_list_voters"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE list_id IN (SELECT id FROM fld_lists WHERE sample = 1)"), [])?;
+        }
+        tx.execute("DELETE FROM fld_voter_changes WHERE voter_ref IN (SELECT id FROM fld_voters WHERE sample = 1)", [])?;
+        tx.execute("DELETE FROM fld_history WHERE voter_id IN (SELECT voter_id FROM fld_voters WHERE sample = 1)", [])?;
+        tx.execute("DELETE FROM fld_elections WHERE date NOT IN (SELECT DISTINCT election_date FROM fld_history)", [])?;
+    }
+    if has_table(tx, "mail_accounts")? {
+        let boxes = "(SELECT user_id FROM mail_accounts WHERE sample = 1)";
+        tx.execute(&format!("DELETE FROM mail_share_people WHERE share_id IN (SELECT id FROM mail_shares WHERE owner_id IN {boxes})"), [])?;
+        tx.execute(&format!("DELETE FROM mail_shares WHERE owner_id IN {boxes}"), [])?;
+        tx.execute(&format!("DELETE FROM mail_threads WHERE user_id IN {boxes}"), [])?;
+        tx.execute(&format!("DELETE FROM mail_messages WHERE user_id IN {boxes}"), [])?;
+    }
+    if imports {
+        // A person made by the sample stays when something real has been added about them since.
+        tx.execute("DELETE FROM imp_events WHERE sample = 1", [])?;
+        tx.execute("UPDATE imp_people SET sample = 0 WHERE sample = 1 AND id IN (SELECT person_id FROM imp_events)", [])?;
+    }
+    let marked: Vec<String> = {
+        let mut st = tx.prepare(
+            "SELECT m.name FROM sqlite_master m WHERE m.type = 'table'
+               AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) p WHERE p.name = 'sample')",
+        )?;
+        let v = st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+        v
+    };
+    for t in marked {
+        // The table name comes from sqlite_master, not from a person; quoted all the same.
+        tx.execute(&format!("DELETE FROM \"{}\" WHERE sample = 1", t.replace('"', "")), [])?;
+    }
+    Ok(files)
+}
+
+/// Rows about people who went with the sample (their lists, tags and organizations).
+fn clear_people_links(tx: &hq_core::rusqlite::Transaction) -> Result<()> {
+    if !has_table(tx, "ppl_people")? {
+        return Ok(());
+    }
+    for (t, col) in [("ppl_fed", "person_id"), ("ppl_list_people", "person_id"), ("ppl_org_people", "person_id"), ("ppl_tags", "person_id")] {
+        tx.execute(&format!("DELETE FROM {t} WHERE {col} NOT IN (SELECT id FROM ppl_people)"), [])?;
+    }
+    Ok(())
+}
+
 async fn clear_rows(state: &AppState) -> Result<()> {
     // Forms are removed by name; a sample campaign for another candidate named them after that candidate.
     let slug: Option<String> = state.settings.get("demo.form_slug").await?;
@@ -340,9 +407,10 @@ async fn clear_rows(state: &AppState) -> Result<()> {
         // The main form says no office for someone else (`Candidate::rewrite`): `<slug>-campaign`.
         forms.push(format!("{slug}-campaign"));
     }
-    state
+    let files = state
         .db
         .tx(move |tx| {
+            let files = clear_marked(tx)?;
             // Rows tied to sample rows through something other than their own id.
             tx.execute(
                 "DELETE FROM attributions WHERE lineitem_id IN (SELECT lineitem_id FROM ab_contributions WHERE source = 'demo')
@@ -411,9 +479,58 @@ async fn clear_rows(state: &AppState) -> Result<()> {
                    OR user_id GLOB ?1",
                 [ID_GLOB],
             )?;
+            clear_people_links(tx)?;
+            Ok(files)
+        })
+        .await?;
+    for f in files {
+        let _ = hq_core::tokio::fs::remove_file(state.cfg.data_dir.join(f)).await;
+    }
+    // The sample connection states ("Connected both ways") belong to the sample too.
+    state.settings.delete("connections.sample").await?;
+    Ok(())
+}
+
+/// The made-up teammates: everyone but the owner and the candidate.
+const TEAMMATES: &[&str] = &["admin@example.org", "staff@example.org", "viewer@example.org", "field@example.org", "digital@example.org"];
+
+/// The program on someone's own computer, starting for real: nothing made up in it, only the campaign's name, the team's
+/// account and the candidate's. Also turns a copy an older program filled with the sample campaign into that; what
+/// people added or connected themselves stays.
+pub async fn start_real(state: &AppState, timezone: Option<&str>) -> Result<()> {
+    clear(state).await?;
+    let cand = candidate(state).await?;
+    let owner: Option<String> = state.settings.get(OWNER_SETTING).await?;
+    let full = cand.full.clone();
+    hq_core::app::ensure_sample_people(state).await?;
+    state
+        .db
+        .call(move |c| {
+            c.execute("UPDATE users SET name = ?1 WHERE email = 'candidate@example.org'", [full])?;
+            if let Some(o) = owner {
+                c.execute("UPDATE users SET name = ?1, title = 'Campaign team' WHERE email = 'owner@example.org' AND name = ?2", params![o, hq_core::app::SAMPLE_PEOPLE[0].1])?;
+            }
+            for e in TEAMMATES {
+                // Someone a real record points at cannot be deleted; signed out for good does the same job.
+                if c.execute("DELETE FROM users WHERE email = ?1", [e]).is_err() {
+                    c.execute("UPDATE users SET disabled_at = ?2 WHERE email = ?1", params![e, time::now()])?;
+                }
+            }
             Ok(())
         })
-        .await
+        .await?;
+    let c = Campaign::load(state).await?;
+    let sample_name: Option<String> = state.settings.get("demo.campaign_name").await?;
+    if c.name.trim().is_empty() || Some(&c.name) == sample_name.as_ref() {
+        state.settings.set("campaign.name", &format!("{} Campaign", cand.full), None).await?;
+    }
+    state.settings.set("campaign.candidate_first_name", &cand.first, None).await?;
+    if let Some(tz) = timezone.map(str::trim).filter(|t| time::parse_tz(t).is_some()) {
+        if state.settings.get::<String>("campaign.timezone").await?.is_none() {
+            state.settings.set("campaign.timezone", &tz, None).await?;
+        }
+    }
+    Ok(())
 }
 
 /// The five sample people (made by the kernel when missing) and two teammates the sample campaign invited.

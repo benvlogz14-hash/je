@@ -121,7 +121,7 @@ ul, ol { padding: 0; list-style: none; }
   max-width: calc(var(--content-max) + 20px);
   margin: var(--edge) auto 0;
   padding: 0 8px 0 12px;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 8px; /* the buttons keep their room; a long title is cut short instead of sitting on them */
 }
 .hq-shell { --glass-p: 0; --title-p: 0; }
 .hq-col:has(.hq-main.is-full) .hq-topbar { max-width: none; }
@@ -1494,6 +1494,10 @@ html[data-simple] .hq-nav__item { height: 52px; }
 .hq-nav__item--go { width: 100%; border: 0; font-family: inherit; text-align: start; cursor: pointer; margin: 4px 0; background: var(--accent); color: var(--ink-on-accent); font-weight: 700; }
 .hq-nav__item--go:hover, .hq-nav__item--go:active { background: var(--accent); filter: brightness(1.05); }
 .hq-nav__item--go .hq-nav__tile { background: transparent; color: inherit; }
+/* The candidate's Emails button: a larger red tile. It grows outward, so its word still lines up with the others. */
+.hq-nav__item--mail .hq-nav__tile, .hq-nav__item--mail.is-current .hq-nav__tile { width: 42px; height: 42px; margin: 0 -5px; border-radius: 13px; background: #f08a84; color: #4a0f0c; }
+.hq-nav__item--mail.is-current { background: #fcdedb; color: #5c1a16; }
+@media (max-width: 1099px) and (min-width: 640px) { html[data-simple] .hq-nav__item--mail { height: 66px; } .hq-nav__item--mail .hq-nav__tile, .hq-nav__item--mail.is-current .hq-nav__tile { margin: 0; } }
 .hq-tabbar__item--go { background: var(--accent); color: var(--ink-on-accent); }
 
 /* The desktop app's sample campaign: the button that switches between the team's and the candidate's screen. */

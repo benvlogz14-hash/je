@@ -255,33 +255,28 @@ pub async fn build(o: &Options) -> Result<(AppState, axum::Router)> {
     Ok((state, router))
 }
 
-/// The version of the sample data in double-click mode. Raise it when a release adds sample data, so a copy filled by an
-/// older program gets it too (1: before Field, email, the brief, notes, routines and compliance).
-const LAUNCH_SAMPLE: i64 = 2;
+/// How the program on someone's own computer (double-click mode) starts. Up to 2 it was filled with the sample campaign;
+/// from 3 it starts real and empty, and a copy an older program filled has the sample taken out once. The sample can
+/// still be put in by hand in Settings, Data.
+const LAUNCH_REAL: i64 = 3;
 
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
 pub async fn run(o: Options) -> Result<()> {
     let (state, router) = build(&o).await?;
     let mut demo_people = None;
     if o.demo {
-        // Double-click mode fills the sample campaign the first time only, so what the person changed stays.
-        // A newer program with more sample data than the one that filled it makes the sample again (what a person added
-        // themselves stays), unless they had cleared the sample.
-        let seeded: bool = o.launch && state.settings.get_or("demo.launch_seeded", false).await?;
-        let made_by: i64 = state.settings.get_or("demo.launch_sample", 1i64).await?;
-        let refresh = seeded && made_by < LAUNCH_SAMPLE && state.settings.get_or("campaign.sample_data", false).await?;
-        if refresh {
-            tracing::info!("the sample data was made by an older version: making it again");
-            hq_demo::clear(&state).await?;
-        }
-        if !seeded || refresh {
-            hq_demo::set_candidate(&state, o.demo_candidate.as_deref().unwrap_or("")).await?;
-            hq_demo::set_owner(&state, o.demo_owner.as_deref().unwrap_or("")).await?;
-            demo_people = Some(seed_demo(&state).await?);
-            if o.launch {
-                state.settings.set("demo.launch_seeded", &true, None).await?;
-                state.settings.set("demo.launch_sample", &LAUNCH_SAMPLE, None).await?;
+        let (cand, owner) = (o.demo_candidate.as_deref().unwrap_or(""), o.demo_owner.as_deref().unwrap_or(""));
+        if o.launch {
+            if state.settings.get_or("demo.launch_sample", 0i64).await? < LAUNCH_REAL {
+                hq_demo::set_candidate(&state, cand).await?;
+                hq_demo::set_owner(&state, owner).await?;
+                hq_demo::start_real(&state, std::env::var("HQ_TIMEZONE").ok().as_deref()).await?;
+                state.settings.set("demo.launch_sample", &LAUNCH_REAL, None).await?;
             }
+        } else {
+            hq_demo::set_candidate(&state, cand).await?;
+            hq_demo::set_owner(&state, owner).await?;
+            demo_people = Some(seed_demo(&state).await?);
         }
     }
     let router = if o.launch { launch::routes(router, &state) } else { router };

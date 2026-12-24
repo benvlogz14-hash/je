@@ -189,15 +189,17 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
     <span class="hq-nav__brandtext"><strong>${brandName}</strong><span>${brandSub}</span></span>
   <//>`;
 
+  // The candidate's Emails button stands out: larger and red, so it is easy to find.
+  const isMail = (it) => simple && it.tabId === 'email' && (session.user || {}).role === 'candidate';
   const navLink = (it) => {
     if (it.go) {
       return html`<li key=${it.key}><button type="button" class="hq-nav__item hq-nav__item--go" data-tone=${it.tone} onClick=${it.go}>
         <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${18} /></span><span class="hq-nav__label">${it.label}</span></button></li>`;
     }
     const on = isCurrent(it, area, tab, simple);
-    return html`<li key=${it.key}><${Link} href=${it.href} class=${cx('hq-nav__item', on && 'is-current')} data-tone=${it.tone}
+    return html`<li key=${it.key}><${Link} href=${it.href} class=${cx('hq-nav__item', on && 'is-current', isMail(it) && 'hq-nav__item--mail')} data-tone=${it.tone}
       aria-current=${on ? 'page' : undefined} data-tip=${rail ? it.label : undefined}>
-      <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${18} /></span>
+      <span class="hq-nav__tile"><${Icon} name=${it.icon} size=${isMail(it) ? 23 : 18} /></span>
       <span class="hq-nav__label">${rail ? it.short : it.label}</span>
       ${counts[it.areaId] > 0 && html`<span class="hq-nav__count" aria-label=${`${counts[it.areaId]} new`}>${counts[it.areaId] > 99 ? '99+' : counts[it.areaId]}</span>`}
     <//></li>`;
@@ -228,8 +230,8 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
           <p class="hq-topbar__title" aria-hidden="true">${title}</p>
           <div class="hq-topbar__tools">
             <div class="hq-topbar__actions" ref=${setActionsEl}></div>
-            ${SEE_AS && session.sampleData && !phone && html`<${SeeAs} user=${user} />`}
-            ${session.sampleData && html`<${SampleDataPill} />`}
+            ${SEE_AS && HERE.includes(user.email) && !phone && html`<${SeeAs} user=${user} />`}
+            ${session.sampleData && html`<${SampleDataPill} can=${can('manage_settings')} />`}
             ${reconnecting && html`<span class="hq-pill hq-pill--warn" role="status"><span class="hq-pill__dot"></span>${phone ? 'Offline' : 'Reconnecting'}</span>`}
             ${!phone && others.length > 0 && html`<${AvatarStack} people=${others} max=${3} size=${30} class="hq-topbar__online" title=${`Online now: ${others.map((p) => p.name).join(', ')}`} />`}
             <${IconButton} icon="search" label="Search" onClick=${() => setSearchOpen(true)} class="hq-topbar__btn" />
@@ -325,6 +327,7 @@ function YouList({ session }) {
 }
 
 // The sample campaign in the desktop app can be looked at from both sides: the team's screen and the candidate's.
+const HERE = ['owner@example.org', 'candidate@example.org']; // the two accounts the desktop program makes
 const SEE_AS = !!(window.campaignHQ && window.campaignHQ.desktop) && location.hostname === '127.0.0.1';
 function SeeAs({ user }) {
   const cand = user.role === 'candidate';
@@ -333,14 +336,16 @@ function SeeAs({ user }) {
 }
 
 /** The "Sample data" pill: shown while the campaign runs on made-up sample data. */
-export function SampleDataPill() {
+export function SampleDataPill({ can }) {
   return html`<${Popover} label="About sample data" align="end"
     trigger=${html`<button type="button" class="hq-pill hq-pill--sample"><${Icon} name="flask-conical" size=${14} />Sample data</button>`}>
     <div class="hq-pop-note">
       <p class="hq-pop-note__title">You are looking at sample data</p>
       <p>The names, gifts and messages here are made up so you can try everything safely. Nothing is sent to anyone.</p>
-      <p>An owner can clear it on Settings, Data once the real accounts are connected.</p>
-      <${Button} size="sm" href="/settings/data">Open Settings, Data<//>
+      ${can
+        ? html`<p>Ready for the real campaign? Take it out on Settings, Data. What you added yourself stays.</p>
+          <${Button} size="sm" href="/settings/data">Remove the sample data<//>`
+        : html`<p>The campaign team can take it out.</p>`}
     </div>
   <//>`;
 }

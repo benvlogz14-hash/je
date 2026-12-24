@@ -1,0 +1,28 @@
+/* The candidate's calendar: one list, large type, read from the top down. */
+.scal { display: grid; gap: 36px; max-width: 760px; }
+.scal h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 12px; font-size: 1.6rem; font-weight: 720; line-height: 1.2; }
+.scal h2 span { color: var(--ink-2); font-size: 1.15rem; font-weight: 500; }
+.scal-day.is-today h2 { font-size: 2.1rem; }
+.scal ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.scal-row { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 18px; align-items: baseline; width: 100%; min-height: 76px; padding: 20px 22px; border: 0; border-radius: 22px; background: var(--surface); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.scal-day.is-today .scal-row { background: var(--ev-soft); }
+.scal-row:hover { filter: brightness(.98); }
+.scal-row:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.scal-row.is-past { opacity: .55; }
+.scal-row__time { font-size: 1.3rem; font-weight: 700; white-space: nowrap; }
+.scal-row__text { display: grid; gap: 4px; min-width: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.scal-row__text b { font-size: 1.3rem; font-weight: 650; line-height: 1.25; }
+.scal-row__leave { display: inline-flex; align-items: center; gap: 8px; margin-top: 4px; font-weight: 700; }
+.scal-none { margin: 0; color: var(--ink-2); font-size: 1.25rem; }
+.scal-more { justify-self: start; }
+.scal-what { display: grid; gap: 22px; font-size: 1.2rem; line-height: 1.45; }
+.scal-what p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.scal-what h3 { margin: 0 0 4px; font-size: 1.05rem; font-weight: 700; color: var(--ink-2); }
+.scal-what .hq-btn { margin-top: 12px; justify-self: start; }
+.scal-what__when { font-size: 1.45rem; font-weight: 700; }
+.scal-what__leave { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 18px; background: var(--ev-soft); color: var(--ink); font-size: 1.35rem; font-weight: 700; }
+.scal-what__soft { color: var(--ink-2); }
+.scal-add { display: grid; gap: 22px; font-size: 1.15rem; }
+@media (max-width: 639px) {
+  .scal-row { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 18px; }
+}

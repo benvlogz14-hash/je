@@ -38,7 +38,8 @@ function first() {
   return fit({ w, h, x: (innerWidth - w) / 2, y: (innerHeight - h) / 2 });
 }
 
-export function CallWindow({ url, small, onSmall, onDone }) {
+/** `lock`: nothing behind it can be pressed while it is open (the candidate's screen, so a stray click changes nothing). */
+export function CallWindow({ url, small, lock, onSmall, onDone }) {
   useCss('/css/pages/schedule-callwindow.css');
   const [box, setBox] = useState(first);
   const [big, setBig] = useState(false);
@@ -54,6 +55,14 @@ export function CallWindow({ url, small, onSmall, onDone }) {
     window.addEventListener('resize', again);
     return () => window.removeEventListener('resize', again);
   }, []);
+
+  // Locked: the app behind is out of reach of the mouse and the keyboard until it is hidden or done.
+  useEffect(() => {
+    const app = document.getElementById('app');
+    if (!lock || small || !app) return undefined;
+    app.inert = true;
+    return () => { app.inert = false; };
+  }, [lock, small]);
 
   // The browser view is made once by hand: moving or drawing it again would load ActBlue from the start.
   useEffect(() => {
@@ -112,6 +121,7 @@ export function CallWindow({ url, small, onSmall, onDone }) {
 
   const b = big ? full() : box;
   return html`<${Portal}>
+    ${lock && !small && html`<div class="callwin-lock" aria-hidden="true"></div>`}
     <section class=${`callwin${small ? ' is-small' : ''}${moving ? ' is-moving' : ''}`} data-tone="mint" role="dialog" aria-label="ActBlue call time" aria-hidden=${small ? 'true' : undefined}
         style=${{ left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` }}>
       <header class="callwin__bar" ...${grab('move')} onDblClick=${(e) => { if (!e.target.closest('button')) setBig(!big); }}>

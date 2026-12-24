@@ -104,6 +104,14 @@ pub async fn clear(state: &AppState) -> Result<()> {
     Ok(())
 }
 
+/// Takes one person's sample mailbox away: they connected a real address, and made-up email has no place beside it.
+pub async fn clear_for(state: &AppState, user_id: &str) -> Result<()> {
+    for a in crate::sync::accounts(state, user_id).await?.iter().filter(|a| a.sample) {
+        store::wipe(state, &a.user_id).await?;
+    }
+    Ok(())
+}
+
 /// Puts the sample mailbox in the sample candidate's inbox. Skipped when the candidate has connected a real one.
 /// Returns how many emails were added.
 pub async fn seed(state: &AppState) -> Result<usize> {

@@ -33,7 +33,8 @@ async fn a_connection_that_drops_is_an_error_not_an_empty_inbox() {
     let addr = standin::imap(mb.clone()).await.unwrap();
     let server = hq_mail::imap::Server { host: addr.ip().to_string(), port: addr.port(), tls: false };
     let since = (time::now_utc() - chrono::Duration::days(30)).date_naive();
-    let read = || hq_mail::imap::fetch(&server, sample::PRACTICE_USER, sample::PRACTICE_PASSWORD, since, None, 50, 100_000);
+    let (tx, _rx) = tokio::sync::mpsc::channel(9);
+    let read = || hq_mail::imap::fetch(&server, sample::PRACTICE_USER, sample::PRACTICE_PASSWORD, since, None, 50, 100_000, tx.clone());
     assert!(!read().await.unwrap().present.is_empty());
     // Taken for an empty inbox, this would delete the emails kept here.
     mb.lock().unwrap().drop_on_search = true;

@@ -255,6 +255,9 @@ export default function EmailPage() {
   const items = (list.data && list.data.items) || [];
   const shown = mine ? items : items.filter((t) => !qd || `${t.subject} ${t.snippet} ${t.owner_name}`.toLowerCase().includes(qd.toLowerCase()));
   const reading = openKey || openShared;
+  // Real addresses still on their very first read (it can take a few minutes for a full inbox).
+  const looking = boxes.filter((b) => (!inBox || b.id === inBox) && !b.sample && !b.last_sync_at && b.status !== 'error');
+  const checked = boxes.find((b) => b.id === inBox) || boxes[0];
 
   const views = [
     ...(a.connected ? [{ value: 'all', label: 'All' }, { value: 'unread', label: 'Unread', count: a.unread || undefined }, { value: 'needs_reply', label: 'Needs a reply', count: a.needs_reply || undefined }, { value: 'shared', label: 'Shared by me' }] : []),
@@ -283,10 +286,11 @@ export default function EmailPage() {
 
   const listPane = html`<div class="mail-list">
     ${!list.data ? html`<${Skeleton} lines=${8} />`
-      : !shown.length ? html`<${EmptyState} icon=${show === 'with_me' ? 'share-2' : 'inbox'} title=${show === 'with_me' ? 'Nothing shared with you yet' : qd ? 'No email matches' : 'Nothing here'}>
-          ${show === 'with_me' ? 'When a teammate shares a conversation with you, it shows here.' : qd ? 'Try other words.' : 'New email shows up within a few minutes.'}
+      : !shown.length ? html`<${EmptyState} icon=${show === 'with_me' ? 'share-2' : 'inbox'} title=${show === 'with_me' ? 'Nothing shared with you yet' : qd ? 'No email matches' : show === 'all' && looking.length ? 'Getting your email' : 'Nothing here'}>
+          ${show === 'with_me' ? 'When a teammate shares a conversation with you, it shows here.' : qd ? 'Try other words.' : show !== 'all' ? 'New email shows up within a few minutes.' : looking.length ? 'The newest shows up first. The first time can take a few minutes.'
+            : `No email in the last 30 days.${checked && checked.last_sync_at ? ` Last checked ${relTime(checked.last_sync_at)}.` : ''}`}
         <//>`
-      : shown.map((t) => html`<${Row} key=${t.key || t.id} t=${t} open=${(t.key && t.key === openKey) || (t.id && t.id === openShared)} onOpen=${() => open(t)} label=${many && !inBox} />`)}
+      : html`${mine && show === 'all' && looking.length > 0 && html`<p class="mail-muted mail-looking" role="status">Still getting your email. More is on the way.</p>`}${shown.map((t) => html`<${Row} key=${t.key || t.id} t=${t} open=${(t.key && t.key === openKey) || (t.id && t.id === openShared)} onOpen=${() => open(t)} label=${many && !inBox} />`)}`}
   </div>`;
   const readerPane = openShared ? html`<${SharedReader} id=${openShared} onBack=${phone ? close : null} />`
     : openKey ? html`<${Reader} k=${openKey} onBack=${phone ? close : null} onChanged=${changed} />`

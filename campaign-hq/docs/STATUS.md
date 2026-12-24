@@ -75,7 +75,14 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   in on that computer. Only ActBlue can start in it, it is kept apart from Campaign HQ (own cookies, no access either
   way), and Campaign HQ never reads the page. In a normal browser ActBlue opens in a separate window over the app, and in
   a tab on a phone, because ActBlue cannot be shown inside another website. Menu (press Alt), "Your campaign's
-  address": points the app at the online Campaign HQ instead of the sample campaign. Test: `tests/desktop.mjs`.
+  address": points the app at the online Campaign HQ instead of the copy on this
+  computer. Test: `tests/desktop.mjs`.
+- The program starts real and empty (`hq_demo::start_real`): only the campaign's name, the team's account and the
+  candidate's. A copy an older version filled with the sample campaign has the sample taken out once, on the first
+  start; what people added or connected stays. The sample can be added again in Settings, Data. Test:
+  `crates/server/tests/clear_sample.rs`.
+- The candidate's screen: the calendar is one plain list (`schedule/simple.js`), Emails has a larger red tile, and while
+  the call window is open nothing behind it can be pressed (Hide or I'm done frees it).
   Not tried with a real ActBlue account.
   **The Call time button** (2026-12-22): right under Home in the candidate's menu, and next to Home on a phone. One press
   opens ActBlue (best: the link to one call list, saved under the gear) and starts the count. It replaced our own Call

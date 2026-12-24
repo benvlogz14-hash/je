@@ -180,6 +180,7 @@ async fn connect_imap(State(state): State<AppState>, AuthUser(user): AuthUser, J
 }
 
 async fn connected(state: &AppState, user: &User, mailbox: &str, what: &str) -> Result<()> {
+    crate::sample::clear_for(state, &user.id).await?;
     audit::log(state, Some(user), "mail.connected", &format!("{} connected {what}", user.first_name()), None, json!({})).await?;
     sync::queue(state, mailbox).await?;
     state.bus.publish("mail.inbox.changed", json!({}));

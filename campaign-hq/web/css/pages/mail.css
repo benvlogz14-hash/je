@@ -34,6 +34,7 @@
 .mail-tools .hq-segmented { max-width: 100%; overflow-x: auto; }
 .mail-split { display: grid; grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.6fr); gap: var(--s-4); align-items: start; }
 .mail-list { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--r-lg); overflow: hidden; max-height: calc(100vh - 260px); overflow-y: auto; min-width: 0; }
+.mail-looking { margin: 0; padding: 10px 14px; }
 .mail-row { display: flex; gap: var(--s-3); width: 100%; text-align: left; padding: var(--s-3) var(--s-4); background: none; border: 0; border-bottom: 1px solid var(--hairline);
   font: inherit; color: inherit; cursor: pointer; }
 .mail-row:last-child { border-bottom: 0; }

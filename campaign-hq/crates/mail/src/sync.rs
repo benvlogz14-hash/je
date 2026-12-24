@@ -193,23 +193,35 @@ async fn run_imap(state: &AppState, acct: &Account) -> Result<usize> {
         (Some(v), Some(l)) => Some((v as u32, l as u32)),
         _ => None,
     };
-    let b = imap::fetch(&server, &acct.address, &password, since, known, LIMIT, MAX_BYTES).await?;
-    let mut added = 0;
     let fallback = time::now_utc().timestamp();
-    let mut highest = acct.last_uid.unwrap_or(0) as u32;
-    if known.map(|(v, _)| v) != Some(b.uid_validity) {
-        highest = 0;
-    }
-    for f in &b.mails {
-        let ext = format!("imap:{}:{}", b.uid_validity, f.uid);
-        let p = text::parse(&f.raw);
-        let conv = store::conversation_of(&p, &ext);
-        let at = when(f.internal.or(Some(p.date)), fallback);
-        if store::save(state, &acct.user_id, &ext, &conv, &at, !f.seen, &p, false).await? {
-            added += 1;
+    let mut added = 0;
+    // The highest email read, and the UIDVALIDITY it belongs to.
+    let mut top = 0u32;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<(u32, Vec<imap::Fetched>)>(2);
+    let save = async {
+        while let Some((validity, mails)) = rx.recv().await {
+            for f in &mails {
+                let ext = format!("imap:{validity}:{}", f.uid);
+                let p = text::parse(&f.raw);
+                let conv = store::conversation_of(&p, &ext);
+                let at = when(f.internal.or(Some(p.date)), fallback);
+                if store::save(state, &acct.user_id, &ext, &conv, &at, !f.seen, &p, false).await? {
+                    added += 1;
+                }
+                top = top.max(f.uid);
+            }
+            state.bus.publish("mail.inbox.changed", json!({}));
         }
-        highest = highest.max(f.uid);
-    }
+        Ok::<(), AppError>(())
+    };
+    // Dropping `rx` when saving fails ends the read too. An email that was saved before the connection broke stays; the
+    // next read starts over from the last finished one and skips what is already kept.
+    let read = imap::fetch(&server, &acct.address, &password, since, known, LIMIT, MAX_BYTES, tx);
+    let (b, saved) = tokio::join!(read, async move { save.await });
+    saved?;
+    let b = b?;
+    let before = if known.map(|(v, _)| v) == Some(b.uid_validity) { acct.last_uid.unwrap_or(0) as u32 } else { 0 };
+    let highest = before.max(top);
     // Unread marks follow the server; mail gone from the server's inbox is dropped here.
     let unseen: HashSet<String> = b.unseen.iter().map(|u| format!("imap:{}:{u}", b.uid_validity)).collect();
     let present: HashSet<String> = b.present.iter().map(|u| format!("imap:{}:{u}", b.uid_validity)).collect();

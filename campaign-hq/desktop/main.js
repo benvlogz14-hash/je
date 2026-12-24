@@ -1,6 +1,6 @@
 // The Campaign HQ desktop app: Campaign HQ in a window of its own, with a real browser view inside it for ActBlue.
 // It opens the campaign's online address when one is set (menu: Campaign HQ, Your campaign's address), else it starts the
-// sample campaign that comes with it, on this computer only.
+// program that comes with it, on this computer only.
 'use strict';
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
@@ -66,14 +66,14 @@ function trouble(detail) {
   if (again === 0 && win) open(); else app.quit();
 }
 
-/** Starts the sample campaign's own small server and answers with the one-time address that signs the person in. */
+/** Starts Campaign HQ's own small server and answers with the one-time address that signs the person in. */
 function startServer() {
   stopServer();
   const name = process.platform === 'win32' ? 'campaign-hq.exe' : 'campaign-hq';
   const exe = process.env.HQ_SERVER || path.join(process.resourcesPath, 'server', name);
   return new Promise((resolve, reject) => {
     const args = ['--open', '--data', process.env.HQ_DATA_DIR || path.join(app.getPath('userData'), 'sample')];
-    const p = spawn(exe, args, { env: { ...process.env, HQ_SHELL: '1' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const p = spawn(exe, args, { env: { ...process.env, HQ_SHELL: '1', HQ_TIMEZONE: Intl.DateTimeFormat().resolvedOptions().timeZone || '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     server = p;
     let out = '';
     const timer = setTimeout(() => reject(new Error('It took too long to start.')), 90000);

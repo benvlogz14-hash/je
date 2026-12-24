@@ -78,7 +78,6 @@ pub struct Fetched {
 
 pub struct Batch {
     pub uid_validity: u32,
-    pub mails: Vec<Fetched>,
     /// Every UID in the window that the server says is unread (for updating what is already stored).
     pub unseen: Vec<u32>,
     /// Every UID still in the window (so mail deleted on the server can be dropped here).
@@ -195,7 +194,8 @@ async fn still_there(s: &mut Session) -> Result<()> {
 }
 
 /// Reads the inbox: every email since `since` that is not already stored (`known_after` is the highest UID kept
-/// when the UIDVALIDITY still matches), at most `limit` of the newest, each capped at `max_bytes`.
+/// when the UIDVALIDITY still matches), at most `limit` of the newest, each capped at `max_bytes`. Emails are handed to
+/// `out` (with the UIDVALIDITY) twenty at a time, newest first, so a big first read shows up as it goes.
 pub async fn fetch(
     server: &Server,
     user: &str,
@@ -204,6 +204,7 @@ pub async fn fetch(
     known: Option<(u32, u32)>,
     limit: usize,
     max_bytes: usize,
+    out: tokio::sync::mpsc::Sender<(u32, Vec<Fetched>)>,
 ) -> Result<Batch> {
     let mut s = login(server, user, password).await?;
     let mb = s.examine("INBOX").await.map_err(|_| invalid("We signed in, but could not open the inbox."))?;
@@ -225,8 +226,8 @@ pub async fn fetch(
     // Newest first, at most `limit`.
     want.sort_unstable_by(|a, b| b.cmp(a));
     want.truncate(limit);
-    let mut mails = Vec::new();
     for chunk in want.chunks(20) {
+        let mut mails = Vec::new();
         let set = chunk.iter().map(|u| u.to_string()).collect::<Vec<_>>().join(",");
         let stream = s
             .uid_fetch(&set, format!("(UID FLAGS INTERNALDATE BODY.PEEK[]<0.{max_bytes}>)"))
@@ -241,7 +242,10 @@ pub async fn fetch(
             mails.push(Fetched { uid, seen, raw, internal });
         }
         still_there(&mut s).await?;
+        if out.send((validity, mails)).await.is_err() {
+            break;
+        }
     }
     let _ = s.logout().await;
-    Ok(Batch { uid_validity: validity, mails, unseen, present })
+    Ok(Batch { uid_validity: validity, unseen, present })
 }

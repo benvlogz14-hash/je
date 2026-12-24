@@ -96,7 +96,7 @@ export function CallTakeover() {
   }, [mine]);
   if (sample) return html`<${Screen} d=${sample} sample onSample=${setSample} />`;
   if (float && mine) {
-    return html`<${CallWindow} url=${float.url} small=${float.small}
+    return html`<${CallWindow} url=${float.url} small=${float.small} lock=${session.user?.role === 'candidate'}
       onSmall=${(v) => setFloat({ ...float, small: v !== false })} onDone=${() => setFloat(null)} />`;
   }
   if (!d || !d.show) return null;

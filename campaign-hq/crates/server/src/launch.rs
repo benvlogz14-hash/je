@@ -1,8 +1,7 @@
 //! Double-click mode: what happens when someone opens the program by double-clicking it (no arguments, in a demo
 //! build) or starts it with `--open`.
 //!
-//! It keeps a private data folder in the person's own app-data folder, fills it with the sample campaign the first
-//! time only, listens on this computer only (127.0.0.1, port 4300 or the next free one) and opens the browser on a
+//! It keeps a private data folder in the person's own app-data folder, listens on this computer only (127.0.0.1, port 4300 or the next free one) and opens the browser on a
 //! one-time sign-in link for the sample owner, so they land on Home already signed in. Opening it again while it is
 //! running just opens the browser again (with a fresh link). The console shows a short message; the log goes to a
 //! file in the data folder.
@@ -246,19 +245,18 @@ pub fn routes(router: axum::Router, state: &AppState) -> axum::Router {
     )
 }
 
-/// `GET /auth/see-as/candidate` (or `owner`), only in double-click mode: switches between the sample owner's screen and
-/// the sample candidate's, so the sample campaign can be shown from both sides. Only between those two made-up accounts,
-/// and only while the campaign runs on sample data.
+/// `GET /auth/see-as/candidate` (or `owner`), only in double-click mode: switches between the team's screen and the
+/// candidate's. Only between the two accounts the program itself made: whoever sits at this computer is signed in as the
+/// team by opening it, so this gives away nothing they could not already open. Real accounts are never switched to.
 async fn see_as(state: &AppState, headers: &HeaderMap, user: &User, who: &str) -> Result<Response> {
     let email = match who {
         "candidate" => "candidate@example.org",
         "owner" => "owner@example.org",
         _ => return Err(hq_core::error::not_found("page")),
     };
-    let sample: bool = state.settings.get_or("campaign.sample_data", false).await?;
-    let from_sample = matches!(user.email.as_str(), "owner@example.org" | "candidate@example.org");
-    if !local_host(headers) || hq_core::auth::routes::cross_site(headers) || !sample || !from_sample {
-        return Err(forbidden("This only works in the sample campaign on this computer."));
+    let from_here = matches!(user.email.as_str(), "owner@example.org" | "candidate@example.org");
+    if !local_host(headers) || hq_core::auth::routes::cross_site(headers) || !from_here {
+        return Err(forbidden("This only works in the Campaign HQ program on this computer."));
     }
     let cfg = state.cfg.clone();
     let link = state

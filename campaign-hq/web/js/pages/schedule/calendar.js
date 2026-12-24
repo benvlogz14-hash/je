@@ -1,6 +1,6 @@
 // Schedule, Calendar (/schedule): Today, Day, Week, Month and Agenda. Click or drag on empty time to add, drag an
 // event to move it, drag its bottom edge to change its length, click it for its briefing. Quick add by typing.
-// The candidate's simple view opens on Today: big and plain, with when to leave and what to know.
+// The candidate's simple view is a plain list instead (simple.js).
 // Query: ?view=today|day|week|month|agenda&date=YYYY-MM-DD&event=<id>
 
 import { html, useState, useEffect, useMemo, useRef } from '/js/lib/html.js';
@@ -13,6 +13,7 @@ import {
   Page, Button, IconButton, Segmented, Select, SearchInput, Banner, EmptyState, Skeleton, Icon, Badge, Callout, Chip, Sheet, Field, Input,
   TimeInput, TonePicker, Stack, usePhone, cx, toast,
 } from '/js/ui/index.js';
+import { SimpleCalendar } from './simple.js';
 import { askScope, AddToSchedule } from './repeat.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
@@ -38,14 +39,19 @@ function title(view, date, from, to, phone) {
   return sameMonth ? `${monthName(from)} ${dayNum(from)} to ${dayNum(to)}` : `${monthName(from, true)} ${dayNum(from)} to ${monthName(to, true)} ${dayNum(to)}`;
 }
 
+/** The candidate's simple view gets one plain list (simple.js); everyone else the full calendar. */
 export default function CalendarPage() {
+  const session = useSession();
+  return session.user?.role === 'candidate' && session.simple ? html`<${SimpleCalendar} />` : html`<${FullCalendar} />`;
+}
+
+function FullCalendar() {
   useCss('/css/pages/schedule.css');
   const session = useSession();
   const phone = usePhone();
   const route = useRoute();
   const q = route.query || {};
-  const isCandidate = session.user?.role === 'candidate';
-  const view = q.view || (isCandidate && session.simple ? 'today' : phone ? 'day' : 'week');
+  const view = q.view || (phone ? 'day' : 'week');
   const date = /^\d{4}-\d{2}-\d{2}$/.test(q.date || '') ? q.date : todayKey();
   const [from, to] = rangeFor(view, date);
   const [type, setType] = useState('');
@@ -149,7 +155,7 @@ export default function CalendarPage() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Today: the candidate's simple view
+// Today: big and plain, with when to leave and what to know
 
 function TodayView({ onOpen, canEdit, onAdd }) {
   const r = useApi('/api/schedule/today', { live: LIVE });

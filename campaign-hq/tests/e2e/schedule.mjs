@@ -166,8 +166,8 @@ async function everyPage() {
     const page = await open('candidate', width, { start: '/schedule' });
     await settle(page, 700);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    check(overflow <= 1, `the candidate's Today view at ${width}px does not scroll sideways (${overflow}px)`);
-    check((await page.locator('.sch-today, .hq-empty, [class*="empty"]').count()) > 0, `the candidate opens on the simple Today view at ${width}px`);
+    check(overflow <= 1, `the candidate's calendar at ${width}px does not scroll sideways (${overflow}px)`);
+    check((await page.locator('.scal').count()) > 0, `the candidate gets the plain one-list calendar at ${width}px`);
     await shot(page, `candidate-${width}`);
     await page.context().close();
   }
@@ -444,10 +444,10 @@ async function googleFlows() {
 async function phoneFlows() {
   console.log('Phone width: open an event and the day sheet');
   const page = await open('candidate', 390, { start: '/schedule?view=today' });
-  const next = page.locator('.sch-next, .sch-trow').first();
+  const next = page.locator('.scal-row').first();
   if (await next.count()) {
     await next.click();
-    await expectSel(page, '.hq-sheet .sch-sheet, .hq-sheet .hq-callout', {}, 'the candidate opens the briefing on a phone', 'the briefing did not open on a phone');
+    await expectSel(page, '.hq-sheet .scal-what', {}, 'the candidate opens the briefing on a phone', 'the briefing did not open on a phone');
     await shot(page, 'candidate-sheet-390');
   } else ok('nothing today to open');
   await page.goto(`${BASE}/schedule/day`);

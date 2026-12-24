@@ -1,5 +1,7 @@
 /* ActBlue in a floating window: a thick pastel frame, rounded, over whatever page is open. */
 .callwin { position: fixed; z-index: 90; display: flex; flex-direction: column; box-sizing: border-box; padding: 0 14px 14px; border-radius: 34px; background: var(--accent-soft); color: var(--accent-ink); box-shadow: 0 0 0 2px var(--accent), 0 24px 64px rgb(1 67 47 / .26); animation: callwin-in var(--dur-2) var(--ease-out); }
+/* The candidate's screen: what is behind is dimmed and cannot be pressed. */
+.callwin-lock { position: fixed; inset: 0; z-index: 89; background: rgb(20 32 28 / .42); }
 @keyframes callwin-in { from { opacity: 0; transform: translateY(16px) scale(.98); } }
 /* Hidden, not removed: ActBlue stays on the same page. */
 .callwin.is-small { visibility: hidden; pointer-events: none; }

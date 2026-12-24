@@ -130,7 +130,7 @@ function Composer({ convo, canReply, windowOpen, windowReason, onSent }) {
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); useSuggestion(suggestions[pick] || suggestions[0]); return; }
       if (e.key === 'Escape') { e.preventDefault(); setText(text + ' '); return; }
     }
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
   };
 
   const addQuick = () => {
