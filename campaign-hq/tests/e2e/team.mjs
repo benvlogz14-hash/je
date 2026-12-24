@@ -271,7 +271,7 @@ async function approvalFlows() {
   await shot(cand, 'approvals-candidate-390');
   const card = cand.locator('.team-ap', { hasText: 'Statement on the library budget' });
   await card.getByRole('button', { name: 'Approve', exact: true }).click();
-  await expectSel(cand, 'text=Approved: Statement on the library budget', { timeout: 8000 }, 'the candidate approves with one tap', 'approve failed');
+  await expectSel(cand, 'text=/(Approved|You said yes): Statement on the library budget/', { timeout: 8000 }, 'the candidate approves with one tap', 'approve failed');
   const rotary = cand.locator('.team-ap', { hasText: 'Speak at the Rotary' });
   await rotary.getByRole('button', { name: 'Decline' }).click();
   // The full view asks for a note first; the candidate's simple view answers in one press.
@@ -280,7 +280,17 @@ async function approvalFlows() {
     await cand.locator('.hq-sheet textarea').fill('That evening is family time.');
     await cand.locator('.hq-sheet').getByRole('button', { name: 'Decline' }).click();
   }
-  await expectSel(cand, 'text=Declined: Speak at the Rotary', { timeout: 8000 }, noted ? 'declining with a note works' : 'declining is one press', 'decline failed');
+  await expectSel(cand, 'text=/(Declined|You said no): Speak at the Rotary/', { timeout: 8000 }, noted ? 'declining with a note works' : 'declining is one press', 'decline failed');
+  // The simple view holds an answer for a few seconds (Undo) before it is sent: then the server has both.
+  let left = 2;
+  for (let i = 0; i < 24 && left; i++) {
+    left = await cand.evaluate(async () => {
+      const r = await fetch('/api/team/approvals?status=pending'); const j = await r.json();
+      return (j.items || []).filter((x) => /Statement on the library budget|Speak at the Rotary/.test(x.title)).length;
+    });
+    if (left) await cand.waitForTimeout(500);
+  }
+  check(left === 0, 'both answers reach the server');
   await settle(cand, 800);
   await cand.getByRole('radio', { name: 'Decided' }).click().catch(() => cand.getByText('Decided', { exact: true }).click());
   await settle(cand, 600);

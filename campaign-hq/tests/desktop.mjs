@@ -19,6 +19,7 @@ const DESK = join(HERE, '../desktop');
 const APP = process.env.HQ_APP || join(DESK, 'node_modules/electron/dist/electron');
 const ARGS = ['--no-sandbox', `--user-data-dir=${join(data, 'user')}`, ...(process.env.HQ_APP ? [] : [DESK])];
 const ENV = { ...process.env, HQ_DATA_DIR: join(data, 'hq') };
+const SERVER = process.env.HQ_SERVER || join(dirname(APP), 'resources', 'server', process.platform === 'win32' ? 'campaign-hq.exe' : 'campaign-hq');
 const start = (env = {}) => _electron.launch({ executablePath: APP, args: ARGS, env: { ...ENV, ...env }, timeout: 60000 });
 const standIn = (app) => app.evaluate(({ session, shell }) => {
   globalThis.sent = []; shell.openExternal = async (u) => { globalThis.sent.push(u); };
@@ -73,7 +74,7 @@ await drag(c.x + 200, c.y + 34, -3000, -3000); c = await place();
 ok(c.x >= 0 && c.y >= 0, 'it cannot be lost off the screen'); await drag(c.x + 200, c.y + 34, 260, 80); await shot('moved');
 c = await place();
 await win.getByRole('button', { name: 'Hide' }).click();
-await page.locator('.callwin-open').waitFor(); ok(!(await win.isVisible()) && !(await page.evaluate(() => document.getElementById('app').inert)), 'Hide puts it away, and the app can be used again');
+await page.locator('.callwin-open').waitFor(); ok(await until(async () => !(await win.isVisible()) && !(await page.evaluate(() => document.getElementById('app').inert)), 5000), 'Hide puts it away, and the app can be used again');
 await page.locator('.hq-nav a', { hasText: 'Calendar' }).first().click(); await page.waitForURL(/schedule/); await page.waitForTimeout(900); await shot('hidden');
 await page.locator('.callwin-open').click(); await page.waitForTimeout(300);
 ok((await win.isVisible()) && (await guest('document.querySelector("#note").value')) === 'will give 50', 'on another page it comes back with what was typed');
@@ -110,9 +111,14 @@ const arm = () => app.evaluate(({ dialog }) => {
 const asked = () => app.evaluate(() => globalThis.asked.splice(0).join('|'));
 const answer = (n) => app.evaluate((_e, v) => { globalThis.answer = v; }, n);
 const press = (label) => app.evaluate(({ Menu }, l) => { Menu.getApplicationMenu().items[0].submenu.items.find((i) => i.label === l).click(); }, label);
-const pids = (dir = data) => execSync('ps -eo pid=,args=').toString().split('\n').filter((l) => l.includes(`--data ${join(dir, 'hq')}`)).map((l) => +l.trim().split(' ')[0]);
+// The servers that run on this test's data folder.
+const WIN = process.platform === 'win32';
+const pids = (dir = data) => WIN
+  ? execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name='campaign-hq.exe'\\" | ForEach-Object { \\"$($_.ProcessId) $($_.CommandLine)\\" }"`).toString().split('\n').filter((l) => l.toLowerCase().includes(join(dir, 'hq').toLowerCase())).map((l) => +l.trim().split(' ')[0])
+  : execSync('ps -eo pid=,args=').toString().split('\n').filter((l) => l.includes(`--data ${join(dir, 'hq')}`)).map((l) => +l.trim().split(' ')[0]);
 const note = (t) => page.getByRole('heading', { name: t });
-const onHome = () => page.waitForURL(/127\.0\.0\.1:\d+\/$/, { timeout: 60000 }).then(() => page.waitForSelector('.home-desk'));
+const onHome = () => page.waitForURL(/127\.0\.0\.1:\d+\/$/, { timeout: 60000 }).then(() => page.waitForSelector('.home-desk'))
+  .catch(async (e) => { console.log('  stuck on', page.url(), '|', (await page.locator('body').innerText().catch(() => '?')).slice(0, 300).replace(/\s+/g, ' ')); throw e; });
 const secondStart = () => { spawn(APP, ARGS, { env: ENV, stdio: 'ignore' }); };
 await arm();
 
@@ -132,6 +138,13 @@ await app.evaluate(({ BrowserWindow }) => {
 });
 await page.goto(`${origin}/login`).catch(() => {}); await page.getByRole('link', { name: 'Open Campaign HQ' }).click(); await onHome(); await page.waitForTimeout(700);
 ok(!page.url().includes('note.html'), 'a quick click while it opens is not called trouble');
+// Its own page is cut off with nothing in its place: it tries again instead of staying on "Opening" for ever.
+await app.evaluate(({ BrowserWindow }) => {
+  const w = BrowserWindow.getAllWindows()[0]; const real = w.loadURL;
+  w.loadURL = async () => { w.loadURL = real; globalThis.cut = true; throw Object.assign(new Error('ERR_ABORTED'), { errno: -3, code: 'ERR_ABORTED' }); };
+});
+await page.goto(`${origin}/login`).catch(() => {}); await page.getByRole('link', { name: 'Open Campaign HQ' }).click(); await onHome(); ok(await app.evaluate(() => globalThis.cut === true), 'cut off while opening: it tries again by itself');
+
 // A page of someone else's that cannot be reached: said in words, with a way back, never a blank window.
 await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].loadURL('https://127.0.0.1:9/').catch(() => {}); });
 await page.getByText('That page did not open').waitFor(); await page.getByRole('link', { name: 'Try again' }).click(); await onHome(); ok(true, 'a page that cannot be reached: it says so, and goes back');
@@ -170,7 +183,7 @@ await app.close(); ok(await until(async () => !pids().length, 15000) !== null &&
 
 // Another Campaign HQ is on the port this one used last time.
 const other = mkdtempSync(join(tmpdir(), 'hq-desk-other-'));
-const rival = spawn(process.env.HQ_SERVER, ['--open', '--data', join(other, 'hq')], { env: { ...process.env, HQ_SHELL: '1', HQ_SHELL_PIPE: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
+const rival = spawn(SERVER, ['--open', '--data', join(other, 'hq')], { env: { ...process.env, HQ_SHELL: '1', HQ_SHELL_PIPE: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
 const taken = await new Promise((yes) => { let t = ''; rival.stdout.on('data', (b) => { t += b; const m = /HQ_ADDRESS http:\/\/127\.0\.0\.1:(\d+)/.exec(t); if (m) yes(m[1]); }); });
 writeFileSync(join(data, 'hq', 'running.json'), JSON.stringify({ port: +taken, pid: 1 }));
 app = await start(); await arm(); page = await app.firstWindow(); page.setDefaultTimeout(20000); await onHome();
@@ -200,10 +213,12 @@ await page.getByRole('link', { name: 'Use Campaign HQ on this computer' }).click
 ok(kept() === '', 'or this computer used, with everything saved on it'); await app.close();
 
 // A slow start: it waits for the same program, says so, and opens in the end.
+if (!WIN) { // (a small shell script stands in for the program here)
 const slow = join(data, 'slow.sh'); writeFileSync(slow, `#!/bin/sh\necho x >> "${join(data, 'starts')}"\nsleep 5\nexec "$HQ_REAL" "$@"\n`, { mode: 0o755 });
 app = await start({ HQ_SERVER: slow, HQ_REAL: process.env.HQ_SERVER, HQ_DESK_WAITS: '1000,3000' }); page = await app.firstWindow(); page.setDefaultTimeout(20000);
 await note('Still opening').waitFor(); await page.getByRole('link', { name: 'Begin again' }).waitFor(); await shot('slow'); secondStart(); await onHome();
 ok(readFileSync(join(data, 'starts'), 'utf8') === 'x\n', 'a slow start is waited for, never begun again'); await app.close();
+}
 
 // Its program is missing (taken away by a virus scanner).
 app = await start({ HQ_SERVER: join(data, 'nothing-here') }); page = await app.firstWindow(); page.setDefaultTimeout(20000);

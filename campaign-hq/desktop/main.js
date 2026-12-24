@@ -108,6 +108,7 @@ const NOTE = path.join(__dirname, 'note.html');
 const isNote = (u) => /^file:.*\/note\.html/.test(u);
 const pathOf = (u) => { try { return new URL(u).pathname; } catch { return ''; } };
 let busy = false; // open() is under way
+let stayed = false; // they chose to stay on a page with unsaved changes
 const say = (t = '', d = '', b = []) => (win ? win.loadFile(NOTE, { query: { t, d, b: JSON.stringify(b) } }).catch(() => {}) : Promise.resolve());
 
 function trouble(detail) {
@@ -143,19 +144,31 @@ async function open() {
   const old = () => mine !== turn || !win || quitting;
   const online = homeOrigin(saved());
   busy = true;
+  stayed = false;
   await say();
   if (old()) return;
-  if (!isNote(win.webContents.getURL())) { busy = false; return; } // they chose to stay on a page with unsaved changes
+  if (stayed) { busy = false; return; }
   const slow = setTimeout(() => { if (!old()) say('Still opening', online ? 'The online copy is waking up. This can take a minute.' : 'This computer is taking its time. There is nothing you need to do: Campaign HQ opens by itself.'); }, SLOW);
   const stuck = setTimeout(() => { if (!old()) say('Still opening', 'This is taking much longer than usual. You can keep waiting, or begin again.', online ? [['again', 'Begin again'], ['address', 'Change the address'], ['here', 'Use Campaign HQ on this computer']] : [['restart', 'Begin again'], ['close', 'Close']]); }, STUCK);
   try {
     if (online && server) stopServer();
-    const url = online ? `${online}/` : await startServer();
-    if (old()) return;
-    clearTimeout(slow); clearTimeout(stuck);
-    home = new URL(url).origin;
-    // Another page took over before this one was done (a quick click): nothing is wrong. Its name is not always given.
-    await win.loadURL(url).catch((e) => { if (e.errno !== -3 && e.code !== 'ERR_ABORTED') throw e; });
+    for (let go = 0; go < 4; go++) {
+      const url = online ? `${online}/` : await startServer();
+      if (old()) return;
+      clearTimeout(slow); clearTimeout(stuck);
+      home = new URL(url).origin;
+      // Another page took over before this one was done (a quick click): nothing is wrong. Its name is not always given.
+      const cut = await win.loadURL(url).then(() => false, (e) => { if (e.errno !== -3 && e.code !== 'ERR_ABORTED') throw e; return true; });
+      if (old()) return;
+      if (!cut) break;
+      // Unless nothing did: then this window would say "Opening" for ever, or keep an address that no longer works.
+      busy = false;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      if (old()) return;
+      const at = win.webContents.getURL();
+      if (!isNote(at) && !/^\/auth\//.test(pathOf(at))) break;
+      busy = true;
+    }
     if (mine === turn) busy = false;
   } catch (e) {
     if (old()) return;
@@ -291,7 +304,7 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-prevent-unload', (e) => {
     const own = BrowserWindow.fromWebContents(wc) || win;
     const box = { type: 'question', title: 'Campaign HQ', message: 'You have changes that are not saved', detail: 'If you leave now, those changes are lost.', buttons: ['Stay', 'Leave without saving'], defaultId: 0, cancelId: 0, noLink: true };
-    if ((own ? dialog.showMessageBoxSync(own, box) : dialog.showMessageBoxSync(box)) === 1) e.preventDefault(); else quitting = reopen = false;
+    if ((own ? dialog.showMessageBoxSync(own, box) : dialog.showMessageBoxSync(box)) === 1) e.preventDefault(); else { quitting = reopen = false; if (win && wc === win.webContents) stayed = true; }
   });
   if (wc.getType() === 'webview') return actblue(wc);
   // The floating window: only ActBlue, kept apart from Campaign HQ, with no way back into it.

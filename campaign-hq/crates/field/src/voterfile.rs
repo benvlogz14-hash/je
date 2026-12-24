@@ -587,7 +587,8 @@ pub fn import_voters(
         if pending.is_empty() {
             return Ok(());
         }
-        let tx = c.transaction()?;
+        // The turn to write is taken at the start: one that reads first fails at once when something else was saved.
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         {
             let mut get = tx.prepare_cached(
                 "SELECT id, row_hash, removed_at, first_name, middle_name, last_name, suffix, address, city, zip, county, precinct,
@@ -742,7 +743,7 @@ pub fn import_voters(
 
     // Voters in this file's counties (or ZIP codes) who are no longer in it.
     if mark_removed && had_voters > 0 {
-        let tx = c.transaction()?;
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS fld_scope (v TEXT PRIMARY KEY); DELETE FROM fld_scope;")?;
         let by_county = cols_now.contains_key("county") && !scope_counties.is_empty();
         {
@@ -793,7 +794,7 @@ pub fn link_people(c: &mut Connection) -> Result<i64> {
             }
         }
     }
-    let tx = c.transaction()?;
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     {
         let mut st = tx.prepare("UPDATE fld_voters SET donor_id = ?2, contact_id = ?3 WHERE id = ?1")?;
         for (id, d, ct) in &found {
@@ -820,7 +821,7 @@ pub fn import_history(
     let mut pending: Vec<(String, String, Option<String>, Option<String>, Option<String>)> = Vec::with_capacity(BATCH);
     let mut line = 1i64;
     let write = |c: &mut Connection, pending: &mut Vec<(String, String, Option<String>, Option<String>, Option<String>)>| -> Result<i64> {
-        let tx = c.transaction()?;
+        let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let mut n = 0;
         {
             let mut st = tx.prepare_cached(
@@ -882,7 +883,7 @@ pub fn import_history(
     res?;
     counts.votes += write(c, &mut pending)?;
     progress(counts.rows, last);
-    let tx = c.transaction()?;
+    let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     for (date, (kind, desc)) in &elections {
         tx.execute(
             "INSERT INTO fld_elections (date, kind, description) VALUES (?1, ?2, ?3)

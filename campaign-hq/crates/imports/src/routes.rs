@@ -163,7 +163,7 @@ pub async fn run(state: &AppState, b: &Batch, t: Table, dry: bool) -> Result<Out
     state
         .db
         .call(move |c| {
-            let tx = c.transaction()?;
+            let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let out = ingest::apply(
                 &tx,
                 &t,
