@@ -5,13 +5,17 @@
 import { html, useState, useEffect, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { relTime } from '/js/lib/format.js';
-import { Button, Sheet, Field, Input, Icon, Callout, confirm, cx, toast } from '/js/ui/index.js';
+import { setQuery } from '/js/lib/router.js';
+import { Button, Sheet, Field, Input, Icon, Callout, confirm, cx, toast, usePhone } from '/js/ui/index.js';
 
 const LIVE = ['schedule.event.changed'];
 const SETTINGS = 'https://calendar.google.com/calendar/u/0/r/settings';
 let lastLook = 0;
 
-export function CalendarLine() {
+/** The box at the top of the candidate's calendar: Add, the full calendar (or `back` to the list), Refresh, then how
+ *  Google Calendar is doing. `onAdd` is missing for someone who may not add. */
+export function CalendarLine({ onAdd, back }) {
+  const phone = usePhone();
   const g = useApi('/api/schedule/google', { live: LIVE, quiet: true });
   const l = useApi('/api/schedule/calendars', { live: LIVE, quiet: true });
   const [open, setOpen] = useState(false);
@@ -37,14 +41,20 @@ export function CalendarLine() {
   // Opening the page looks for changes by itself, at most once a minute.
   useEffect(() => { if (on && Date.now() - lastLook > 60000) refresh(true); }, [!!on]);
 
-  if (!c || !l.data) return null;
+  const acts = (green) => html`<div class="gcal-acts">
+    ${onAdd && html`<${Button} size="lg" variant="primary" icon="plus" onClick=${onAdd}>${back && phone ? 'Add' : 'Add to calendar'}<//>`}
+    ${back ? html`<${Button} size="lg" icon="list" onClick=${back}>${phone ? 'My list' : 'Back to my list'}<//>`
+      : html`<${Button} size="lg" icon="calendar-days" onClick=${() => setQuery({ view: phone ? 'day' : 'week' }, { replace: false })}>Open full calendar<//>`}
+    ${green}
+  </div>`;
+  if (!c || !l.data) return html`<div class="gcal">${acts(null)}</div>`;
   const last = [c.last_sync_at, ...links.map((x) => x.last_sync_at)].filter(Boolean).sort().pop();
   const again = c.status === 'needs_reconnect';
   const wrong = links.filter((x) => x.error);
-  return html`<div class="gcal">
-    ${on || again ? html`
-      <button type="button" class=${cx('gcal-refresh', busy && 'is-busy')} onClick=${() => refresh(false)} disabled=${busy}
-          title="Something missing? Press Refresh"><${Icon} name="refresh-cw" size=${30} stroke=${2.5} /><span>${busy ? 'Checking...' : 'Refresh'}</span></button>
+  return html`<div class=${cx('gcal', back && 'gcal--row')}>
+    ${acts((on || again) && html`<button type="button" class=${cx('gcal-refresh', busy && 'is-busy')} onClick=${() => refresh(false)} disabled=${busy}
+        title="Something missing? Press Refresh"><${Icon} name="refresh-cw" size=${28} stroke=${2.5} /><span>${busy ? 'Checking...' : 'Refresh'}</span></button>`)}
+    ${back && !again && !wrong.length && !said ? null : on || again ? html`
       <p class="gcal-line" role="status">
         <b>${again ? 'Google Calendar needs you to sign in again' : said ? said.text : wrong.length ? `${wrong[0].name}: ${wrong[0].error}` : 'Google Calendar is connected'}</b>
         <span>${last ? `Last checked ${relTime(last)}. ` : ''}Something missing? Press Refresh.</span>
@@ -52,7 +62,7 @@ export function CalendarLine() {
       <${Button} size="lg" variant=${again ? 'primary' : 'ghost'} onClick=${() => setOpen(true)}>${again ? 'Connect again' : 'Change'}<//>`
     : html`<span class="gcal-icon"><${Icon} name="calendar-plus" size=${28} /></span>
       <p class="gcal-line"><b>See your Google Calendar here</b><span>It takes about two minutes, one time.</span></p>
-      <${Button} size="lg" variant="primary" onClick=${() => setOpen(true)}>Connect<//>`}
+      <${Button} size="lg" onClick=${() => setOpen(true)}>Connect<//>`}
     ${open && html`<${Connect} c=${c} links=${links} onClose=${() => setOpen(false)} reload=${() => { g.reload(); l.reload(); }} />`}
   </div>`;
 }

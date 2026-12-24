@@ -1,5 +1,6 @@
 // The candidate's calendar: one list to read from the top down. Today, then the days after it, each thing with its time,
-// its name and where it is. No views, filters or arrows, so there is nowhere to get lost. Staff have the full calendar.
+// its name and where it is. "Open full calendar" shows days, weeks and months to put things on (BigCalendar in
+// calendar.js), with the same way to add, read and change something: Block and What here.
 
 import { html, useState, useEffect, useRef } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
@@ -7,9 +8,10 @@ import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, back } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { todayKey, getTimeZone } from '/js/lib/format.js';
-import { Page, Button, Sheet, Field, Input, TimeInput, Skeleton, Icon, EmptyState, confirm, cx, toast } from '/js/ui/index.js';
+import { Page, Button, Sheet, Field, Input, TimeInput, Toggle, Select, TonePicker, Callout, Skeleton, Icon, EmptyState, confirm, cx, toast } from '/js/ui/index.js';
 import { CalendarLine } from './connect.js';
-import { LIVE, addDays, niceDay, dayName, monthName, dayNum, hm, leaveText, whenText, toneStyle, BRIEF_FIELDS } from './shared.js';
+import { askScope, dayKeyOf } from './repeat.js';
+import { LIVE, minutesOf, hmOf, addDays, niceDay, dayName, monthName, dayNum, hm, leaveText, whenText, toneStyle, BRIEF_FIELDS } from './shared.js';
 
 const WEEK = 7;
 
@@ -40,16 +42,14 @@ export function SimpleCalendar() {
   const canAdd = session.can('edit_schedule');
   const list = Array.from({ length: days }, (_, i) => addDays(today, i)).map((d) => ({ d, items: on(d) }));
 
-  return html`<${Page} title="Calendar"
-      actions=${canAdd && html`<${Button} variant="primary" icon="plus" onClick=${() => setAdding(true)}>Add<//>`}>
+  return html`<${Page} title="Calendar">
     ${!r.data && r.error ? html`<${EmptyState} icon="circle-alert" title="Your calendar did not load" action=${html`<${Button} variant="primary" onClick=${r.reload}>Try again<//>`}>It is still safe. This is usually the internet connection.<//>`
     : !r.data ? html`<${Skeleton} h=${320} />` : html`<div class="scal">
-      <${CalendarLine} />
+      <${CalendarLine} onAdd=${canAdd && (() => setAdding(true))} />
       ${list.filter((x) => x.d === today || x.items.length).map((x) => html`<section key=${x.d} class=${cx('scal-day', x.d === today && 'is-today')}>
         <h2>${niceDay(x.d)}${x.d <= addDays(today, 1) && html` <span>${dayName(x.d)}, ${monthName(x.d)} ${dayNum(x.d)}</span>`}</h2>
         ${x.items.length ? html`<ul>${x.items.map((e) => html`<${Row} key=${e.id} e=${e} onOpen=${open} />`)}</ul>`
           : html`<p class="scal-none">${items.length ? 'Nothing today.' : `Nothing on your calendar from today to ${niceDay(last)}.`}</p>`}
-        ${!items.length && canAdd && html`<${Button} size="lg" icon="plus" class="scal-first" onClick=${() => setAdding(true)}>Add something<//>`}
       </section>`)}
       <div class="scal-foot">
         ${items.length > 0 && html`<p>This is everything up to ${niceDay(last)}.</p>`}
@@ -58,7 +58,7 @@ export function SimpleCalendar() {
       </div>
     </div>`}
     <${What} id=${q.event || null} onClose=${close} />
-    ${adding && html`<${Add} onClose=${() => setAdding(false)} onAdded=${(e) => { const n = (Date.parse(e.start_date) - Date.parse(today)) / 864e5; if (n >= days) setDays(n + 1); }} />`}
+    ${adding && html`<${Block} onClose=${() => setAdding(false)} onSaved=${(e) => { const n = (Date.parse(e.start_date) - Date.parse(today)) / 864e5; if (n >= days) setDays(n + 1); }} />`}
   <//>`;
 }
 
@@ -73,7 +73,7 @@ function Row({ e, onOpen }) {
 }
 
 /** One thing on the calendar, opened: when, where, and what to know. */
-function What({ id, onClose }) {
+export function What({ id, onClose }) {
   const session = useSession();
   const r = useApi(id ? `/api/schedule/events/${id}` : null, { live: LIVE, skip: !id, quiet: true });
   const e = r.data && r.data.id === id ? r.data : null;
@@ -82,15 +82,19 @@ function What({ id, onClose }) {
     if (e && !e.seen_at && !e.hidden && session.user?.role === 'candidate') api.post(`/api/schedule/events/${e.id}/seen`, {}, { quiet: true }).catch(() => {});
   }, [e?.id]);
   const brief = e?.briefing || {};
-  const mine = e && e.can_edit && !e.series && e.created_by === session.user?.id;
+  const mine = e && e.can_edit && session.can('edit_schedule');
+  const [changing, setChanging] = useState(null);
   const remove = async () => {
-    if (!await confirm({ title: `Take "${e.title}" off the calendar?`, confirmLabel: 'Take it off', cancelLabel: 'Keep it', danger: true })) return;
-    try { await api.del(`/api/schedule/events/${e.id}`); } catch { return; /* already said why */ }
+    const many = e.series && !e.series.detached && !e.series.read_only;
+    const scope = many ? await askScope({ verb: 'delete' }) : null;
+    if (many ? !scope : !await confirm({ title: `Take "${e.title}" off the calendar?`, body: e.source === 'google' ? 'It is taken off Google Calendar too.' : undefined, confirmLabel: 'Take it off', cancelLabel: 'Keep it', danger: true })) return;
+    try { await api.del(`/api/schedule/events/${e.id}${scope ? `?scope=${scope}` : ''}`); } catch { return; /* already said why */ }
     onClose();
-    toast('Taken off the calendar', { action: { label: 'Undo', onClick: () => api.post(`/api/schedule/events/${e.id}/restore`) } });
+    toast('Taken off the calendar', !many && e.source === 'hq' ? { action: { label: 'Undo', onClick: () => api.post(`/api/schedule/events/${e.id}/restore`) } } : {});
   };
+  if (changing) return html`<${Block} event=${changing} onClose=${() => setChanging(null)} onSaved=${() => { setChanging(null); r.reload(); }} />`;
   return html`<${Sheet} open=${!!id} onClose=${onClose} title=${e ? e.title : r.error ? 'Not on the calendar' : 'One moment'}
-      footer=${html`<${Button} size="lg" variant="primary" onClick=${onClose}>Close<//>${mine && html`<${Button} size="lg" variant="ghost" onClick=${remove}>Take it off<//>`}`}>
+      footer=${html`<${Button} size="lg" variant="primary" onClick=${onClose}>Close<//>${mine && html`<${Button} size="lg" icon="pencil" onClick=${() => setChanging(e)}>Change it<//><${Button} size="lg" variant="ghost" onClick=${remove}>Take it off<//>`}`}>
     ${!e && r.error ? html`<p class="scal-none">${r.error.status === 404 ? 'It has been taken off.' : 'It did not load. Please close this and try again.'}</p>`
     : !e ? html`<${Skeleton} h=${140} />` : html`<div class="scal-what" style=${toneStyle(e.tone)}>
       <p class="scal-what__when">${whenText(e)}</p>
@@ -104,31 +108,75 @@ function What({ id, onClose }) {
   <//>`;
 }
 
-/** Three questions: what, which day, what time. It lasts an hour; staff can change the rest. */
-function Add({ onClose, onAdded }) {
-  // Starts at the next full hour, or tomorrow at 9 once the evening is here: never at a time that has passed.
+/** The next full hour, or tomorrow at 9 once the evening is here: never a time that has passed. */
+function soon() {
+  const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: getTimeZone() || undefined }).format(new Date())) + 1;
+  return h > 20 ? { date: addDays(todayKey(), 1), start_time: '09:00' } : { date: todayKey(), start_time: `${String(Math.max(h, 9)).padStart(2, '0')}:00` };
+}
+
+const REPEATS = [
+  { value: '', label: 'Just once' },
+  { value: 'day', label: 'Every day' },
+  { value: 'weekday', label: 'Monday to Friday' },
+  { value: 'week', label: 'Every week on this day' },
+];
+
+/** Something for the calendar: what, which day, from when to when, its color. A new one starts at `at` ({ date,
+ *  start_time, end_time }, where the calendar was clicked); `event` changes one that is there. */
+export function Block({ at, event, onClose, onSaved }) {
   const [f, setF] = useState(() => {
-    const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: getTimeZone() || undefined }).format(new Date())) + 1;
-    return h > 20 ? { title: '', date: addDays(todayKey(), 1), start_time: '09:00' } : { title: '', date: todayKey(), start_time: `${String(Math.max(h, 9)).padStart(2, '0')}:00` };
+    if (event) return { title: event.title, date: event.start_date, start_time: event.start_time || '09:00', end_time: event.end_time || '10:00', all_day: !!event.all_day, tone: event.tone || 'sky', location: event.location || '', repeat: '' };
+    const w = { ...(at && at.date ? { date: at.date, start_time: at.start_time || '09:00' } : soon()) };
+    return { title: '', ...w, end_time: (at && at.end_time) || hmOf(Math.min(minutesOf(w.start_time) + 60, 1439)), all_day: false, tone: 'sky', location: '', repeat: '' };
   });
   const [busy, setBusy] = useState(false);
-  const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+  const [err, setErr] = useState('');
+  // Joined by the calendar's address, Google can only be read: say so, or she looks for this on her phone.
+  const g = useApi(event ? null : '/api/schedule/google', { skip: !!event, quiet: true });
+  const l = useApi(event ? null : '/api/schedule/calendars', { skip: !!event, quiet: true });
+  const onlyHere = !event && g.data && !g.data.connected && (l.data?.items || []).some((c) => c.provider === 'ical');
+  const set = (k) => (v) => { setErr(''); setF((s) => ({ ...s, [k]: v })); };
+  // Moving the start keeps how long it lasts.
+  const start = (v) => { setErr(''); setF((s) => (v ? { ...s, start_time: v, end_time: hmOf(Math.min(minutesOf(v) + Math.max(15, minutesOf(s.end_time) - minutesOf(s.start_time)), 1439)) } : s)); };
+  const long = event && event.end_date !== event.start_date; // over several days: its times stay as they are
   const save = async () => {
-    if (!f.title.trim() || !f.date || !f.start_time || busy) return;
+    if (busy) return;
+    if (!f.title.trim()) { setErr('Type what it is first.'); return; }
+    if (!f.date) { setErr('Pick a day first.'); return; }
+    if (!long && !f.all_day && minutesOf(f.end_time) <= minutesOf(f.start_time)) { setErr('It has to end after it starts.'); return; }
+    const body = { title: f.title.trim(), tone: f.tone, location: f.location.trim() };
+    if (!long) Object.assign(body, { date: f.date, end_date: f.date, all_day: f.all_day }, f.all_day ? {} : { start_time: f.start_time, end_time: f.end_time });
+    if (event && event.series && !event.series.detached && !event.series.read_only) {
+      body.scope = await askScope({ verb: 'change' });
+      if (!body.scope) return;
+    }
+    if (!event) {
+      body.type_key = 'other';
+      if (f.repeat) { body.repeat = { every: f.repeat, interval: 1, days: f.repeat === 'week' ? [dayKeyOf(f.date)] : f.repeat === 'weekday' ? ['mon', 'tue', 'wed', 'thu', 'fri'] : [], monthly: 'date' }; delete body.end_date; }
+    }
     setBusy(true);
     try {
-      const e = await api.post('/api/schedule/events', { title: f.title.trim(), date: f.date, start_time: f.start_time, type_key: 'other' });
-      toast('Added to your calendar', { tone: 'good' });
-      onAdded(e);
+      const e = event ? await api.patch(`/api/schedule/events/${event.id}`, body, { quiet: true }) : await api.post('/api/schedule/events', body, { quiet: true });
+      toast(event ? 'Changed' : 'Added to your calendar', { tone: 'good' });
+      if (onSaved) onSaved(e);
       onClose();
-    } catch { setBusy(false); }
+    } catch (e2) { setErr(e2.message || 'That could not be saved. Try again.'); setBusy(false); }
   };
-  return html`<${Sheet} open=${true} onClose=${onClose} title="Add to your calendar"
-      footer=${html`<${Button} size="lg" variant="primary" loading=${busy} disabled=${!f.title.trim()} onClick=${save}>Add it<//><${Button} size="lg" variant="ghost" onClick=${onClose}>Cancel<//>`}>
+  return html`<${Sheet} open=${true} onClose=${onClose} title=${event ? 'Change it' : 'Add to your calendar'}
+      footer=${html`<${Button} size="lg" variant="primary" loading=${busy} onClick=${save}>${event ? 'Save' : 'Add it'}<//><${Button} size="lg" variant="ghost" onClick=${onClose}>Cancel<//>`}>
     <div class="scal-add">
+      ${err && html`<${Callout} tone="bad" icon="circle-alert">${err}<//>`}
       <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} onEnter=${save} maxLength=${120} placeholder="Coffee with a neighbor" autofocus /><//>
-      <${Field} label="What day?"><${Input} type="date" min=${todayKey()} value=${f.date} onInput=${set('date')} /><//>
-      <${Field} label="What time?"><${TimeInput} value=${f.start_time} onChange=${set('start_time')} /><//>
+      ${!long && html`<${Field} label="What day?"><${Input} type="date" value=${f.date} onInput=${set('date')} /><//>
+        ${!f.all_day && html`<div class="scal-add__two">
+          <${Field} label="Starts"><${TimeInput} value=${f.start_time} step=${900} onChange=${start} /><//>
+          <${Field} label="Ends"><${TimeInput} value=${f.end_time} step=${900} onChange=${set('end_time')} /><//>
+        </div>`}
+        <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="It lasts all day" />`}
+      <${Field} label="Color"><${TonePicker} value=${f.tone} onChange=${set('tone')} /><//>
+      ${!event && html`<${Field} label="How often?"><${Select} value=${f.repeat} onChange=${set('repeat')} options=${REPEATS} /><//>`}
+      <${Field} label="Where?" optional><${Input} value=${f.location} onInput=${set('location')} onEnter=${save} maxLength=${200} placeholder="Corner Cafe" /><//>
+      ${onlyHere && html`<p class="scal-add__note">This shows here and to your team. It does not go into Google Calendar on your phone.</p>`}
     </div>
   <//>`;
 }

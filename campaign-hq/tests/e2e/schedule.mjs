@@ -173,6 +173,58 @@ async function everyPage() {
   }
 }
 
+/** The candidate puts blocks on the calendar: from the list, by clicking and dragging on the full one; changes one, takes it off. */
+async function candidateBlocks() {
+  const page = await open('candidate', 1366, { start: '/schedule' });
+  const btn = (name) => page.getByRole('button', { name, exact: true });
+  const what = page.locator('.scal-add input').first();
+  const block = (t) => page.locator('.sch-ev', { hasText: t }).first();
+  const saved = () => page.locator('.scal-add').waitFor({ state: 'detached' });
+  await btn('Add to calendar').click();
+  await btn('Add it').click();
+  check(await page.getByText('Type what it is first').isVisible(), 'an empty block says what is missing');
+  await what.fill('Porch talk');
+  await page.keyboard.press('Enter');
+  await saved();
+  await btn('Open full calendar').click();
+  await page.locator('.sch-grid__col').first().waitFor();
+  await btn('Later week').click();
+  await settle(page, 700);
+  const grid = await page.locator('.sch-grid__scroll').boundingBox();
+  const col = async (i) => (await page.locator('.sch-grid__col').nth(i).boundingBox()).x + 50;
+  // The sample campaign has things on most days: Sunday early is free.
+  await page.mouse.click(await col(6), grid.y + 14);
+  await what.fill('Clicked block');
+  await btn('Add it').click();
+  await saved();
+  await expectSel(page, '.sch-ev', { hasText: 'Clicked block' }, 'the candidate clicks an empty spot and adds a block there', 'the clicked block is not there');
+  await page.locator('.sch-grid__scroll').evaluate((el) => { el.scrollTop = 0; });
+  await page.mouse.move(await col(6), grid.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(await col(6), grid.y + 200, { steps: 6 });
+  await page.mouse.up();
+  await what.fill('Dragged block');
+  await btn('Add it').click();
+  await saved();
+  await block('Dragged block').waitFor();
+  const h = (await block('Dragged block').boundingBox()).height;
+  check(h > 120, `a dragged block is as long as the drag (${Math.round(h)}px)`);
+  await block('Dragged block').click();
+  await btn('Change it').click();
+  await what.fill('Changed block');
+  await btn('Save').click();
+  await expectSel(page, '.sch-ev', { hasText: 'Changed block' }, 'the candidate changes a block', 'the change did not show');
+  await shot(page, 'candidate-full-week');
+  await btn('Take it off').click();
+  await btn('Take it off').last().click();
+  await block('Changed block').waitFor({ state: 'detached' });
+  ok('the candidate takes a block off');
+  await btn('Back to my list').click();
+  await page.locator('.scal').waitFor();
+  ok('back on the simple list');
+  await page.context().close();
+}
+
 async function calendarFlows() {
   console.log('Adding, moving, stretching, editing and deleting');
   const page = await open('owner', 1440, { start: '/schedule?view=day' });
@@ -468,7 +520,7 @@ async function phoneFlows() {
     if (!r || !r.ok) throw new Error(`The dev server is not answering at ${BASE}. Start it first (see the top of this file).`);
     needShim = (await fetch(`${BASE}/js/pages/settings/connection.js`)).status === 404;
     if (needShim) console.log('  note settings/connection.js is not there yet; using a stand-in to show the Google card');
-    const steps = { everyPage, calendarFlows, liveUpdates, requestFlows, viewerChecks, googleFlows, phoneFlows };
+    const steps = { everyPage, candidateBlocks, calendarFlows, liveUpdates, requestFlows, viewerChecks, googleFlows, phoneFlows };
     const only = (process.env.ONLY || '').split(',').filter(Boolean);
     for (const [name, fn] of Object.entries(steps)) if (!only.length || only.includes(name)) await fn();
   } catch (e) {

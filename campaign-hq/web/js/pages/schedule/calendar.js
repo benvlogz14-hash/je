@@ -13,7 +13,8 @@ import {
   Page, Button, IconButton, Segmented, Select, SearchInput, Banner, EmptyState, Skeleton, Icon, Badge, Callout, Chip, Sheet, Field, Input,
   TimeInput, TonePicker, Stack, usePhone, cx, toast,
 } from '/js/ui/index.js';
-import { SimpleCalendar } from './simple.js';
+import { SimpleCalendar, Block, What } from './simple.js';
+import { CalendarLine } from './connect.js';
 import { askScope, AddToSchedule } from './repeat.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
@@ -39,11 +40,56 @@ function title(view, date, from, to, phone) {
   return sameMonth ? `${monthName(from)} ${dayNum(from)} to ${dayNum(to)}` : `${monthName(from, true)} ${dayNum(from)} to ${monthName(to, true)} ${dayNum(to)}`;
 }
 
-/** The candidate's simple view gets one plain list (simple.js); everyone else the full calendar. */
+/** The candidate's simple view gets one plain list (simple.js), and from there a large calendar without the filters and
+ *  the panels; everyone else the full calendar. */
 export default function CalendarPage() {
   const session = useSession();
-  return session.user?.role === 'candidate' && session.simple ? html`<${SimpleCalendar} />` : html`<${FullCalendar} />`;
+  const view = (useRoute().query || {}).view;
+  if (session.user?.role !== 'candidate' || !session.simple) return html`<${FullCalendar} />`;
+  return ['day', 'week', 'month'].includes(view) ? html`<${BigCalendar} view=${view} />` : html`<${SimpleCalendar} />`;
 }
+
+/** Days, weeks and months for the candidate: click an empty spot to add, drag to move, click one to read or change it. */
+function BigCalendar({ view }) {
+  useCss('/css/pages/schedule.css');
+  useCss('/css/pages/schedule-simple.css');
+  const session = useSession();
+  const phone = usePhone();
+  const q = useRoute().query || {};
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(q.date || '') ? q.date : todayKey();
+  const [from, to] = rangeFor(view, date);
+  const [adding, setAdding] = useState(null);
+  const canEdit = session.can('edit_schedule');
+  const r = useApi('/api/schedule/events', { params: { from, to }, live: LIVE });
+  const items = (r.data?.items || []).filter((e) => !e.deleted_at);
+  const go = (patch) => setQuery({ event: undefined, ...patch });
+  const step = (n) => go({ date: view === 'month' ? addMonths(monthStart(date), n) : addDays(date, view === 'week' ? 7 * n : n) });
+  const open = (e) => setQuery({ event: e.id });
+  const what = { day: 'day', week: 'week', month: 'month' }[view];
+  const views = [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }];
+  return html`<${Page} title="Calendar" wide>
+    <div class="sch-cal sch-cal--big">
+      <${CalendarLine} onAdd=${canEdit && (() => setAdding(view === 'day' ? { date } : {}))} back=${() => setQuery({ view: undefined, date: undefined, event: undefined }, { replace: false })} />
+      <div class="sch-toolbar">
+        <div class="sch-toolbar__nav">
+          <${Button} size="lg" icon="chevron-left" aria-label=${`Earlier ${what}`} onClick=${() => step(-1)}>${phone ? '' : 'Earlier'}<//>
+          <${Button} size="lg" onClick=${() => go({ date: todayKey() })}>Today<//>
+          <${Button} size="lg" icon="chevron-right" aria-label=${`Later ${what}`} onClick=${() => step(1)}>${phone ? '' : 'Later'}<//>
+          <h2 class="sch-toolbar__title">${title(view, date, from, to, phone)}</h2>
+        </div>
+        <${Segmented} label="What to show" value=${view} onChange=${(v) => go({ view: v })} options=${phone ? views.filter((v) => v.value !== 'week') : views} />
+      </div>
+      ${canEdit && html`<p class="sch-bighint">Click an empty spot to add something there. Click something to read or change it.</p>`}
+      ${!r.data && r.error ? html`<${EmptyState} icon="circle-alert" title="Your calendar did not load" action=${html`<${Button} variant="primary" onClick=${r.reload}>Try again<//>`}>It is still safe. This is usually the internet connection.<//>`
+      : !r.data ? html`<${Skeleton} h=${420} />`
+      : view === 'month' ? html`<${MonthView} date=${date} from=${from} items=${items} onOpen=${open} canEdit=${canEdit} onAdd=${(d) => setAdding({ date: d })} onDay=${(d) => go({ view: 'day', date: d })} conflicts=${NONE} />`
+      : html`<${TimeGrid} days=${view === 'day' ? [date] : Array.from({ length: 7 }, (_, i) => addDays(from, i))} items=${items} onOpen=${open} canEdit=${canEdit} onAdd=${setAdding} conflicts=${NONE} onDay=${(d) => go({ view: 'day', date: d })} />`}
+    </div>
+    <${What} id=${q.event || null} onClose=${() => setQuery({ event: undefined })} />
+    ${adding && html`<${Block} at=${adding} onClose=${() => setAdding(null)} onSaved=${(e) => { if (e.start_date < from || e.start_date > to) go({ date: e.start_date }); }} />`}
+  <//>`;
+}
+const NONE = new Set();
 
 function FullCalendar() {
   useCss('/css/pages/schedule.css');
