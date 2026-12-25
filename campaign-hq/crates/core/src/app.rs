@@ -203,6 +203,7 @@ pub fn core_routes() -> Router<AppState> {
         .route("/api/jobs/{id}", get(job_get))
         .route("/l/{code}", get(links::follow))
         .merge(files::routes())
+        .merge(crate::restore::routes())
 }
 
 /// Every route of the program: the kernel's, each module's own under `/api/<name>` (signed-in people only) and their

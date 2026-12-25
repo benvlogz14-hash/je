@@ -19,6 +19,7 @@ url.workspace = true
 urlencoding.workspace = true
 
 [dev-dependencies]
+hq-outreach.workspace = true
 hq-devkit.workspace = true
 hq-actblue.workspace = true
 hq-channels.workspace = true

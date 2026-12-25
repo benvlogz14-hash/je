@@ -8,6 +8,7 @@ description = "Campaign HQ modules: People (contacts, notes, lists, pathways) an
 [dependencies]
 hq-core.workspace = true
 hq-connections.workspace = true
+hq-imports.workspace = true
 axum.workspace = true
 tokio.workspace = true
 serde.workspace = true

@@ -103,6 +103,7 @@ const FIRST = ['actblue', 'google', 'email', 'twilio', 'meta', 'ai'];
 const PULL_NOW = [
   ['actblue', '/api/actblue/sync'], ['google', '/api/schedule/refresh'], ['email', '/api/mail/account/sync'],
   ['twilio', '/api/outreach/texts/refresh'], ['meta', '/api/channels/refresh'], ['folder', '/api/imports/folder/scan'],
+  ['mobilize', '/api/connections/mobilize/pull'], ['actionnetwork', '/api/connections/actionnetwork/pull'],
 ];
 const PULLS = {
   actblue: 'New gifts every 15 minutes',
@@ -112,6 +113,8 @@ const PULLS = {
   sendgrid: 'Unsubscribes every 10 minutes',
   meta: 'New messages every minute',
   folder: 'New files every minute',
+  mobilize: 'New sign-ups every 30 minutes',
+  actionnetwork: 'New people every hour',
 };
 
 /** The call list link lives on Home; it is shown here until it is set. */

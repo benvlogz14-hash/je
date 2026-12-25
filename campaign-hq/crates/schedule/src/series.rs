@@ -468,10 +468,10 @@ pub fn apply(s: &mut Series, m: &Map<String, Value>, types: &HashMap<String, i64
             (_, Some(n)) => n,
             (Some(et), None) => {
                 let b = model::parse_hm(et)?;
-                if b <= a {
+                if b <= a && !model::overnight(a, b) {
                     return Err(invalid("The end time needs to be after the start time."));
                 }
-                (b - a).num_minutes()
+                ((b - a).num_minutes() + 24 * 60) % (24 * 60)
             }
             (None, None) => {
                 if s.start_time.is_some() && s.minutes < 24 * 60 {

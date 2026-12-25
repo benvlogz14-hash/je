@@ -2,14 +2,62 @@
 // on. Nothing is sent until the person presses Send, always from one of their own addresses. A practice or sample
 // address keeps the message here and says so.
 
-import { html, useState } from '/js/lib/html.js';
+import { html, useState, useEffect, useRef } from '/js/lib/html.js';
 import { api } from '/js/lib/api.js';
 import { bytes } from '/js/lib/format.js';
 import { Button, Callout, Checkbox, Field, Input, Segmented, Select, Sheet, Textarea, confirm, toast } from '/js/ui/index.js';
 import { Attach, PeopleInput, linked, useAttached } from './parts.js';
 
-// What was typed and not sent yet, per conversation, so looking at another one does not lose it.
+// What was typed and not sent yet: one per conversation and one for a new email, kept on this computer by the
+// program (only for the person who typed it), so it is still there after the app is closed.
 const drafts = new Map();
+const savers = new Map();
+let waiting = 0;
+
+/** Saves a moment after the typing stops; null forgets the draft right away. */
+function keepDraft(key, value) {
+  clearTimeout(savers.get(key));
+  const url = `/api/mail/drafts/${key}`;
+  if (!value) {
+    drafts.delete(key);
+    api.del(url, null, { quiet: true }).catch(() => {});
+    return;
+  }
+  drafts.set(key, value);
+  savers.set(key, setTimeout(() => api.put(url, value, { quiet: true }).catch(() => {}), 500));
+}
+
+/** Puts back what was kept, once. `fill` gets the draft; typing that started meanwhile wins (it sees to that itself). */
+function useKept(key, fill) {
+  const done = useRef(false);
+  useEffect(() => {
+    if (!key || done.current) return;
+    done.current = true;
+    if (drafts.has(key)) { fill(drafts.get(key)); return; }
+    api.get(`/api/mail/drafts/${key}`, null, { quiet: true }).then((v) => { if (v.draft) fill(v.draft); }, () => {});
+  }, [key]);
+}
+
+const leaving = (e) => { if (waiting) { e.preventDefault(); e.returnValue = ''; } };
+
+/** A short wait after Send, with Undo. Resolves false when the person took it back. */
+function holdSend() {
+  return new Promise((resolve) => {
+    if (!waiting) window.addEventListener('beforeunload', leaving);
+    waiting += 1;
+    let close = () => {};
+    const end = (go) => {
+      clearTimeout(timer);
+      close();
+      waiting -= 1;
+      if (!waiting) window.removeEventListener('beforeunload', leaving);
+      resolve(go);
+    };
+    const timer = setTimeout(() => end(true), HOLD_MS);
+    close = toast('Sending in a few seconds…', { duration: HOLD_MS + 500, action: { label: 'Undo', onClick: () => { end(false); toast('Not sent. Your message is still here.', { tone: 'info' }); } } });
+  });
+}
+const HOLD_MS = 6000;
 
 const said = (v) => (v.practice
   ? toast('Practice: nothing was really sent. Your message is in the conversation.', { tone: 'info' })
@@ -32,12 +80,13 @@ function Problem({ text }) {
 
 /** Answering a conversation: what both Reply boxes need. `t` is the reply from /api/mail/threads/<key>. */
 function useReply(t, onSent) {
-  const [body, setBody] = useState(drafts.get(t.key) || '');
+  const [body, setBody] = useState('');
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const files = useAttached();
-  const type = (v) => { setBody(v); if (v) drafts.set(t.key, v); else drafts.delete(t.key); };
+  const type = (v) => { setBody(v); keepDraft(t.key, v ? { body: v } : null); };
+  useKept(t.key, (d) => setBody((now) => now || d.body || ''));
   const r = t.reply || { to: [], all_to: [], all_cc: [] };
   const more = r.all_to.length + r.all_cc.length > r.to.length;
   const ready = !!body.trim() || files.list.length > 0;
@@ -46,7 +95,9 @@ function useReply(t, onSent) {
     setErr('');
     setBusy(true);
     try {
-      const v = await api.post(`/api/mail/threads/${t.key}/reply`, { body, all: all && more, files: await files.pack() }, { quiet: true });
+      const packed = await files.pack();
+      if (!(await holdSend())) return;
+      const v = await api.post(`/api/mail/threads/${t.key}/reply`, { body, all: all && more, files: packed }, { quiet: true });
       type('');
       files.clear();
       said(v);
@@ -113,18 +164,36 @@ export function NewEmail({ boxes, from, pass, simple, onClose, onSent }) {
   const [err, setErr] = useState('');
   const files = useAttached();
   const mine = can.find((b) => b.id === box) || can[0];
+  // A new email (not one being passed on) is kept as it is typed.
+  const touched = useRef(false);
+  useKept(pass ? null : 'new', (d) => {
+    if (touched.current) return;
+    setTo(d.to || ''); setCc(d.cc || ''); setSubject(d.subject || ''); setBody(d.body || '');
+    if (d.cc) setCopy(true);
+  });
+  const typed = (set) => (v) => { touched.current = true; set(v); };
+  useEffect(() => {
+    if (pass || !touched.current) return;
+    keepDraft('new', to.trim() || cc.trim() || subject.trim() || body.trim() ? { to, cc, subject, body } : null);
+  }, [to, cc, subject, body]);
   const ready = !!to.trim() && (!!body.trim() || !!pass || files.list.length > 0);
   const close = async () => {
     if (busy) return;
     if ((body.trim() || files.list.length) && !(await confirm({ title: 'Throw this email away?', body: 'It has not been sent.', confirmLabel: 'Throw it away', cancelLabel: 'Keep writing', danger: true }))) return;
+    if (!pass) keepDraft('new', null);
     onClose();
   };
   const send = async () => {
     setErr('');
     setBusy(true);
     try {
-      const v = await api.post('/api/mail/send', { mailbox_id: mine.id, to, cc, subject, body, files: await files.pack(),
+      const packed = await files.pack();
+      // A mistyped address is said at once; only an email that can go waits out the Undo.
+      const addresses = `${to},${cc}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean);
+      if (addresses.every((a) => /[^\s@<]@[^\s@>]+\.[^\s@>]/.test(a)) && !(await holdSend())) return;
+      const v = await api.post('/api/mail/send', { mailbox_id: mine.id, to, cc, subject, body, files: packed,
         ...(pass ? { forward_of: pass.m.id, keep } : {}) }, { quiet: true });
+      if (!pass) keepDraft('new', null);
       said(v);
       onSent(v);
       onClose();
@@ -139,11 +208,11 @@ export function NewEmail({ boxes, from, pass, simple, onClose, onSent }) {
       ${(can.length > 1 || (!simple && cannot.length > 0)) && html`<${Field} label="From" hint=${!simple && cannot.length ? `${cannot.map((b) => b.address).join(', ')} can only be read here. Connect with an app password to send from it.` : undefined}>
         <div class="mail-fromsel" data-mailc=${boxes.length > 1 ? mine.color : undefined}><${Select} value=${box} onChange=${setBox} aria-label="From" options=${can.map((b) => ({ value: b.id, label: boxName(b) }))} /></div>
       <//>`}
-      <${Field} label="To" hint=${simple ? undefined : 'Start typing a name you write with, or an address. Put commas between several.'}><${PeopleInput} value=${to} onInput=${setTo} autofocus /><//>
-      ${!simple && (copy ? html`<${Field} label="Copy to" optional><${PeopleInput} value=${cc} onInput=${setCc} /><//>`
+      <${Field} label="To" hint=${simple ? undefined : 'Start typing a name you write with, or an address. Put commas between several.'}><${PeopleInput} value=${to} onInput=${typed(setTo)} autofocus /><//>
+      ${!simple && (copy ? html`<${Field} label="Copy to" optional><${PeopleInput} value=${cc} onInput=${typed(setCc)} /><//>`
         : html`<button type="button" class="mail-linkbtn mail-addcc" onClick=${() => setCopy(true)}>Add people to copy</button>`)}
-      <${Field} label="Subject"><${Input} value=${subject} onInput=${setSubject} maxLength=${300} /><//>
-      <${Field} label=${pass ? 'Your message (you can leave it empty)' : 'Message'}><${Textarea} value=${body} onInput=${setBody} rows=${pass ? 4 : 8} autosize /><//>
+      <${Field} label="Subject"><${Input} value=${subject} onInput=${typed(setSubject)} maxLength=${300} /><//>
+      <${Field} label=${pass ? 'Your message (you can leave it empty)' : 'Message'}><${Textarea} value=${body} onInput=${typed(setBody)} rows=${pass ? 4 : 8} autosize /><//>
       ${pass && html`<div class="mail-pass"><p class="mail-muted">The email from ${pass.m.from_name || pass.m.from_addr} goes along under your message.</p>
         ${theirs.map((f) => html`<${Checkbox} key=${f.index} label=${f.name} hint=${bytes(f.size)} checked=${keep.includes(f.index)}
           onChange=${(on) => setKeep(on ? [...keep, f.index] : keep.filter((x) => x !== f.index))} />`)}</div>`}

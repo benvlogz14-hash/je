@@ -16,7 +16,7 @@ import { InboxView } from './inbox.js';
 export const safeUrl = (u) => (typeof u === 'string' && /^(https?:\/\/|\/files\/)/i.test(u) ? u : null);
 
 const BY = { flow: 'flow', sequence: 'flow', system: 'flow', ai: 'ai', agent: 'agent', broadcast: 'broadcast' };
-const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', simulator: 'Test channel' };
+const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', simulator: 'Phone simulator' };
 export const channelName = (k) => CHANNEL[k] || 'Messages';
 
 /** "6 days", "19 hours", "1 hour 20 minutes", "12 minutes": how long is left, in plain words. */
@@ -50,7 +50,9 @@ function fill(body, person, me) {
 
 // ---- the composer ----
 
-function Composer({ convo, canReply, windowOpen, windowReason, onSent }) {
+function Composer({ convo, online, canReply, windowOpen, windowReason, onSent }) {
+  // A real account can only be sent a picture that Instagram or Facebook can fetch from the web.
+  const noPictures = convo.channel_kind !== 'simulator' && !online;
   const session = useSession();
   const [mode, setMode] = useState('reply');
   const [text, setText] = useState('');
@@ -178,6 +180,7 @@ function Composer({ convo, canReply, windowOpen, windowReason, onSent }) {
     </div>`}
     <${Textarea} value=${text} onInput=${setText} rows=${2} autosize maxLength=${1000} placeholder=${placeholder}
       disabled=${mode === 'reply' && !canReply} onKeyDown=${onKeyDown} aria-label=${mode === 'note' ? 'Team note' : 'Reply'} />
+    ${noPictures && mode === 'reply' && !replyBlocked && html`<p class="inb-nopic">Words only for now. Pictures need Campaign HQ to be online with its own web address.</p>`}
     <div class="inb-composer__bar">
       <div class="inb-composer__tools">
         ${mode === 'reply' && html`
@@ -185,7 +188,7 @@ function Composer({ convo, canReply, windowOpen, windowReason, onSent }) {
             trigger=${html`<${IconButton} icon="bookmark" label="Saved replies" disabled=${replyBlocked} />`}
             items=${saved.length ? saved.map((r) => ({ label: r.title, hint: r.shortcut ? `/${r.shortcut}` : r.body.slice(0, 40), onClick: () => { setText(fill(r.body, convo, session.user)); focus(); } }))
               : [{ label: 'No saved replies yet', hint: 'Add them on People, Saved replies', href: '/automations/people?tab=replies' }]} />
-          <${IconButton} icon="image" label=${uploading ? 'Uploading the picture' : 'Add a picture'} disabled=${replyBlocked || uploading}
+          <${IconButton} icon="image" label=${uploading ? 'Uploading the picture' : noPictures ? 'Pictures need Campaign HQ to be online with its own web address' : 'Add a picture'} disabled=${replyBlocked || uploading || noPictures}
             onClick=${() => fileRef.current && fileRef.current.click()} />
           <input ref=${fileRef} type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="inb-hidden" tabindex="-1" aria-hidden="true"
             onChange=${(e) => attach(e.currentTarget.files && e.currentTarget.files[0])} />
@@ -380,7 +383,7 @@ export function Thread({ id, onBack, onPerson, personOpen }) {
         : html`<span>${hw.reason || 'Replies are closed for this person right now.'} The window opens again when they write to us.</span>`}
     </div>
 
-    <${Composer} convo=${convo} canReply=${canReply && !convo.opted_out} windowOpen=${windowOpen} windowReason=${hw.reason || ''} onSent=${() => t.reload()} />
+    <${Composer} convo=${convo} online=${d.online !== false} canReply=${canReply && !convo.opted_out} windowOpen=${windowOpen} windowReason=${hw.reason || ''} onSent=${() => t.reload()} />
   </section>`;
 }
 

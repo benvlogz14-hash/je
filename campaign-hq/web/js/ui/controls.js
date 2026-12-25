@@ -247,6 +247,7 @@ export function MoneyInput({ cents, onChange, placeholder = '0.00', ...rest }) {
   const focused = useRef(false);
   useEffect(() => { if (!focused.current) setText(show(cents)); }, [cents]);
   const parse = (s) => {
+    if (/[^0-9.,$\s]/.test(String(s))) return null; // letters are a slip, not a number
     const clean = String(s).replace(/[^0-9.]/g, '');
     if (!clean) return null;
     const [d, c = ''] = clean.split('.');

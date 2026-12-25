@@ -6,11 +6,11 @@ import { Avatar, Button, IconButton, Badge, Tag, Textarea, Input, Field, Icon, S
 import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { Link, navigate } from '/js/lib/router.js';
-import { money, moneyExact, relTime, dateTime, phone as fmtPhone, plural } from '/js/lib/format.js';
-import { LIVE, LINE, PickPerson, AddPerson } from './shared.js';
+import { money, moneyExact, relTime, dateTime, date as fmtDate, phone as fmtPhone, plural } from '/js/lib/format.js';
+import { LIVE, LINE, PickPerson, AddPerson, mergePeople, unmerge } from './shared.js';
 
 const KIND = {
-  gift: ['hand-coins', 'mint'], call: ['phone', 'butter'], sms: ['message-square', 'peach'], email: ['mail', 'sky'], move: ['kanban', 'lavender'], note: ['notebook-pen', 'butter'],
+  gift: ['hand-coins', 'mint'], call: ['phone', 'butter'], sms: ['message-square', 'peach'], email: ['mail', 'sky'], move: ['kanban', 'lavender'], door: ['door-open', 'sand'], note: ['notebook-pen', 'butter'],
 };
 const CALL = { pledged: 'Pledged', gave: 'Gave', refused: 'Said no', no_answer: 'No answer', left_message: 'Left a message', callback: 'Call back' };
 
@@ -18,10 +18,16 @@ function line(t) {
   if (t.kind === 'gift') return [`Gave ${moneyExact(t.cents)}`, t.text && `Link tag ${t.text}`];
   if (t.kind === 'call') return [`Call: ${CALL[t.text] || String(t.text || 'done').replace(/_/g, ' ')}${t.cents ? `, ${money(t.cents)}` : ''}`, t.body];
   if (t.kind === 'sms') return [t.direction === 'in' ? 'Texted us' : t.text === 'failed' ? 'Text not delivered' : t.text === 'blocked' ? 'Text not sent' : 'We texted', t.body];
+  if (t.kind === 'door') return [`Door knock: ${t.text || 'visited'}`, [t.body, t.by_name && `By ${t.by_name}`].filter(Boolean).join('. ')];
   if (t.kind === 'email') return [t.text === 'opened' || t.text === 'clicked' ? 'Opened our email' : t.text === 'failed' ? 'Email not delivered' : 'We emailed', t.body];
   if (t.kind === 'note') return [`Note by ${t.by_name || 'the team'}`, t.body];
   return [t.text, t.body && `Moved by ${t.body}`];
 }
+
+const howLong = (iso) => {
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+  return days < 1 ? 'today' : days < 60 ? plural(days, 'day') : days < 730 ? plural(Math.floor(days / 30), 'month') : plural(Math.floor(days / 365), 'year');
+};
 
 export function PersonCard({ id, onGone, children }) {
   const s = useSession();
@@ -33,6 +39,7 @@ export function PersonCard({ id, onGone, children }) {
   const [edit, setEdit] = useState(false);
   const [pick, setPick] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [twin, setTwin] = useState(false);
   const [show, setShow] = useState('all');
   useEffect(() => { setNote(''); setEdit(false); setShow('all'); }, [id]);
   const p = r.data;
@@ -52,6 +59,7 @@ export function PersonCard({ id, onGone, children }) {
     if (!(await confirm({ title: `Delete ${p.name}?`, body: 'Their notes, tags and cards go too. Gifts and messages stay in the records.', confirmLabel: 'Delete', danger: true }))) return;
     if (await act(() => api.del(`/api/people/${id}`), 'Deleted')) onGone && onGone();
   };
+  const fold = async (other) => { if (await mergePeople(p, other)) r.reload(); };
   const all = [...p.timeline, ...p.note_list.map((n) => ({ kind: 'note', ...n }))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const events = show === 'notes' ? all.filter((t) => t.kind === 'note') : all;
   const ln = LINE[p.line_type];
@@ -63,12 +71,18 @@ export function PersonCard({ id, onGone, children }) {
         <p>${org ? 'Organization' : p.orgs.length ? p.orgs.map((o) => o.name).join(', ') : p.donor_id ? 'Donor' : p.contact_id ? 'Social media' : 'Contact'}${p.city ? `, ${p.city}` : ''}</p></div>
       <${Menu} align="end" label="More" trigger=${html`<${IconButton} icon="ellipsis" label="More" />`} items=${[
         { label: 'Edit details', icon: 'pencil', onClick: () => setEdit(true) },
+        ...(s.can('edit_fundraising') ? [{ label: 'Merge with a duplicate', icon: 'users-round', onClick: () => setTwin(true) }] : []),
         ...(p.donor_id ? [{ label: 'Donor page', icon: 'hand-coins', href: `/fundraising/donors/${p.donor_id}` }] : []),
         ...(p.contact_id ? [{ label: 'Instagram and Facebook chat', icon: 'messages-square', href: `/inbox/${p.contact_id}` }] : []),
         'divider', { label: 'Delete', icon: 'trash-2', danger: true, onClick: remove }]} />
     </header>
     ${children}
     ${p.gifts > 0 && html`<p class="pc-given"><strong>${money(p.total_cents)}</strong> in ${plural(p.gifts, 'gift')}${p.monthly ? ', monthly' : ''}, last ${relTime(p.last_gift_at)}</p>`}
+
+    <p class="pp-empty pc-since">${p.since && html`A contact since <time title=${dateTime(p.since)}>${fmtDate(p.since)}</time> (${howLong(p.since)}). `}${p.last_talked ? `Last spoke ${relTime(p.last_talked)}.` : 'Nobody has spoken with them yet.'}</p>
+    ${s.can('edit_fundraising') && p.dupes.length > 0 && html`<div class="pc-dupes" role="note">${p.dupes.map((x) => html`<p key=${x.id}>Maybe the same ${org ? 'organization' : 'person'}: <strong>${x.name}</strong> <small>${[x.phone && fmtPhone(x.phone), x.email, x.city].filter(Boolean).join(', ')}</small> <${Button} size="sm" icon="users-round" onClick=${() => fold(x)}>Merge<//></p>`)}</div>`}
+    ${p.merges.map((m) => html`<p class="pp-empty" key=${m.id}>Merged with ${m.gone_name} ${relTime(m.at)}. <button type="button" class="pc-add" onClick=${async () => { if (await unmerge(m.id)) r.reload(); }}>Undo</button></p>`)}
+    <${PickPerson} open=${twin} kind=${p.kind} title=${`Who is the same as ${p.name}?`} onClose=${() => setTwin(false)} onPick=${(x) => { setTwin(false); if (x.id !== p.id) fold(x); }} />
 
     ${edit ? html`<${Edit} p=${p} onDone=${() => { setEdit(false); r.reload(); }} />` : html`<div class="pc-facts">
       ${p.phone ? html`<div><${Icon} name=${ln ? ln[0] : 'phone'} size=${16} /><a href=${`tel:${p.phone}`}>${fmtPhone(p.phone)}</a>${ln && html`<small>${ln[1]}</small>`}

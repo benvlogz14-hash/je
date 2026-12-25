@@ -100,7 +100,8 @@ function ApprovalCard({ a, me, onDecide, onTakeBack, leaving, simple }) {
       ${a.can_decide ? html`
         <${Button} variant="primary" size="lg" icon="check" disabled=${leaving} onClick=${() => onDecide(a, 'approve')}>Approve<//>
         <${Button} size="lg" icon="x" disabled=${leaving} onClick=${() => onDecide(a, 'decline', !simple)}>Decline<//>
-        ${!simple && html`<${Button} variant="ghost" onClick=${() => onDecide(a, 'approve', true)}>Approve with a note<//>`}`
+        ${!simple && html`<${Button} variant="ghost" onClick=${() => onDecide(a, 'approve', true)}>Approve with a note<//>`}
+        ${simple && html`<${Button} variant="ghost" size="lg" disabled=${leaving} onClick=${() => onDecide(a, 'decline', true)}>No, and say why<//>`}`
         : html`<span class="team-ap__wait"><${Icon} name="clock" size=${18} />Waiting for ${a.waiting_for ? a.waiting_for.toLowerCase() : 'a decision'}</span>
           ${mine && html`<${Button} variant="ghost" icon="undo-2" onClick=${() => onTakeBack(a)}>Take it back<//>`}`}
       ${href && html`<${Button} variant="ghost" href=${href} icon="external-link">Open the ${refLabel(a.ref_type).toLowerCase()}<//>`}

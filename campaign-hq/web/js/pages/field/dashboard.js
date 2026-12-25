@@ -2,7 +2,7 @@
 // volunteer. Everyone signed in sees the totals; viewers get no list or volunteer names (the server leaves them out).
 
 import { html } from '/js/lib/html.js';
-import { Page, Grid, Card, Stat, Section, Button, Skeleton, EmptyState, Progress, Table, Badge, Callout } from '/js/ui/index.js';
+import { Page, Grid, Card, Stat, Section, Button, usePhone, Skeleton, EmptyState, Progress, Table, Badge, Callout } from '/js/ui/index.js';
 import { useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { navigate } from '/js/lib/router.js';
@@ -19,9 +19,11 @@ export default function FieldDashboard() {
   const s = useSession();
   const r = useApi('/api/field/dashboard', { live: ['field.*'] });
   const manage = s.can('edit_fundraising');
+  const small = usePhone();
   const d = r.data;
+  // On a phone the two buttons would not fit side by side, and a spreadsheet is a computer job.
   const actions = html`${manage && html`<${Button} href="/field/universe" icon="funnel">Make walk lists<//>`}
-    ${s.can('export_data') && d && d.knocked > 0 && html`<${Button} variant="ghost" icon="download" href="/api/field/export.csv" download>Download results<//>`}`;
+    ${!small && s.can('export_data') && d && d.knocked > 0 && html`<${Button} variant="ghost" icon="download" href="/api/field/export.csv" download>Download results<//>`}`;
   if (r.error) return html`<${Page} title="Field"><${EmptyState} icon="triangle-alert" title="The field numbers could not load">${r.error.message}<//><//>`;
   if (!d) return html`<${Page} title="Field"><${Skeleton} lines=${8} /><//>`;
   if (d.voters === 0 && d.knocked === 0) {

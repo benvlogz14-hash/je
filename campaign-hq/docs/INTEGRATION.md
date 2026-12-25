@@ -355,6 +355,9 @@ Home, styles `web/css/pages/connections.css`.
   in their own `connector.rs`. The voter-file card lives in `hq-connections` (`builtin.rs`) and only reads
   `fld_voters` / `fld_imports`, so Field's crate was not touched.
 - **Key-only connectors** (`keyed.rs`): OpenFEC, Mobilize, Action Network, Slack (incoming webhook) and Twilio.
+  Mobilize and Action Network also bring people in (`pull.rs`, table `con_pulled`; `hq_outreach::sync` copies them to People);
+  they reach People when someone presses Add to People (People's import). `POST /api/connections/{id}/pull`,
+  `GET/POST /api/connections/{id}/pulled`. Not tested with real accounts.
   Keys in secrets as `connections.<id>.<field>`; setting `connections.<id>` keeps when, by whom, non-secret values
   (Mobilize's organization ID) and the last test. Connect tests the key first and saves nothing on failure. Endpoints
   overridable with `HQ_URL_OPENFEC`, `HQ_URL_MOBILIZE_API`, `HQ_URL_ACTION_NETWORK`, `HQ_URL_SLACK_HOOKS`,

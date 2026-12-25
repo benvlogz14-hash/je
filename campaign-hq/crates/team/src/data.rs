@@ -13,7 +13,6 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/data/summary", get(summary))
         .route("/data/export", get(export))
-        .route("/data/backup", get(backup))
         .route("/data/jobs", get(jobs))
         .route("/data/jobs/{id}/retry", post(retry_job))
         .route("/data/jobs/{id}/cancel", post(cancel_job))
@@ -251,55 +250,6 @@ async fn export(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resu
         time::local_date(now, time::tz(&state))
     );
     Ok(download(bytes, "application/zip", &name))
-}
-
-/// `GET /api/team/data/backup` (ExportData): a copy of the whole database file, made with SQLite's backup API (safe
-/// while the app is running). Saved keys stay encrypted; they need this server's secret key to read.
-async fn backup(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Response> {
-    user.need(Perm::ExportData)?;
-    // The file holds every account's password check, so only the owner takes it away.
-    if user.role != hq_core::auth::Role::Owner {
-        return Err(hq_core::forbidden(
-            "Only the campaign's owner can download a full backup. You can still download everything as spreadsheets.",
-        ));
-    }
-    let dir = state.cfg.data_dir.join("tmp");
-    tokio::fs::create_dir_all(&dir).await?;
-    let path = dir.join(format!("backup-{}.sqlite", ids::short_code(16)));
-    let p = path.clone();
-    let made = state
-        .db
-        .call(move |c| {
-            c.backup(rusqlite::MAIN_DB, &p, None)?;
-            Ok(())
-        })
-        .await;
-    let bytes = match made {
-        Ok(()) => tokio::fs::read(&path).await,
-        Err(e) => {
-            let _ = tokio::fs::remove_file(&path).await;
-            return Err(e);
-        }
-    };
-    let _ = tokio::fs::remove_file(&path).await;
-    let bytes = bytes?;
-    let campaign = Campaign::load(&state).await?;
-    let now = time::now_utc();
-    audit::log(
-        &state,
-        Some(&user),
-        "data.backup.made",
-        &format!("{} downloaded a backup copy of the database", user.first_name()),
-        None,
-        json!({ "bytes": bytes.len() }),
-    )
-    .await?;
-    let name = format!(
-        "{}-backup-{}.sqlite",
-        slug(&campaign.name),
-        time::local_date(now, time::tz(&state))
-    );
-    Ok(download(bytes, "application/vnd.sqlite3", &name))
 }
 
 /// `GET /api/team/data/summary` (ManageSettings): `{ groups: [{ label, count }], tables, db_bytes, sample_data,

@@ -167,15 +167,18 @@ fn is_gone(mailbox: &str, external: &str) -> bool {
 
 /// The `mail.tick` job: queues a read for everyone who is due.
 pub async fn tick(state: &AppState) -> Result<usize> {
+    forget_removed(state).await?;
     let now = time::now();
     let soon = time::fmt(time::now_utc() - CDuration::seconds(ONLINE_SECS));
     let all: Vec<(String, bool, bool)> = state
         .db
         .call(move |c| {
-            let mut st = c.prepare(
+            // Nobody whose access is turned off has their email read for them.
+            let mut st = c.prepare(&format!(
                 "SELECT user_id, next_sync_at IS NULL OR next_sync_at <= ?1, status = 'connected' AND fails = 0 AND last_sync_at IS NOT NULL AND last_sync_at <= ?2
-                 FROM mail_accounts WHERE sample = 0",
-            )?;
+                 FROM mail_accounts WHERE sample = 0 AND {} IN (SELECT id FROM users WHERE disabled_at IS NULL)",
+                crate::store::owner_sql("mail_accounts.user_id")
+            ))?;
             let v = st.query_map([&now, &soon], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
             Ok(v)
         })
@@ -188,6 +191,27 @@ pub async fn tick(state: &AppState) -> Result<usize> {
         }
     }
     Ok(n)
+}
+
+/// A person who was removed from the team leaves no email, password or unsent words behind.
+async fn forget_removed(state: &AppState) -> Result<()> {
+    let gone: Vec<String> = state
+        .db
+        .call(|c| {
+            let mut st = c.prepare(&format!(
+                "SELECT user_id FROM mail_accounts WHERE sample = 0 AND {} NOT IN (SELECT id FROM users)",
+                crate::store::owner_sql("mail_accounts.user_id")
+            ))?;
+            let v = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            Ok(v)
+        })
+        .await?;
+    for id in gone {
+        let _ = state.jobs.cancel_key(&format!("mail.sync:{id}")).await;
+        crate::store::wipe(state, &id).await?;
+    }
+    state.db.call(|c| Ok(c.execute("DELETE FROM mail_drafts WHERE user_id NOT IN (SELECT id FROM users)", [])?)).await?;
+    Ok(())
 }
 
 /// Whether trying again soon could help: the connection, not the password.

@@ -234,6 +234,7 @@ async fn keyword_message_ask_condition_split_action_end() {
 
     assert!(say(&app, &p, "I want to JOIN").await);
     let camp = Campaign::load(&app.state).await.unwrap().name;
+    let camp = if camp.trim().is_empty() { "the campaign".into() } else { camp };
     assert_eq!(s.texts().last().unwrap(), &format!("Hi Sam! Want to join {camp}?"));
     let pay = tap_payload(&s.last(), "Yes please");
     assert!(tap(&app, &p, &pay).await);

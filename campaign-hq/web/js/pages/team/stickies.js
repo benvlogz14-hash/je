@@ -40,7 +40,7 @@ export default function StickiesPage() {
 
   return html`<${Page} title="Stickies" subtitle="Sticky notes for your screen. Drag them where you like; only you see this board."
       actions=${html`
-        ${items && items.length > 0 && html`<${Button} icon="square-arrow-out-up-right" onClick=${openAll}>Open my stickies<//>`}
+        ${!phone && items && items.length > 0 && html`<${Button} icon="square-arrow-out-up-right" onClick=${openAll}>Open my stickies<//>`}
         ${!viewer && html`<${Button} variant="primary" icon="plus" loading=${making} onClick=${add}>Add a sticky<//>`}`}
       class="stickies-page">
     ${!items ? html`<div class="stickies-grid">${[1, 2, 3].map((i) => html`<${Skeleton} key=${i} h=${H} round />`)}</div>`

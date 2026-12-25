@@ -301,6 +301,11 @@ pub fn load_secret_key(data_dir: &Path) -> Result<[u8; 32]> {
         }
     }
     let path = data_dir.join("secret.key");
+    // An empty file is what is left when the computer stopped while it was first being written: nothing was locked
+    // with it yet that could still be read, so a new one is made.
+    if path.metadata().is_ok_and(|m| m.len() == 0) {
+        std::fs::remove_file(&path)?;
+    }
     if path.exists() {
         let text = std::fs::read_to_string(&path)?;
         return decode_key(text.trim())
@@ -309,7 +314,11 @@ pub fn load_secret_key(data_dir: &Path) -> Result<[u8; 32]> {
     let mut key = [0u8; 32];
     rand::rng().fill_bytes(&mut key);
     let text = base64::engine::general_purpose::STANDARD.encode(key);
-    write_private(&path, text.as_bytes())?;
+    // Written beside it and moved into place, so it is never half there.
+    let part = data_dir.join("secret.key.part");
+    let _ = std::fs::remove_file(&part);
+    write_private(&part, text.as_bytes())?;
+    std::fs::rename(&part, &path)?;
     Ok(key)
 }
 

@@ -44,6 +44,7 @@ pub fn routes() -> Router<AppState> {
         .route("/compliance/handled", post(mark_handled))
         .route("/compliance/letter", get(letter))
         .route("/compliance/letter.txt", get(letter_txt))
+        .route("/compliance/thank-you", get(thank_you))
         .route("/compliance/report", get(report_preview))
         .route("/compliance/report.fec", get(report_fec))
         .route("/compliance/report.csv", get(report_csv))
@@ -379,6 +380,22 @@ async fn letter(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q
     let d = find_letter(&state, &user, &q.key).await?;
     audit::log(&state, Some(&user), "finance.compliance.letter", &format!("{} drafted a letter: {}", user.first_name(), d["subject"].as_str().unwrap_or("")), Some(("compliance", &q.key)), json!({})).await?;
     Ok(Json(d))
+}
+
+#[derive(Deserialize)]
+struct ThankQ {
+    name: String,
+    cents: i64,
+    date: String,
+}
+
+/// `GET /api/finance/compliance/thank-you?name=&cents=&date=`: a thank-you draft for one gift (never sent).
+async fn thank_you(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q): Query<ThankQ>) -> Result<Json<Value>> {
+    user.need(Perm::ViewDonors)?;
+    let (cs, rules, camp, _) = load_rules(&state).await?;
+    let name: String = q.name.trim().chars().take(120).collect();
+    let date: String = q.date.chars().take(10).collect();
+    Ok(Json(letters::thank_you(&rules, &cs, &camp, &name, q.cents, &date)))
 }
 
 fn text_reply(name: &str, ctype: &str, body: String) -> Response {

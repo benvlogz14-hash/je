@@ -15,8 +15,7 @@ import { useCss } from '/js/lib/css.js';
 import { moneyExact, plural, todayKey as today } from '/js/lib/format.js';
 import {
   LIVE, LoadError, useLists, METHODS, methodLabel, CONTRIBUTOR_TYPES, CADENCES, TONE_OPTIONS, CatName, Signed, shortDay,
-  cleanParams, csvHref,
-} from './shared.js';
+  cleanParams, csvHref, ThankYouSheet } from './shared.js';
 
 const PAGE = 50;
 const SORT_KEYS = { date: 'date', who: 'payee', category: 'category', amount: 'amount' };
@@ -157,6 +156,7 @@ function TxnSheet({ init, lists, canEdit, canDonors, onClose, onDelete }) {
       setReceiptName(d.receipt_name || '');
     }
   }, [one.data]);
+  const [thank, setThank] = useState(false);
   const set = (k) => (v) => setT((x) => ({ ...x, [k]: v }));
   const ro = !canEdit;
   const hidden = one.data && one.data.hidden;
@@ -198,10 +198,13 @@ function TxnSheet({ init, lists, canEdit, canDonors, onClose, onDelete }) {
     ${editing && canEdit && html`<${Button} variant="ghost" tone="rose" icon="trash" onClick=${async () => {
       if (await confirm({ title: 'Delete this entry?', body: 'You can undo this right after.', confirmLabel: 'Delete', danger: true })) onDelete({ ...t, id: init.id });
     }}>Delete<//>`}
+    ${editing && !hidden && canDonors && t.direction === 'in' && t.payee && (t.contributor_type || 'individual') === 'individual' && html`<${Button} variant="ghost" icon="heart" onClick=${() => setThank(true)}>Thank-you note<//>`}
     <span class="fin-grow"></span>
     <${Button} onClick=${onClose}>${canEdit ? 'Cancel' : 'Close'}<//>
     ${canEdit && html`<${Button} variant="primary" loading=${busy} onClick=${save}>${editing ? 'Save' : 'Add'}<//>`}
   </div>`;
+
+  if (thank) return html`<${ThankYouSheet} name=${t.payee} cents=${t.amount_cents} date=${t.date} onClose=${() => setThank(false)} />`;
 
   return html`<${Sheet} open onClose=${onClose} title=${title} size="md" footer=${footer}>
     ${!t ? (one.error ? html`<${LoadError} error=${one.error} reload=${one.reload} what="this entry" />` : html`<p class="fin-muted">Loading</p>`) : html`

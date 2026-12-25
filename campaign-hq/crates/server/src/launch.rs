@@ -82,7 +82,14 @@ pub fn instance() -> &'static str {
 pub fn prepare(data: &Path, asked_port: Option<u16>) -> std::result::Result<Prepared, String> {
     std::fs::create_dir_all(data)
         .map_err(|e| format!("Could not make the data folder {} ({e}).", data.display()))?;
-    if let Some(port) = running_port(data) {
+    let mut running = running_port(data);
+    // Opened twice in a hurry: the first copy holds the folder but is not answering yet, so wait for it.
+    let start = std::time::Instant::now();
+    while running.is_none() && lock(data).is_err() && start.elapsed() < Duration::from_secs(40) {
+        std::thread::sleep(Duration::from_millis(500));
+        running = running_port(data);
+    }
+    if let Some(port) = running {
         let url = fresh_link(data, port)?;
         println!();
         println!("  Campaign HQ is already running. Opening it in your browser.");
@@ -100,6 +107,21 @@ pub fn prepare(data: &Path, asked_port: Option<u16>) -> std::result::Result<Prep
         }
     }
     Err("Every port from 4300 to 4399 is in use. Close some programs and try again.".into())
+}
+
+/// Holds the data folder while the program runs: the lock goes when the returned file is closed or the program ends,
+/// however it ends.
+pub fn lock(data: &Path) -> Result<std::fs::File> {
+    std::fs::create_dir_all(data)?;
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(data.join("in-use.lock"))?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(invalid(
+            "Campaign HQ is already running. Use the one that is open, or close it first.",
+        )),
+        // A folder that cannot be locked (some network drives) still works, as before.
+        Err(std::fs::TryLockError::Error(_)) => Ok(f),
+    }
 }
 
 /// The port of the copy that is running on this data folder, if one is. Another Campaign HQ on that port (another
@@ -341,7 +363,7 @@ pub fn routes(router: axum::Router, state: &AppState) -> axum::Router {
         .with_state(state.clone());
     let sw = state.clone();
     let sw2 = state.clone();
-    router
+    let all = router
         .merge(see)
         .route(
             "/auth/instance/{id}",
@@ -369,7 +391,22 @@ pub fn routes(router: axum::Router, state: &AppState) -> axum::Router {
             let st = st.clone();
             async move { launch_page(&st, &headers, token).await }
         }),
-    )
+    );
+    all.layer(axum::middleware::from_fn(this_computer_only))
+}
+
+/// The program on someone's own computer answers only when it was asked for by this computer's own name. A web page
+/// elsewhere that points its own name at 127.0.0.1 gets nothing at all.
+async fn this_computer_only(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    // The sign-in addresses under /auth make their own check and say their own thing.
+    if !local_host(req.headers()) && !req.uri().path().starts_with("/auth/") {
+        return hq_core::auth::routes::plain_response(
+            StatusCode::FORBIDDEN,
+            "Open Campaign HQ from its program",
+            "This address only works on the computer running Campaign HQ.",
+        );
+    }
+    next.run(req).await
 }
 
 /// `GET /auth/see-as/candidate` (or `owner`), only in double-click mode: switches between the team's screen and the
@@ -423,6 +460,8 @@ async fn who_page(state: &AppState, headers: &HeaderMap, token: &str) -> Respons
         .await
         .ok()
         .flatten()
+        // The stand-in name a new copy starts with is not shown as if it were someone.
+        .filter(|n| n != "Jane Doe")
         .unwrap_or_else(|| "The candidate".into());
     let name = name.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     let t = urlencoding_path(token);
@@ -478,7 +517,7 @@ async fn who_pick(state: &AppState, headers: &HeaderMap, token: &str, who: &str)
 fn local_host(headers: &HeaderMap) -> bool {
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
     let name = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host);
-    matches!(name, "127.0.0.1" | "localhost" | "[::1]")
+    name.eq_ignore_ascii_case("localhost") || matches!(name, "127.0.0.1" | "[::1]")
 }
 
 async fn launch_page(state: &AppState, headers: &HeaderMap, token: String) -> Response {

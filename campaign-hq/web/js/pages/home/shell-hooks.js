@@ -37,6 +37,7 @@ const listeners = new Set();
 function simpleRoute(n) {
   const r = n.route || '';
   if (/morning brief/i.test(n.title || '')) return '/?brief=1';
+  if (/weekly summary/i.test(n.title || '')) return '/?week=1';
   if (r.startsWith('/schedule/requests')) return '/team/approvals';
   if (r.startsWith('/team/tasks')) return '/';
   if (r && inSimple(r)) return r;

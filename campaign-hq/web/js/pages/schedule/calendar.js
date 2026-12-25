@@ -18,7 +18,7 @@ import { CalendarLine } from './connect.js';
 import { askScope, AddToSchedule } from './repeat.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
-  toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta,
+  toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta, endDay, isOvernight,
 } from './shared.js';
 
 const STAFF_HOUR = 48; // how tall an hour is, in px (the candidate's is taller: her blocks carry larger words)
@@ -244,7 +244,7 @@ function TodayView({ onOpen, canEdit, onAdd }) {
 
 function layout(events) {
   // Side by side when they overlap: greedy columns inside each cluster.
-  const evs = events.map((e) => ({ e, s: minutesOf(e.start_time), en: e.end_date !== e.start_date ? 24 * 60 : Math.max(minutesOf(e.end_time), minutesOf(e.start_time) + 15) }))
+  const evs = events.map((e) => ({ e, s: minutesOf(e.start_time), en: e.end_date !== e.start_date ? 24 * 60 : Math.max(minutesOf(e.end_time) || 24 * 60, minutesOf(e.start_time) + 15) }))
     .sort((a, b) => a.s - b.s || b.en - a.en);
   const out = [];
   let cluster = [], cols = [], end = -1;
@@ -336,10 +336,19 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
     }
     if (!d.moved) return onOpen(d.e);
     const e = d.e;
+    // Past midnight: it is drawn to the bottom of its first day, and keeps its length when moved.
+    const span = Math.round((Date.parse(e.end_date) - Date.parse(e.start_date)) / 864e5);
+    if (span && d.kind === 'resize') { toast('This one ends on another day. Open it to change when it ends.'); return; }
     let s = d.startM, en = d.endM;
-    if (d.kind === 'move') { s += d.dm; en += d.dm; } else { en = Math.max(s + SNAP, en + d.dm); }
-    if (s < 0) { en -= s; s = 0; }
-    if (en > 24 * 60 - 1) { s -= en - (24 * 60 - 1); en = 24 * 60 - 1; }
+    if (span) {
+      const long = minutesOf(e.end_time) + span * 24 * 60 - s;
+      s = Math.max(0, Math.min(24 * 60 - SNAP, s + d.dm));
+      en = s + long;
+    } else {
+      if (d.kind === 'move') { s += d.dm; en += d.dm; } else { en = Math.max(s + SNAP, en + d.dm); }
+      if (s < 0) { en -= s; s = 0; }
+      if (en > 24 * 60 - 1) { s -= en - (24 * 60 - 1); en = 24 * 60 - 1; }
+    }
     const nd = addDays(e.start_date, d.dd || 0);
     let scope;
     if (e.series && !e.series.detached && !e.series.read_only) {
@@ -347,7 +356,7 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
       if (!scope) return;
     }
     try {
-      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en), end_date: nd, all_day: false, ...(scope ? { scope } : {}) });
+      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en % (24 * 60)), end_date: addDays(nd, span ? Math.floor(en / (24 * 60)) : 0), all_day: false, ...(scope ? { scope } : {}) });
       toast(d.kind === 'move' ? `Moved to ${niceDay(nd)}, ${hm(hmOf(s))}` : `Now ends at ${hm(hmOf(en))}`, { tone: 'good' });
     } catch { /* the request already told the person why */ }
   }
@@ -559,7 +568,7 @@ function QuickEdit({ e, onClose, onMore }) {
   useEffect(() => { if (e) setF({ title: e.title, start_time: e.start_time || '09:00', end_time: e.end_time || '10:00', tone: e.own_tone || '' }); }, [e?.id]);
   if (!e || !f) return null;
   async function save() {
-    const body = e.all_day ? { title: f.title, tone: f.tone || null } : { title: f.title, date: e.start_date, start_time: f.start_time, end_time: f.end_time, end_date: e.start_date, all_day: false, tone: f.tone || null };
+    const body = e.all_day ? { title: f.title, tone: f.tone || null } : { title: f.title, date: e.start_date, start_time: f.start_time, end_time: f.end_time, end_date: endDay(e.start_date, f.start_time, f.end_time, e), all_day: false, tone: f.tone || null };
     if (e.series && !e.series.detached && !e.series.read_only) {
       const scope = await askScope({ verb: 'change' });
       if (!scope) return;

@@ -88,6 +88,28 @@ pub fn run(c: &Connection, user: &User, q: &str) -> Result<Vec<Value>> {
         }
     };
 
+    let has_people = c.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ppl_people'")?.exists([])?;
+    if user.can(Perm::ViewDonors) && has_people {
+        // A number is found however it is typed.
+        let digits: String = q.chars().filter(|x| x.is_ascii_digit()).collect();
+        let by_phone = if digits.len() >= 4 && !q.contains(|x: char| x.is_alphabetic()) { format!("%{digits}%") } else { String::new() };
+        let mut st = c.prepare(
+            "SELECT id, name, email, phone, city, kind FROM ppl_people
+             WHERE merged_into IS NULL AND (name LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\' OR (?3 <> '' AND phone LIKE ?3))
+             ORDER BY name COLLATE NOCASE LIMIT ?2",
+        )?;
+        let items = st
+            .query_map(params![pat, LIMIT, by_phone], |r| {
+                let id: String = r.get(0)?;
+                let some = |i: usize| r.get::<_, Option<String>>(i).map(|v| v.filter(|x| !x.is_empty()));
+                let sub = some(2)?.or(some(3)?).or(some(4)?).unwrap_or_else(|| "In People".into());
+                let icon = if r.get::<_, String>(5)? == "org" { "building" } else { "user" };
+                Ok(json!({ "title": r.get::<_, String>(1)?, "subtitle": sub, "href": format!("/people/{id}"), "icon": icon, "tone": "sky" }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        push("people", "People", items);
+    }
+
     if user.can(Perm::ViewInbox) {
         let mut st = c.prepare(
             "SELECT c.id, c.name, c.username, ch.kind, c.donated_cents FROM msg_contacts c
@@ -118,7 +140,7 @@ pub fn run(c: &Connection, user: &User, q: &str) -> Result<Vec<Value>> {
                 Ok(json!({ "title": title, "subtitle": sub, "href": format!("/inbox/{id}"), "icon": "message-circle", "tone": "peach" }))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        push("people", "People", items);
+        push("messages", "Messages", items);
     }
 
     if user.can(Perm::ViewDonors) {

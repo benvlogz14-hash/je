@@ -250,6 +250,10 @@ async fn rooms(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resul
             for p in people {
                 let pid = p["id"].as_str().unwrap_or_default().to_string();
                 let room = dm_room(&me.id, &pid);
+                // A viewer cannot use chat: only an old conversation with them stays listed.
+                if p["role"] == "viewer" && !last.contains_key(&room) {
+                    continue;
+                }
                 let mut person = p.clone();
                 person["online"] = Value::Bool(online.contains(&pid));
                 dms.push(json!({
@@ -513,6 +517,12 @@ async fn post_message(
                     return Err(invalid("That reply is to a message that is not in this conversation."));
                 }
             }
+            if let Room::Dm(a, bb) = &room2 {
+                let other = if me.id == *a { bb } else { a };
+                if auth::get_user(tx, other)?.is_some_and(|u| !u.can(Perm::UseTeam)) {
+                    return Err(invalid("They can only look, so they would never see this message."));
+                }
+            }
             let mut files = Vec::new();
             for fid in &b.attachments {
                 let f = hq_core::files::get(tx, &cfg, fid)?
@@ -760,7 +770,7 @@ async fn mark_read(
 ) -> Result<Json<Value>> {
     let room = parse_room(&room)?;
     let me = user.clone();
-    state
+    let seen = state
         .db
         .call(move |c| {
             check_access(c, &me, &room)?;
@@ -769,9 +779,17 @@ async fn mark_read(
                  ON CONFLICT(room, user_id) DO UPDATE SET last_read_at = excluded.last_read_at",
                 params![room.key(), me.id, time::now()],
             )?;
-            Ok(())
+            // A mention that has now been read is no longer new under the bell either.
+            Ok(c.execute(
+                "INSERT OR IGNORE INTO notification_reads (notification_id, user_id, read_at)
+                 SELECT n.id, ?1, ?2 FROM notifications n WHERE n.user_id = ?1 AND n.route = ?3",
+                params![me.id, time::now(), format!("/team?room={}", room.key())],
+            )?)
         })
         .await?;
+    if seen > 0 {
+        state.bus.publish("notify.new", json!({ "ids": [], "kind": "team", "to": user.id }));
+    }
     Ok(Json(json!({ "ok": true })))
 }
 

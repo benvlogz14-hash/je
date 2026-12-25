@@ -609,6 +609,41 @@ fn insert_txn(c: &Connection, id: &str, t: &Txn, source: &str, source_ref: Optio
     Ok(())
 }
 
+/// Money cannot have been given on a day that has not happened yet.
+fn check_not_future(t: &Txn, today: &str) -> Result<()> {
+    if t.direction.as_deref() == Some("in") && t.date.as_deref().is_some_and(|d| d > today) {
+        return Err(invalid("That date is in the future. Enter the day the gift was given, today or earlier."));
+    }
+    Ok(())
+}
+
+/// Stops the same check being typed twice (same number, name and amount). Returns a warning for a gift that only looks
+/// like one already there.
+fn check_twice(c: &Connection, t: &Txn) -> Result<Option<String>> {
+    if t.direction.as_deref() != Some("in") {
+        return Ok(None);
+    }
+    let Some(who) = t.payee.as_deref() else { return Ok(None) };
+    let found: Option<(String, Option<String>)> = c
+        .query_row(
+            "SELECT date, reference FROM fin_transactions WHERE deleted_at IS NULL AND direction = 'in' AND amount_cents = ?1
+               AND LOWER(COALESCE(payee, '')) = LOWER(?2) AND COALESCE(method, '') = COALESCE(?3, '')
+               AND (COALESCE(reference, '') = COALESCE(?4, '') AND (?4 IS NOT NULL OR date = ?5)) LIMIT 1",
+            params![t.amount_cents, who, t.method, t.reference, t.date],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((date, reference)) = found else { return Ok(None) };
+    let amount = audit_money(t.amount_cents.unwrap_or(0));
+    match reference {
+        Some(n) if t.method.as_deref() == Some("check") => Err(invalid(format!(
+            "Check {n} from {who} for {amount} is already recorded on {}. If this is a different check, change the check number.",
+            day_words(&date)
+        ))),
+        _ => Ok(Some(format!("{who} already has {amount} recorded on {}. If you typed it twice, delete one.", day_words(&date)))),
+    }
+}
+
 /// Checks and writes one line, as if typed on the ledger. Returns its id.
 pub(crate) fn write_line(c: &Connection, t: Txn, by: &str) -> Result<String> {
     let mut t = t.tidy();
@@ -632,13 +667,16 @@ fn describe(t: &Txn, cat: Option<&str>) -> String {
 async fn add_transaction(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<Txn>) -> Result<Json<Value>> {
     user.need(Perm::EditFinance)?;
     let s = FinSettings::load(&state).await?;
+    let today = time::today(time::tz(&state));
     let mut t = b.tidy();
     let id = ids::new_id("txn");
     let (tid, by) = (id.clone(), user.id.clone());
     let (warnings, t, cat) = state
         .db
         .tx(move |tx| {
-            let w = validate(tx, &mut t, &s)?;
+            let mut w = validate(tx, &mut t, &s)?;
+            check_not_future(&t, &today)?;
+            w.extend(check_twice(tx, &t)?);
             insert_txn(tx, &tid, &t, "manual", None, Some(&by))?;
             let cat: Option<String> = match &t.category_id {
                 Some(c) => tx.query_row("SELECT name FROM fin_categories WHERE id = ?1", [c], |r| r.get(0)).optional()?,
@@ -720,6 +758,7 @@ async fn edit_transaction(State(state): State<AppState>, AuthUser(user): AuthUse
     user.need(Perm::EditFinance)?;
     let patch = patch.as_object().cloned().ok_or_else(|| bad("Please send the changes as a form."))?;
     let s = FinSettings::load(&state).await?;
+    let today = time::today(time::tz(&state));
     let tid = id.clone();
     let (warnings, t) = state
         .db
@@ -736,6 +775,9 @@ async fn edit_transaction(State(state): State<AppState>, AuthUser(user): AuthUse
                 t.vendor_id = None;
             }
             let w = validate(tx, &mut t, &s)?;
+            if t.date != cur.date || t.direction != cur.direction {
+                check_not_future(&t, &today)?;
+            }
             tx.execute(
                 "UPDATE fin_transactions SET date=?2, direction=?3, amount_cents=?4, category_id=?5, account_id=?6, vendor_id=?7, payee=?8, memo=?9,
                    method=?10, reference=?11, contributor_type=?12, in_kind=?13, event_id=?14, refcode=?15, receipt_file_id=?16, deposited_on=?17,

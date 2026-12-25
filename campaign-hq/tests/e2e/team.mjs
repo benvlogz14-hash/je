@@ -212,6 +212,20 @@ async function chatFlows() {
   await phone.context().close();
 }
 
+/** Two people writing in one note at once: nobody's words go missing. */
+async function noteMerge() {
+  console.log('\nTwo people in one note');
+  const page = await open('owner', 1440);
+  const got = await page.evaluate(async () => {
+    const { mergeText } = await import('/js/pages/team/notes-shared.js');
+    return [mergeText('a\nb\nc', 'A\nb\nc', 'a\nb\nC'), mergeText('a', 'a\nmine', 'a\ntheirs'), mergeText('a\nb', 'a\nX', 'a\nY')];
+  });
+  check(got[0] === 'A\nb\nC', 'changes to different lines are both kept');
+  check(got[1] === 'a\ntheirs\nmine', 'two lines added at the end are both kept');
+  check(got[2].includes('X') && got[2].includes('Y'), 'the same line changed twice keeps both');
+  await page.context().close();
+}
+
 async function taskFlows() {
   console.log('\nTasks: add, finish, board, filters, open by address');
   const page = await open('owner', 1440);
@@ -474,7 +488,8 @@ async function signInPages() {
     if (!r || !r.ok) throw new Error(`The dev server is not answering at ${BASE}. Start it first (see the top of this file).`);
     await everyPage();
     await chatFlows();
-    await taskFlows();
+    await noteMerge();
+  await taskFlows();
     await approvalFlows();
     await activityFlows();
     await settingsFlows();

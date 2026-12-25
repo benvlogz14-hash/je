@@ -8,7 +8,7 @@ import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, navigate } from '/js/lib/router.js';
 import { money, moneyExact, num, plural, relTime } from '/js/lib/format.js';
-import { LIVE, Reach, Tile, Filters, AddPerson, contactLine, tidy } from './shared.js';
+import { LIVE, Reach, Tile, Filters, AddPerson, contactLine, tidy, mergePeople } from './shared.js';
 import { PersonCard } from './card.js';
 
 const KEYS = ['q', 'list', 'tag', 'gave', 'min_cents', 'city', 'noted', 'can', 'kind', 'line'];
@@ -52,6 +52,13 @@ export default function PeoplePage() {
     if (!name || !name.trim()) return;
     try { await api.post('/api/people/lists', ids ? { name, kind: 'picked', ids } : { name, kind: 'smart', filter: { ...f, min_cents: f.min_cents ? Number(f.min_cents) : undefined } }); toast(`${name} is saved`, { action: { label: 'Lists', onClick: () => navigate('/lists') } }); setSel([]); } catch { /* shown */ }
   };
+  const mergeTwo = async () => {
+    const two = sel.map((id) => rows.find((x) => x.id === id)).filter(Boolean);
+    if (two.length !== 2) return;
+    // The one with giving history stays; otherwise the one that has been here longer.
+    const [keep, gone] = two[1].donor_id && !two[0].donor_id ? [two[1], two[0]] : !two[0].donor_id && two[1].created_at < two[0].created_at ? [two[1], two[0]] : two;
+    if (await mergePeople(keep, gone)) setSel([]);
+  };
   const chosen = every ? total : sel.length;
   const stages = ((paths.data && paths.data.items) || []).flatMap((a) => a.stages.map((st) => ({ label: `${a.name}: ${st.name}`, onClick: () => bulk('stage', st.id, `added to ${st.name}`) })));
   const picked = ((lists.data && lists.data.items) || []).filter((l) => l.kind === 'picked');
@@ -90,6 +97,7 @@ export default function PeoplePage() {
     ${chosen > 0 && html`<div class="pp-bulk" role="region" aria-label="With the ones you picked"><strong>${num(chosen)} picked</strong>
       ${!every && sel.length === rows.length && total > rows.length && html`<${Button} size="sm" variant="ghost" onClick=${() => setEvery(true)}>Pick all ${num(total)}<//>`}
       <${Button} size="sm" icon="tag" onClick=${tagThem}>Tag<//>
+      ${!every && sel.length === 2 && s.can('edit_fundraising') && html`<${Button} size="sm" icon="users-round" onClick=${mergeTwo}>Merge<//>`}
       <${Menu} label="Add to a list" trigger=${html`<${Button} size="sm" icon="list-checks">Add to list<//>`} items=${[...picked.map((l) => ({ label: l.name, onClick: () => bulk('list', l.id, `added to ${l.name}`) })), ...(every ? [] : ['divider', { label: 'New list', icon: 'plus', onClick: () => newList(sel) }])]} />
       ${stages.length > 0 && html`<${Menu} label="Add to a pathway" trigger=${html`<${Button} size="sm" icon="kanban">Add to pathway<//>`} items=${stages} />`}
       ${list && list.kind === 'picked' && html`<${Button} size="sm" onClick=${() => bulk('unlist', list.id, 'taken off the list')}>Take off list<//>`}
@@ -109,27 +117,35 @@ export default function PeoplePage() {
   <//>`;
 }
 
+const base64 = (file) => new Promise((done, fail) => {
+  const r = new FileReader();
+  r.onload = () => done(String(r.result).split(',')[1] || '');
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(file);
+});
+
 function ImportSheet({ open, onClose }) {
-  const [text, setText] = useState('');
+  const [data, setData] = useState('');
   const [file, setFile] = useState('');
   const [see, setSee] = useState(null);
   const [f, setF] = useState({ tag: '', list_name: '', agreed: false, agreed_how: '' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setText(''); setSee(null); setFile(''); setF({ tag: '', list_name: '', agreed: false, agreed_how: '' }); } }, [open]);
+  useEffect(() => { if (open) { setData(''); setSee(null); setFile(''); setF({ tag: '', list_name: '', agreed: false, agreed_how: '' }); } }, [open]);
   const read = async (files) => {
     const x = files[0]; if (!x) return;
     setBusy(true);
-    try { const t = await x.text(); setSee(await api.post('/api/people/import', { text: t, preview: true })); setText(t); setFile(x.name); } catch { /* shown */ } finally { setBusy(false); }
+    setSee(null); setData('');
+    try { const d = await base64(x); setSee(await api.post('/api/people/import', { data: d, file_name: x.name, preview: true })); setData(d); setFile(x.name); } catch { /* shown */ } finally { setBusy(false); }
   };
   const go = async () => {
     setBusy(true);
-    try { const r = await api.post('/api/people/import', { text, ...f }); toast(`${num(r.new)} added, ${num(r.updated)} filled in`); onClose(); } catch { /* shown */ } finally { setBusy(false); }
+    try { const r = await api.post('/api/people/import', { data, file_name: file, ...f }); toast(`${num(r.new)} added, ${num(r.updated)} filled in`); onClose(); } catch { /* shown */ } finally { setBusy(false); }
   };
-  return html`<${Sheet} open=${open} onClose=${onClose} title="Import a spreadsheet" subtitle="A CSV with a first row of names, such as Name, Phone, Email, Tags or Phone type"
+  return html`<${Sheet} open=${open} onClose=${onClose} title="Import a spreadsheet" subtitle="An Excel or CSV file with column names at the top, such as Name, Phone, Email, City or Tags"
     footer=${html`<${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} disabled=${!see} onClick=${go}>Import<//>`}>
     <div class="pp-form">
-      <${FileDrop} accept=".csv,.tsv,.txt,text/csv" onFiles=${read} busy=${busy} title=${file || 'Drop the file here'} hint="Nothing is saved until you press Import." />
-      ${see && html`<${Callout} tone="info" icon="file-check" title=${`${num(see.new)} new, ${num(see.updated)} already here, ${num(see.skipped)} skipped`}>People already here only get their empty boxes filled in.<//>
+      <${FileDrop} accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv" onFiles=${read} busy=${busy} title=${file || 'Drop the file here'} hint="Nothing is saved until you press Import." />
+      ${see && html`<${Callout} tone="info" icon="file-check" title=${`${num(see.new)} new, ${num(see.updated)} already here, ${num(see.skipped)} skipped`}>People already here only get their empty boxes filled in.${see.columns.length > 0 && ` Columns read: ${see.columns.join(', ')}.`}<//>
         <div class="pp-two"><${Field} label="Tag them all" optional><${Input} value=${f.tag} onInput=${(v) => setF({ ...f, tag: v })} /><//><${Field} label="Put them in a new list" optional><${Input} value=${f.list_name} onInput=${(v) => setF({ ...f, list_name: v })} /><//></div>
         <${Checkbox} checked=${f.agreed} onChange=${(v) => setF({ ...f, agreed: v })} label="Everyone in this file agreed to campaign texts" hint="Leave this off if you are not sure. They can still be called and emailed." />
         ${f.agreed && html`<${Field} label="Where did they agree?"><${Input} value=${f.agreed_how} onInput=${(v) => setF({ ...f, agreed_how: v })} placeholder="Sign-up sheet at the county fair" /><//>`}`}

@@ -9,7 +9,7 @@ use hq_core::prelude::*;
 
 use crate::builtin::SOON;
 use crate::keyed::{self, Keyed};
-use crate::{sample, slack};
+use crate::{pull, sample, slack};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
         .route("/openfec/lookup", get(fec_lookup))
         .route("/{id}", get(one).put(connect).delete(disconnect))
         .route("/{id}/test", post(test))
+        .route("/{id}/pull", post(pull_now))
 }
 
 fn need(user: &User) -> Result<()> {
@@ -104,6 +105,7 @@ fn card(c: &Arc<dyn Connector>, s: &ConnStatus, checked: Option<String>, is_samp
         v["test_sends"] = json!(d.test_sends);
         v["use_today"] = json!(d.use_today);
         v["tested_with_real_account"] = json!(false);
+        v["brings_people"] = json!(pull::pulls(d.kind));
     }
     v
 }
@@ -191,7 +193,14 @@ async fn connect(
     if !d.test_sends {
         message = keyed::test(&state, d.kind, &v).await.map_err(invalid)?;
     }
+    let changed = was && keyed::vals(&state, d).await?.as_ref() != Some(&v);
     keyed::save(&state, d, &v, &user).await?;
+    if pull::pulls(d.kind) {
+        if changed {
+            pull::forget(&state, d.info.id).await?;
+        }
+        state.jobs.enqueue(&format!("connections.pull.{}", d.info.id), json!({})).await?;
+    }
     if !d.test_sends {
         keyed::record_test(&state, d, true, &message).await?;
         let s = Keyed(d).status(&state, None).await?;
@@ -210,6 +219,9 @@ async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser, Pat
         None => not_found("connection"),
     })?;
     keyed::remove(&state, d).await?;
+    if pull::pulls(d.kind) {
+        pull::forget(&state, d.info.id).await?;
+    }
     let mut all = checks(&state).await?;
     if all.remove(&id).is_some() {
         state.settings.set("connections.checks", &all, None).await?;
@@ -343,6 +355,18 @@ async fn put_alerts(State(state): State<AppState>, AuthUser(user): AuthUser, Jso
 #[derive(Deserialize)]
 struct Lookup {
     q: String,
+}
+
+fn bringer(id: &str) -> Result<&'static keyed::Def> {
+    keyed::def(id).filter(|d| pull::pulls(d.kind)).ok_or_else(|| not_found("connection"))
+}
+
+/// The page's Refresh: read anything new now.
+async fn pull_now(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
+    need(&user)?;
+    bringer(&id)?;
+    let r = pull::run(&state, &id).await?.ok_or_else(|| invalid("Connect it first."))?;
+    Ok(Json(json!({ "ok": r.error.is_none(), "error": r.error, "waiting": pull::waiting(&state, &id).await? })))
 }
 
 /// Federal candidates by name with what they raised and have left (public filings; candidates only, never donors).

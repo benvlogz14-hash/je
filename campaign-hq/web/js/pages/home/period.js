@@ -31,3 +31,16 @@ export function PeriodSwitch({ value, onChange }) {
 
 /** "Compared with the same days last month", from the reply's `period`. */
 export const comparedWith = (p) => `Compared with the same stretch of ${p.compare_label}`;
+
+// Fundraising's report dates (the key fundraising/shared.js reads), so a money number opens on the same stretch.
+const RANGES = { month: 'mtd', quarter: 'qtd', year: 'ytd' };
+export function showSameOnFundraising(p) {
+  const range = RANGES[p.key] ? { preset: RANGES[p.key] } : { preset: 'custom', from: p.from, to: p.to };
+  try { sessionStorage.setItem('hq.fundraising.range', JSON.stringify(range)); } catch { /* private window */ }
+}
+
+/** `onClickCapture` for a block of numbers: any link in it that goes to Fundraising keeps the stretch on screen. */
+export const carryPeriod = (p) => (e) => {
+  const a = e.target.closest && e.target.closest('a[href]');
+  if (a && /^\/fundraising(\/refcodes)?(\?|$)/.test(a.getAttribute('href'))) showSameOnFundraising(p);
+};

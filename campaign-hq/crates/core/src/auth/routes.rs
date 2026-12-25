@@ -622,10 +622,14 @@ pub async fn bootstrap(
         })
         .await?;
     let setup_needed = campaign.name.trim().is_empty();
+    // True while the campaign still has the made-up name a new copy starts with, so the screens can ask for the real one.
+    let stand_in = !sample_data && campaign.candidate_name == "Jane Doe";
+    let mut shown = serde_json::to_value(&campaign)?;
+    shown["stand_in_name"] = Value::Bool(stand_in);
     Ok(Json(json!({
         "user": user,
         "perms": user.perms(),
-        "campaign": campaign,
+        "campaign": shown,
         "appearance": appearance,
         "sample_data": sample_data,
         "setup_needed": setup_needed,
@@ -662,7 +666,22 @@ pub async fn patch_campaign(
         .iter()
         .map(|(k, _)| k.trim_start_matches("campaign.").replace('_', " "))
         .collect();
+    let before = Campaign::load(&state).await?.candidate_name;
     state.settings.set_many(pairs, Some(&user.id)).await?;
+    // The account the program made for the candidate follows the candidate's name.
+    let after = Campaign::load(&state).await?.candidate_name;
+    if after != before && !after.trim().is_empty() {
+        state
+            .db
+            .call(move |c| {
+                c.execute(
+                    "UPDATE users SET name = ?1 WHERE email = 'candidate@example.org' AND (name = ?2 OR name = 'Jane Doe')",
+                    rusqlite::params![after.trim(), before.trim()],
+                )?;
+                Ok(())
+            })
+            .await?;
+    }
     audit::log(
         &state,
         Some(&user),

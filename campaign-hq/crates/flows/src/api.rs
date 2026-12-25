@@ -1178,6 +1178,8 @@ async fn lookups(State(state): State<AppState>, AuthUser(user): AuthUser) -> Res
         })
         .await?;
     out["donate_ready"] = json!(donate_ready);
+    // Meta fetches pictures from the app's own web address.
+    out["online"] = json!(state.cfg.public_url.as_deref().is_some_and(|u| u.starts_with("https://")));
     out["campaign"] = json!({ "name": campaign.name, "candidate": campaign.candidate_name, "candidate_first_name": campaign.candidate_first_name });
     Ok(Json(out))
 }

@@ -23,6 +23,7 @@ pub mod gmail;
 pub mod imap;
 pub mod place;
 mod routes;
+mod drafts;
 pub mod sample;
 pub mod send;
 pub mod smtp;
@@ -111,6 +112,11 @@ pub const MIGRATIONS: &[(&str, &str)] = &[(
     "ALTER TABLE mail_accounts ADD COLUMN conn TEXT;
      ALTER TABLE mail_accounts ADD COLUMN more INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE mail_accounts ADD COLUMN color TEXT;",
+), (
+    // What a person typed and has not sent yet, sealed like their email.
+    "mail_005_drafts",
+    "CREATE TABLE mail_drafts (user_id TEXT NOT NULL, key TEXT NOT NULL, nonce BLOB NOT NULL, sealed BLOB NOT NULL,
+     updated_at TEXT NOT NULL, PRIMARY KEY (user_id, key));",
 )];
 
 pub fn module() -> ModuleDef {

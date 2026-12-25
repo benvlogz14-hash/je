@@ -22,7 +22,7 @@ function Shares({ id }) {
     setBusy(true);
     try {
       const s = await api.post(`/api/field/lists/${id}/shares`, { name, days: Number(days) });
-      setMade({ ...s, url: `${location.origin}${s.path}` });
+      setMade({ ...s, url: s.url || `${location.origin}${s.path}` });
       setName('');
       r.reload();
     } catch { /* toast */ } finally { setBusy(false); }
@@ -33,8 +33,11 @@ function Shares({ id }) {
     r.reload();
   };
   const live = ((r.data && r.data.shares) || []);
+  // With no online address, a link that starts with "localhost" or 127.0.0.1 only works on this computer.
+  const stuck = r.data && !r.data.online && /^(localhost|127\.|\[::1\])/.test(location.hostname);
   return html`<${Card} title="Share with a volunteer" subtitle="For someone without an account. The link opens only this list.">
     <${Callout} icon="lock">They see first names with a last initial, ages, parties and addresses, nothing else. Send the link to them only, in a text or email.<//>
+    ${stuck && html`<${Callout} tone="warn" icon="triangle-alert" title="Volunteers' phones cannot open these links yet">Campaign HQ is only on this computer, so a link opens only here. To walk with phones, whoever set it up needs to give Campaign HQ an online address.<//>`}
     <div class="fld-share">
       <${Field} label="Volunteer's name"><${Input} value=${name} onInput=${setName} placeholder="Their name, so results say who knocked" /><//>
       <${Field} label="Link works for"><${Select} value=${days} onChange=${setDays} options=${[

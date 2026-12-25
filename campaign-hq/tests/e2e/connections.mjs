@@ -164,6 +164,21 @@ async function main() {
     await page.waitForTimeout(400);
     check((await card(page, 'slack').innerText()).includes('Post in Slack when'), 'Slack shows its alert switches');
 
+    // ---- Action Network brings people in by itself
+    await card(page, 'actionnetwork').getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.waitForTimeout(400);
+    await sheet(page).locator('input').first().fill('an-e2e-key-' + Date.now());
+    await sheet(page).getByRole('button', { name: 'Test and save' }).click();
+    await settle(page);
+    let there = 0;
+    for (let i = 0; i < 40 && !there; i++) {
+      there = (await page.evaluate(async () => (await fetch('/api/people?tag=Action%20Network', { headers: { 'X-HQ-Request': '1' } })).json())).items.length;
+      if (!there) await page.waitForTimeout(500);
+    }
+    check(there > 0, 'its people are in People by themselves');
+    await save('actionnetwork', (f) => card(page, 'actionnetwork').screenshot({ path: f }));
+    check((await card(page, 'callhub').innerText()).includes('Import files'), 'CallHub comes in with a file');
+
     // ---- Home banner shows OpenFEC and Google
     await go(page, '/');
     await waitText(page, 'connections need attention', 'Home banner shows the problems');

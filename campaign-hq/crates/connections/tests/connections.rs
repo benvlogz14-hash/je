@@ -8,6 +8,8 @@ use hq_devkit::test::{app, TestApp};
 
 fn modules() -> Vec<ModuleDef> {
     vec![
+        hq_outreach::people_module(),
+        hq_outreach::outreach_module(),
         hq_team::module(),
         hq_actblue::module(),
         hq_imports::module(),
@@ -158,7 +160,7 @@ async fn each_new_connector_tests_against_the_stand_in() {
     let cases: Vec<(&str, Value, Value, Value, &str)> = vec![
         ("openfec", json!({ "api_key": "goodkeyFEC0123456789" }), json!({ "api_key": "badkeyFEC0123456789" }), json!({ "api_key": "slowkeyFEC0123456789" }), "candidate search"),
         ("mobilize", json!({ "org_id": "1234", "api_key": "goodkeyMOB0123" }), json!({ "org_id": "1234", "api_key": "badkeyMOB0123" }), json!({ "org_id": "1234", "api_key": "slowkeyMOB0123" }), "2 upcoming events"),
-        ("actionnetwork", json!({ "api_key": "goodkeyAN0123456789" }), json!({ "api_key": "badkeyAN0123456789" }), json!({ "api_key": "slowkeyAN0123456789" }), "1234 people"),
+        ("actionnetwork", json!({ "api_key": "goodkeyAN0123456789" }), json!({ "api_key": "badkeyAN0123456789" }), json!({ "api_key": "slowkeyAN0123456789" }), "accepted the key"),
         ("sendgrid", json!({ "api_key": "SG.goodkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }), json!({ "api_key": "SG.badkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }),
             json!({ "api_key": "SG.slowkey0123456789012345", "from_email": "hi@campaign.example", "from_name": "Sam" }), "accepted"),
         ("twilio", json!({ "account_sid": sid.as_str(), "auth_token": "goodtoken0123456789abcdef", "sender": "+13035550100" }),
@@ -319,4 +321,107 @@ async fn fec_lookup_and_mobilize_times() {
     assert_eq!(o.put("/api/connections/mobilize", json!({ "values": { "org_id": "12", "api_key": "goodkey1234567" } })).await.0, 200);
     let (_, v) = o.get("/api/connections/mobilize/events").await;
     assert!(v["items"][0]["end_at"].as_str() > v["items"][0]["start_at"].as_str(), "{v}");
+}
+
+// ------------------------------------------------------------------------------------- bringing people in
+
+async fn count(t: &TestApp, sql: &'static str) -> i64 {
+    t.state.db.call(move |c| Ok(c.query_row(sql, [], |r| r.get::<_, i64>(0))?)).await.unwrap()
+}
+
+async fn connect(t: &TestApp, id: &str, values: Value) {
+    let (s, v) = t.as_role(Role::Owner).put(&format!("/api/connections/{id}"), json!({ "values": values })).await;
+    assert_eq!(s, 200, "{v}");
+}
+
+async fn pull(t: &TestApp, id: &str) -> Value {
+    let (s, v) = t.as_role(Role::Owner).post(&format!("/api/connections/{id}/pull"), json!({})).await;
+    assert_eq!(s, 200, "{v}");
+    v
+}
+
+/// The minute copy into People, which runs by itself.
+async fn add_to_people(t: &TestApp) {
+    hq_outreach::sync::run(&t.state).await.unwrap();
+}
+
+fn an(n: u32, email: &str, status: &str) -> Value {
+    json!({ "identifiers": [format!("action_network:{n}")], "given_name": format!("Pat{n}"), "family_name": "Example",
+        "email_addresses": [{ "primary": true, "address": email, "status": status }], "phone_numbers": [{ "number": format!("303555020{n}"), "status": "subscribed" }] })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn action_network_people_come_in_once_and_unsubscribes_count() {
+    let t = setup().await;
+    let key = "an-pull-key-1234";
+    for i in 1..=4 {
+        standin::holds(key, an(i, &format!("pat{i}@example.org"), "subscribed"));
+    }
+    standin::holds(key, an(5, "gone@example.org", "unsubscribed"));
+    let (s, v) = t.as_role(Role::Owner).post("/api/people", json!({ "name": "Already Here", "email": "gone@example.org" })).await;
+    assert_eq!(s, 200, "{v}");
+    connect(&t, "actionnetwork", json!({ "api_key": key })).await;
+    let r = pull(&t, "actionnetwork").await;
+    assert_eq!((r["ok"].as_bool(), r["waiting"].as_i64()), (Some(true), Some(5)), "all three pages: {r}");
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people WHERE email = 'gone@example.org' AND no_email_at IS NOT NULL").await, 1);
+    assert_eq!(pull(&t, "actionnetwork").await["waiting"], 5, "no doubles");
+    add_to_people(&t).await;
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people").await, 5, "the one already here is not added twice");
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people WHERE sms_ok = 1").await, 0, "a number alone is never a yes to texts");
+    assert_eq!(pull(&t, "actionnetwork").await["waiting"], 0);
+    let (_, v) = t.as_role(Role::Owner).get("/api/connections/actionnetwork").await;
+    assert!(v["last_sync_at"].is_string() && v["level"] == "connected", "{v}");
+    // A brand-new contact who unsubscribed there is never emailed here.
+    let key = "an-pull-key-5678";
+    standin::holds(key, an(6, "new-gone@example.org", "unsubscribed"));
+    connect(&t, "actionnetwork", json!({ "api_key": key })).await;
+    pull(&t, "actionnetwork").await;
+    add_to_people(&t).await;
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people WHERE email = 'new-gone@example.org' AND no_email_at IS NOT NULL").await, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mobilize_signups_keep_what_they_agreed_to() {
+    let t = setup().await;
+    connect(&t, "mobilize", json!({ "org_id": "12", "api_key": "mob-pull-key-1234" })).await;
+    let r = pull(&t, "mobilize").await;
+    assert_eq!(r["waiting"], 2, "{r}");
+    add_to_people(&t).await;
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people WHERE sms_ok = 1 AND email = 'sam@example.org' AND sms_ok_how = 'Agreed to texts on Mobilize'").await, 1);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_people WHERE sms_ok = 1").await, 1);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM ppl_notes WHERE body = 'Signed up on Mobilize: Sample phone bank'").await, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_busy_service_carries_on_and_a_dead_key_says_so() {
+    let t = setup().await;
+    let key = "busy-an-key-1";
+    for i in 1..=3 {
+        standin::holds(key, an(i, &format!("busy{i}@example.org"), "subscribed"));
+    }
+    connect(&t, "actionnetwork", json!({ "api_key": key })).await;
+    let r = pull(&t, "actionnetwork").await;
+    assert!(r["error"].as_str().unwrap().contains("slow down"), "{r}");
+    assert_eq!(r["waiting"], 2, "the first page is kept");
+    let (_, v) = t.as_role(Role::Owner).get("/api/connections/actionnetwork").await;
+    assert_eq!(v["level"], "connected", "busy is not broken: {v}");
+
+    // A key that stops working after connecting.
+    connect(&t, "actionnetwork", json!({ "api_key": "flaky-an-key-99" })).await;
+    let r = pull(&t, "actionnetwork").await;
+    assert_eq!(r["ok"], false);
+    let (_, v) = t.as_role(Role::Owner).get("/api/connections/actionnetwork").await;
+    assert_eq!(v["level"], "attention", "{v}");
+    assert!(v["last_error"].as_str().unwrap().contains("did not accept"), "{v}");
+    let (s, _) = t.as_role(Role::Owner).delete("/api/connections/actionnetwork").await;
+    assert_eq!(s, 200);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM con_pulled WHERE source = 'actionnetwork'").await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_twilio_number_typed_the_usual_way_is_kept_twilios_way() {
+    let t = setup().await;
+    let sid = format!("AC{}", "a".repeat(32));
+    connect(&t, "twilio", json!({ "account_sid": sid, "auth_token": "goodtoken0123456789abcdef", "sender": "(303) 555-0100" })).await;
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM settings WHERE value LIKE '%\"+13035550100\"%'").await, 1);
 }

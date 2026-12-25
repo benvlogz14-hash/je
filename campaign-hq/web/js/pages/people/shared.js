@@ -1,7 +1,7 @@
 // Shared by People, Lists, Pathways and the message pages: the live events, small labels and the filter chips.
 
 import { html, useState, useEffect } from '/js/lib/html.js';
-import { Icon, Badge, Select, Chip, Sheet, Button, Field, Input, SearchInput, List, ListRow, Avatar, Segmented, Textarea, Checkbox, toast } from '/js/ui/index.js';
+import { Icon, Badge, Select, Chip, Sheet, Button, Field, Input, SearchInput, List, ListRow, Avatar, Segmented, Textarea, Checkbox, confirm, toast } from '/js/ui/index.js';
 import { api, useApi } from '/js/lib/api.js';
 import { phone as fmtPhone, num } from '/js/lib/format.js';
 
@@ -48,6 +48,20 @@ export function Filters({ value: f, set, facets, lists }) {
 
 /** Drops empty keys. */
 export const tidy = (f) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined && v !== ''));
+
+/** Puts `gone` into `keep` after asking, with an Undo. Both are contact objects. */
+export async function mergePeople(keep, gone) {
+  const ok = await confirm({ title: `Merge these two?`, body: `"${gone.name}" is folded into "${keep.name}": notes, tags, lists, cards and messages move over, and empty boxes are filled. You can undo this.`, confirmLabel: 'Merge' });
+  if (!ok) return false;
+  try {
+    const r = await api.post(`/api/people/${keep.id}/merge`, { other: gone.id });
+    toast('Merged', { action: { label: 'Undo', onClick: () => unmerge(r.merge_id) } });
+    return true;
+  } catch { return false; }
+}
+export async function unmerge(id) {
+  try { await api.post(`/api/people/merges/${id}/undo`, {}); toast('Taken apart again'); return true; } catch { return false; }
+}
 
 /** Find someone by name; `onPick(person)`. */
 export function PickPerson({ open, onClose, onPick, title = 'Find someone', kind, onNew }) {

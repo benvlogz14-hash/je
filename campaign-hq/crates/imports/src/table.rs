@@ -52,9 +52,10 @@ fn decode(bytes: &[u8]) -> String {
     }
 }
 
-/// The delimiter that splits the first line into the most columns: comma, tab, semicolon or pipe.
+/// The delimiter that splits the column names into the most columns: comma, tab, semicolon or pipe.
 fn delimiter(text: &str) -> u8 {
-    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    // A title line or two may sit above the column names, so take the first line that has any delimiter at all.
+    let first = text.lines().take(8).find(|l| l.contains([',', '\t', ';', '|'])).unwrap_or("");
     let mut best = (b',', 0usize);
     for d in [b',', b'\t', b';', b'|'] {
         let n = first.matches(d as char).count();
@@ -90,6 +91,15 @@ fn read_delimited(bytes: &[u8]) -> Result<Table, String> {
 
 /// Trims headers, names blank ones, drops empty rows and caps the size.
 pub fn finish(mut t: Table) -> Result<Table, String> {
+    // A title above the column names ("Sign-up sheet") is one lone cell: the names are on the first fuller row below it.
+    let filled = |r: &[String]| r.iter().filter(|c| !c.trim().is_empty()).count();
+    if filled(&t.headers) == 1 {
+        if let Some(i) = t.rows.iter().take(6).position(|r| filled(r) >= 2) {
+            let mut rest = t.rows.split_off(i);
+            t.headers = rest.remove(0);
+            t.rows = rest;
+        }
+    }
     if t.headers.iter().all(|h| h.trim().is_empty()) {
         return Err("We could not find a header row (the column names) at the top of that file.".into());
     }

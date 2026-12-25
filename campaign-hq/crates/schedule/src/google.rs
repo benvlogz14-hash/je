@@ -407,6 +407,8 @@ async fn disconnect(State(state): State<AppState>, AuthUser(user): AuthUser) -> 
         .db
         .tx(|tx| {
             tx.execute("DELETE FROM sch_events WHERE source = 'google'", [])?;
+            // What stayed out of Google while it was connected stays out if it is connected again.
+            tx.execute("UPDATE sch_events SET only_here = 1 WHERE source = 'hq' AND calendar_id IS NULL", [])?;
             tx.execute(
                 "UPDATE sch_events SET calendar_id = NULL, external_id = NULL, etag = NULL, html_link = NULL, sync_state = 'local',
                    sync_error = NULL WHERE source = 'hq' AND calendar_id IN (SELECT id FROM sch_calendars WHERE provider = 'google')",
@@ -790,6 +792,26 @@ pub fn body(e: &EventRow, tz: Tz, base: &str, type_label: &str) -> Value {
     b
 }
 
+/// An event made here, not yet in Google, that is plainly this same one: same name, same start and end.
+fn same_here(c: &rusqlite::Connection, item: &Value, cal: &Cal, tz: Tz) -> Result<Option<EventRow>> {
+    if cal.mode == "read_only" || !matches!(cal.access.as_str(), "owner" | "writer") {
+        return Ok(None);
+    }
+    let Some(g) = from_google(item, None, cal, tz) else { return Ok(None) };
+    let id: Option<String> = c
+        .query_row(
+            "SELECT id FROM sch_events WHERE source = 'hq' AND calendar_id IS NULL AND external_id IS NULL AND only_here = 0 AND deleted_at IS NULL
+               AND series_id IS NULL AND lower(trim(title)) = lower(?1) AND start_at = ?2 AND end_at = ?3 LIMIT 1",
+            params![g.title, g.start_at, g.end_at],
+            |r| r.get(0),
+        )
+        .optional()?;
+    match id {
+        Some(id) => model::get(c, &id),
+        None => Ok(None),
+    }
+}
+
 /// Reads one Google event into a row. Returns None for kinds we skip (working location, focus time, birthdays).
 fn from_google(item: &Value, existing: Option<EventRow>, cal: &Cal, tz: Tz) -> Option<EventRow> {
     let kind = item["eventType"].as_str().unwrap_or("default");
@@ -907,7 +929,7 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
         }
         let full = token.is_none();
         let c2 = c.clone();
-        let (n, ids) = state
+        let (n, ids, up) = state
             .db
             .tx(move |tx| {
                 let mut n = 0usize;
@@ -927,6 +949,8 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                         Some(e) => Some(e),
                         None => match &ours {
                             Some(id) => model::get(tx, id)?,
+                            // Typed in both places before they were joined: one event, not two.
+                            None if item["status"] != "cancelled" => same_here(tx, item, &c2, tz)?,
                             None => None,
                         },
                     };
@@ -959,7 +983,9 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                     }
                     let was_dirty = existing.as_ref().is_some_and(|e| e.source == "hq" && e.sync_state == "dirty");
                     let is_new = existing.is_none();
-                    let Some(row) = from_google(item, existing, &c2, tz) else { continue };
+                    let Some(mut row) = from_google(item, existing, &c2, tz) else { continue };
+                    // Linked again (after a disconnect, or matched above): later changes here must reach Google.
+                    row.calendar_id.get_or_insert_with(|| c2.id.clone());
                     model::save(tx, &row)?;
                     if !is_new && row.source == "hq" {
                         model::note_change(
@@ -990,15 +1016,30 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                         }
                     }
                 }
+                // The first read of the calendar new events go to: what was already planned here goes over too.
+                let first: bool = tx.query_row("SELECT write_target = 1 AND full_sync_at IS NULL FROM sch_calendars WHERE id = ?1", [&c2.id], |r| r.get(0))?;
+                let mut up: Vec<String> = Vec::new();
+                if first {
+                    let mut st = tx.prepare(
+                        "UPDATE sch_events SET calendar_id = ?1, sync_state = 'dirty'
+                           WHERE source = 'hq' AND calendar_id IS NULL AND only_here = 0 AND deleted_at IS NULL AND series_id IS NULL AND ref_type IS NULL
+                             AND for_user_id IS NULL AND key_kind IS NULL AND status IN ('confirmed', 'tentative') AND end_at >= ?2
+                           RETURNING id",
+                    )?;
+                    up = st.query_map(params![c2.id, time::now()], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                }
                 let count: i64 = tx.query_row("SELECT COUNT(*) FROM sch_events WHERE calendar_id = ?1 AND deleted_at IS NULL", [&c2.id], |r| r.get(0))?;
                 tx.execute(
                     "UPDATE sch_calendars SET sync_token = ?2, last_sync_at = ?3, error = NULL, event_count = ?4,
                        full_sync_at = CASE WHEN ?5 THEN ?3 ELSE full_sync_at END WHERE id = ?1",
                     params![c2.id, next_sync, time::now(), count, full],
                 )?;
-                Ok((n, ids))
+                Ok((n, ids, up))
             })
             .await?;
+        for id in up {
+            queue_push(state, &id).await?;
+        }
         changed_n += n;
         adopt_repeating(state, &c, tz).await?;
         for id in ids.iter().take(50) {

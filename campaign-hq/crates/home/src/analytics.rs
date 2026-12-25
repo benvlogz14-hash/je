@@ -8,6 +8,7 @@ use hq_core::chrono::{DateTime, NaiveDate, Utc};
 use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
 use hq_fundraising::raised::{self, Entry};
+use hq_outreach::filter;
 
 use crate::overview::{change, chart, sources};
 use crate::period::{Period, PeriodQuery, Span};
@@ -182,12 +183,23 @@ fn audience(c: &Connection) -> Result<Value> {
     if !has(c, "ppl_people", &cols)? {
         return Ok(Value::Null);
     }
+    // Who can be reached is People's own rule (stop lists and "do not contact" too), so the two pages agree.
+    let full = has(c, "out_stops", &["channel", "address"])? && has(c, "ab_donors", &["do_not_contact"])? && has(c, "msg_contacts", &["id"])?;
+    let (from, can_text, can_email) = if full {
+        (filter::FROM, filter::CAN_TEXT, filter::CAN_EMAIL)
+    } else {
+        (
+            "ppl_people p",
+            "COALESCE(p.phone, '') != '' AND p.sms_ok = 1 AND p.no_sms_at IS NULL AND COALESCE(p.line_type, '') NOT IN ('landline', 'tollfree')",
+            "COALESCE(p.email, '') != '' AND p.no_email_at IS NULL",
+        )
+    };
     let (people, text, email, no_text, no_email): (i64, i64, i64, i64, i64) = c.query_row(
-        "SELECT COUNT(*),
-                COALESCE(SUM(COALESCE(phone, '') != '' AND COALESCE(sms_ok, 0) = 1 AND no_sms_at IS NULL AND COALESCE(line_type, '') NOT IN ('landline', 'tollfree')), 0),
-                COALESCE(SUM(COALESCE(email, '') != '' AND no_email_at IS NULL), 0),
-                COALESCE(SUM(no_sms_at IS NOT NULL), 0), COALESCE(SUM(no_email_at IS NOT NULL), 0)
-         FROM ppl_people WHERE merged_into IS NULL",
+        &format!(
+            "SELECT COUNT(*), COALESCE(SUM({can_text}), 0), COALESCE(SUM({can_email}), 0),
+                    COALESCE(SUM(p.no_sms_at IS NOT NULL), 0), COALESCE(SUM(p.no_email_at IS NOT NULL), 0)
+             FROM {from} WHERE p.merged_into IS NULL"
+        ),
         [],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
     )?;

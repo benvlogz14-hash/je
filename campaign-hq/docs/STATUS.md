@@ -374,9 +374,9 @@ attention, Not connected, Coming soon), when it last synced or was checked, what
 key only as "saved, ends in 4f2a", the steps to get the key with the official link, and Connect / Change / Test /
 Disconnect. ActBlue, Instagram and Facebook, Google Calendar, Claude, VAN, imports and email open their own screens.
 New, connected right on the page with a key and Test (all read only): **OpenFEC** (for Compliance), **Mobilize**
-(upcoming events listed on its card), **Action Network** (people count), **Slack** (posts only the alerts you switch
+(upcoming events listed; new sign-ups read every 30 minutes), **Action Network** (new and changed people hourly, unsubscribes honoured), **Slack** (posts only the alerts you switch
 on; its Test asks before posting "Campaign HQ is connected") and **Twilio** (account check, nothing sent). Daisychain,
-Switchboard, Scale to Win, CallHub, Zoom and Pingdex show as Coming soon, with what they would do and Import files for
+Switchboard, Scale to Win, Zoom and Pingdex show as Coming soon, with what they would do and Import files for
 today. Once a day Campaign HQ checks each connected service (reading only) and, when one starts failing, rings the
 bell for owners and admins; a banner on Home lists what needs attention and links to the card. The sample campaign
 shows ActBlue connected and Google Calendar needing its sign-in (marked Sample, no real keys).

@@ -99,6 +99,12 @@ async function owner(width) {
   await flat(p, 'Pathway');
   await shot(p, `${w}-pathway`);
 
+  // Someone who never agreed to texts gets a one-line warning before anything is written.
+  const met = await p.evaluate(async (n) => { const { api } = await import('/js/lib/api.js'); return (await api.post('/api/people', { name: n, phone: `30355501${Math.floor(10 + Math.random() * 89)}`, kind: 'person' })).id; }, `Met At Fair ${w}`);
+  await p.goto(`${BASE}/inbox/texts?person=${met}`);
+  await p.getByText('They never agreed to texts.', { exact: false }).waitFor();
+  check(true, 'a warning shows before texting someone who never agreed');
+
   // Texts.
   await p.goto(`${BASE}/inbox/texts`);
   await p.locator('.tx-list li button').nth(1).click();

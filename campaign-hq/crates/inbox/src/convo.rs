@@ -272,7 +272,9 @@ pub async fn get_one(
     user.need(Perm::ViewInbox)?;
     let n = limit(q.limit, 50, 200);
     let now = time::now_utc();
-    let out = state
+    // Meta fetches pictures from the app's own web address.
+    let online = state.cfg.public_url.as_deref().is_some_and(|u| u.starts_with("https://"));
+    let mut out = state
         .db
         .call(move |c| {
             let convo = conversation_row(c, &id, &user, now)?;
@@ -287,6 +289,7 @@ pub async fn get_one(
             }))
         })
         .await?;
+    out["online"] = json!(online);
     Ok(Json(out))
 }
 

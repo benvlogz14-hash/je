@@ -278,3 +278,4 @@
   .inb-rule > :nth-child(3) { grid-column: 1 / 2; }
   .inb-personpage { padding: var(--s-4); }
 }
+.inb-nopic { margin: 0; font-size: var(--fs-footnote); color: var(--ink-3); }

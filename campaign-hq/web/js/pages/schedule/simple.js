@@ -11,7 +11,7 @@ import { todayKey, getTimeZone } from '/js/lib/format.js';
 import { Page, Button, Sheet, Field, Input, TimeInput, Toggle, Select, TonePicker, Callout, Skeleton, Icon, EmptyState, confirm, cx, toast } from '/js/ui/index.js';
 import { CalendarLine } from './connect.js';
 import { askScope, dayKeyOf } from './repeat.js';
-import { LIVE, minutesOf, hmOf, addDays, niceDay, dayName, monthName, dayNum, hm, leaveText, whenText, toneStyle, BRIEF_FIELDS } from './shared.js';
+import { LIVE, minutesOf, hmOf, addDays, niceDay, dayName, monthName, dayNum, hm, leaveText, whenText, toneStyle, BRIEF_FIELDS, overnight, endDay, isOvernight } from './shared.js';
 
 const WEEK = 7;
 
@@ -104,6 +104,7 @@ export function What({ id, onClose }) {
       ${e.link && html`<${Button} size="lg" icon="video" href=${e.link} target="_blank" rel="noopener">Join the meeting<//>`}
       ${BRIEF_FIELDS.filter((f) => brief[f[0]]).map((f) => html`<div><h3>${f[1]}</h3><p>${brief[f[0]]}</p></div>`)}
       ${e.notes && html`<div><h3>Notes</h3><p>${e.notes}</p></div>`}
+      ${session.can('edit_schedule') && (e.source === 'ical' || (e.source === 'google' && e.read_only)) && html`<p class="scal-what__soft">This comes from ${e.source === 'ical' ? 'your other calendar' : 'Google Calendar'}. To change it, change it there.</p>`}
     </div>`}
   <//>`;
 }
@@ -112,6 +113,13 @@ export function What({ id, onClose }) {
 function soon() {
   const h = Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: getTimeZone() || undefined }).format(new Date())) + 1;
   return h > 20 ? { date: addDays(todayKey(), 1), start_time: '09:00' } : { date: todayKey(), start_time: `${String(Math.max(h, 9)).padStart(2, '0')}:00` };
+}
+
+/** `mins` after `start`: into the next morning from an evening start, else no later than the day's last minute. */
+function later(start, mins) {
+  const t = minutesOf(start) + mins;
+  if (t < 1440) return hmOf(t);
+  return overnight(start, hmOf(t - 1440)) ? hmOf(t - 1440) : '23:59';
 }
 
 const REPEATS = [
@@ -137,15 +145,15 @@ export function Block({ at, event, onClose, onSaved }) {
   const onlyHere = !event && g.data && !g.data.connected && (l.data?.items || []).some((c) => c.provider === 'ical');
   const set = (k) => (v) => { setErr(''); setF((s) => ({ ...s, [k]: v })); };
   // Moving the start keeps how long it lasts.
-  const start = (v) => { setErr(''); setF((s) => (v ? { ...s, start_time: v, end_time: hmOf(Math.min(minutesOf(v) + Math.max(15, minutesOf(s.end_time) - minutesOf(s.start_time)), 1439)) } : s)); };
-  const long = event && event.end_date !== event.start_date; // over several days: its times stay as they are
+  const start = (v) => { setErr(''); setF((s) => (v ? { ...s, start_time: v, end_time: later(v, Math.max(15, (minutesOf(s.end_time) - minutesOf(s.start_time) + 1440) % 1440)) } : s)); };
+  const long = event && event.end_date !== event.start_date && !isOvernight(event); // over several days: its times stay as they are
   const save = async () => {
     if (busy) return;
     if (!f.title.trim()) { setErr('Type what it is first.'); return; }
     if (!f.date) { setErr('Pick a day first.'); return; }
-    if (!long && !f.all_day && minutesOf(f.end_time) <= minutesOf(f.start_time)) { setErr('It has to end after it starts.'); return; }
+    if (!long && !f.all_day && minutesOf(f.end_time) <= minutesOf(f.start_time) && !overnight(f.start_time, f.end_time)) { setErr('It has to end after it starts.'); return; }
     const body = { title: f.title.trim(), tone: f.tone, location: f.location.trim() };
-    if (!long) Object.assign(body, { date: f.date, end_date: f.date, all_day: f.all_day }, f.all_day ? {} : { start_time: f.start_time, end_time: f.end_time });
+    if (!long) Object.assign(body, { date: f.date, end_date: f.all_day ? f.date : endDay(f.date, f.start_time, f.end_time), all_day: f.all_day }, f.all_day ? {} : { start_time: f.start_time, end_time: f.end_time });
     if (event && event.series && !event.series.detached && !event.series.read_only) {
       body.scope = await askScope({ verb: 'change' });
       if (!body.scope) return;
@@ -172,6 +180,7 @@ export function Block({ at, event, onClose, onSaved }) {
           <${Field} label="Starts"><${TimeInput} value=${f.start_time} step=${900} onChange=${start} /><//>
           <${Field} label="Ends"><${TimeInput} value=${f.end_time} step=${900} onChange=${set('end_time')} /><//>
         </div>`}
+        ${!f.all_day && overnight(f.start_time, f.end_time) && html`<p class="scal-add__note">It ends the next morning.</p>`}
         <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="It lasts all day" />`}
       <${Field} label="Color"><${TonePicker} value=${f.tone} onChange=${set('tone')} /><//>
       ${!event && html`<${Field} label="How often?"><${Select} value=${f.repeat} onChange=${set('repeat')} options=${REPEATS} /><//>`}

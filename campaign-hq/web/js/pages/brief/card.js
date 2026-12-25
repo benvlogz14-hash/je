@@ -4,7 +4,7 @@
 // (/api/brief). "What this is based on" opens the facts; Refresh writes it again (at most every 10 minutes);
 // Brief settings has the time, on/off and earlier briefs. Everything is drawn as text, never as HTML.
 
-import { html, useState } from '/js/lib/html.js';
+import { html, useState, useEffect } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { relTime, time as fmtTime, date as fmtDate } from '/js/lib/format.js';
@@ -90,6 +90,14 @@ export function BriefCard({ big }) {
   const [picked, setPicked] = useState(null);
   const [, force] = useState(0);
   const d = r.data;
+  // The button comes back by itself once the ten minutes are up.
+  const next = d && d.next_refresh_at;
+  useEffect(() => {
+    const left = next ? Date.parse(next) - Date.now() : 0;
+    if (left <= 0) return undefined;
+    const t = setTimeout(() => force((n) => n + 1), left + 500);
+    return () => clearTimeout(t);
+  }, [next]);
   if (!ok || r.error) return null;
   if (!d) return html`<${Card} class="brief-card"><${Skeleton} lines=${5} /><//>`;
   const b = picked || d.brief;
@@ -103,7 +111,7 @@ export function BriefCard({ big }) {
       r.set((x) => ({ ...x, brief: v.brief }));
       r.reload();
       toast('Your brief is up to date', { tone: 'good' });
-    } finally { setBusy(false); }
+    } catch { r.reload(); /* the reason is already on screen */ } finally { setBusy(false); }
   };
   const openBrief = async (id) => { setPicked(await api.get(`/api/brief/${id}`)); };
   const waitLeft = d.next_refresh_at && new Date(d.next_refresh_at) > new Date();

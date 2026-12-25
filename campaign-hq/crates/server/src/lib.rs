@@ -291,6 +291,22 @@ pub async fn launch_real(state: &AppState, candidate: &str, owner: &str, timezon
 pub async fn run(mut o: Options) -> Result<()> {
     // Double-click mode takes its port before anything else, so no other program can slip in while it gets ready.
     let early = if o.launch { Some(launch::listen(&mut o.port).await?) } else { None };
+    // One program at a time on a data folder: two would both run the waiting jobs.
+    let _lock = match launch::lock(&o.data) {
+        Ok(l) => l,
+        // Two double-clicks at the same moment: the other copy got there first, so open that one.
+        Err(e) if o.launch => {
+            return match launch::prepare(&o.data, None) {
+                Ok(launch::Prepared::AlreadyRunning) => Ok(()),
+                _ => Err(e),
+            };
+        }
+        Err(e) => return Err(e),
+    };
+    let cfg = Config::new(&o.data);
+    if hq_core::restore::apply_pending(&o.data, &cfg.db_path(), &cfg.files_dir())? {
+        tracing::info!("The chosen backup was restored");
+    }
     let (state, router) = build(&o).await?;
     let mut demo_people = None;
     if o.demo {

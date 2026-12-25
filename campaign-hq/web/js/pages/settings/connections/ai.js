@@ -204,6 +204,7 @@ function BudgetCard({ s, reload }) {
   const [err, setErr] = useState('');
   useEffect(() => { setCents(s.budget_cents); setLimit(String(s.dm_daily_limit)); }, [s.budget_cents, s.dm_daily_limit]);
   const save = async () => {
+    if (cents === null || cents === undefined) { setErr('Type a monthly budget. Use 0 to pause Claude.'); return; }
     setBusy(true); setErr('');
     try {
       await api.patch('/api/ai/settings', { budget_cents: cents, dm_daily_limit: parseInt(limit, 10) || 0 }, { quiet: true });

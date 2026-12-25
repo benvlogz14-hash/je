@@ -77,7 +77,7 @@ export default function DonorsPage() {
       <span class="hq-btn__label">Download a list</span></a>`)}>
     <div class="fr-page">
       <${Grid} cols=${3} min=${180}>
-        <${Stat} filled tone="mint" label=${active ? 'People who match' : 'People who gave'} value=${first.data ? num(first.data.total) : null} loading=${!first.data} />
+        <${Stat} filled tone="mint" label=${active ? 'People who match' : 'People who gave'} value=${first.data ? num(active ? first.data.total : first.data.gave) : null} loading=${!first.data} />
         <${Stat} label="Given by them" value=${first.data ? money(first.data.total_cents) : null} loading=${!first.data} icon="hand-coins" tone="mint" />
         <${Stat} label="Monthly donors among them" value=${first.data ? num(first.data.monthly_donors) : null} loading=${!first.data} icon="repeat" tone="lavender" />
       <//>

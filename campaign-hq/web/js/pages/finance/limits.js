@@ -12,7 +12,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { money, moneyExact, plural } from '/js/lib/format.js';
-import { LIVE, LoadError, shortDay, dayWithYear, daysWords } from './shared.js';
+import { LIVE, LoadError, shortDay, dayWithYear, daysWords, overWords } from './shared.js';
 
 const KIND = {
   deposit: ['Deposit', 'banknote'], details: ['Donor details', 'id-card'], limit: ['Over the limit', 'scale'],
@@ -52,7 +52,7 @@ export default function Limits() {
         <${Stat} filled size="lg" tone=${al.data && al.data.urgent ? 'rose' : 'sage'} class="fin-stats__key" loading=${!al.data}
           label="Needs action" value=${al.data ? (items.length ? plural(items.length, 'item') : 'Nothing') : null}
           sub=${al.data ? (al.data.urgent ? `${al.data.urgent} due within 3 days or overdue` : 'You are up to date') : ''} />
-        <${Stat} label="Listing donors by name" icon="list" tone="sky" loading=${!st.data} value=${st.data ? `Over ${money(st.data.settings.itemize_cents)}` : null} sub="A donor's total for the cycle" />
+        <${Stat} label="Listing donors by name" icon="list" tone="sky" loading=${!st.data} value=${st.data ? overWords(st.data.settings.itemize_cents, true) : null} sub="A donor's total for the cycle" />
         <${Stat} label="Giving limit" icon="scale" tone="butter" loading=${!lim.data}
           value=${lim.data ? personLimit(lim.data.active) : null} sub=${lim.data ? presetName(lim.data.limits) : ''} />
       </div>

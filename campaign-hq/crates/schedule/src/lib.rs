@@ -36,6 +36,8 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("schedule_001_schedule", include_str!("../migrations/001_schedule.sql")),
     ("schedule_002_series", include_str!("../migrations/002_series.sql")),
     ("schedule_003_calls", include_str!("../migrations/003_calls.sql")),
+    // "Only in Campaign HQ": never sent to Google, however often Google is connected.
+    ("schedule_004_only_here", "ALTER TABLE sch_events ADD COLUMN only_here INTEGER NOT NULL DEFAULT 0"),
 ];
 
 /// The module, as the server and the dev kit mount it.

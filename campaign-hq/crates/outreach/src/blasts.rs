@@ -836,8 +836,13 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
     }
     if b.channel == "sms" && !b.practice {
         if let Some(t) = wait_until(time::tz(state)) {
+            // Say so, or it looks stuck at "Sending" all night.
+            note(state, id, Some(QUIET_NOTE)).await?;
             state.jobs.enqueue_at("outreach.batch", json!({ "id": id }), t).await?;
             return Ok(());
+        }
+        if b.note.as_deref() == Some(QUIET_NOTE) {
+            note(state, id, None).await?;
         }
     }
     let i = id.to_string();
@@ -875,6 +880,15 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
     }
     blast_changed(state, id);
     state.jobs.enqueue_at("outreach.batch", json!({ "id": id }), time::now_utc()).await?;
+    Ok(())
+}
+
+const QUIET_NOTE: &str = "Texts only go between 9 AM and 8 PM. The rest goes out by itself when that time comes.";
+
+async fn note(state: &AppState, id: &str, text: Option<&'static str>) -> Result<()> {
+    let i = id.to_string();
+    state.db.call(move |c| Ok(c.execute("UPDATE out_blasts SET note = ?2 WHERE id = ?1 AND status = 'sending'", params![i, text])?)).await?;
+    blast_changed(state, id);
     Ok(())
 }
 

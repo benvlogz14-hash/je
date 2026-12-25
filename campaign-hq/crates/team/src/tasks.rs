@@ -209,15 +209,18 @@ fn check_assignee(c: &Connection, id: Option<&str>) -> Result<Option<String>> {
     match id.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(a) => {
-            let ok: Option<i64> = c
+            let role: Option<String> = c
                 .query_row(
-                    "SELECT 1 FROM users WHERE id = ?1 AND disabled_at IS NULL",
+                    "SELECT role FROM users WHERE id = ?1 AND disabled_at IS NULL",
                     [a],
                     |r| r.get(0),
                 )
                 .optional()?;
-            if ok.is_none() {
-                return Err(invalid("Please pick someone on the team."));
+            match role.as_deref() {
+                None => return Err(invalid("Please pick someone on the team.")),
+                // They could never open it or tick it off.
+                Some("viewer") => return Err(invalid("A viewer can only look, so a to-do cannot be given to them.")),
+                Some(_) => {}
             }
             Ok(Some(a.to_string()))
         }

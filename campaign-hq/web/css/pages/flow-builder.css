@@ -323,6 +323,7 @@ input.fb-insp__name:focus-visible { outline: 2px solid var(--focus); }
 .fb-image { display: flex; flex-direction: column; gap: var(--s-2); }
 .fb-image__show { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--r-sm); background: var(--surface-2); }
 .fb-image__empty { display: grid; place-items: center; gap: 4px; min-height: 96px; border-radius: var(--r-sm); border: 1.5px dashed var(--separator); color: var(--ink-3); font-size: var(--fs-footnote); text-align: center; padding: var(--s-3); }
+.fb-image__note { margin: 4px 0 0; font-size: var(--fs-footnote); color: var(--ink-3); }
 .fb-image__tools { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .fb-donate { display: grid; grid-template-columns: 1fr auto; gap: var(--s-2); align-items: center; }
 .fb-rules { display: flex; flex-direction: column; gap: var(--s-2); }

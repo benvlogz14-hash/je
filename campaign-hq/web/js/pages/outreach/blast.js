@@ -10,7 +10,7 @@ import { useRoute, navigate, Link } from '/js/lib/router.js';
 import { num, money, pct, plural, phone as fmtPhone, dateTime, todayKey } from '/js/lib/format.js';
 import { localToIso } from '../automations/bc-parts.js';
 import { Filters, tidy } from '../people/shared.js';
-import { SetupStrip, StatusBadge } from './parts.js';
+import { SetupStrip, StatusBadge, noPictures, NO_PICTURES } from './parts.js';
 
 export default function BlastPage({ params }) {
   useCss('/css/pages/people.css');
@@ -84,8 +84,9 @@ function Write({ b, setup, reload }) {
         <div ref=${box}><${Field} label="Message"><${Textarea} rows=${sms ? 4 : 9} autosize value=${f.body} onInput=${up('body')} maxLength=${sms ? 1500 : 50000} /><//></div>
         <div class="pp-row"><${Button} size="sm" icon="user" onClick=${() => put('{first_name}')}>First name<//>
           <input ref=${file} type="file" accept="image/png,image/jpeg,image/gif" hidden onChange=${(e) => attach(e.target.files[0])} />
-          <${Button} size="sm" icon="image" loading=${busy === 'pic'} onClick=${() => file.current.click()}>${img ? 'Change picture' : 'Add a picture'}<//>
+          <${Button} size="sm" icon="image" loading=${busy === 'pic'} disabled=${sms && noPictures(setup)} onClick=${() => file.current.click()}>${img ? 'Change picture' : 'Add a picture'}<//>
           ${img && html`<${Button} size="sm" variant="ghost" onClick=${async () => { try { await api.patch(`/api/outreach/blasts/${b.id}`, { image_id: '' }); setImg(null); } catch { /* shown */ } }}>Remove picture<//>`}</div>
+        ${sms && noPictures(setup) && html`<p class="pp-empty">${NO_PICTURES}</p>`}
         <div class="pp-two"><${Field} label="Link" optional hint="Use your ActBlue link and gifts from this message are counted here."><${Input} value=${f.link_url} onInput=${up('link_url')} placeholder="https://" /><//>
           ${!sms && html`<${Field} label="Button words" optional><${Input} value=${f.link_label} onInput=${up('link_label')} placeholder="Chip in" /><//>`}</div></div><//>
       <${Card}><div class="pp-form">

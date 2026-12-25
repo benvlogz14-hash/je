@@ -187,7 +187,7 @@ export default function TasksPage() {
                 </li>`)}
               </ul>
             </section>`)}
-    <${TaskSheet} key=${editing ? editing.id || 'new' : 'none'} task=${editing} team=${team} onClose=${closeSheet} onSaved=${() => tasks.reload()} today=${today} />
+    <${TaskSheet} key=${editing ? editing.id || 'new' : 'none'} task=${editing} team=${team.filter((p) => p.role !== 'viewer')} onClose=${closeSheet} onSaved=${() => tasks.reload()} today=${today} />
   <//>`;
 }
 

@@ -24,6 +24,11 @@ pub struct Db {
 impl Db {
     /// Opens (or creates) the database file and sets the pragmas every connection needs.
     pub fn open(path: &Path) -> Result<Db> {
+        // Look once before making the pool: a damaged file is then said at once and in plain words, instead of the
+        // pool waiting and giving up.
+        if path.exists() {
+            check(path)?;
+        }
         let manager = SqliteConnectionManager::file(path).with_init(|c| {
             c.busy_timeout(Duration::from_secs(10))?;
             c.execute_batch(
@@ -73,6 +78,26 @@ impl Db {
             Ok(out)
         })
         .await
+    }
+}
+
+fn check(path: &Path) -> Result<()> {
+    let damaged = || {
+        crate::error::invalid(format!(
+            "Your records file is damaged and cannot be opened: {}. Do not delete it. If you have a backup: rename \
+             this file (add .damaged to its name), open Campaign HQ again, then go to Settings, Data and restore the backup.",
+            path.display()
+        ))
+    };
+    let c = Connection::open(path)?;
+    c.busy_timeout(Duration::from_secs(10))?;
+    match c.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)) {
+        Ok(s) if s == "ok" => Ok(()),
+        Ok(_) => Err(damaged()),
+        Err(e) => match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase) => Err(damaged()),
+            _ => Err(e.into()),
+        },
     }
 }
 

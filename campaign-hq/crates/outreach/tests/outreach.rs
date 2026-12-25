@@ -151,7 +151,7 @@ async fn import_matches_and_records_agreement() {
     add(&t, json!({ "name": "Lee Park", "email": "lee@example.com" })).await;
     let text = "First Name,Last Name,Email Address,Cell Phone,Organization,Notes\nLee,Park,LEE@example.com,303 555 0130,,Friend of Ana\nMo,Diaz,,303-555-0131,Acme Signs,\n,,,,,\n";
     let (_, p) = staff.post("/api/people/import", json!({ "text": text, "preview": true })).await;
-    assert_eq!((p["new"].as_i64(), p["updated"].as_i64(), p["skipped"].as_i64()), (Some(1), Some(1), Some(1)), "{p}");
+    assert_eq!((p["new"].as_i64(), p["updated"].as_i64(), p["skipped"].as_i64()), (Some(1), Some(1), Some(0)), "a blank row is not a skipped person: {p}");
     assert_eq!(staff.get("/api/people").await.1["total"], 1, "a preview changes nothing");
     let twice = json!({ "text": "Name,Email\nBo Ray,bo@example.com\nBo Ray,bo@example.com\n", "preview": true });
     let (_, p) = staff.post("/api/people/import", twice).await;
@@ -234,6 +234,26 @@ async fn hook(t: &TestApp, path: &str, f: &[(&str, &str)], token: &str) -> u16 {
     let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(&form).finish();
     let req = hq_core::axum::http::Request::post(path).header("content-type", "application/x-www-form-urlencoded").header("x-twilio-signature", sig).body(hq_core::axum::body::Body::from(body)).unwrap();
     t.anonymous().raw(req).await.status.as_u16()
+}
+
+#[tokio::test]
+async fn outside_texting_hours_it_waits_and_says_why() {
+    let t = setup().await;
+    // Make it 11 at night where the campaign is.
+    let h = time::now_utc().format("%H").to_string().parse::<i32>().unwrap();
+    let off = (23 - h + 12).rem_euclid(24) - 12;
+    let zone = format!("Etc/GMT{}{}", if off > 0 { "-" } else { "+" }, off.abs());
+    t.state.settings.set("campaign.timezone", &zone, None).await.unwrap();
+    t.state.settings.set("automations.broadcast_approval", &false, None).await.unwrap();
+    add(&t, json!({ "name": "Night Owl", "phone": "303-555-0166", "sms_ok": true, "tags": ["N"] })).await;
+    let id = make(&t, json!({ "channel": "sms", "name": "Late", "body": "Hi!", "filter": { "tag": "N" } })).await;
+    let owner = t.as_role(Role::Owner);
+    assert_eq!(owner.post(&format!("/api/outreach/blasts/{id}/send"), json!({})).await.0, 200);
+    drain(&t).await;
+    assert!(sent("+13035550166").is_empty(), "nothing goes at night");
+    let (_, b) = owner.get(&format!("/api/outreach/blasts/{id}")).await;
+    assert_eq!(b["status"], "sending");
+    assert!(b["note"].as_str().unwrap_or("").contains("9 AM"), "{b}");
 }
 
 #[tokio::test]
@@ -387,4 +407,68 @@ async fn a_text_shows_what_it_raised_and_cards_move_themselves() {
     hq_outreach::sync::run(&t.state).await.unwrap();
     let (_, b) = owner.get(&format!("/api/people/paths/{pid}")).await;
     assert_eq!(b["cards"][0]["stage_id"], st[2].as_str(), "giving moves the card: {b}");
+}
+
+#[tokio::test]
+async fn messy_files_come_in_once() {
+    use base64::Engine as _;
+    let t = setup().await;
+    let staff = t.as_role(Role::Staff);
+    // A title line, semicolons, an extra column, blank rows, the Windows encoding and a row with only a name.
+    let mut csv = b"\xEF\xBB\xBF".to_vec();
+    csv.clear();
+    csv.extend_from_slice(b"Sign-up sheet\r\n\r\nName;Phone;Shoe size;City\r\nJos\xe9 Pe\xf1a;(303) 555-0150;9;Denver\r\n;;;\r\nNo Contact;;;Arvada\r\n");
+    let body = json!({ "data": base64::engine::general_purpose::STANDARD.encode(&csv), "file_name": "s.csv" });
+    let (s, r) = staff.post("/api/people/import", body.clone()).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!((r["new"].as_i64(), r["skipped"].as_i64()), (Some(2), Some(0)), "{r}");
+    let (_, again) = staff.post("/api/people/import", body).await;
+    assert_eq!((again["new"].as_i64(), again["updated"].as_i64()), (Some(0), Some(2)), "the same file twice adds nobody: {again}");
+    let (_, v) = staff.get("/api/people").await;
+    assert!(v["items"].as_array().unwrap().iter().any(|p| p["name"] == "José Peña" && p["phone"] == "+13035550150"), "{v}");
+}
+
+#[tokio::test]
+async fn merging_two_entries_and_undoing_it() {
+    let t = setup().await;
+    let staff = t.as_role(Role::Staff);
+    let a = add(&t, json!({ "name": "Ann Lee", "email": "ann@example.com", "tags": ["Fair"], "note": "Met at the fair" })).await;
+    let b = add(&t, json!({ "name": "Ann Lee", "phone": "303-555-0160", "sms_ok": true, "tags": ["Fair", "Sign"], "note": "Wants a yard sign", "city": "Golden" })).await;
+    let (_, l) = staff.post("/api/people/lists", json!({ "name": "Signs", "kind": "picked", "ids": [b] })).await;
+    let (_, d) = staff.get(&format!("/api/people/{a}")).await;
+    assert_eq!(d["dupes"][0]["id"], b.as_str(), "{d}");
+    assert!(d["since"].as_str().is_some() && d["last_talked"].is_null());
+    let (s, m) = staff.post(&format!("/api/people/{a}/merge"), json!({ "other": b })).await;
+    assert_eq!(s, 200, "{m}");
+    let (_, d) = staff.get(&format!("/api/people/{a}")).await;
+    assert_eq!((d["phone"].as_str(), d["city"].as_str(), d["can_text"].as_bool()), (Some("+13035550160"), Some("Golden"), Some(true)), "{d}");
+    assert_eq!((d["note_list"].as_array().unwrap().len(), d["tags"].as_array().unwrap().len(), d["lists"].as_array().unwrap().len()), (2, 2, 1), "{d}");
+    assert_eq!(staff.get("/api/people").await.1["total"], 1);
+    assert_eq!(staff.get(&format!("/api/people/{b}")).await.0, 404);
+    let (s, r) = staff.post(&format!("/api/people/merges/{}/undo", m["merge_id"].as_str().unwrap()), json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, one) = staff.get(&format!("/api/people/{a}")).await;
+    let (_, two) = staff.get(&format!("/api/people/{b}")).await;
+    assert!(one["phone"].is_null() && one["city"].is_null(), "{one}");
+    assert_eq!((one["tags"].as_array().unwrap().len(), one["note_list"].as_array().unwrap().len(), one["lists"].as_array().unwrap().len()), (1, 1, 0), "{one}");
+    assert_eq!((two["phone"].as_str(), two["tags"].as_array().unwrap().len(), two["note_list"].as_array().unwrap().len()), (Some("+13035550160"), 2, 1), "{two}");
+    assert_eq!(staff.get(&format!("/api/people/lists/{}", l["id"].as_str().unwrap())).await.1["count"], 1);
+}
+
+#[tokio::test]
+async fn a_door_knock_shows_on_the_person() {
+    let t = setup().await;
+    let pat = add(&t, json!({ "name": "Pat Moss", "phone": "303-555-0171" })).await;
+    t.conn()
+        .execute_batch(
+            "CREATE TABLE imp_people (id TEXT PRIMARY KEY, email TEXT, phone TEXT, first_name TEXT, donor_id TEXT, contact_id TEXT);
+             CREATE TABLE imp_events (id TEXT PRIMARY KEY, person_id TEXT, kind TEXT, at TEXT, result TEXT, detail TEXT, by_name TEXT);
+             INSERT INTO imp_people VALUES ('i1', NULL, '+13035550171', 'Pat', NULL, NULL), ('i2', NULL, '+13035550171', 'Sam', NULL, NULL);
+             INSERT INTO imp_events VALUES ('e1', 'i1', 'door', '2026-10-01T18:00:00Z', 'Talked', 'Support 2 of 5', 'Jo'), ('e2', 'i2', 'door', '2026-10-02T18:00:00Z', 'Talked', NULL, 'Jo');",
+        )
+        .unwrap();
+    let (_, d) = t.as_role(Role::Staff).get(&format!("/api/people/{pat}")).await;
+    let doors: Vec<_> = d["timeline"].as_array().unwrap().iter().filter(|x| x["kind"] == "door").collect();
+    assert_eq!(doors.len(), 1, "only Pat's own knock, not a housemate's: {d}");
+    assert_eq!(d["last_talked"], "2026-10-01T18:00:00Z");
 }

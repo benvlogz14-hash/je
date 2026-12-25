@@ -319,6 +319,11 @@ impl JobQueue {
                 if n > 0 {
                     tracing::info!(jobs = n, "queued jobs left running by a restart");
                 }
+                // A repeating job dated far ahead (the computer's clock was wrong once) would not run for that long.
+                tx.execute(
+                    "UPDATE jobs SET run_at = ?1 WHERE status = 'queued' AND key LIKE 'every:%' AND run_at > ?1",
+                    [&now],
+                )?;
                 for k in &every {
                     insert(tx, k, Some(&format!("every:{k}")), &json!({}), time::now_utc(), None)?;
                 }

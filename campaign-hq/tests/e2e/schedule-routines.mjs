@@ -243,6 +243,30 @@ async function main() {
       await p.context().close();
     }
 
+    // ---- Past midnight: changing its name from the week keeps its hours, and dragging it keeps its length.
+    const n = await open(1440, 'owner', '/schedule?view=week&date=2031-05-07');
+    const made = await call(n, 'POST', '/api/schedule/events', { title: `Late show ${RUN}`, type_key: 'other', date: '2031-05-07', start_time: '21:00', end_time: '01:00' });
+    check(made.data?.end_date === '2031-05-08', 'an evening can end the next morning');
+    await n.reload();
+    await settle(n);
+    const block = n.locator('.sch-ev', { hasText: `Late show ${RUN}` });
+    await block.click({ button: 'right' });
+    await n.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await settle(n);
+    let now = (await call(n, 'GET', `/api/schedule/events/${made.data.id}`)).data;
+    check(now.end_date === '2031-05-08' && now.end_time === '01:00', 'saving it from the week keeps its hours');
+    await block.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const at = await block.boundingBox();
+    await n.mouse.move(at.x + 20, at.y + 10);
+    await n.mouse.down();
+    await n.mouse.move(at.x + 20, at.y - 38, { steps: 5 });
+    await n.mouse.up();
+    await settle(n);
+    now = (await call(n, 'GET', `/api/schedule/events/${made.data.id}`)).data;
+    check(now.start_time === '20:00' && now.end_time === '00:00', `dragged an hour earlier it keeps its length (${now.start_time} to ${now.end_time})`);
+    await call(n, 'DELETE', `/api/schedule/events/${made.data.id}`);
+    await n.context().close();
+
     // ---- A viewer sees routines but not the automations.
     const v = await open(1440, 'viewer', '/schedule/routines');
     check(!(await v.getByRole('button', { name: 'Add Staff meeting' }).count()), 'a viewer cannot add routines');

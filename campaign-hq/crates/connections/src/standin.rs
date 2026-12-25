@@ -95,6 +95,7 @@ fn router() -> Router {
         .route("/v1/candidates/totals/", get(fec_totals))
         .route("/v1/organizations/{org}/events", get(mobilize))
         .route("/api/v2/people", get(action_network))
+        .route("/v1/organizations/{org}/attendances", get(attendances))
         .route("/services/{*rest}", post(slack))
         .route("/2010-04-01/Accounts/{sid}", get(twilio))
         .route("/2010-04-01/Accounts/{sid}/Messages.json", get(twilio_list).post(twilio_send))
@@ -149,12 +150,76 @@ async fn mobilize(APath(org): APath<String>, h: HeaderMap) -> Response {
     .into_response()
 }
 
-async fn action_network(h: HeaderMap) -> Response {
+/// People the stand-in holds, by key, shaped like each service's own records. A key with none gets two made-up ones.
+/// A key containing `busy` is told to slow down after the first page.
+static HELD: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
+
+pub fn holds(key: &str, record: Value) {
+    HELD.lock().unwrap().push((key.to_string(), record));
+}
+
+/// Two records a page, so paging is always exercised. `Err` is "slow down".
+fn held(key: &str, page: usize, sample: fn() -> Vec<Value>) -> Result<(Vec<Value>, usize), Response> {
+    if key.contains("busy") && page > 1 {
+        return Err((StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "Too many requests" }))).into_response());
+    }
+    let mut all: Vec<Value> = HELD.lock().unwrap().iter().filter(|x| x.0 == key).map(|x| x.1.clone()).collect();
+    if all.is_empty() {
+        all = sample();
+    }
+    let n = all.len();
+    Ok((all.into_iter().skip((page.max(1) - 1) * 2).take(2).collect(), n))
+}
+
+fn an_sample() -> Vec<Value> {
+    vec![
+        json!({ "identifiers": ["action_network:s1"], "given_name": "Dana", "family_name": "Example", "email_addresses": [{ "primary": true, "address": "dana@example.org", "status": "subscribed" }] }),
+        json!({ "identifiers": ["action_network:s2"], "given_name": "Lee", "family_name": "Example", "email_addresses": [{ "primary": true, "address": "lee@example.org", "status": "unsubscribed" }] }),
+    ]
+}
+
+async fn action_network(h: HeaderMap, AQuery(q): AQuery<BTreeMap<String, String>>) -> Response {
     let key = h.get("osdi-api-token").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     if mode(&key).await != Mode::Ok {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "API Key invalid or not present" }))).into_response();
     }
-    Json(json!({ "total_pages": 1234, "per_page": 1, "page": 1, "total_records": 1234, "_embedded": { "osdi:people": [] } })).into_response()
+    let page: usize = q.get("page").and_then(|v| v.parse().ok()).unwrap_or(1);
+    // Asked for changes only: the stand-in has none.
+    if q.contains_key("filter") {
+        return Json(json!({ "_embedded": { "osdi:people": [] } })).into_response();
+    }
+    match held(&key, page, an_sample) {
+        Ok((rows, _)) => Json(json!({ "page": page, "_embedded": { "osdi:people": rows } })).into_response(),
+        Err(r) => r,
+    }
+}
+
+fn mobilize_sample() -> Vec<Value> {
+    vec![
+        json!({ "status": "REGISTERED", "event": { "title": "Sample canvass kickoff" }, "person": { "user_id": 1, "given_name": "Sam", "family_name": "Example",
+            "email_addresses": [{ "primary": true, "address": "sam@example.org" }], "phone_numbers": [{ "primary": true, "number": "3035550101" }], "sms_opt_in_status": "OPT_IN" } }),
+        json!({ "status": "REGISTERED", "event": { "title": "Sample phone bank" }, "person": { "user_id": 2, "given_name": "Kim", "family_name": "Example",
+            "email_addresses": [{ "primary": true, "address": "kim@example.org" }], "phone_numbers": [{ "primary": true, "number": "3035550102" }], "sms_opt_in_status": "UNSPECIFIED" } }),
+    ]
+}
+
+async fn attendances(APath(org): APath<String>, h: HeaderMap, AQuery(q): AQuery<BTreeMap<String, String>>) -> Response {
+    let key = bearer(&h);
+    if mode(&key).await != Mode::Ok {
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": { "detail": "Invalid token." } }))).into_response();
+    }
+    if q.contains_key("updated_since") {
+        return Json(json!({ "count": 0, "next": null, "data": [] })).into_response();
+    }
+    let page: usize = q.get("cursor").and_then(|v| v.parse().ok()).unwrap_or(1);
+    let host = h.get("host").and_then(|v| v.to_str().ok()).unwrap_or("");
+    match held(&key, page, mobilize_sample) {
+        Ok((rows, n)) => {
+            let next = (page * 2 < n).then(|| format!("http://{host}/v1/organizations/{org}/attendances?cursor={}", page + 1));
+            Json(json!({ "count": n, "next": next, "data": rows })).into_response()
+        }
+        Err(r) => r,
+    }
 }
 
 async fn slack(APath(rest): APath<String>, Json(b): Json<Value>) -> Response {

@@ -36,6 +36,16 @@ async fn google_calendar_both_ways() {
     let n: i64 = app.conn().query_row("SELECT COUNT(*) FROM settings WHERE value LIKE '%GOCSPX%'", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
 
+    // Planned here before the two were joined: one typed in both places, one only here.
+    let staff_early = app.as_role(Role::Staff);
+    let (_, both) = staff_early.post("/api/schedule/events", json!({ "title": "Rally", "date": "2035-04-02", "start_time": "17:00", "end_time": "18:00", "type_key": "other" })).await;
+    let (_, mine) = staff_early.post("/api/schedule/events", json!({ "title": "Block walk", "date": "2035-04-03", "start_time": "10:00", "end_time": "11:00", "type_key": "other" })).await;
+    let (_, kept) = staff_early.post("/api/schedule/events", json!({ "title": "Strategy", "date": "2035-04-05", "start_time": "10:00", "end_time": "11:00", "type_key": "other", "calendar_id": "hq" })).await;
+    assert!(kept["id"].is_string(), "{kept}");
+    let offset = both["start_at"].as_str().unwrap().to_string();
+    let end = both["end_at"].as_str().unwrap().to_string();
+    g.put(PRIMARY, json!({ "id": "grally", "summary": "rally", "start": { "dateTime": offset }, "end": { "dateTime": end } }));
+
     // Connect: offline access, PKCE, state.
     let (st, v) = admin.post("/api/schedule/google/connect", json!({})).await;
     assert_eq!(st, 200);
@@ -87,6 +97,19 @@ async fn google_calendar_both_ways() {
     assert_eq!(dentist["title"], "Busy");
     let invite = items.iter().find(|e| e["start_date"] == "2027-01-06").unwrap();
     assert_eq!(invite["read_only"], true);
+    app.run_jobs().await;
+    let (_, v) = staff_early.get("/api/schedule/events?from=2035-04-02&to=2035-04-03").await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 2, "one Rally, one Block walk: {v}");
+    assert_eq!(v["items"][0]["id"], both["id"]);
+    assert_eq!(v["items"][0]["sync_state"], "synced");
+    assert!(g.event(PRIMARY, &hq_schedule::google::google_id(mine["id"].as_str().unwrap())).is_some(), "what was only here goes over");
+    assert!(g.event(PRIMARY, &hq_schedule::google::google_id(both["id"].as_str().unwrap())).is_none(), "no second copy in Google");
+    assert!(g.event(PRIMARY, &hq_schedule::google::google_id(kept["id"].as_str().unwrap())).is_none(), "only in Campaign HQ means only there");
+    staff_early.delete(&format!("/api/schedule/events/{}", both["id"].as_str().unwrap())).await;
+    staff_early.delete(&format!("/api/schedule/events/{}", mine["id"].as_str().unwrap())).await;
+    app.run_jobs().await;
+    assert_eq!(g.event(PRIMARY, "grally").unwrap()["status"], "cancelled");
+
     // Holidays (shown = 0 by default) is not read.
     assert!(g.log().iter().all(|l| !l.path.contains("holidays")));
 

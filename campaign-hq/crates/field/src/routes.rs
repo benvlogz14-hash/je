@@ -683,7 +683,12 @@ async fn shares(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
             )
         })
         .await?;
-    Ok(Json(json!({ "shares": v })))
+    // With no public address the links only open on this computer; the page says so.
+    Ok(Json(json!({ "shares": v, "online": online(&state).is_some() })))
+}
+
+fn online(state: &AppState) -> Option<String> {
+    state.cfg.public_url.as_deref().filter(|u| !u.is_empty()).map(|u| u.trim_end_matches('/').to_string())
 }
 
 #[derive(Deserialize)]
@@ -721,7 +726,8 @@ async fn share_new(State(state): State<AppState>, AuthUser(user): AuthUser, Path
         })
         .await?;
     audit::log(&state, Some(&user), "field.share.made", &format!("{} shared a walk list with {name}", user.name), Some(("field_list", &id)), json!({})).await?;
-    Ok(Json(json!({ "id": sid, "path": format!("/walk/{token}"), "expires_at": expires })))
+    let path = format!("/walk/{token}");
+    Ok(Json(json!({ "id": sid, "url": online(&state).map(|u| format!("{u}{path}")), "path": path, "expires_at": expires })))
 }
 
 async fn share_off(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {

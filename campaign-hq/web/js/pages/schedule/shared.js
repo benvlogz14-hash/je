@@ -263,6 +263,18 @@ export function RequestFacts({ r, by }) {
 
 // ---- add and edit ----
 
+/** "10pm to 1am" runs past midnight; "2pm to 1pm" is a mistake. */
+export const overnight = (start, end) => !!start && !!end && start >= '12:00' && end <= '06:00';
+const daysApart = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+/** It runs into the next morning and no further. */
+export const isOvernight = (e) => !e.all_day && daysApart(e.start_date, e.end_date) === 1 && e.end_time <= e.start_time;
+/** The day something with a time ends on, once it starts on `date`. One that lasts longer than a night (`event`, as it
+ *  was) keeps how many days it lasts. */
+export function endDay(date, start, end, event) {
+  if (event && !isOvernight(event) && event.end_date !== event.start_date) return addDays(date, daysApart(event.start_date, event.end_date));
+  return overnight(start, end) ? addDays(date, 1) : date;
+}
+
 function blankForm(init = {}) {
   return {
     title: '', type_key: 'other', date: init.date || todayKey(), all_day: false, start_time: init.start_time || '09:00',
@@ -328,6 +340,9 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
     setBusy(true); setErr(null);
     if (!body.end_time) delete body.end_time;
     if (!body.end_date) body.end_date = '';
+    // A time's last day moves with the day it starts on (the box for it is only there for all day).
+    if (!body.all_day) body.end_date = endDay(f.date, f.start_time, body.end_time, event && !event.all_day ? event : null);
+    if (!body.all_day && !body.end_time) body.end_date = '';
     if (body.all_day) { delete body.start_time; delete body.end_time; }
     if (!body.calendar_id) delete body.calendar_id;
     body.goal_cents = f.goal_cents ?? null;
@@ -356,7 +371,7 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
         <div class="sch-grid3">
           <${Field} label="Date"><${DateInput} value=${f.date} onChange=${set('date')} /><//>
           ${f.all_day ? html`<${Field} label="Last day" optional><${DateInput} value=${f.end_date} onChange=${set('end_date')} min=${f.date} /><//>` : html`
-            <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: s.end_time && minutesOf(s.end_time) > minutesOf(v) ? s.end_time : hmOf(minutesOf(v) + (t?.default_minutes || 60)) }))} step=${900} /><//>`}
+            <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: s.end_time && (minutesOf(s.end_time) > minutesOf(v) || overnight(v, s.end_time)) ? s.end_time : hmOf(minutesOf(v) + (t?.default_minutes || 60)) }))} step=${900} /><//>`}
           ${f.all_day ? null : html`<${Field} label="Ends"><${TimeInput} value=${f.end_time} onChange=${set('end_time')} step=${900} /><//>`}
         </div>
         <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="All day" />

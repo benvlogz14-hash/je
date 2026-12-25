@@ -23,7 +23,7 @@ import { cx, Icon, ShellCtx, usePhone, useMedia, toneOf, nextIndex } from './bas
 import { IconButton, Menu, Popover, SearchInput, Toggle, Button } from './controls.js';
 import { Avatar, AvatarStack, List, ListRow } from './data.js';
 import { Sheet, confirm } from './overlays.js';
-import { EmptyState } from './surfaces.js';
+import { EmptyState, Callout } from './surfaces.js';
 import { Page } from './layout.js';
 import { useHeld } from '/js/pages/team/answer.js';
 
@@ -267,7 +267,10 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
             <${Bell} hook=${h.bell} />
           </div>
         </header>
-        <main id="hq-main" class=${cx('hq-main', route.full && 'is-full')} tabindex="-1">${children}</main>
+        <main id="hq-main" class=${cx('hq-main', route.full && 'is-full')} tabindex="-1">
+          ${!simple && can('manage_settings') && session.campaign && session.campaign.stand_in_name && !String(route.path || '').startsWith('/settings') && html`<${Callout} tone="info" icon="pencil" style=${{ marginBottom: 16 }} title="Who is this campaign for?">
+            The name at the top is only a stand-in. <${Link} href="/settings">Put in your candidate and campaign name<//>.<//>`}
+          ${children}</main>
       </div>
 
       ${tabsForPhone.length > 0 && html`<nav class="hq-tabbar" aria-label="Main">

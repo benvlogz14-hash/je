@@ -33,7 +33,6 @@ async fn every_route_needs_sign_in() {
         "/api/team/activity/areas",
         "/api/team/data/summary",
         "/api/team/data/export",
-        "/api/team/data/backup",
         "/api/team/data/jobs",
         "/api/team/data/sample",
     ] {
@@ -73,7 +72,6 @@ async fn viewers_see_the_team_list_but_nothing_else() {
         "/api/team/activity",
         "/api/team/data/summary",
         "/api/team/data/export",
-        "/api/team/data/backup",
         "/api/team/data/jobs",
     ] {
         let (status, _) = viewer.get(path).await;
@@ -643,7 +641,7 @@ async fn data_export_backup_jobs_and_sample() {
     assert!(!text.contains("very-secret-value"));
     assert!(text.contains("'=HYPERLINK"), "formulas are defused");
 
-    let reply = owner.send(Method::GET, "/api/team/data/backup", None).await;
+    let reply = owner.send(Method::GET, "/api/settings/backup", None).await;
     assert_eq!(reply.status, 200);
     assert!(reply.body.starts_with(b"SQLite format 3\0"));
     // The backup opens and has the task.
@@ -696,4 +694,34 @@ fn tempfile_dir() -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("hq-team-test-{}", ids::short_code(10)));
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+#[tokio::test]
+async fn viewers_get_no_todos_or_messages_and_a_read_mention_leaves_the_bell() {
+    let app = team().await;
+    let (owner, staff) = (app.as_role(Role::Owner), app.as_role(Role::Staff));
+    let (boss, viewer) = (id_of(&app, Role::Owner), id_of(&app, Role::Viewer));
+    let me = id_of(&app, Role::Staff);
+    let (st, v) = staff.post("/api/team/tasks", json!({ "title": "Flyers", "assignee_id": viewer })).await;
+    assert_eq!(st, 422, "{v}");
+    let (_, rooms) = staff.get("/api/team/chat/rooms").await;
+    assert!(!rooms.to_string().contains(&viewer), "{rooms}");
+    let mut pair = [me.clone(), viewer.clone()];
+    pair.sort();
+    let (st, v) = staff.post(&format!("/api/team/chat/rooms/dm:{}:{}/messages", pair[0], pair[1]), json!({ "body": "hi" })).await;
+    assert_eq!(st, 422, "{v}");
+
+    let (st, v) = staff.post("/api/team/chat/rooms/general/messages", json!({ "body": "look", "mentions": [boss] })).await;
+    assert_eq!(st, 200, "{v}");
+    let unread = |id: String| {
+        let db = app.state.db.clone();
+        async move {
+            db.call(move |c| Ok(c.query_row::<i64, _, _>(
+                "SELECT COUNT(*) FROM notifications n WHERE n.user_id = ?1 AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.notification_id = n.id)",
+                [id], |r| r.get(0))?)).await.unwrap()
+        }
+    };
+    assert_eq!(unread(boss.clone()).await, 1);
+    owner.post("/api/team/chat/rooms/general/read", json!({})).await;
+    assert_eq!(unread(boss.clone()).await, 0);
 }

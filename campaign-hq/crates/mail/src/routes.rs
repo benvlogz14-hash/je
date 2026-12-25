@@ -36,6 +36,7 @@ pub fn routes() -> Router<AppState> {
         .route("/threads/{key}/delete", post(delete))
         .route("/threads/{key}/archive", post(archive))
         .route("/undo", post(undo))
+        .route("/drafts/{key}", get(crate::drafts::read).put(crate::drafts::save).delete(crate::drafts::forget))
         .route("/send", post(send_new).layer(DefaultBodyLimit::max(MAX_SEND)))
         .route("/messages/{id}/files", get(file_list))
         .route("/messages/{id}/files/{n}", get(file_one))
@@ -50,14 +51,14 @@ pub fn public_routes() -> Router<AppState> {
     Router::new().route(gmail::CALLBACK, get(gmail_callback))
 }
 
-fn need(user: &User) -> Result<()> {
+pub(crate) fn need(user: &User) -> Result<()> {
     if !user.can(Perm::UseTeam) {
         return Err(forbidden("Email is for the campaign team. Ask an owner if you need it."));
     }
     Ok(())
 }
 
-fn valid_key(k: &str) -> Result<()> {
+pub(crate) fn valid_key(k: &str) -> Result<()> {
     if k.len() == 25 && k.starts_with('t') && k[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
         Ok(())
     } else {

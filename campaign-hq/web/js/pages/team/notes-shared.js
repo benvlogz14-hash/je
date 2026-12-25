@@ -96,10 +96,37 @@ export function NoteBody({ text, onToggle, clamp, class: klass }) {
 
 // ------------------------------------------------------------------------------------------------ autosave
 
+/** Which lines of `base` were changed to get `text`: `[from, to)` of base and the lines put there. */
+function changed(base, text) {
+  const b = base.split('\n');
+  const t = text.split('\n');
+  let start = 0;
+  while (start < b.length && start < t.length && b[start] === t[start]) start += 1;
+  let end = 0;
+  while (end < b.length - start && end < t.length - start && b[b.length - 1 - end] === t[t.length - 1 - end]) end += 1;
+  return { from: start, to: b.length - end, lines: t.slice(start, t.length - end) };
+}
+
+/**
+ * Two people wrote in the same note at once. Changes to different lines are both put in; changes to the same lines keep
+ * theirs where it was and put mine under it, so no words are ever lost.
+ */
+export function mergeText(base, mine, theirs) {
+  if (mine === base || mine === theirs) return theirs;
+  if (theirs === base) return mine;
+  const a = changed(base, theirs);
+  const b = changed(base, mine);
+  if (a.from < b.to && b.from < a.to) return `${theirs}\n\nWritten at the same time:\n${b.lines.join('\n')}`;
+  const lines = base.split('\n');
+  // The later place first, so the earlier one's numbers still hold; at the same place theirs goes first.
+  for (const c of a.from > b.from ? [a, b] : [b, a]) lines.splice(c.from, c.to - c.from, ...c.lines);
+  return lines.join('\n');
+}
+
 /**
  * The editing state of one note. Saves 0.7 s after the last change with the version the change started from. If
- * someone else saved first the server answers 409 and `status` becomes 'conflict' (nothing is lost: the text stays
- * in the box until "Load their version"). A newer version arriving while there is nothing unsaved is taken in
+ * someone else saved first the server answers 409: their version is fetched, both people's words are put together
+ * and saved (if it cannot be fetched, `status` becomes 'conflict' and the text stays in the box). A newer version arriving while there is nothing unsaved is taken in
  * quietly, so two windows on the same note stay in step.
  */
 export function useNoteDraft(note, onSaved) {
@@ -158,11 +185,35 @@ export function useNoteDraft(note, onSaved) {
         if (saved.current) saved.current(n);
       }
     } catch (e) {
-      if (e && e.status === 409) setStatus('conflict');
-      else { setStatus('error'); toast(e && e.message ? e.message : 'That change did not save. Try again.', { tone: 'bad' }); }
+      if (e && e.status === 409) {
+        if (await together(b)) { sending.current = false; timer.current = setTimeout(save, 50); return; }
+        setStatus('conflict');
+      } else { setStatus('error'); toast(e && e.message ? e.message : 'That change did not save. Try again.', { tone: 'bad' }); }
     }
     sending.current = false;
   }, []);
+
+  /** Takes in what the other person saved, keeping what was typed here. `b` is the version this typing started from. */
+  const together = async (b) => {
+    try {
+      const fresh = await api.get(`/api/team/notes/${b.id}`, null, { quiet: true });
+      const n = pick(fresh);
+      if (base.current.id !== b.id) return false;
+      const d = live.current.draft;
+      const merged = {
+        title: d.title !== b.title ? d.title : n.title,
+        body: mergeText(b.body, d.body, n.body),
+        color: d.color !== b.color ? d.color : n.color,
+        tags: JSON.stringify(d.tags) !== JSON.stringify(b.tags) ? d.tags : n.tags,
+      };
+      base.current = { id: fresh.id, version: fresh.version, ...n };
+      live.current.draft = merged;
+      setDraft(merged);
+      setStatus('unsaved');
+      toast('Someone else was writing in this note too. Both of your words are in it now.', { tone: 'info', duration: 7000 });
+      return true;
+    } catch { return false; }
+  };
 
   const edit = useCallback((patch) => {
     setDraft((d) => ({ ...d, ...patch }));

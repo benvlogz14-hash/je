@@ -516,7 +516,8 @@ pub struct MergeCtx {
 }
 
 /// Fills `{{first_name}}`, `{{name}}`, `{{username}}`, `{{candidate}}`, `{{campaign}}`, `{{field.<key>}}` and
-/// `{{var.<name>}}`. A missing value becomes an empty string ("there" for `{{first_name}}`). Unknown tags are left
+/// `{{var.<name>}}`. A missing value becomes an empty string ("there" for `{{first_name}}`, plain words for an unnamed
+/// campaign or candidate). Unknown tags are left
 /// out too, so a person never sees curly braces.
 pub fn merge(text: &str, m: &MergeCtx) -> String {
     let mut out = String::with_capacity(text.len());
@@ -551,8 +552,9 @@ fn value_of(tag: &str, m: &MergeCtx) -> String {
         "first_name" => nonempty(&m.first_name).unwrap_or_else(|| "there".into()),
         "name" => nonempty(&m.name).unwrap_or_default(),
         "username" => nonempty(&m.username).unwrap_or_default(),
-        "candidate" => m.candidate.clone(),
-        "campaign" => m.campaign.clone(),
+        // Before the campaign is named, a message must still read as a sentence.
+        "candidate" => nonempty(&Some(m.candidate.clone())).unwrap_or_else(|| "our candidate".into()),
+        "campaign" => nonempty(&Some(m.campaign.clone())).unwrap_or_else(|| "the campaign".into()),
         _ => {
             if let Some(k) = tag.strip_prefix("field.") {
                 match k {
@@ -584,6 +586,12 @@ pub const MERGE_TAGS: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_unnamed_campaign_still_reads() {
+        let m = super::MergeCtx::default();
+        assert_eq!(super::merge("Someone from {{campaign}} and {{candidate}}, {{first_name}}.", &m), "Someone from the campaign and our candidate, there.");
+    }
+
     use super::*;
     use serde_json::json;
 

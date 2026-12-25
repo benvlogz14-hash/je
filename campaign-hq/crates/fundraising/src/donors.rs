@@ -141,6 +141,8 @@ pub async fn list(State(state): State<AppState>, AuthUser(user): AuthUser, Query
                 rusqlite::params_from_iter(p.iter()),
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
+            // Someone whose every gift was given back is still listed, but did not give.
+            let gave: i64 = db::one(c, &format!("SELECT COUNT(*) FROM ab_donors d WHERE ({w}) AND d.total_cents > 0"), rusqlite::params_from_iter(p.iter()))?;
             let mut pp = p.clone();
             pp.push(Sql::Integer(limit));
             pp.push(Sql::Integer(offset));
@@ -151,7 +153,7 @@ pub async fn list(State(state): State<AppState>, AuthUser(user): AuthUser, Query
             )?;
             let items: Vec<Value> = rows.into_iter().map(donor_json).collect();
             let next = if offset + (items.len() as i64) < total { Some((offset + limit).to_string()) } else { None };
-            Ok(json!({ "items": items, "total": total, "next": next, "total_cents": sums.0, "monthly_donors": sums.1 }))
+            Ok(json!({ "items": items, "total": total, "gave": gave, "next": next, "total_cents": sums.0, "monthly_donors": sums.1 }))
         })
         .await?;
     Ok(Json(out))

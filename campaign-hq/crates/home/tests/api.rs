@@ -617,3 +617,21 @@ async fn odd_rows_do_not_break_the_money_pages() {
         assert_eq!(s, 200, "{path}: {b}");
     }
 }
+
+/// "Can be texted / emailed" is People's own rule: a stop on file or "do not contact" takes someone off.
+#[tokio::test]
+async fn analytics_audience_leaves_out_stops() {
+    let app = hq_devkit::test::app(vec![hq_home::module(), hq_outreach::people_module(), hq_outreach::outreach_module()]).await;
+    let c = app.conn();
+    for (id, n) in [("p1", "1"), ("p2", "2")] {
+        c.execute(
+            "INSERT INTO ppl_people (id, name, phone, email, sms_ok, source, created_at, updated_at) VALUES (?1, 'Sam', '+1303555010' || ?2, 's' || ?2 || '@example.org', 1, 'manual', 'x', 'x')",
+            params![id, n],
+        )
+        .unwrap();
+    }
+    c.execute_batch("INSERT INTO out_stops (channel, address, why, at) VALUES ('sms', '+13035550101', 'stop', 'x'), ('email', 's1@example.org', 'unsubscribe', 'x');").unwrap();
+    let tz: hq_core::chrono_tz::Tz = "America/Denver".parse().unwrap();
+    let out = hq_home::analytics::build(&c, hq_core::chrono::Utc::now(), tz, hq_home::period::Period::Month).unwrap();
+    assert_eq!((&out["audience"]["people"], &out["audience"]["can_text"], &out["audience"]["can_email"]), (&json!(2), &json!(1), &json!(1)));
+}

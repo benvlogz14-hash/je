@@ -101,11 +101,11 @@ function MessageForm({ d, set, ctx }) {
         </div>
         ${p.kind === 'text' && html`<${TagText} label="Message text" value=${p.text} limit=${limit} tags=${ctx.tags} disabled=${ro}
           placeholder="Hi {{first_name}}! Thanks for reaching out." onInput=${(t) => setPart(i, { ...p, text: t })} />`}
-        ${p.kind === 'image' && html`<${ImagePick} url=${p.url} disabled=${ro} onChange=${(u) => setPart(i, { ...p, url: u })} />`}
+        ${p.kind === 'image' && html`<${ImagePick} url=${p.url} disabled=${ro} offline=${ctx.lookups.online === false} onChange=${(u) => setPart(i, { ...p, url: u })} />`}
         ${p.kind === 'card' && html`<div class="fb-stack">
           <${Field} label="Title"><${Input} value=${p.title} disabled=${ro} onInput=${(t) => setPart(i, { ...p, title: t })} suffix=${html`<${Count} value=${p.title} max=${CARD_TITLE_MAX} />`} /><//>
           <${Field} label="Second line" optional><${Input} value=${p.subtitle || ''} disabled=${ro} onInput=${(t) => setPart(i, { ...p, subtitle: t })} /><//>
-          <${Field} label="Picture" optional><${ImagePick} url=${p.image_url} disabled=${ro} onChange=${(u) => setPart(i, { ...p, image_url: u })} /><//>
+          <${Field} label="Picture" optional><${ImagePick} url=${p.image_url} disabled=${ro} offline=${ctx.lookups.online === false} onChange=${(u) => setPart(i, { ...p, image_url: u })} /><//>
         </div>`}
       </div>`)}
       ${limit === 640 && html`<p class="fb-hint">Messages with buttons can be up to 640 characters (Meta's limit).</p>`}
@@ -158,7 +158,7 @@ function MessageForm({ d, set, ctx }) {
 }
 
 /** Upload a picture (it gets an address Meta can fetch) or paste an address. */
-function ImagePick({ url, onChange, disabled }) {
+function ImagePick({ url, onChange, disabled, offline }) {
   const [busy, setBusy] = useState(0);
   const input = useRef(null);
   const pick = async (file) => {
@@ -181,6 +181,7 @@ function ImagePick({ url, onChange, disabled }) {
       <${Button} size="sm" icon="upload" loading=${busy > 0} onClick=${() => input.current && input.current.click()}>${busy ? `Uploading ${Math.round(busy * 100)}%` : 'Upload a picture'}<//>
       <${Input} value=${url && !url.includes('/files/') ? url : ''} placeholder="or paste a picture address" icon="link" aria-label="Picture address" onInput=${onChange} />
     </div>`}
+    ${!disabled && offline && html`<p class="fb-image__note">Real Instagram and Facebook can only show an uploaded picture once Campaign HQ is online with its own web address. The phone simulator shows it now.</p>`}
   </div>`;
 }
 

@@ -68,11 +68,11 @@ pub async fn compute(state: &AppState, today: chrono::NaiveDate) -> Result<Numbe
             let tasks_open = one("SELECT COUNT(*) FROM tasks WHERE status <> 'done'", &[])?;
             let approvals_waiting = one("SELECT COUNT(*) FROM approvals WHERE status = 'pending'", &[])?;
             let events = one(
-                "SELECT COUNT(*) FROM sch_events WHERE start_at >= ?1 AND start_at < ?2 AND status IN ('confirmed','tentative')",
+                "SELECT COUNT(*) FROM sch_events WHERE deleted_at IS NULL AND start_at >= ?1 AND start_at < ?2 AND status IN ('confirmed','tentative')",
                 &[&na, &nb],
             )?;
             let mut st = c.prepare(
-                "SELECT title FROM sch_events WHERE start_at >= ?1 AND start_at < ?2 AND status = 'confirmed' AND private = 0
+                "SELECT title FROM sch_events WHERE start_at >= ?1 AND start_at < ?2 AND status = 'confirmed' AND private = 0 AND deleted_at IS NULL
                  ORDER BY start_at LIMIT 3",
             )?;
             let next_events =
@@ -144,20 +144,22 @@ pub fn plain(n: &Numbers) -> String {
     } else {
         String::new()
     };
-    s.push(format!("This week you raised {} from {}{change}.", money::fmt_whole(n.raised_cents), plural(n.gifts, "gift", "gifts")));
+    s.push(format!("Last week you raised {} from {}{change}.", money::fmt_whole(n.raised_cents), plural(n.gifts, "gift", "gifts")));
     if n.new_donors > 0 {
         s.push(format!("{} gave for the first time.", plural(n.new_donors, "new donor", "new donors")));
     }
-    s.push(format!(
-        "Supporters sent {}, and {} reached out for the first time.",
-        plural(n.messages_in, "message", "messages"),
-        plural(n.new_people, "new person", "new people")
-    ));
+    if n.messages_in > 0 {
+        s.push(format!(
+            "Supporters sent {}, and {} reached out for the first time.",
+            plural(n.messages_in, "message", "messages"),
+            plural(n.new_people, "new person", "new people")
+        ));
+    }
     if n.assistant_replies > 0 {
         s.push(format!("The assistant answered {} from your approved answers.", plural(n.assistant_replies, "question", "questions")));
     }
     if n.open_questions > 0 {
-        s.push(format!("{} still need an approved answer.", plural(n.open_questions, "question", "questions")));
+        s.push(format!("{} an approved answer.", plural(n.open_questions, "question still needs", "questions still need")));
     }
     if n.approvals_waiting > 0 {
         s.push(format!("{} waiting for your yes.", plural(n.approvals_waiting, "thing is", "things are")));
@@ -290,6 +292,13 @@ mod tests {
         assert!(s.contains("up from $3,900"));
         assert!(numbers_check(&s, &n), "{s}");
         assert!(!s.contains('\u{2014}'));
+    }
+
+    #[test]
+    fn a_quiet_week_reads_plainly() {
+        let s = plain(&Numbers { open_questions: 1, ..Default::default() });
+        assert!(s.contains("1 question still needs an approved answer."), "{s}");
+        assert!(!s.contains("Supporters sent"), "{s}");
     }
 
     #[test]

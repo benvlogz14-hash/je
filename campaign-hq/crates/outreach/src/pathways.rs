@@ -377,11 +377,23 @@ async fn update_card(State(state): State<AppState>, AuthUser(user): AuthUser, Pa
 
 async fn delete_card(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>) -> Result<Json<Value>> {
     user.need(Perm::ViewDonors)?;
-    let n = state.db.call(move |c| Ok(c.execute("DELETE FROM ppl_cards WHERE id = ?1", [&id])?)).await?;
-    if n == 0 {
-        return Err(not_found("card"));
-    }
+    let person = state
+        .db
+        .tx(move |c| {
+            let (person, path, name): (String, String, String) = c
+                .query_row("SELECT k.person_id, k.path_id, a.name FROM ppl_cards k JOIN ppl_paths a ON a.id = k.path_id WHERE k.id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .optional()?
+                .ok_or_else(|| not_found("card"))?;
+            c.execute("DELETE FROM ppl_cards WHERE id = ?1", [&id])?;
+            c.execute(
+                "INSERT INTO ppl_moves (id, person_id, path_id, what, by_name, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![ids::new_id("mov"), person, path, format!("Taken off {name}"), user.name, time::now()],
+            )?;
+            Ok(person)
+        })
+        .await?;
     board_changed(&state, "");
+    changed(&state, &person);
     Ok(Json(json!({ "ok": true })))
 }
 

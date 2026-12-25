@@ -239,9 +239,9 @@ pub fn apply(e: &mut EventRow, m: &Map<String, Value>, tz: Tz, types: &HashMap<S
                 None => time::parse(&e.start_at).filter(|_| !e.all_day).map(|d| d.with_timezone(&tz).time()).ok_or_else(|| invalid("Please pick a start time."))?,
             };
             let mins = types.get(&e.type_key).copied().filter(|m| *m > 0).unwrap_or(60);
-            let end_date = match s_of(m, "end_date").filter(|s| !s.is_empty()) {
-                Some(d) => time::parse_date(d)?,
-                None => date,
+            let given_end_date = match s_of(m, "end_date").filter(|s| !s.is_empty()) {
+                Some(d) => Some(time::parse_date(d)?),
+                None => None,
             };
             let end = match s_of(m, "end_time").filter(|s| !s.is_empty()) {
                 Some(t) => model::parse_hm(t)?,
@@ -254,6 +254,7 @@ pub fn apply(e: &mut EventRow, m: &Map<String, Value>, tz: Tz, types: &HashMap<S
                     s.time()
                 }
             };
+            let end_date = given_end_date.unwrap_or(if model::overnight(start, end) { date + CDuration::days(1) } else { date });
             set_times(e, model::timed(date, start, end_date, end, tz)?, false);
         }
     } else if is_new {
@@ -595,6 +596,9 @@ pub async fn create_from(state: &AppState, user: &User, m: &Map<String, Value>) 
         .db
         .tx(move |tx| {
             model::save(tx, &e2)?;
+            if only_here {
+                tx.execute("UPDATE sch_events SET only_here = 1 WHERE id = ?1", [&e2.id])?;
+            }
             model::note_change(tx, &e2.id, Some(&u), "hq", "Added")?;
             Ok(())
         })
@@ -965,7 +969,7 @@ async fn quick_add(State(state): State<AppState>, AuthUser(user): AuthUser, Json
         m.insert("start_time".into(), json!(s.format("%H:%M").to_string()));
         let end: Option<NaiveTime> = p.end.or_else(|| p.minutes.map(|mins| s + CDuration::minutes(mins)));
         if let Some(e) = end {
-            if e > s {
+            if e > s || model::overnight(s, e) {
                 m.insert("end_time".into(), json!(e.format("%H:%M").to_string()));
             }
         }

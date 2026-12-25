@@ -416,6 +416,11 @@ pub async fn wipe(state: &AppState, user_id: &str) -> Result<()> {
         .tx(move |tx| {
             tx.execute("DELETE FROM mail_share_people WHERE share_id IN (SELECT id FROM mail_shares WHERE owner_id = ?1)", [&uid])?;
             tx.execute("DELETE FROM mail_shares WHERE owner_id = ?1", [&uid])?;
+            // Answers typed for these conversations go with them.
+            tx.execute(
+                &format!("DELETE FROM mail_drafts WHERE user_id = {} AND key IN (SELECT thread_key FROM mail_messages WHERE user_id = ?1)", owner_sql("?1")),
+                [&uid],
+            )?;
             tx.execute("DELETE FROM mail_threads WHERE user_id = ?1", [&uid])?;
             tx.execute("DELETE FROM mail_messages WHERE user_id = ?1", [&uid])?;
             tx.execute("DELETE FROM mail_accounts WHERE user_id = ?1", [&uid])?;

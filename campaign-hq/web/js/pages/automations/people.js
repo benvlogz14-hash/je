@@ -92,7 +92,7 @@ function ImportSheet({ open, onClose, fields, channels, onDone }) {
         ${!mapped && html`<${Callout} tone="warn" icon="alert-triangle">Match at least one column to Email, Instagram handle or Phone so we can tell people apart.<//>`}
         <${Field} label="Tag everyone in this list" optional hint="Handy for finding them later, like Signup sheet December."><${Input} value=${tag} onInput=${setTag} maxLength=${40} /><//>
         ${channels.length > 1 && html`<${Field} label="Channel for new people"><${Select} value=${channel || channels[0].id} onChange=${setChannel}
-          options=${channels.map((c) => ({ value: c.id, label: `${({ instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook' })[c.kind] || 'Test channel'}${c.name ? `, ${c.name}` : ''}` }))} /><//>`}
+          options=${channels.map((c) => ({ value: c.id, label: `${({ instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook' })[c.kind] || 'Phone simulator'}${c.name ? `, ${c.name}` : ''}` }))} /><//>`}
         <p class="inb-muted">New people from a list cannot be messaged until they write to us first.</p>
       </div>`}
   <//>`;

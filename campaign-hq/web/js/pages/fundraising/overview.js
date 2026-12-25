@@ -13,6 +13,7 @@ import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { money, moneyExact, num, pct, date, plural, relTime, todayKey } from '/js/lib/format.js';
 import { LIVE, useRange, change, axisMoney, LoadError, Ago, headBits, stateName } from './shared.js';
+import { overWords } from '/js/pages/finance/shared.js';
 import { FieldCard } from '/js/pages/imports/field.js';
 
 const KIND_LABEL = { amount: 'Money raised', donors: 'People who gave', new_donors: 'First-time donors', recurring: 'Monthly donor income' };
@@ -118,7 +119,7 @@ function LatestGifts() {
     ${q.loading && !q.data ? html`<div class="fr-pad"><${Skeleton} lines=${6} /></div>`
       : items.length === 0 ? html`<${EmptyState} icon="gift" title="No gifts yet">Gifts show up here as they come in.<//>`
       : html`<${List} inset=${false}>${items.map((g) => html`<${ListRow} key=${g.lineitem_id}
-          title=${g.name} subtitle=${html`${g.refcode_label || 'No link tag'}, <${Ago} at=${g.paid_at} />`}
+          title=${g.name} subtitle=${html`${g.refcode_label || g.refcode || 'No link tag'}, <${Ago} at=${g.paid_at} />`}
           href=${g.donor_id ? `/fundraising/donors/${g.donor_id}` : undefined}
           value=${html`<span class="fr-amount">${money(g.amount_cents)}</span>${g.recurring && html`<${Badge} tone="lavender">Monthly<//>`}${g.status !== 'paid' && html`<${Badge} tone="rose">Refunded<//>`}`} />`)}<//>`}
   <//>`;
@@ -259,11 +260,11 @@ function Rules() {
     <//>`}
     <${Grid} cols=${4} min=${200}>
       <${Stat} label="Over the limit: fix needed" value=${num(d.over_limit_count)} icon="octagon-alert" tone=${d.over_limit_count ? 'rose' : 'sage'}
-        sub=${d.over_limit_count ? 'Refund or move the extra within 60 days' : 'Nobody is over'} />
+        sub=${d.over_limit_count ? 'Finance, Compliance says how to fix it' : 'Nobody is over'} />
       <${Stat} label="Close to the limit" value=${num(d.near_limit_count)} icon="gauge" tone="butter" sub="Gave 80% or more" />
       <${Stat} label="Missing donor details" value=${num(d.missing_job_count)} icon="id-card" tone=${d.missing_job_count ? 'peach' : 'sage'}
-        sub=${`${plural(d.gifts_missing_job, 'gift')} over ${money(d.limits.itemize_cents)} with no employer or job`} />
-      <${Stat} label="Reported by name" value=${num(d.itemized_count)} icon="file-text" tone="sky" sub=${`People over ${money(d.limits.itemize_cents)} this cycle`} />
+        sub=${`${plural(d.gifts_missing_job, 'gift')} ${overWords(d.limits.itemize_cents)} with no employer or job`} />
+      <${Stat} label="Reported by name" value=${num(d.itemized_count)} icon="file-text" tone="sky" sub=${`People ${overWords(d.limits.itemize_cents)} this cycle`} />
     <//>
     ${names && any && html`<${Card} flush>
       <${List} inset=${false}>

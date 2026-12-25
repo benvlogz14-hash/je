@@ -14,12 +14,14 @@ import { useRoute, navigate } from '/js/lib/router.js';
 import { money, moneyExact, num, date, dateLong, plural, phone as fmtPhone } from '/js/lib/format.js';
 import { LIVE, Ago, LoadError, STATUS, headBits } from './shared.js';
 import { AddToSchedule } from '../schedule/repeat.js';
+import { ThankYouSheet, overWords } from '/js/pages/finance/shared.js';
 import { PersonTimeline } from '/js/pages/imports/timeline.js';
 
 export default function DonorPage() {
   const phone = usePhone();
   useCss('/css/pages/fundraising.css');
   const s = useSession();
+  const [thank, setThank] = useState(false);
   const { params } = useRoute();
   const id = params.id;
   const q = useApi(`/api/fundraising/donors/${encodeURIComponent(id)}`, { live: LIVE });
@@ -30,13 +32,19 @@ export default function DonorPage() {
   if (!q.data) return html`<${Page} title="Donor" back=${back}><div class="fr-page"><${Skeleton} h=${120} /><${Skeleton} lines=${8} /></div><//>`;
   const { donor: d, gifts, recurring, pledges, calls, compliance: c, refcodes } = q.data;
   const canEdit = s.can('edit_fundraising');
+  const lastGift = gifts.find((g) => g.status !== 'refunded');
+  const actions = [
+    lastGift && !d.do_not_contact && html`<${Button} key="thank" icon="heart" onClick=${() => setThank(true)}>Thank-you note<//>`,
+    s.can('use_call_time') && !d.do_not_contact && html`<${AddToCall} key="call" donor=${d} />`,
+  ].filter(Boolean);
   return html`<${Page} title=${d.name} back=${back} subtitle=${[d.city, d.state].filter(Boolean).join(', ')}
-    ...${headBits(phone, s.can('use_call_time') && !d.do_not_contact && html`<${AddToCall} donor=${d} />`)}>
+    ...${headBits(phone, actions.length ? actions : null)}>
+    ${thank && html`<${ThankYouSheet} name=${d.name} cents=${lastGift.amount_cents} date=${lastGift.local_date || String(lastGift.paid_at).slice(0, 10)} onClose=${() => setThank(false)} />`}
     <div class="fr-page">
       ${c.elections.filter((e) => e.over_cents > 0).map((e) => html`<${Callout} key=${e.election} tone="bad" title="Over the limit: fix needed">
-        Gave ${money(e.given_cents)} for the ${e.label.toLowerCase()}, ${money(e.over_cents)} more than the ${money(c.limits.per_election_cents)} limit.
-        Refund the extra or, with their written OK, move it to another election within 60 days.<//>`)}
-      ${q.data.missing_job && html`<${Callout} tone="warn" title="Missing donor details">They gave over ${money(c.limits.itemize_cents)}, so their employer and job must be reported. Ask them and add it in ActBlue.<//>`}
+        Gave ${money(e.given_cents)} for ${e.election ? `the ${e.label.toLowerCase()}` : 'this election'}, ${money(e.over_cents)} more than the ${money(c.limits.per_election_cents)} limit.
+        Finance, Compliance says how to fix it and by when.<//>`)}
+      ${q.data.missing_job && html`<${Callout} tone="warn" title="Missing donor details">They gave ${overWords(c.limits.itemize_cents)}, so their employer and job must be reported. Ask them and add it in ActBlue.<//>`}
       ${d.do_not_contact && html`<${Callout} tone="info" title="Do not contact">They asked not to be contacted. They are left off call lists.<//>`}
       <${Grid} cols=${4} min=${170}>
         <${Stat} filled tone="mint" label="Given in all" value=${money(d.total_cents)} sub=${plural(d.gift_count, 'gift')} />
@@ -83,7 +91,7 @@ export default function DonorPage() {
       <${Section} title="Timeline" subtitle="Every gift, call, door knock, text and note, newest first, with where each came from">
         <${PersonTimeline} donorId=${d.id} />
       <//>
-      <p class="fr-small">${c.limits.label}. Gifts over ${money(c.limits.itemize_cents)} in a cycle are reported with the donor's name.</p>
+      <p class="fr-small">${c.limits.label}. Gifts ${overWords(c.limits.itemize_cents)} in a cycle are reported with the donor's name.</p>
     </div>
   <//>`;
 }

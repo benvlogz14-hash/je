@@ -3,8 +3,8 @@
 
 import { html } from '/js/lib/html.js';
 import { useApi } from '/js/lib/api.js';
-import { EmptyState, Button, Badge } from '/js/ui/index.js';
-import { moneyCompact, todayKey } from '/js/lib/format.js';
+import { EmptyState, Button, Badge, Sheet, CopyButton } from '/js/ui/index.js';
+import { money, moneyCompact, todayKey } from '/js/lib/format.js';
 
 /** Topics that change finance numbers: our own edits and new ActBlue gifts. */
 export const LIVE = ['finance.*', 'actblue.*'];
@@ -130,4 +130,20 @@ export function cleanParams(p) {
 export function csvHref(path, params) {
   const q = new URLSearchParams(cleanParams(params || {})).toString();
   return `${path}${q ? `?${q}` : ''}`;
+}
+
+/** A thank-you draft for one gift. Campaign HQ never sends it: the person copies it. */
+export function ThankYouSheet({ name, cents, date, onClose }) {
+  const l = useApi('/api/finance/compliance/thank-you', { params: { name, cents, date } });
+  const text = l.data ? `Subject: ${l.data.subject}\n\n${l.data.body}` : '';
+  return html`<${Sheet} open onClose=${onClose} title="Thank-you note" subtitle="A draft. Campaign HQ never sends it. Copy it into your email or print it." size="md"
+    footer=${html`<${Button} onClick=${onClose}>Close<//>${l.data && html`<${CopyButton} text=${text} label="Copy the note" variant="primary" size="md" />`}`}>
+    ${l.error ? html`<${LoadError} error=${l.error} reload=${l.reload} what="the note" />` : html`<p style="white-space:pre-wrap">${l.data ? l.data.body : 'Loading'}</p>`}
+  <//>`;
+}
+
+/** "Over $200", or "$20 or more" for a figure kept as $19.99. */
+export function overWords(cents, cap) {
+  const w = cents % 100 === 99 ? `${money(cents + 1)} or more` : `over ${money(cents)}`;
+  return cap ? w.charAt(0).toUpperCase() + w.slice(1) : w;
 }

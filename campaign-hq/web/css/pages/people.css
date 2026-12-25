@@ -141,6 +141,7 @@ form.pp-two { grid-template-columns: 1fr auto; margin-top: var(--s-4); }
 .tx-talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px 16px; gap: 10px; }
 .tx-talk > header { display: flex; align-items: center; gap: 10px; } .tx-talk > header div { display: flex; flex-direction: column; } .tx-talk > header a { color: var(--ink); text-decoration: none; } .tx-talk small { color: var(--ink-2); }
 .tx-lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; } .tx-err { margin: 0; text-align: right; font-size: var(--fs-footnote); color: var(--bad-ink); }
+.tx-warn { margin: 0; display: flex; gap: 6px; align-items: center; font-size: var(--fs-footnote); color: var(--ink-2); }
 .tx-box { display: flex; align-items: flex-end; gap: 8px; } .tx-box > div { flex: 1; min-width: 0; } .tx-pic { display: inline-flex; align-items: flex-start; margin-bottom: 6px; } .tx-pic img { height: 72px; border-radius: 12px; }
 
 /* Mass messages */
@@ -167,3 +168,7 @@ form.pp-two { grid-template-columns: 1fr auto; margin-top: var(--s-4); }
   .tx { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 330px); } .tx.has-open .tx-list, .tx:not(.has-open) .tx-talk { display: none; } .tx-list { box-shadow: none; }
   .bl li a { grid-template-columns: 38px minmax(0, 1fr) auto; } .bl-num { display: none; }
 }
+
+.pc-since { margin: 0; }
+.pc-dupes { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--butter-soft, rgba(240,200,80,.16)); }
+.pc-dupes p { margin: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

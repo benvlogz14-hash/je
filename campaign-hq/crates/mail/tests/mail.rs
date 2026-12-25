@@ -254,3 +254,41 @@ async fn the_sample_mailbox_is_private_and_two_threads_are_shared() {
     let (_, v2) = t.as_role(Role::Staff).get("/api/mail/shared").await;
     assert_eq!(v2["items"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn unsent_words_are_kept_for_their_writer_only_and_nobody_turned_off_is_read() {
+    practice().await;
+    let t = app().await;
+    let staff = t.as_role(Role::Staff);
+    let staff_id = t.user(Role::Staff).id.clone();
+    let owner = t.as_role(Role::Owner);
+    let (st, v) = staff.put("/api/mail/drafts/new", json!({ "to": "a@example.org", "subject": "Hello", "body": "half a thought" })).await;
+    assert_eq!(st, 200, "{v}");
+    let (_, v) = staff.get("/api/mail/drafts/new").await;
+    assert_eq!(v["draft"]["body"], "half a thought");
+    // Sealed where it lies, and nobody else (the owner included) is given it.
+    let kept: Vec<u8> = t.state.db.call(|c| Ok(c.query_row("SELECT sealed FROM mail_drafts", [], |r| r.get(0))?)).await.unwrap();
+    assert!(!String::from_utf8_lossy(&kept).contains("half a thought"));
+    assert_eq!(owner.get("/api/mail/drafts/new").await.1["draft"], Value::Null);
+    assert_eq!(t.as_role(Role::Viewer).get("/api/mail/drafts/new").await.0, 403);
+    // Emptied: nothing is kept.
+    staff.put("/api/mail/drafts/new", json!({ "body": "  " })).await;
+    assert_eq!(staff.get("/api/mail/drafts/new").await.1["draft"], Value::Null);
+
+    // Access turned off: their mailbox is no longer read. Removed: it is wiped.
+    let (st, v) = staff
+        .post("/api/mail/account/imap", json!({ "provider": "practice", "address": sample::PRACTICE_USER, "password": sample::PRACTICE_PASSWORD }))
+        .await;
+    assert_eq!(st, 200, "{v}");
+    t.run_jobs().await;
+    let off = staff_id.clone();
+    t.state.db.call(move |c| Ok(c.execute("UPDATE users SET disabled_at = ?2 WHERE id = ?1", params![off, time::now()])?)).await.unwrap();
+    t.state.db.call(|c| Ok(c.execute("UPDATE mail_accounts SET next_sync_at = NULL", [])?)).await.unwrap();
+    assert_eq!(hq_mail::sync::tick(&t.state).await.unwrap(), 0);
+    let gone = staff_id.clone();
+    t.state.db.call(move |c| Ok(c.execute("DELETE FROM users WHERE id = ?1", [gone])?)).await.unwrap();
+    hq_mail::sync::tick(&t.state).await.unwrap();
+    let left: i64 = t.state.db.call(|c| Ok(c.query_row("SELECT (SELECT COUNT(*) FROM mail_accounts) + (SELECT COUNT(*) FROM mail_messages)", [], |r| r.get(0))?)).await.unwrap();
+    assert_eq!(left, 0);
+    assert!(t.state.secrets.get(&format!("mail.{staff_id}.password")).await.unwrap().is_none());
+}

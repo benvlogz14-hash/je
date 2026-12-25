@@ -13,7 +13,7 @@ import {
 } from '/js/ui/index.js';
 
 const safeUrl = (u) => (typeof u === 'string' && /^(https?:\/\/|\/files\/)/i.test(u) ? u : null);
-const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', simulator: 'Test channel' };
+const CHANNEL = { instagram: 'Instagram', messenger: 'Messenger', facebook: 'Facebook', simulator: 'Phone simulator' };
 const SOURCE = { dm: 'Messaged us', comment: 'Commented on a post', keyword: 'Used a keyword', ref: 'Followed a link', story: 'Replied to a story', import: 'Imported from a list', ad: 'Came from an ad' };
 export const sourceName = (s) => {
   if (!s) return 'Not known';

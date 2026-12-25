@@ -101,7 +101,7 @@ pub static DEFS: &[Def] = &[
             id: "mobilize",
             group: "voters",
             name: "Mobilize",
-            about: "Your events and volunteer shifts on Mobilize, listed here (read only).",
+            about: "Your Mobilize events, and the people who sign up for them.",
             icon: "calendar-check",
             tone: "rose",
             page: None,
@@ -120,7 +120,7 @@ pub static DEFS: &[Def] = &[
             FieldDef { id: "api_key", label: "API key", secret: true, placeholder: "Paste the key", hint: "The key Mobilize support sent." },
         ],
         test_sends: false,
-        use_today: "Read only: upcoming events show on this card, and one press copies an event to the Schedule.",
+        use_today: "Read only: checks for new sign-ups every 30 minutes. Upcoming events show here, and one press copies one to the Schedule.",
     },
     Def {
         kind: Kind::ActionNetwork,
@@ -128,7 +128,7 @@ pub static DEFS: &[Def] = &[
             id: "actionnetwork",
             group: "voters",
             name: "Action Network",
-            about: "People, forms and donations in your Action Network group. Needs a paid partner account.",
+            about: "The people in your Action Network group, and who unsubscribed there. Needs a paid partner account.",
             icon: "megaphone",
             tone: "lavender",
             page: None,
@@ -137,7 +137,7 @@ pub static DEFS: &[Def] = &[
                 "Sign in to Action Network with an admin of the campaign's group (API access is for paying partners).",
                 "Open Start Organizing, then Details, then API & Sync.",
                 "Pick the group or list, press Generate key and copy it.",
-                "Paste it here and press Connect. Campaign HQ counts your people to check it.",
+                "Paste it here and press Connect. Campaign HQ checks the key with it.",
             ],
             link: Some("https://actionnetwork.org/docs"),
             link_label: Some("Action Network API docs"),
@@ -145,7 +145,7 @@ pub static DEFS: &[Def] = &[
         },
         fields: &[FieldDef { id: "api_key", label: "API key", secret: true, placeholder: "Paste the key", hint: "From API & Sync in Action Network." }],
         test_sends: false,
-        use_today: "Read only: Campaign HQ checks the key and counts people. Nothing is written to Action Network.",
+        use_today: "Read only: checks for new and changed people every hour. Anyone unsubscribed there is not emailed from here. Nothing is written to Action Network.",
     },
     Def {
         kind: Kind::Slack,
@@ -282,6 +282,10 @@ pub async fn merge_input(state: &AppState, d: &Def, input: &BTreeMap<String, Str
         }
         v.insert(f.id.to_string(), val);
     }
+    // A number typed like "(303) 555-0100" is kept the way Twilio writes it.
+    if let (Kind::Twilio, Some(n)) = (d.kind, v.get("sender").and_then(|s| crate::pull::e164(s)).filter(|_| !v["sender"].starts_with("MG"))) {
+        v.insert("sender".into(), n);
+    }
     validate(d.kind, &v)?;
     Ok(v)
 }
@@ -356,7 +360,7 @@ fn validate(kind: Kind, v: &Vals) -> Result<()> {
             let number = n.starts_with('+') && (9..=16).contains(&n.len()) && n[1..].chars().all(|c| c.is_ascii_digit());
             let service = n.starts_with("MG") && n.len() == 34 && plain(n);
             if !number && !service {
-                return Err(invalid("Type the phone number like +13035550100 (a plus, 1, then the number), or paste the Messaging Service SID that starts with MG."));
+                return Err(invalid("Type the whole phone number with its area code, like (303) 555-0100, or paste the Messaging Service SID that starts with MG."));
             }
         }
         Kind::SendGrid => {
@@ -403,7 +407,7 @@ pub fn set_timeout_ms(ms: u64) {
     TIMEOUT_MS.store(ms, Ordering::Relaxed);
 }
 
-fn net_err(name: &str, e: &reqwest::Error) -> String {
+pub(crate) fn net_err(name: &str, e: &reqwest::Error) -> String {
     if e.is_timeout() {
         format!("{name} took too long to answer. Check this computer's internet connection, then press Test again.")
     } else if e.is_connect() {
@@ -413,7 +417,7 @@ fn net_err(name: &str, e: &reqwest::Error) -> String {
     }
 }
 
-fn http_err(name: &str, status: u16, what: &str) -> String {
+pub(crate) fn http_err(name: &str, status: u16, what: &str) -> String {
     match status {
         401 | 403 => format!("{name} did not accept the {what}. Please copy it again and paste it here."),
         429 => format!("{name} asked Campaign HQ to slow down. Wait a few minutes, then press Test again."),
@@ -464,8 +468,11 @@ pub async fn test(state: &AppState, kind: Kind, v: &Vals) -> std::result::Result
                 return Err(http_err("Action Network", st, "API key"));
             }
             let body: Value = res.json().await.map_err(|_| "Action Network sent something Campaign HQ could not read.".to_string())?;
-            let n = body["total_records"].as_i64().unwrap_or(0);
-            Ok(format!("Action Network accepted the key ({n} {} in this group).", if n == 1 { "person" } else { "people" }))
+            // Action Network does not always say how many there are.
+            Ok(match body["total_records"].as_i64() {
+                Some(n) => format!("Action Network accepted the key ({n} {} in this group).", if n == 1 { "person" } else { "people" }),
+                None => "Action Network accepted the key.".into(),
+            })
         }
         Kind::Twilio => {
             let sid = v["account_sid"].as_str();
@@ -646,6 +653,22 @@ impl Connector for Keyed {
             None if d.test_sends => s.summary = "Saved. Press Test to post a hello message.".into(),
             None => {}
         }
+        if crate::pull::pulls(d.kind) {
+            let r = crate::pull::rec(state, d.info.id).await?;
+            s.last_sync_at = r.ok_at;
+            if let Some(e) = r.error {
+                // Busy or briefly unreachable is noted; only a refused key or a broken read needs a person.
+                if r.refused {
+                    s.level = Level::Attention;
+                    s.summary = "New people could not be read".into();
+                }
+                s.last_error = Some(e);
+            }
+            let n = crate::pull::waiting(state, d.info.id).await?;
+            if n > 0 && s.level == Level::Connected {
+                s.summary = format!("{n} new {} waiting for People", if n == 1 { "person is" } else { "people are" });
+            }
+        }
         Ok(s)
     }
 
@@ -657,7 +680,12 @@ impl Connector for Keyed {
         let Some(v) = vals(state, d).await? else { return Ok(None) };
         let r = test(state, d.kind, &v).await;
         match &r {
-            Ok(m) => record_test(state, d, true, m).await?,
+            Ok(m) => {
+                record_test(state, d, true, m).await?;
+                if crate::pull::pulls(d.kind) {
+                    crate::pull::clear_error(state, d.info.id).await?;
+                }
+            }
             Err(m) => record_test(state, d, false, m).await?,
         }
         Ok(Some(self.status(state, None).await?))

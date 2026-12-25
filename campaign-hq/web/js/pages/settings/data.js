@@ -28,6 +28,26 @@ export default function DataSettings() {
   const counts = (jobs.data && jobs.data.counts) || {};
   const canExport = session.can('export_data');
 
+  const isOwner = session.user && session.user.role === 'owner';
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreState, setRestoreState] = useState(null);
+  const restore = async (e) => {
+    const input = e.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (!(await confirm({ title: 'Restore this backup?', body: `Everything now in Campaign HQ will be replaced with what is in "${file.name}". A copy of what you have now is kept in the data folder. You will need to connect your accounts again, and scheduled messages go back to drafts.`, confirmLabel: 'Restore it', danger: true }))) return;
+    setRestoreBusy(true);
+    setRestoreState(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      await api.post('/api/settings/restore', form, { quiet: true });
+      setRestoreState({ ok: true, text: 'The backup is ready. Now close Campaign HQ and open it again to finish. Nothing changes until you do.' });
+    } catch (err) {
+      setRestoreState({ ok: false, text: (err && err.message) || 'That file could not be restored.' });
+    } finally { setRestoreBusy(false); }
+  };
   const retry = async (j) => { await api.post(`/api/team/data/jobs/${encodeURIComponent(j.id)}/retry`, {}); toast('Trying it again'); jobs.reload(); summary.reload(); };
   const cancel = async (j) => {
     if (!(await confirm({ title: 'Cancel this job?', body: `"${j.label}" will not run.`, confirmLabel: 'Cancel job', cancelLabel: 'Keep it', danger: true }))) return;
@@ -61,15 +81,23 @@ export default function DataSettings() {
             <p class="set-download__text">A zip file with one CSV file for each kind of record: gifts, donors, money in and out, messages, tasks and more. Opens in Excel, Numbers or Google Sheets.</p>
             <${Button} variant="primary" icon="download" href="/api/team/data/export" download>Download everything<//>
           </div>
-          ${session.user && session.user.role === 'owner' && html`<div class="set-download">
+          ${isOwner && html`<div class="set-download">
             <p class="set-download__title">A backup copy</p>
-            <p class="set-download__text">The whole database in one file, to keep somewhere safe. Saved keys stay locked in it; they need this server's secret key to open. Only the owner can download it, because it also holds everyone's scrambled passwords.</p>
-            <${Button} icon="download" href="/api/team/data/backup" download>Download a backup<//>
+            <p class="set-download__text">Everything in one file, uploaded pictures and receipts too, to keep somewhere safe (a USB stick or your own cloud folder). Only the owner can download it, because it holds everything.</p>
+            <${Button} icon="download" href="/api/settings/backup" download>Download a backup<//>
           </div>`}
         </div>
         <p class="set-help" style=${{ marginTop: 12 }}>The spreadsheets never include passwords, sign-in links or saved keys. The downloads hold donor names and addresses, so keep them private.</p>`
         : html`<p class="set-help">Only an owner or admin can download the campaign's data.</p>`}
       <//>
+      ${isOwner && html`<${Card} title="Restore a backup" icon="upload">
+        <p class="set-help">Moving to a new computer, or something went wrong? Choose the file that "Download a backup" made. What is here now is replaced, then you connect your accounts again.</p>
+        <label class="set-help" style=${{ display: 'block', marginTop: 12 }}>Backup file
+          <input type="file" accept=".sqlite" disabled=${restoreBusy} onChange=${restore} style=${{ display: 'block', marginTop: 6 }} />
+        </label>
+        ${restoreBusy && html`<p class="set-help" role="status">Checking the file…</p>`}
+        ${restoreState && html`<${Callout} tone=${restoreState.ok ? 'good' : 'warn'} icon=${restoreState.ok ? 'circle-check' : 'triangle-alert'} style=${{ marginTop: 12 }}>${restoreState.text}<//>`}
+      <//>`}
       <${Card} title="Background work" icon="refresh-cw" subtitle="Copying from ActBlue, syncing the calendar, sending scheduled things. Failed jobs were tried 5 times."
 >
         <div class="set-jobtabs"><${Segmented} size="sm" value=${jobTab} onChange=${setJobTab} label="Which jobs"

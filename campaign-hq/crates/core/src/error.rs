@@ -141,13 +141,41 @@ macro_rules! internal_from {
     };
 }
 internal_from!(
-    rusqlite::Error,
     r2d2::Error,
     serde_json::Error,
     reqwest::Error,
-    std::io::Error,
     tokio::task::JoinError,
 );
+
+/// What to say when the disk is full or the records are damaged (the usual "our side" message would not help).
+pub const DISK_FULL: &str =
+    "This computer is out of free space, so nothing was saved. Free some space, then try again.";
+pub const DAMAGED: &str =
+    "Campaign HQ cannot read its records: the file looks damaged. Close Campaign HQ and do not delete anything. \
+     Restore your latest backup, or ask for help.";
+
+impl From<rusqlite::Error> for AppError {
+    fn from(e: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode;
+        match e.sqlite_error_code() {
+            Some(ErrorCode::DiskFull) => AppError::Unprocessable(DISK_FULL.into()),
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
+                tracing::error!(error = %e, "the database looks damaged");
+                AppError::Unprocessable(DAMAGED.into())
+            }
+            _ => AppError::Internal(anyhow::Error::new(e)),
+        }
+    }
+}
+
+impl From<std::io::Error> for AppError {
+    fn from(e: std::io::Error) -> Self {
+        if e.kind() == std::io::ErrorKind::StorageFull {
+            return AppError::Unprocessable(DISK_FULL.into());
+        }
+        AppError::Internal(anyhow::Error::new(e))
+    }
+}
 
 impl From<anyhow::Error> for AppError {
     fn from(e: anyhow::Error) -> Self {

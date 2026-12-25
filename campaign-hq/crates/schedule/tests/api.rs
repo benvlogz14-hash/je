@@ -428,3 +428,27 @@ async fn reminders_reach_the_bell_once() {
         .unwrap();
     assert_eq!(n, 1);
 }
+
+#[tokio::test]
+async fn an_evening_can_run_past_midnight() {
+    let app = app().await;
+    let staff = app.as_role(Role::Staff);
+    let (st, v) = staff.post("/api/schedule/events", ev("Watch party", "2027-01-08", "23:00", "00:30")).await;
+    assert_eq!(st, 201, "{v}");
+    assert_eq!(v["end_date"], "2027-01-09");
+    // A plain mistake is still refused.
+    let (st, _) = staff.post("/api/schedule/events", ev("Backwards", "2027-01-08", "14:00", "13:00")).await;
+    assert_eq!(st, 422);
+    for text in ["Gala Friday 8pm-1am", "Watch party Friday 11pm for 2 hours"] {
+        let (st, v) = staff.post("/api/schedule/quick", json!({ "text": text, "preview": true })).await;
+        assert_eq!(st, 200);
+        assert_eq!(v["preview"]["end_time"], "01:00", "{text}: {v}");
+    }
+    // Every week, too.
+    let mut night = ev("Night shift", "2027-03-06", "22:00", "02:00");
+    night["repeat"] = json!("FREQ=WEEKLY;COUNT=2");
+    let (st, v) = staff.post("/api/schedule/events", night).await;
+    assert_eq!(st, 201, "{v}");
+    assert_eq!(v["end_date"], "2027-03-07");
+    assert_eq!(v["end_time"], "02:00");
+}

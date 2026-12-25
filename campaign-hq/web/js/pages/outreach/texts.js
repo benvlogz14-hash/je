@@ -9,7 +9,7 @@ import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, Link } from '/js/lib/router.js';
 import { phone as fmtPhone, relTime, dateTime, num } from '/js/lib/format.js';
 import { PickPerson } from '../people/shared.js';
-import { SetupStrip, SetupButton } from './parts.js';
+import { SetupStrip, SetupButton, noPictures, NO_PICTURES } from './parts.js';
 
 export default function TextsPage() {
   useCss('/css/pages/people.css');
@@ -24,7 +24,7 @@ export default function TextsPage() {
   const items = (r.data && r.data.items) || [];
   const id = q.person || (!small && items[0] && items[0].id) || null;
   return html`<${Page} title="Texts" subtitle="One to one, from the campaign's number" wide class="pp" actions=${html`<${SetupButton} setup=${setup.data} />${s.can('reply_inbox') && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setPick(true)}>New text<//>`}`}>
-    <${SetupStrip} setup=${setup.data} channel="sms" />
+    <${SetupStrip} setup=${setup.data} channel="sms" oneToOne />
     <div class=${`tx${id ? ' has-open' : ''}`}>
       <aside class="tx-list"><div class="tx-tools"><${SearchInput} value=${find} onInput=${setFind} placeholder="Search" />
           <${Segmented} size="sm" full label="Show" value=${show} onChange=${setShow} options=${[{ value: 'all', label: 'All' }, { value: 'unread', label: r.data && r.data.unread ? `Unread (${num(r.data.unread)})` : 'Unread' }]} /></div>
@@ -60,9 +60,11 @@ function Talk({ id, canSend, setup, small }) {
       ${!n && html`<p class="pp-empty">No texts with them yet.</p>`}</div>
     ${t.stopped ? html`<${Callout} tone="warn" icon="ban" title="They asked for no more texts">Only they can turn texts back on, by texting START.<//>`
       : !t.phone ? html`<${Callout} tone="info" title="No phone number">Add one on their contact page.<//>`
-      : canSend && html`${t.line_type === 'landline' && html`<${Callout} tone="warn" icon="phone-off" title="This number is a landline">A text will not reach it. Call them instead.<//>`}<form class="tx-box" onSubmit=${(e) => { e.preventDefault(); send(); }}>
+      : canSend && html`${!t.sms_ok && !t.messages.some((m) => m.direction === 'in') && html`<p class="tx-warn" role="status"><${Icon} name="info" size=${14} /> They never agreed to texts. Write only if they would expect it, like someone you met.</p>`}
+        ${noPictures(setup) && html`<p class="tx-warn">${NO_PICTURES}</p>`}
+        ${t.line_type === 'landline' && html`<${Callout} tone="warn" icon="phone-off" title="This number is a landline">A text will not reach it. Call them instead.<//>`}<form class="tx-box" onSubmit=${(e) => { e.preventDefault(); send(); }}>
         <input ref=${file} type="file" accept="image/png,image/jpeg,image/gif" hidden onChange=${(e) => attach(e.target.files[0])} />
-        <${IconButton} icon="image" label="Add a picture" onClick=${() => file.current.click()} />
+        <${IconButton} icon="image" label="Add a picture" disabled=${noPictures(setup)} onClick=${() => file.current.click()} />
         <div>${img && html`<span class="tx-pic"><img src=${img.url} alt="" /><${IconButton} size="sm" icon="x" label="Remove picture" onClick=${() => setImg(null)} /></span>`}
           <${Textarea} rows=${1} autosize value=${text} onInput=${setText} placeholder="Text message" aria-label="Text message" maxLength=${1500} onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey && !small) { e.preventDefault(); send(); } }} /></div>
         <${Button} type="submit" variant="primary" icon="send" loading=${busy} disabled=${(!text.trim() && !img) || (setup && !setup.sms && !setup.practice)} aria-label="Send">Send<//></form>`}`;

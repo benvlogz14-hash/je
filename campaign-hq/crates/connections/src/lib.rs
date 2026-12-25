@@ -6,7 +6,7 @@
 //!   card, not rebuilt.
 //! - New connectors that are only a key and a Test (OpenFEC, Mobilize, Action Network, Slack, Twilio) live in
 //!   `keyed.rs` and are connected on the hub itself.
-//! - Cards for tools with no connection yet (Daisychain, Switchboard, Scale to Win, CallHub, Zoom, Pingdex) say what
+//! - Cards for tools with no connection yet (Daisychain, Switchboard, Scale to Win, Zoom, Pingdex) say what
 //!   they would do and point at Import files.
 //! - A check every hour runs each connected service's read-only Test once a day and rings the bell (and Slack, when
 //!   that alert is on) when one starts needing attention. `GET /api/connections/health` feeds the Home banner.
@@ -17,6 +17,7 @@
 pub mod builtin;
 pub mod hub;
 pub mod keyed;
+pub mod pull;
 pub mod sample;
 pub mod slack;
 pub mod standin;
@@ -24,7 +25,7 @@ pub mod standin;
 use hq_core::prelude::*;
 
 pub fn module() -> ModuleDef {
-    ModuleDef::new("connections", hub::routes).jobs(jobs).start(|state| {
+    ModuleDef::new("connections", hub::routes).migrations(pull::MIGRATIONS).jobs(jobs).start(|state| {
         Box::pin(async move {
             for d in keyed::DEFS {
                 state.services.add_connector(std::sync::Arc::new(keyed::Keyed(d)));
@@ -45,5 +46,9 @@ fn jobs(r: &mut JobRegistry) {
         hub::daily_check(&state, false).await.map(|_| ())
     });
     r.every("connections.check", Duration::from_secs(60 * 60));
+    for (kind, id, minutes) in [("connections.pull.mobilize", "mobilize", 30), ("connections.pull.actionnetwork", "actionnetwork", 60)] {
+        r.on(kind, move |state: AppState, _job: Job| async move { pull::run(&state, id).await.map(|_| ()) });
+        r.every(kind, Duration::from_secs(minutes * 60));
+    }
     r.on("connections.slack.post", |state: AppState, job: Job| async move { slack::post_job(&state, &job).await });
 }

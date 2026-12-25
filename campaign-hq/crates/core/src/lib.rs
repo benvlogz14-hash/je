@@ -23,6 +23,7 @@ pub mod migrate;
 pub mod module;
 pub mod money;
 pub mod notify;
+pub mod restore;
 pub mod services;
 pub mod settings;
 pub mod state;

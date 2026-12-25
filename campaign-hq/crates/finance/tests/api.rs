@@ -828,3 +828,39 @@ async fn report_check_counts_checks_missing_details() {
     let (_, v) = owner.get(&url).await;
     assert_eq!(look(&v)["ok"], true);
 }
+
+#[tokio::test]
+async fn a_gift_from_the_future_or_the_same_check_twice_is_refused() {
+    let app = app().await;
+    let t = today(&app);
+    let owner = app.as_role(Role::Owner);
+    let check = |date: NaiveDate| json!({ "direction": "in", "date": d(date), "amount_cents": 25_000, "payee": "Pat Sample", "method": "check", "reference": "1042" });
+    let (s, r) = owner.post("/api/finance/transactions", check(t + Duration::days(1))).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("in the future"), "{r}");
+    add(&app, check(t)).await;
+    let (s, r) = owner.post("/api/finance/transactions", check(t)).await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("already recorded"), "{r}");
+    // Cash with the same name and amount the same day is saved, with a warning.
+    let cash = json!({ "direction": "in", "date": d(t), "amount_cents": 5_000, "payee": "Casey", "method": "cash" });
+    add(&app, cash.clone()).await;
+    let (s, r) = owner.post("/api/finance/transactions", cash).await;
+    assert_eq!(s, 200, "{r}");
+    assert!(r["warnings"].to_string().contains("twice"), "{r}");
+}
+
+#[tokio::test]
+async fn colorado_rules_list_donors_from_20_dollars() {
+    let app = app().await;
+    let owner = app.as_role(Role::Owner);
+    let at = |v: &Value| v["itemize_cents"].as_i64().unwrap();
+    let (s, r) = owner.put("/api/finance/compliance/settings", json!({ "rule_set": "colorado", "office": "state_house" })).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, l) = owner.get("/api/finance/limits").await;
+    assert_eq!(at(&l), 1_999, "$20 or more: {l}");
+    let (s, r) = owner.put("/api/finance/compliance/settings", json!({ "rule_set": "federal", "office": "house" })).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, l) = owner.get("/api/finance/limits").await;
+    assert_eq!(at(&l), 20_000, "{l}");
+}

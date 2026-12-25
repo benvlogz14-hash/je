@@ -16,7 +16,7 @@ import {
   EmptyState, Skeleton, Timeline, Callout, Icon, Textarea, Field, toast, usePhone, useMedia,
 } from '/js/ui/index.js';
 import { installShellHooks } from './shell-hooks.js';
-import { usePeriod, PeriodSwitch, comparedWith } from './period.js';
+import { usePeriod, PeriodSwitch, comparedWith, carryPeriod, showSameOnFundraising } from './period.js';
 import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from './board.js';
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard, BriefText } from '/js/pages/brief/card.js';
@@ -89,7 +89,7 @@ function FullHome({ d, session, reload, board, period, setPeriod }) {
   return html`
     ${d.campaign.sample ? null : !m.has_data && html`<${NoGifts} session=${session} />`}
     <div class=${canChat ? 'home-desk' : 'home-desk is-solo'}>
-      <div class="home-main">
+      <div class="home-main" onClickCapture=${carryPeriod(d.period)}>
         <div class="home-period">
           <p class="home-muted">${comparedWith(d.period)}</p>
           <${PeriodSwitch} value=${period} onChange=${setPeriod} />
@@ -99,7 +99,7 @@ function FullHome({ d, session, reload, board, period, setPeriod }) {
             value=${money(m.month_cents)} delta=${m.month_delta}
             sub=${m.today_cents ? `${money(m.today_cents)} today` : 'No gifts yet today'} href="/fundraising" />
           <${Stat} icon="users" tone="mint" label="Donors" value=${num(m.donors)} delta=${m.donors_delta}
-            href=${canDonors ? '/fundraising/donors' : '/fundraising'} />
+            href="/fundraising" />
           <${Stat} icon="gift" tone="mint" label="Average gift" value=${m.avg_cents ? moneyExact(m.avg_cents) : '$0'} delta=${m.avg_delta} href="/fundraising" />
           <${Stat} icon="repeat" tone="mint" label="Monthly gifts" value=${money(m.recurring_monthly_cents)}
             sub=${m.recurring_count ? plural(m.recurring_count, 'person', 'people') : 'None yet'} href=${canDonors ? '/fundraising/recurring' : '/fundraising'} />
@@ -203,8 +203,8 @@ function BankStat({ bank }) {
   const canMoney = session.can('view_money');
   const fin = useApi(canMoney ? '/api/finance/summary' : null, { skip: !canMoney, quiet: true, live: ['finance.*', 'actblue.*'] });
   const cash = fin.data && typeof fin.data.cash_on_hand_cents === 'number' ? fin.data.cash_on_hand_cents : null;
-  if (cash === null && (!bank || !bank.has_data)) {
-    return html`<${Stat} icon="landmark" tone="sage" label="In the bank" value="Not set up" sub="Add the bank account on Finance" href="/finance" />`;
+  if (!cash && (!bank || !bank.updated_at)) { // no money in or out yet
+    return html`<${Stat} icon="landmark" tone="sage" label="In the bank" value="Not set up" sub="Add the starting balance on Finance" href="/finance" />`;
   }
   const sub = cash !== null
     ? (fin.data.runway_days != null ? `${plural(Math.round(fin.data.runway_days / 7), 'week')} left` : 'From Finance')
@@ -246,6 +246,7 @@ function Sources({ refcodes, channels, total, period }) {
   const bars = (refcodes || []).map((r) => ({ label: r.code ? (r.label && r.label !== r.code ? r.label : tagGuess(r.code)) : r.label, value: r.cents, other: !!r.other, code: r.code }));
   const donut = (channels || []).map((c) => ({ label: c.label, value: c.cents, tone: CHANNEL_TONE[c.channel] || 'other' }));
   const pick = (label) => {
+    showSameOnFundraising(period);
     const r = bars.find((b) => b.label === label);
     if (r && r.code) navigate(`/fundraising/refcodes?code=${encodeURIComponent(r.code)}`);
     else navigate('/fundraising/refcodes');
@@ -416,6 +417,7 @@ function SimpleHome({ d, reload, board }) {
   return html`<div class=${canChat ? 'home-desk' : 'home-desk is-solo'}><div class="home-simple">
     <${MyCalls} />
     <${SimpleNote} />
+    <${SimpleWeek} />
     <${SimpleToday} s=${d.schedule} canAdd=${session.can('edit_schedule')} />
     <${SimpleNeeds} needs=${d.needs} reload=${reload} />
     <${SimpleMail} />
@@ -450,6 +452,28 @@ function SimpleNote() {
     <${Sheet} open=${asked} onClose=${() => show(false)} title="Your day in a few lines"
         footer=${html`<${Button} variant="primary" onClick=${() => show(false)}>Done<//>`}>
       <${BriefText} text=${text} big />
+    <//>`;
+}
+
+/** Monday's summary of last week, for a week after it is written. ?week=1 (from the bell) opens it. */
+function SimpleWeek() {
+  useCss('/css/pages/brief.css');
+  const route = useRoute();
+  const ok = useSession().can('use_ai');
+  const { data } = useApi(ok ? '/api/ai/summary' : null, { live: ['ai.summary.*'], quiet: true, skip: !ok });
+  const w = data && data.summary;
+  if (!w || !w.text) return null;
+  const fresh = Date.now() - Date.parse(w.at) < 7 * 86400000;
+  const show = (on) => setQuery({ week: on ? '1' : null });
+  return html`${fresh && html`<button type="button" class="home-note home-note--week" onClick=${() => show(true)}>
+      <span class="hq-tile" data-tone="lavender"><${Icon} name="file-text" size=${18} /></span>
+      <span class="home-note__text"><strong>Last week in a few lines</strong><span>How the campaign did</span></span>
+      <${Icon} name="chevron-right" size=${18} />
+    </button>`}
+    <${Sheet} open=${route.query.week === '1'} onClose=${() => show(false)} title="Last week in a few lines"
+        subtitle=${`${dateLong(w.from + 'T12:00:00Z')} to ${dateLong(w.to + 'T12:00:00Z')}`}
+        footer=${html`<${Button} variant="primary" onClick=${() => show(false)}>Done<//>`}>
+      <div class="brief-text"><p class="brief-hello brief-hello--big">${w.text}</p></div>
     <//>`;
 }
 

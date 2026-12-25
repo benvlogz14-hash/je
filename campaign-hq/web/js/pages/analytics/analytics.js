@@ -9,7 +9,7 @@ import { Link } from '/js/lib/router.js';
 import { useSession } from '/js/lib/store.js';
 import { money, moneyExact, moneyCompact, num, pct, date, plural } from '/js/lib/format.js';
 import { Page, Stat, Button, EmptyState, Skeleton, Icon } from '/js/ui/index.js';
-import { usePeriod, PeriodSwitch, comparedWith } from '../home/period.js';
+import { usePeriod, PeriodSwitch, comparedWith, carryPeriod } from '../home/period.js';
 import { tagGuess } from '../fundraising/shared.js';
 
 const LIVE = ['actblue.*', 'finance.*', 'fundraising.*', 'inbox.*', 'field.*', 'outreach.*', 'people.*'];
@@ -31,7 +31,8 @@ export default function AnalyticsPage() {
 function Board({ d, go }) {
   const { money: m, donors, monthly, audience: a } = d;
   const when = d.period.label.toLowerCase();
-  const donorsPage = go('view_donors', '/fundraising/donors') || '/fundraising';
+  // Fundraising's overview counts givers over the same dates; its Donors page is everyone ever.
+  const donorsPage = '/fundraising';
   const recurring = go('view_donors', '/fundraising/recurring') || '/fundraising';
   const areas = [
     d.doors && { title: 'Doors', icon: 'door-open', tone: 'sand', href: '/field', empty: `No doors knocked ${when}.`,
@@ -46,7 +47,7 @@ function Board({ d, go }) {
       rows: [['Sent', d.emails.sent], ['Delivered', d.emails.delivered], ['Opened', d.emails.opened], ['Replies', d.emails.replied]] },
   ].filter(Boolean);
 
-  return html`<div class="an-board">
+  return html`<div class="an-board" onClickCapture=${carryPeriod(d.period)}>
     <div class="an-stats">
       <${Stat} filled tone="sky" label=${`Raised ${when}`} value=${money(m.raised_cents.now)} delta=${m.raised_cents.delta} href="/fundraising" />
       <${Stat} label="Gifts" value=${num(m.gifts.now)} delta=${m.gifts.delta} href="/fundraising" />

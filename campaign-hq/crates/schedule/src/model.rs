@@ -601,6 +601,12 @@ pub fn human_minutes(m: i64) -> String {
 // ------------------------------------------------------------------------------------------------------------
 // Turning what a person typed into stored times
 
+/// "10pm to 1am" runs into the next morning. "2pm to 1pm" is a mistake and stays one.
+pub fn overnight(start: NaiveTime, end: NaiveTime) -> bool {
+    use chrono::Timelike as _;
+    end < start && start.hour() >= 12 && (end.hour() < 6 || (end.hour() == 6 && end.minute() == 0))
+}
+
 /// Local date and times to stored UTC values: `(start_at, end_at, start_date, end_date)`.
 pub fn timed(date: NaiveDate, start: NaiveTime, end_date: NaiveDate, end: NaiveTime, tz: Tz) -> Result<(String, String, String, String)> {
     let s = time::local_to_utc(date, start, tz);

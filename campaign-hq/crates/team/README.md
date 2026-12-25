@@ -53,7 +53,6 @@ server again (without `HQ_DATA`, or with an empty folder) before each run.
 | `GET /activity/areas` | UseTeam | the area chips with counts |
 | `GET /data/summary` | ManageSettings | what is stored (counts per kind), the database size, sample data on or off |
 | `GET /data/export` | ExportData | a zip: one CSV per table and a read-me. Passwords, sessions, invites and secrets are left out; cells that start with `=`, `+`, `-` or `@` are defused for spreadsheets |
-| `GET /data/backup` | ExportData | a copy of the database made with SQLite's backup API (safe while the app runs) |
 | `GET /data/jobs?status`, `POST /data/jobs/{id}/retry`, `/cancel` | ManageSettings | background work with plain labels and reasons; payloads are never sent |
 | `GET /data/sample`, `POST /data/sample` `{ on }` | ManageSettings | sample data on or off (and Clear) through `hq_demo` |
 

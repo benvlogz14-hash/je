@@ -9,6 +9,7 @@ description = "Campaign HQ module: the Home overview, search, the bell"
 hq-core.workspace = true
 hq-finance.workspace = true
 hq-fundraising.workspace = true
+hq-outreach.workspace = true
 axum.workspace = true
 tokio.workspace = true
 serde.workspace = true

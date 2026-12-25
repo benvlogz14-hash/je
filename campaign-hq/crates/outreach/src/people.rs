@@ -1,10 +1,13 @@
 //! `/api/people`: the contacts, their notes and tags, lists, and the spreadsheet import. Donor names are in here, so
 //! everything needs ViewDonors (viewers never see it).
 
+use hq_core::axum::extract::DefaultBodyLimit;
 use hq_core::axum::http::header;
 use hq_core::axum::response::{IntoResponse, Response};
 use hq_core::prelude::*;
 use hq_core::rusqlite::params_from_iter;
+
+use base64::Engine as _;
 
 use crate::filter::{Filter, CAN_EMAIL, CAN_TEXT, FROM};
 use crate::{clean, e164, email_ok};
@@ -14,7 +17,8 @@ pub fn routes() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/facets", get(facets))
         .route("/bulk", post(bulk))
-        .route("/import", post(import))
+        .route("/import", post(import).layer(DefaultBodyLimit::max(30 * 1024 * 1024)))
+        .route("/merges/{id}/undo", post(crate::merge::undo))
         .route("/export.csv", get(export))
         .route("/lines", get(crate::lines::state_of).post(crate::lines::check))
         .route("/notes/{id}", patch(edit_note).delete(delete_note))
@@ -25,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}", get(detail).patch(update).delete(remove))
         .route("/{id}/notes", post(add_note))
         .route("/{id}/people", post(org_people))
+        .route("/{id}/merge", post(crate::merge::merge))
 }
 
 pub(crate) fn changed(state: &AppState, id: &str) {
@@ -267,13 +272,74 @@ async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
             )?);
             line.extend(db::rows(c, "SELECT channel AS kind, direction, at, body, status AS text FROM out_messages WHERE person_id = ?1 AND status != 'queued' ORDER BY at DESC LIMIT 40", [&id])?);
             line.extend(db::rows(c, "SELECT 'move' AS kind, at, what AS text, by_name AS body FROM ppl_moves WHERE person_id = ?1 ORDER BY at DESC LIMIT 20", [&id])?);
+            line.extend(knocks(c, &id)?);
             line.sort_by(|a, b| b["at"].as_str().unwrap_or("").cmp(a["at"].as_str().unwrap_or("")));
             line.truncate(60);
-            p["timeline"] = json!(line);
+            p["timeline"] = json!(&line);
+            facts(c, &mut p, &id, &donor)?;
+            let door = line.iter().filter(|t| t["kind"] == "door" && t["text"] == "Talked").filter_map(|t| t["at"].as_str()).max();
+            if door > p["last_talked"].as_str() {
+                p["last_talked"] = json!(door);
+            }
+            p["merges"] = json!(db::rows(c, "SELECT id, gone_name, by_name, at FROM ppl_merges WHERE keep_id = ?1 ORDER BY at DESC", [&id])?);
+            p["dupes"] = json!(db::rows(
+                c,
+                "SELECT x.id, x.name, x.phone, x.email, x.city FROM ppl_people x JOIN ppl_people p ON p.id = ?1
+                 WHERE x.id != p.id AND x.merged_into IS NULL AND x.kind = p.kind AND NOT (x.donor_id IS NOT NULL AND p.donor_id IS NOT NULL) AND NOT (x.contact_id IS NOT NULL AND p.contact_id IS NOT NULL)
+                   AND (x.id IN (SELECT id FROM ppl_people WHERE name = p.name COLLATE NOCASE) OR x.id IN (SELECT id FROM ppl_people WHERE email = p.email)
+                        OR x.id IN (SELECT id FROM ppl_people WHERE phone = p.phone AND substr(name, 1, 3) = substr(p.name, 1, 3) COLLATE NOCASE))
+                 ORDER BY x.name LIMIT 4",
+                [&id]
+            )?);
             Ok(p)
         })
         .await?;
     Ok(Json(v))
+}
+
+/// Door knocks (Field) for the same person: matched by donor, social media contact, email, or phone and first name.
+fn knocks(c: &Connection, id: &str) -> Result<Vec<Value>> {
+    let there: i64 = c.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'imp_events'", [], |r| r.get(0))?;
+    if there == 0 {
+        return Ok(Vec::new());
+    }
+    db::rows(
+        c,
+        "SELECT 'door' AS kind, e.at, e.result AS text, e.detail AS body, e.by_name FROM imp_events e
+         WHERE e.kind = 'door' AND e.person_id IN (
+            SELECT i.id FROM ppl_people p JOIN imp_people i ON i.donor_id = p.donor_id WHERE p.id = ?1
+            UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.contact_id = p.contact_id WHERE p.id = ?1
+            UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.email = p.email WHERE p.id = ?1
+            UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.phone = p.phone AND i.first_name = p.first_name COLLATE NOCASE WHERE p.id = ?1)
+         ORDER BY e.at DESC LIMIT 20",
+        [id],
+    )
+}
+
+/// How long they have been a contact, and when somebody last actually talked with them (a call that was answered, a
+/// text or message either way; mass messages and unanswered calls don't count).
+fn facts(c: &Connection, p: &mut Value, id: &str, donor: &str) -> Result<()> {
+    let one = |sql: &str, key: &str| -> Result<Option<String>> { Ok(c.query_row(sql, [key], |r| r.get::<_, Option<String>>(0)).optional()?.flatten()) };
+    let contact = p["contact_id"].as_str().unwrap_or("").to_string();
+    let since = [
+        p["created_at"].as_str().map(str::to_string),
+        one("SELECT first_gift_at FROM ab_donors WHERE id = ?1", donor)?,
+        one("SELECT first_seen_at FROM msg_contacts WHERE id = ?1", &contact)?,
+    ]
+    .into_iter()
+    .flatten()
+    .min();
+    let talked = [
+        one("SELECT MAX(called_at) FROM fr_call_items WHERE donor_id = ?1 AND donor_id != '' AND status NOT IN ('no_answer', 'left_message', 'todo', 'skipped')", donor)?,
+        one("SELECT MAX(at) FROM out_messages WHERE person_id = ?1 AND blast_id IS NULL AND status NOT IN ('queued', 'failed', 'blocked')", id)?,
+        one("SELECT last_message_at FROM msg_contacts WHERE id = ?1", &contact)?,
+    ]
+    .into_iter()
+    .flatten()
+    .max();
+    p["since"] = json!(since);
+    p["last_talked"] = json!(talked);
+    Ok(())
 }
 
 /// `PATCH /api/people/{id}`: only the boxes sent change; an empty box clears it.
@@ -357,6 +423,8 @@ async fn remove(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
             if n == 0 {
                 return Err(invalid("This contact comes from your donors or DMs, so it can't be deleted here. You can tag them or stop texts and emails."));
             }
+            c.execute("DELETE FROM ppl_people WHERE merged_into = ?1", [&pid])?;
+            c.execute("DELETE FROM ppl_merges WHERE keep_id = ?1", [&pid])?;
             for (t, col) in [("ppl_notes", "person_id"), ("ppl_tags", "person_id"), ("ppl_list_people", "person_id"), ("ppl_cards", "person_id"), ("ppl_org_people", "person_id"), ("ppl_org_people", "org_id"), ("ppl_moves", "person_id")] {
                 c.execute(&format!("DELETE FROM {t} WHERE {col} = ?1"), [&pid])?;
             }
@@ -690,8 +758,13 @@ async fn list_people(State(state): State<AppState>, AuthUser(user): AuthUser, Pa
 
 #[derive(Deserialize)]
 struct Import {
-    /// The spreadsheet's text (CSV or tab separated).
+    /// The spreadsheet's text, or (`data`, base64) the file itself: CSV, tab or semicolon separated, or Excel .xlsx.
+    #[serde(default)]
     text: String,
+    #[serde(default)]
+    data: Option<String>,
+    #[serde(default)]
+    file_name: String,
     tag: Option<String>,
     list_name: Option<String>,
     /// The person importing says these people agreed to campaign texts.
@@ -727,23 +800,26 @@ fn column(h: &str) -> Option<&'static str> {
 /// phone and name).
 async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<Import>) -> Result<Json<Value>> {
     user.need(Perm::EditFundraising)?;
-    if b.text.len() > 12 * 1024 * 1024 {
+    let bytes = match &b.data {
+        Some(d) => base64::engine::general_purpose::STANDARD.decode(d).map_err(|_| invalid("That file did not arrive whole. Please pick it again."))?,
+        None => b.text.clone().into_bytes(),
+    };
+    if bytes.len() > 20 * 1024 * 1024 {
         return Err(invalid("That file is very big. Please split it into smaller ones."));
     }
-    let first_line = b.text.lines().next().unwrap_or("");
-    let sep = if first_line.matches('\t').count() > first_line.matches(',').count() { b'\t' } else { b',' };
-    let text = b.text.trim_start_matches('\u{feff}').to_string();
-    let mut rd = csv::ReaderBuilder::new().delimiter(sep).flexible(true).trim(csv::Trim::All).from_reader(text.as_bytes());
-    let heads: Vec<String> = rd.headers().map_err(|_| invalid("Campaign HQ could not read that file. Please save it as CSV."))?.iter().map(str::to_string).collect();
+    let table = hq_imports::table::read(&b.file_name, &bytes).map_err(invalid)?;
+    let mut all = vec![table.headers];
+    all.extend(table.rows);
+    let usable = |r: &[String]| r.iter().any(|h| matches!(column(h), Some("name" | "first" | "email" | "phone")));
+    // Some sheets start with a title line or two above the column names.
+    let at = all.iter().take(8).position(|r| usable(r)).ok_or_else(|| invalid("The first row needs column names such as Name, Email or Phone."))?;
+    let heads: Vec<String> = all[at].iter().map(|h| h.trim().to_string()).collect();
     let map: Vec<Option<&'static str>> = heads.iter().map(|h| column(h)).collect();
-    if !map.iter().flatten().any(|k| matches!(*k, "name" | "first" | "email" | "phone")) {
-        return Err(invalid("The first row needs column names such as Name, Email or Phone."));
-    }
     let mut rows: Vec<std::collections::HashMap<&'static str, String>> = Vec::new();
-    for r in rd.records().take(100_000) {
-        let Ok(r) = r else { continue };
+    for r in all.iter().skip(at + 1).filter(|r| r.iter().any(|v| !v.trim().is_empty())).take(100_000) {
         let mut m = std::collections::HashMap::new();
         for (i, v) in r.iter().enumerate() {
+            let v = v.trim();
             if let (Some(Some(k)), false) = (map.get(i), v.is_empty()) {
                 m.entry(*k).or_insert_with(|| v.to_string());
             }
@@ -786,9 +862,25 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                 if let (None, Some(p)) = (&hit, &phone) {
                     hit = c.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE NOCASE AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
                 }
+                // Someone who was merged away is found as the one they were merged into.
+                if let (None, Some(e)) = (&hit, &email) {
+                    hit = c.query_row("SELECT merged_into FROM ppl_people WHERE email = ?1 AND kind = 'person' AND merged_into IS NOT NULL LIMIT 1", [e], |r| r.get(0)).optional()?;
+                }
+                // A row with only a name is the same person as an entry with that name and no way to reach them.
+                let city = g("city").unwrap_or_default();
+                if hit.is_none() && email.is_none() && phone.is_none() {
+                    hit = c
+                        .query_row(
+                            "SELECT id FROM ppl_people WHERE name = ?1 COLLATE NOCASE AND email IS NULL AND phone IS NULL AND COALESCE(city, '') = ?2 COLLATE NOCASE AND kind = 'person' AND merged_into IS NULL LIMIT 1",
+                            [&name, &city],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                }
                 let mut here = hit.is_some();
                 if preview {
-                    let keys = [email.clone(), phone.as_ref().map(|p| format!("{p} {}", name.to_ascii_lowercase()))];
+                    let alone = (email.is_none() && phone.is_none()).then(|| format!("{} / {}", name.to_ascii_lowercase(), city.to_ascii_lowercase()));
+                    let keys = [email.clone(), phone.as_ref().map(|p| format!("{p} {}", name.to_ascii_lowercase())), alone];
                     here |= keys.iter().flatten().any(|k| seen_rows.contains(k));
                     seen_rows.extend(keys.into_iter().flatten());
                 }
@@ -888,7 +980,9 @@ async fn export(State(state): State<AppState>, AuthUser(user): AuthUser, Query(f
         rec.push(format!("{:.2}", r["total_cents"].as_i64().unwrap_or(0) as f64 / 100.0));
         wr.write_record(rec).map_err(bad)?;
     }
-    let bytes = wr.into_inner().map_err(|_| internal("the spreadsheet could not be made"))?;
+    let mut bytes = wr.into_inner().map_err(|_| internal("the spreadsheet could not be made"))?;
+    // The mark Excel needs to show accents (José, Peña) correctly.
+    bytes.splice(0..0, [0xEF, 0xBB, 0xBF]);
     audit::log(&state, Some(&user), "people.exported", &format!("{} downloaded {n} contacts", user.first_name()), None, json!({})).await?;
     Ok(([(header::CONTENT_TYPE, "text/csv; charset=utf-8"), (header::CONTENT_DISPOSITION, "attachment; filename=\"people.csv\"")], bytes).into_response())
 }

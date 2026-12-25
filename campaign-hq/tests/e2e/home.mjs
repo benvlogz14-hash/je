@@ -46,6 +46,7 @@ async function open(role, width, start = '/') {
   page.on('response', (r) => {
     if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/team/')) return; // team chat belongs to Team, which this dev server does not run
     if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/schedule/calls/')) return; // nor Schedule
+    if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/ai/')) return; // nor Claude
     if (r.status() >= 400) fail(`HTTP ${r.status()} for ${r.request().method()} ${r.url()} (${role} ${width}px)`);
   });
   await page.goto(`${BASE}/dev/login?as=${role}&next=${encodeURIComponent(start)}`);
@@ -266,6 +267,15 @@ async function main() {
     await waitFor(page, '.home-hero', 'Go to Home leaves the tour for Home');
     await page.context().close();
   }
+
+  // A money number opens Fundraising on the same stretch of days as the one Home is showing.
+  page = await open('owner', 1440);
+  await page.click('.period-switch button:has-text("Year")');
+  await waitFor(page, '.home-hero:has-text("this year")', 'Home shows this year');
+  await page.click('.home-hero');
+  const range = await page.evaluate(() => sessionStorage.getItem('hq.fundraising.range'));
+  check(range === '{"preset":"ytd"}', `Raised this year opens Fundraising on the year (${range})`);
+  await page.context().close();
 
   // Reduced motion: the tour still works with no movement.
   page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });

@@ -128,6 +128,7 @@ pub async fn load_limits(state: &AppState) -> Result<Limits> {
 /// Keeps the saved limits in step with the Compliance rules (Fundraising reads them for call time and donor pages),
 /// unless someone chose or typed other limits. `None`: the rules were taken off.
 pub(crate) async fn follow_compliance(state: &AppState, rules: Option<&RuleSet>, by: &str) -> Result<()> {
+    follow_itemize(state, rules, by).await?;
     let cur = state.settings.get::<Limits>("finance.limits").await?;
     if cur.as_ref().is_some_and(|l| l.preset != "compliance") {
         return Ok(());
@@ -138,6 +139,20 @@ pub(crate) async fn follow_compliance(state: &AppState, rules: Option<&RuleSet>,
         None => return Ok(()),
     }
     state.bus.publish("finance.limits.changed", json!({}));
+    Ok(())
+}
+
+/// Donor lists use the rule set's own "name this donor" figure (Colorado: $20 or more), unless someone typed theirs.
+/// The saved figure means "over", so "$20 or more" is kept as $19.99.
+async fn follow_itemize(state: &AppState, rules: Option<&RuleSet>, by: &str) -> Result<()> {
+    let mut s = FinSettings::load(state).await?;
+    let usual = FinSettings::default().itemize_cents;
+    let want = rules.filter(|r| r.itemize.cents > 0).map_or(usual, |r| r.itemize.cents - i64::from(r.itemize.inclusive));
+    // $200 and $19.99 are the figures the app sets by itself.
+    if s.itemize_cents != want && (s.itemize_cents == usual || s.itemize_cents == 1_999) {
+        s.itemize_cents = want;
+        state.settings.set("finance.settings", &s, Some(by)).await?;
+    }
     Ok(())
 }
 

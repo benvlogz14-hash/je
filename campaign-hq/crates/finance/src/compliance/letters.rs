@@ -93,6 +93,19 @@ pub fn check_text(rules: &RuleSet, cs: &CompSettings, c: &Campaign, text: &str) 
     json!({ "ok": warnings.is_empty(), "warnings": warnings })
 }
 
+/// A short thank-you for one gift, to copy and send by hand. It asks for nothing.
+pub fn thank_you(rules: &RuleSet, cs: &CompSettings, c: &Campaign, name: &str, cents: i64, date: &str) -> Value {
+    let first = name.split_whitespace().next().unwrap_or("friend");
+    let cm = committee(c);
+    let paid = disclaimer(rules, cs, c)["line"].as_str().unwrap_or("").to_string();
+    let body = format!(
+        "Dear {first},\n\nThank you for your gift of {} on {} to {cm}. Support like yours is what keeps this campaign going.\n\nWith thanks,\n{cm}\n\n{paid}",
+        money::fmt(cents),
+        long_date(date)
+    );
+    json!({ "subject": "Thank you", "body": body })
+}
+
 /// The draft for an issue. `kind` is the issue's letter (best_efforts | excess | refund | llc).
 pub fn draft(kind: &str, rules: &RuleSet, cs: &CompSettings, c: &Campaign, g: &Gift, issue: &Issue) -> Option<Value> {
     let cm = committee(c);
