@@ -271,6 +271,9 @@ async fn unsent_words_are_kept_for_their_writer_only_and_nobody_turned_off_is_re
     assert!(!String::from_utf8_lossy(&kept).contains("half a thought"));
     assert_eq!(owner.get("/api/mail/drafts/new").await.1["draft"], Value::Null);
     assert_eq!(t.as_role(Role::Viewer).get("/api/mail/drafts/new").await.0, 403);
+    // Only a file attached so far: its name is kept, so the person is told to attach it again.
+    staff.put("/api/mail/drafts/new", json!({ "files": ["Turf list.pdf"] })).await;
+    assert_eq!(staff.get("/api/mail/drafts/new").await.1["draft"]["files"][0], "Turf list.pdf");
     // Emptied: nothing is kept.
     staff.put("/api/mail/drafts/new", json!({ "body": "  " })).await;
     assert_eq!(staff.get("/api/mail/drafts/new").await.1["draft"], Value::Null);

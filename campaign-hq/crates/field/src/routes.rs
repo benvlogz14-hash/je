@@ -359,12 +359,13 @@ async fn voters(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q
         .call(move |c| {
             let mut w = vec![if q.removed { "v.removed_at IS NOT NULL" } else { "v.removed_at IS NULL" }.to_string()];
             let mut vals: Vec<String> = vec![];
+            hq_imports::text::prepare(c)?;
             if let Some(t) = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
                 for word in t.split_whitespace().take(4) {
-                    vals.push(format!("%{}%", word.to_lowercase().replace(['%', '_'], "")));
+                    vals.push(format!("%{}%", hq_imports::text::fold(word).replace(['%', '_'], "")));
                     let i = vals.len();
                     w.push(format!(
-                        "(LOWER(v.first_name) LIKE ?{i} OR LOWER(v.last_name) LIKE ?{i} OR LOWER(v.address) LIKE ?{i} OR v.voter_id LIKE ?{i} OR v.zip LIKE ?{i})"
+                        "(fold(v.first_name) LIKE ?{i} OR fold(v.last_name) LIKE ?{i} OR fold(v.address) LIKE ?{i} OR v.voter_id LIKE ?{i} OR v.zip LIKE ?{i})"
                     ));
                 }
             }
@@ -373,8 +374,8 @@ async fn voters(State(state): State<AppState>, AuthUser(user): AuthUser, Query(q
                 w.push(format!("v.party = ?{}", vals.len()));
             }
             if let Some(ct) = q.city.filter(|p| !p.is_empty()) {
-                vals.push(ct.to_lowercase());
-                w.push(format!("LOWER(v.city) = ?{}", vals.len()));
+                vals.push(hq_imports::text::fold(&ct));
+                w.push(format!("fold(v.city) = ?{}", vals.len()));
             }
             let wh = w.join(" AND ");
             let total: i64 = c.query_row(&format!("SELECT COUNT(*) FROM fld_voters v WHERE {wh}"), rusqlite::params_from_iter(vals.iter()), |r| r.get(0))?;

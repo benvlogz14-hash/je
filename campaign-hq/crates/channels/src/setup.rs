@@ -2,7 +2,8 @@
 //! the Instagram accounts linked to them) or with Instagram (Instagram Login), the webhook subscription, the Test
 //! button, and keeping Instagram Login tokens fresh.
 
-use axum::http::StatusCode;
+use axum::http::header::HOST;
+use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::Duration as CDuration;
 use hq_core::prelude::*;
@@ -257,8 +258,20 @@ pub struct CallbackQ {
     error_reason: Option<String>,
 }
 
+/// On one computer the app is opened at 127.0.0.1, but Meta only takes a `localhost` return address, where the browser
+/// is not signed in. This sends the browser on to 127.0.0.1, so the person lands back in the app they were using.
+fn home_address(state: &AppState, signed_in: bool, headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    let own_computer = state.cfg.public_url.as_deref().is_none_or(str::is_empty);
+    let host = headers.get(HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let at_localhost = host.split(':').next() == Some("localhost");
+    (own_computer && !signed_in && at_localhost).then(|| format!("http://127.0.0.1:{}{}", state.cfg.port, uri.path_and_query().map_or("", |p| p.as_str())))
+}
+
 /// `GET /oauth/meta/callback`: Meta sends the person back here with a one-time code.
-pub async fn oauth_callback(State(state): State<AppState>, Query(q): Query<CallbackQ>) -> Response {
+pub async fn oauth_callback(State(state): State<AppState>, MaybeUser(signed_in): MaybeUser, headers: HeaderMap, uri: Uri, Query(q): Query<CallbackQ>) -> Response {
+    if let Some(to) = home_address(&state, signed_in.is_some(), &headers, &uri) {
+        return Redirect::to(&to).into_response();
+    }
     let Some(st) = q.state.clone().filter(|s| !s.is_empty() && s.len() < 200) else {
         return back_error("That sign-in link was not started here. Press Connect again.");
     };

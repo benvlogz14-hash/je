@@ -8,7 +8,7 @@ import { useSession } from '/js/lib/store.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, setQuery, navigate } from '/js/lib/router.js';
 import { money, num, relTime } from '/js/lib/format.js';
-import { LIVE, PickPerson, AddPerson } from './shared.js';
+import { LIVE, PickPerson, AddPerson, plain } from './shared.js';
 import { PersonCard } from './card.js';
 
 export default function PathwayPage({ params }) {
@@ -35,8 +35,8 @@ export default function PathwayPage({ params }) {
   let cards = b.cards;
   // The card jumps at once; the reply that follows settles it.
   if (moved) { const c = cards.find((x) => x.id === moved.id); if (c) { cards = cards.filter((x) => x.id !== c.id); const i = moved.before ? cards.findIndex((x) => x.id === moved.before) : cards.length; cards = [...cards.slice(0, i), { ...c, stage_id: moved.stage_id }, ...cards.slice(i)]; } }
-  const word = find.trim().toLowerCase();
-  const shown = cards.filter((c) => (!mine || c.assigned_to === s.user.id) && (!word || `${c.name} ${c.main_contact || ''}`.toLowerCase().includes(word)));
+  const word = plain(find.trim());
+  const shown = cards.filter((c) => (!mine || c.assigned_to === s.user.id) && (!word || plain(`${c.name} ${c.main_contact || ''}`).includes(word)));
   const open = b.cards.find((c) => c.id === q.card);
   const act = async (fn, said) => { try { await fn(); if (said) toast(said); r.reload(); return true; } catch { setMoved(null); return false; } };
   const move = (cid, stage, before) => {

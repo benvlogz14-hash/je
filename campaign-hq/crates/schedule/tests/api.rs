@@ -277,6 +277,22 @@ async fn requests_go_through_approvals() {
 }
 
 #[tokio::test]
+async fn a_late_night_is_on_both_day_sheets_without_moving_the_next_first_stop() {
+    let app = app().await;
+    let staff = app.as_role(Role::Staff);
+    let mut party = ev("Watch party", "2027-01-05", "21:00", "01:00");
+    party["travel_before_min"] = json!(20);
+    party["address"] = json!("40 Elm St");
+    staff.post("/api/schedule/events", party).await;
+    staff.post("/api/schedule/events", ev("Coffee", "2027-01-06", "09:00", "10:00")).await;
+    let (_, d) = staff.get("/api/schedule/daysheet?date=2027-01-06").await;
+    assert_eq!(d["items"].as_array().unwrap().len(), 2);
+    assert_eq!(d["first_start"], "2027-01-06T14:00:00Z");
+    assert_eq!(d["first_leave_by"], Value::Null);
+    assert_eq!(d["drive_minutes"], 0);
+}
+
+#[tokio::test]
 async fn daysheet_and_money_raised() {
     let app = app().await;
     let staff = app.as_role(Role::Staff);

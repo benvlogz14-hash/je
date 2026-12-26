@@ -141,7 +141,7 @@ function PeriodSheet({ p, onClose }) {
 }
 
 function PresetSheet({ open, onClose }) {
-  const [profile, setProfile] = useState('ct');
+  const [profile, setProfile] = useState('fec');
   const [year, setYear] = useState(Number(todayKey().slice(0, 4)) + 1);
   const [busy, setBusy] = useState(false);
   const go = async () => {

@@ -64,7 +64,7 @@ export default function FinanceOverview() {
         <//>
       <//>`}
 
-      <${Card} title="Cash forecast to election day" subtitle="If raising and spending keep their recent pace and the budget holds"
+      <${Card} title=${d && !d.election_date ? 'Cash forecast for the next six months' : 'Cash forecast to election day'} subtitle="If raising and spending keep their recent pace and the budget holds"
         action=${html`<${Button} size="sm" variant="ghost" href="/finance/forecast" iconRight="chevron-right">Try what-ifs<//>`}>
         ${fc.loading && !fc.data ? html`<${Skeleton} h=${260} />` : fc.data ? html`<${ForecastChart} f=${fc.data} />` : html`<${LoadError} error=${fc.error} reload=${fc.reload} what="the forecast" />`}
       <//>

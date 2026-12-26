@@ -184,6 +184,54 @@ html {
   --scrim: color-mix(in srgb, var(--room-ink) 30%, transparent);
 }
 
+/* ---- Other colors (Settings, Appearance): the same rooms with other hues. Lightness stays as in the pastel set, so
+        text keeps its contrast (checked: ink on soft 7:1, letters on a mark 4.5:1). Meaning and chart colours stay. ---- */
+/* Ocean: blues, teals and sea greens. */
+html[data-theme="ocean"] {
+  --mint-softer: #e6faf1; --mint-soft: #c1f2de; --mint-solid: #4ec39c; --mint-ink: #014331;
+  --sky-softer: #e9f7fe; --sky-soft: #caebfd; --sky-solid: #47b8ec; --sky-ink: #003e56;
+  --peach-softer: #e7f9fb; --peach-soft: #c3eff4; --peach-solid: #24c0cf; --peach-ink: #004146;
+  --lavender-softer: #f0f4fe; --lavender-soft: #dbe5fe; --lavender-solid: #8ea9f0; --lavender-ink: #263561;
+  --butter-softer: #ddfcf7; --butter-soft: #b6f3eb; --butter-solid: #02c4b7; --butter-ink: #01423d;
+  --rose-softer: #f3f3fd; --rose-soft: #e1e3fb; --rose-solid: #a1a3e7; --rose-ink: #33335b;
+  --sage-softer: #eef8f1; --sage-soft: #d5eddd; --sage-solid: #89b89a; --sage-ink: #21402d;
+  --sand-softer: #edf6f8; --sand-soft: #d3eaf0; --sand-solid: #85b4c0; --sand-ink: #1e3e45;
+  --slate-softer: #f0f5fa; --slate-soft: #dae8f2; --slate-solid: #92afc4; --slate-ink: #293b47;
+}
+
+/* Sunset: corals, golds and mauves. */
+html[data-theme="sunset"] {
+  --mint-softer: #fdf3e3; --mint-soft: #f9e2ba; --mint-solid: #d1a348; --mint-ink: #4a3300;
+  --sky-softer: #fef1ee; --sky-soft: #fedcd3; --sky-solid: #ec8f75; --sky-ink: #5a2719;
+  --peach-softer: #fef2ea; --peach-soft: #ffdec8; --peach-solid: #e4965c; --peach-ink: #582a00;
+  --lavender-softer: #fcf0f6; --lavender-soft: #f9dceb; --lavender-solid: #dc8fbb; --lavender-ink: #542541;
+  --butter-softer: #fcf4db; --butter-soft: #f5e5b3; --butter-solid: #c9a730; --butter-ink: #453600;
+  --rose-softer: #fff0f1; --rose-soft: #ffdbde; --rose-solid: #ef8795; --rose-ink: #5e1f2b;
+  --sage-softer: #f5f6ea; --sage-soft: #e7e8cd; --sage-solid: #afaf79; --sage-ink: #3b3a17;
+  --sand-softer: #faf3ec; --sand-soft: #f3e2d2; --sand-solid: #c4a485; --sand-ink: #48341f;
+  --slate-softer: #f8f3f3; --slate-soft: #eee2e1; --slate-solid: #bda4a3; --slate-ink: #433434;
+}
+
+/* Red, white and blue: deeper marks with white letters on them. */
+html[data-theme="flag"] {
+  --mint-softer: #ebf6ff; --mint-soft: #cfe9fe; --mint-solid: #0269a0; --mint-ink: #0e3b59;
+  --sky-softer: #eef5fe; --sky-soft: #d6e6ff; --sky-solid: #2460b7; --sky-ink: #183764;
+  --peach-softer: #fef1f0; --peach-soft: #ffdcd9; --peach-solid: #b02a2f; --peach-ink: #5f201f;
+  --lavender-softer: #f0f4fe; --lavender-soft: #dbe5fe; --lavender-solid: #435ab8; --lavender-ink: #263466;
+  --butter-softer: #edf5ff; --butter-soft: #d3e8fe; --butter-solid: #496684; --butter-ink: #273a4d;
+  --rose-softer: #fef1f1; --rose-soft: #fedcdc; --rose-solid: #af283d; --rose-ink: #601e24;
+  --sage-softer: #eff5fe; --sage-soft: #d9e7fa; --sage-solid: #4c6585; --sage-ink: #28394f;
+  --sand-softer: #faf2f1; --sand-soft: #f3e0de; --sand-solid: #825650; --sand-ink: #47322f;
+  --slate-softer: #f1f5fa; --slate-soft: #dde6f3; --slate-solid: #4d6585; --slate-ink: #2d3949;
+}
+html[data-theme="flag"], html[data-theme="flag"] [data-room], html[data-theme="flag"] [data-tone]:not([data-tone="accent"]) { --ink-on-accent: #ffffff; --accent-line: var(--room-solid); }
+
+/* Meaning keeps its own colour in every one of these: green is good, yellow is a warning, red is a problem. */
+html[data-theme="ocean"] [data-tone="good"], html[data-theme="sunset"] [data-tone="good"], html[data-theme="flag"] [data-tone="good"] { --room-softer: #e6faf1; --room-soft: #c2f2dc; --room-solid: #52c399; --room-ink: #01432f; }
+html[data-theme="ocean"] [data-tone="warn"], html[data-theme="sunset"] [data-tone="warn"], html[data-theme="flag"] [data-tone="warn"] { --room-softer: #fcf4dc; --room-soft: #f3e5b6; --room-solid: #c7a83b; --room-ink: #443701; }
+html[data-theme="ocean"] [data-tone="bad"], html[data-theme="sunset"] [data-tone="bad"], html[data-theme="flag"] [data-tone="bad"] { --room-softer: #fff0f3; --room-soft: #fedbe2; --room-solid: #ea89a2; --room-ink: #5b2133; }
+html[data-theme="flag"] [data-tone="good"][data-tone], html[data-theme="flag"] [data-tone="warn"][data-tone], html[data-theme="flag"] [data-tone="bad"][data-tone] { --ink-on-accent: var(--room-ink); --accent-line: color-mix(in srgb, var(--room-solid) 72%, var(--room-ink)); }
+
 /* ---- Grayscale (Settings, Appearance): the same rooms in off-black, grays and off-white. Screens only, so anything
         printed stays black on white. Every tone keeps its place but loses its hue; marks and charts are whites and
         light grays, told apart by lightness and by their labels. ---- */

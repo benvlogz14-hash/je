@@ -70,6 +70,17 @@ function From({ t }) {
   return html`<p class="mail-from" data-mailc=${t.mailbox_color}>Answering from <b>${t.mailbox_label ? `${t.mailbox_label} (${t.mailbox_address})` : t.mailbox_address}</b></p>`;
 }
 
+/** The files themselves are not kept with an unsent email, only their names: this says which to add again. */
+function useGone(files) {
+  const [was, setWas] = useState([]);
+  const now = files.list.map((f) => f.name);
+  const gone = was.filter((n) => !now.includes(n));
+  const note = gone.length > 0 && html`<${Callout} tone="warn" icon="paperclip" title="Attach these again before you send">
+    ${gone.join(', ')}. Files are not kept with an unsent email. <button type="button" class="mail-linkbtn" onClick=${() => setWas([])}>Send without them</button>
+  <//>`;
+  return { names: [...gone, ...now].slice(0, 20), found: (names) => setWas(names || []), forget: () => setWas([]), note };
+}
+
 function Practice() {
   return html`<p class="mail-muted mail-write__note">Practice address: nothing you write here is really sent.</p>`;
 }
@@ -85,8 +96,15 @@ function useReply(t, onSent) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const files = useAttached();
-  const type = (v) => { setBody(v); keepDraft(t.key, v ? { body: v } : null); };
-  useKept(t.key, (d) => setBody((now) => now || d.body || ''));
+  const gone = useGone(files);
+  const touched = useRef(false);
+  const type = (v) => { touched.current = true; setBody(v); };
+  useKept(t.key, (d) => { if (touched.current) return; setBody((now) => now || d.body || ''); gone.found(d.files); });
+  const names = gone.names.join('\n');
+  useEffect(() => {
+    if (files.list.length) touched.current = true;
+    if (touched.current) keepDraft(t.key, body || names ? { body, files: gone.names } : null);
+  }, [body, names]);
   const r = t.reply || { to: [], all_to: [], all_cc: [] };
   const more = r.all_to.length + r.all_cc.length > r.to.length;
   const ready = !!body.trim() || files.list.length > 0;
@@ -100,11 +118,13 @@ function useReply(t, onSent) {
       const v = await api.post(`/api/mail/threads/${t.key}/reply`, { body, all: all && more, files: packed }, { quiet: true });
       type('');
       files.clear();
+      gone.forget();
+      keepDraft(t.key, null);
       said(v);
       onSent(v);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
-  return { body, type, all: all && more, setAll, busy, err, files, more, ready, send, to: all && more ? r.all_to : r.to, cc: all && more ? r.all_cc : [], none: !r.to.length };
+  return { gone, body, type, all: all && more, setAll, busy, err, files, more, ready, send, to: all && more ? r.all_to : r.to, cc: all && more ? r.all_cc : [], none: !r.to.length };
 }
 
 /** The Reply box at the bottom of an open conversation. */
@@ -125,6 +145,7 @@ export function ReplyBox({ t, many, onSent }) {
     </dl>
     <${Textarea} value=${w.body} onInput=${w.type} rows=${4} autosize placeholder="Write your answer" aria-label="Your answer" />
     ${t.practice && html`<${Practice} />`}
+    ${w.gone.note}
     <${Problem} text=${w.err} />
     <${Attach} files=${w.files}><${Button} variant="primary" icon="send" loading=${w.busy} disabled=${!w.ready} onClick=${w.send}>Send<//><//>
   </section>`;
@@ -140,6 +161,7 @@ export function SimpleReply({ t, many, onClose, onSent }) {
       <p class="smail-to">To <b>${[...w.to, ...w.cc].join(', ')}</b></p>
       ${w.more && html`<${Checkbox} label="Send to everyone on this email" checked=${w.all} onChange=${w.setAll} />`}
       <${Textarea} value=${w.body} onInput=${w.type} rows=${7} autosize placeholder="Write your answer here" aria-label="Your answer" data-autofocus="" />
+      ${w.gone.note}
       <${Attach} files=${w.files} size="lg" />
       ${t.practice && html`<${Practice} />`}
       <${Problem} text=${w.err} />
@@ -163,6 +185,7 @@ export function NewEmail({ boxes, from, pass, simple, onClose, onSent }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const files = useAttached();
+  const gone = useGone(files);
   const mine = can.find((b) => b.id === box) || can[0];
   // A new email (not one being passed on) is kept as it is typed.
   const touched = useRef(false);
@@ -170,12 +193,15 @@ export function NewEmail({ boxes, from, pass, simple, onClose, onSent }) {
     if (touched.current) return;
     setTo(d.to || ''); setCc(d.cc || ''); setSubject(d.subject || ''); setBody(d.body || '');
     if (d.cc) setCopy(true);
+    gone.found(d.files);
   });
   const typed = (set) => (v) => { touched.current = true; set(v); };
+  const names = gone.names.join('\n');
   useEffect(() => {
+    if (files.list.length) touched.current = true;
     if (pass || !touched.current) return;
-    keepDraft('new', to.trim() || cc.trim() || subject.trim() || body.trim() ? { to, cc, subject, body } : null);
-  }, [to, cc, subject, body]);
+    keepDraft('new', to.trim() || cc.trim() || subject.trim() || body.trim() || names ? { to, cc, subject, body, files: gone.names } : null);
+  }, [to, cc, subject, body, names]);
   const ready = !!to.trim() && (!!body.trim() || !!pass || files.list.length > 0);
   const close = async () => {
     if (busy) return;
@@ -216,6 +242,7 @@ export function NewEmail({ boxes, from, pass, simple, onClose, onSent }) {
       ${pass && html`<div class="mail-pass"><p class="mail-muted">The email from ${pass.m.from_name || pass.m.from_addr} goes along under your message.</p>
         ${theirs.map((f) => html`<${Checkbox} key=${f.index} label=${f.name} hint=${bytes(f.size)} checked=${keep.includes(f.index)}
           onChange=${(on) => setKeep(on ? [...keep, f.index] : keep.filter((x) => x !== f.index))} />`)}</div>`}
+      ${gone.note}
       <${Attach} files=${files} size=${size} />
       ${mine.practice && html`<${Practice} />`}
       <${Problem} text=${err} />

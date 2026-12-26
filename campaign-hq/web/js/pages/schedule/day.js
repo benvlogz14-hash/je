@@ -60,14 +60,14 @@ export default function DaySheetPage() {
             action=${html`<${Button} href=${session.simple ? "/schedule" : `/schedule?view=day&date=${date}`}>Open the calendar<//>`}>Pick another day above.<//>`
         : html`<ol class="sch-day__list">${d.items.map((e) => html`<li class="sch-stop" style=${toneStyle(e.tone)}>
             <div class="sch-stop__time">
-              ${e.all_day ? html`<b>All day</b>` : html`<b>${hm(e.start_time)}</b><span>to ${hm(e.end_time)}</span>`}
-              ${e.leave_by ? html`<span class="sch-stop__leave"><${Icon} name="car" size=${14} /> Leave ${leaveText(e)}</span>` : null}
+              ${e.all_day ? html`<b>All day</b>` : e.start_date < date ? html`<b>Until ${hm(e.end_time)}</b><span>Started ${niceDay(e.start_date)}</span>` : html`<b>${hm(e.start_time)}</b><span>to ${hm(e.end_time)}</span>`}
+              ${e.leave_by && e.start_date >= date ? html`<span class="sch-stop__leave"><${Icon} name="car" size=${14} /> Leave ${leaveText(e)}</span>` : null}
             </div>
             <div class="sch-stop__body">
               <h3 class="sch-stop__title">${e.title} <${StatusBadge} e=${e} /></h3>
               ${e.hidden ? html`<p class="sch-muted">Private time.</p>` : html`
                 <p class="sch-stop__meta"><${Meta} parts=${[e.type_label, e.location, e.address]} /></p>
-                ${e.travel_before_min ? html`<p class="sch-muted">${mins(e.travel_before_min)} drive before${e.travel_after_min ? `, ${mins(e.travel_after_min)} after` : ''}.</p>` : null}
+                ${e.travel_before_min && e.start_date >= date ? html`<p class="sch-muted">${mins(e.travel_before_min)} drive before${e.travel_after_min ? `, ${mins(e.travel_after_min)} after` : ''}.</p>` : null}
                 ${e.staff_lead_name ? html`<p><b>Staff lead:</b> ${e.staff_lead_name}</p>` : null}
                 ${e.link ? html`<p><b>Join:</b> <span class="sch-url">${e.link}</span></p>` : null}
                 ${!session.simple && html`<${Warnings} items=${e.warnings} />`}

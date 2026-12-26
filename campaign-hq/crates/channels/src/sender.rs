@@ -231,7 +231,8 @@ async fn transport(state: &AppState, ch: &Channel, contact: &Contact, msg: &OutM
         .flatten()
         .ok_or(graph::GraphError { http: 0, code: 190, subcode: 0, message: "no token".into() })?;
     let parts = graph::to_meta(content, &ch.kind);
-    let human = matches!(msg.origin, Origin::Agent { .. }) && msg.human_agent && msg.reply_to_comment.is_none();
+    // The "Human Agent" tag needs Meta's extra approval, so it is only used once the ordinary 24 hours are over.
+    let human = matches!(msg.origin, Origin::Agent { .. }) && msg.human_agent && msg.reply_to_comment.is_none() && !contacts::window(contact, time::now_utc()).open;
     if let Some(secs) = msg.typing_seconds.filter(|s| *s > 0.0) {
         if msg.reply_to_comment.is_none() {
             graph::typing(&state.http, ch, &token, &contact.external_id).await;

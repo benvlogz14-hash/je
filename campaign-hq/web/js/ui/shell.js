@@ -22,7 +22,7 @@ import { phoneTabs, visibleAreas, resolve } from '/js/pages/registry.js';
 import { cx, Icon, ShellCtx, usePhone, useMedia, toneOf, nextIndex } from './base.js';
 import { IconButton, Menu, Popover, SearchInput, Toggle, Button } from './controls.js';
 import { Avatar, AvatarStack, List, ListRow } from './data.js';
-import { Sheet, confirm } from './overlays.js';
+import { Sheet, confirm, toast } from './overlays.js';
 import { EmptyState, Callout } from './surfaces.js';
 import { Page } from './layout.js';
 import { useHeld } from '/js/pages/team/answer.js';
@@ -314,12 +314,25 @@ async function signOut() {
   location.assign('/login');
 }
 
+/** The color themes, in the order they are offered. */
+export const THEMES = [['light', 'Pastel'], ['ocean', 'Ocean'], ['sunset', 'Sunset'], ['flag', 'Red, white and blue'], ['gray', 'Grayscale']];
+export const themeOf = (session) => { const t = (session.appearance || {}).theme; return THEMES.some(([id]) => id === t) ? t : 'light'; };
+export function setTheme(session, theme) {
+  if (session.setAppearance) session.setAppearance({ theme });
+  api.patch('/api/settings/appearance', { theme }, { quiet: true }).catch(() => {});
+}
+/** One press, the next set of colors (the simple view's menu). */
+function nextTheme(session) {
+  const all = THEMES.filter(([id]) => id !== 'gray');
+  const [id, label] = all[(all.findIndex(([x]) => x === themeOf(session)) + 1) % all.length];
+  setTheme(session, id);
+  toast(`Colors: ${label}`);
+}
+
 /** Grayscale: the same app in blacks, grays and whites. Saved for this person. */
 export const isGray = (session) => !!(session.appearance && session.appearance.theme === 'gray');
 export function setGray(session, on) {
-  const theme = on ? 'gray' : 'light';
-  if (session.setAppearance) session.setAppearance({ theme });
-  api.patch('/api/settings/appearance', { theme }, { quiet: true }).catch(() => {});
+  setTheme(session, on ? 'gray' : 'light');
 }
 
 async function toggleSimple(session) {
@@ -359,6 +372,7 @@ function simpleChoices(session) {
   return [
     { label: 'Bigger letters', icon: 'zoom-in', disabled: sizeStep(session) >= 3, onClick: () => resize(session, 1) },
     { label: 'Smaller letters', icon: 'zoom-out', disabled: sizeStep(session) <= -1, onClick: () => resize(session, -1) },
+    !isGray(session) && { label: 'Change the colors', icon: 'palette', onClick: () => nextTheme(session) },
     isGray(session) && { label: 'Turn the colors back on', icon: 'contrast', onClick: () => setGray(session, false) },
     'divider',
     here && user.role === 'candidate' ? { label: "Open the team's screen", icon: 'users', onClick: team }

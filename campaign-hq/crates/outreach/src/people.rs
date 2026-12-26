@@ -79,12 +79,12 @@ fn tidy(mut v: Value) -> Value {
 
 fn order(sort: &str) -> Result<&'static str> {
     Ok(match sort {
-        "" | "name" => "p.name COLLATE NOCASE, p.id",
+        "" | "name" => "p.name COLLATE FOLD, p.id",
         "newest" => "p.created_at DESC, p.id",
-        "gave" => "COALESCE(d.total_cents, 0) DESC, p.name COLLATE NOCASE",
-        "last_gift" => "d.last_gift_at IS NULL, d.last_gift_at DESC, p.name COLLATE NOCASE",
-        "noted" => "last_note_at IS NULL, last_note_at DESC, p.name COLLATE NOCASE",
-        "city" => "p.city IS NULL, p.city COLLATE NOCASE, p.name COLLATE NOCASE",
+        "gave" => "COALESCE(d.total_cents, 0) DESC, p.name COLLATE FOLD",
+        "last_gift" => "d.last_gift_at IS NULL, d.last_gift_at DESC, p.name COLLATE FOLD",
+        "noted" => "last_note_at IS NULL, last_note_at DESC, p.name COLLATE FOLD",
+        "city" => "p.city IS NULL, p.city COLLATE FOLD, p.name COLLATE FOLD",
         _ => return Err(invalid("Please pick one of the ways to sort.")),
     })
 }
@@ -832,6 +832,7 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
     let out = state
         .db
         .tx(move |c| {
+            hq_imports::text::prepare(c)?;
             let (mut new, mut updated, mut skipped, mut phones) = (0, 0, 0, 0);
             let now = time::now();
             let tag = clean(b.tag, 40);
@@ -860,7 +861,7 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                     hit = c.query_row("SELECT id FROM ppl_people WHERE email = ?1 AND kind = 'person' AND merged_into IS NULL LIMIT 1", [e], |r| r.get(0)).optional()?;
                 }
                 if let (None, Some(p)) = (&hit, &phone) {
-                    hit = c.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE NOCASE AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
+                    hit = c.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE FOLD AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
                 }
                 // Someone who was merged away is found as the one they were merged into.
                 if let (None, Some(e)) = (&hit, &email) {
@@ -871,7 +872,7 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                 if hit.is_none() && email.is_none() && phone.is_none() {
                     hit = c
                         .query_row(
-                            "SELECT id FROM ppl_people WHERE name = ?1 COLLATE NOCASE AND email IS NULL AND phone IS NULL AND COALESCE(city, '') = ?2 COLLATE NOCASE AND kind = 'person' AND merged_into IS NULL LIMIT 1",
+                            "SELECT id FROM ppl_people WHERE name = ?1 COLLATE FOLD AND email IS NULL AND phone IS NULL AND COALESCE(city, '') = ?2 COLLATE FOLD AND kind = 'person' AND merged_into IS NULL LIMIT 1",
                             [&name, &city],
                             |r| r.get(0),
                         )
@@ -879,8 +880,8 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                 }
                 let mut here = hit.is_some();
                 if preview {
-                    let alone = (email.is_none() && phone.is_none()).then(|| format!("{} / {}", name.to_ascii_lowercase(), city.to_ascii_lowercase()));
-                    let keys = [email.clone(), phone.as_ref().map(|p| format!("{p} {}", name.to_ascii_lowercase())), alone];
+                    let alone = (email.is_none() && phone.is_none()).then(|| format!("{} / {}", hq_imports::text::fold(&name), hq_imports::text::fold(&city)));
+                    let keys = [email.clone(), phone.as_ref().map(|p| format!("{p} {}", hq_imports::text::fold(&name))), alone];
                     here |= keys.iter().flatten().any(|k| seen_rows.contains(k));
                     seen_rows.extend(keys.into_iter().flatten());
                 }
@@ -964,7 +965,7 @@ async fn export(State(state): State<AppState>, AuthUser(user): AuthUser, Query(f
         .db
         .call(move |c| {
             let (w, v) = f.sql(c)?;
-            db::rows(c, &format!("SELECT {}, p.address, p.zip FROM {FROM} WHERE {w} ORDER BY p.name COLLATE NOCASE", cols()), params_from_iter(v))
+            db::rows(c, &format!("SELECT {}, p.address, p.zip FROM {FROM} WHERE {w} ORDER BY p.name COLLATE FOLD", cols()), params_from_iter(v))
         })
         .await?;
     let mut wr = csv::Writer::from_writer(Vec::new());

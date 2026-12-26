@@ -9,7 +9,7 @@ import { relTime, todayKey } from '/js/lib/format.js';
 import {
   Page, Button, Segmented, Sheet, Field, Input, Textarea, DateInput, TimeInput, Callout, EmptyState, Skeleton, Badge, Stack, toast, prompt, cx,
 } from '/js/ui/index.js';
-import { LIVE, whenText, Warnings, StatusBadge, RequestFacts, EventSheet, hmOf, minutesOf, toneStyle, Meta } from './shared.js';
+import { LIVE, whenText, Warnings, StatusBadge, RequestFacts, EventSheet, toneStyle, Meta, movedEnd } from './shared.js';
 
 export default function RequestsPage() {
   useCss('/css/pages/schedule.css');
@@ -113,7 +113,7 @@ function AskForm({ open, onClose, onSent }) {
       <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} placeholder="Spring meeting of the Elm Street block club" maxLength=${200} autofocus /><//>
       <div class="sch-grid3">
         <${Field} label="Date"><${DateInput} value=${f.date} onChange=${set('date')} min=${todayKey()} /><//>
-        <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: minutesOf(s.end_time) > minutesOf(v) ? s.end_time : hmOf(minutesOf(v) + 60) }))} step=${900} /><//>
+        <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: movedEnd(s, v) }))} step=${900} /><//>
         <${Field} label="Ends"><${TimeInput} value=${f.end_time} onChange=${set('end_time')} step=${900} /><//>
       </div>
       <div class="sch-grid2">

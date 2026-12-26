@@ -1176,3 +1176,33 @@ async fn event_streams_close_when_the_server_stops() {
     .await;
     assert!(end.is_ok(), "the stream ended");
 }
+
+#[tokio::test]
+async fn cancelling_or_retrying_a_repeating_job_keeps_it_repeating() {
+    let m = ModuleDef::new("tickmod", Router::new).jobs(|r| {
+        r.on("test.tick", |_s: AppState, _j| async { Ok(()) });
+        r.every("test.tick", StdDuration::from_secs(900));
+    });
+    let app = app(vec![m]).await;
+    app.state.jobs.prepare().await.unwrap();
+    let live = || {
+        app.state.db.call(|c| {
+            db::rows(c, "SELECT id, run_at FROM jobs WHERE key = 'every:test.tick' AND status = 'queued'", [])
+        })
+    };
+    let first = live().await.unwrap();
+    assert!(app.state.jobs.cancel(first[0]["id"].as_str().unwrap()).await.unwrap());
+    let next = live().await.unwrap();
+    assert_eq!(next.len(), 1, "the next run is still scheduled");
+    assert_ne!(next[0]["id"], first[0]["id"]);
+    assert!(next[0]["run_at"].as_str() > first[0]["run_at"].as_str());
+
+    // A failed run with the next one already waiting: Try again brings that one forward instead of failing.
+    let old = first[0]["id"].as_str().unwrap().to_string();
+    let o = old.clone();
+    app.state.db.call(move |c| Ok(c.execute("UPDATE jobs SET status = 'failed' WHERE id = ?1", [o])?)).await.unwrap();
+    assert!(app.state.jobs.retry(&old).await.unwrap());
+    let after = live().await.unwrap();
+    assert_eq!(after.len(), 1);
+    assert!(after[0]["run_at"].as_str() < next[0]["run_at"].as_str());
+}

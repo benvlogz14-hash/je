@@ -1,4 +1,4 @@
-// Settings, Appearance: pastel or grayscale, text size, the simple view, and your own profile (name, title, colour,
+// Settings, Appearance: the color theme, text size, the simple view, and your own profile (name, title, colour,
 // password). Everyone can open this page; the choices are saved for you only.
 
 import { html, useState, useEffect } from '/js/lib/html.js';
@@ -6,7 +6,7 @@ import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useSession, setAppearance, setSimple, loadSession } from '/js/lib/store.js';
 import {
-  Page, Card, Toggle, Field, Input, TonePicker, Avatar, Button, Sheet, Skeleton, toast, cx, isGray, setGray,
+  Page, Card, Toggle, Field, Input, TonePicker, Avatar, Button, Sheet, Skeleton, toast, cx, THEMES, themeOf, setTheme,
 } from '/js/ui/index.js';
 import { roleLabel } from '../team/shared.js';
 
@@ -22,7 +22,7 @@ export default function AppearanceSettings() {
   useCss('/css/pages/settings.css');
   const session = useSession();
   const ap = useApi('/api/settings/appearance');
-  const gray = isGray(session);
+  const theme = themeOf(session);
   const [size, setSize] = useState(null);
 
   useEffect(() => {
@@ -38,10 +38,10 @@ export default function AppearanceSettings() {
 
   return html`<${Page} title="Appearance" subtitle="How Campaign HQ looks for you. Your teammates keep their own choices.">
     <div class="set-page">
-      <${Card} title="Colors" icon="contrast" subtitle="Pastel gives each area its own color. Grayscale is black, gray and white everywhere.">
+      <${Card} title="Colors" icon="contrast" subtitle="Pick the one you like. It changes right away, only for you.">
         <div class="set-themes" role="radiogroup" aria-label="Colors">
-          ${[['pastel', 'Pastel', false], ['gray', 'Grayscale', true]].map(([id, label, on]) => html`<button key=${id} type="button" role="radio"
-            aria-checked=${gray === on} class=${cx('set-theme', gray === on && 'is-on')} onClick=${() => setGray(session, on)}>
+          ${THEMES.map(([id, label]) => html`<button key=${id} type="button" role="radio"
+            aria-checked=${theme === id} class=${cx('set-theme', theme === id && 'is-on')} onClick=${() => setTheme(session, id)}>
             <span class=${`set-theme__pic set-theme__pic--${id}`} aria-hidden="true"><i></i><i></i><i></i><i></i></span>
             <span class="set-theme__label">${label}</span>
           </button>`)}

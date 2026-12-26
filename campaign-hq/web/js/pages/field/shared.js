@@ -29,8 +29,21 @@ export function newId() {
   return `p${Date.now().toString(36)}${r}`.slice(0, 40);
 }
 
+/** Puts this page and its scripts on the phone, so it opens again with no signal even after only one visit. */
+async function keepForOffline() {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    await navigator.serviceWorker.ready;
+    const name = (await caches.keys()).find((k) => k.startsWith('hq-shell-'));
+    if (!name) return;
+    const files = performance.getEntriesByType('resource').map((e) => e.name)
+      .filter((u) => u.startsWith(`${location.origin}/`) && /\.(m?js|css)(\?|$)/.test(u));
+    await (await caches.open(name)).addAll([location.href, ...new Set(files)]);
+  } catch { /* no offline copy; the open page still works */ }
+}
+
 /** The phone's queue for one list. `key` is the list id or the share token. */
-export function useQueue(key, sendPath) {
+export function useQueue(key, sendPath, onSaved) {
   const qk = `hq.field.queue.${key}`;
   const [queue, setQueue] = useState(() => store.get(qk, []));
   const [sending, setSending] = useState(false);
@@ -44,9 +57,14 @@ export function useQueue(key, sendPath) {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     busy.current = true; setSending(true);
     try {
-      const r = await api.post(sendPath, { results: q }, { quiet: true });
+      // A weak signal can leave a request hanging for good: give up after a while and try again later.
+      const signal = AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined;
+      const r = await api.post(sendPath, { results: q }, { quiet: true, signal });
       const done = new Set([...(r.accepted || []), ...(r.refused || []).map((x) => x[0])]);
       const left = store.get(qk, []).filter((x) => !done.has(x.client_id));
+      // Note them on the phone's copy of the list first, so a sent door never looks undone.
+      const ok = new Set(r.accepted || []);
+      if (onSaved) onSaved(q.filter((x) => ok.has(x.client_id)));
       write(left);
       if ((r.refused || []).length) toast(`${plural(r.refused.length, 'result')} could not be saved: ${r.refused[0][1]}`, { tone: 'warn' });
       setOnline(true);
@@ -81,7 +99,15 @@ export function useCachedList(key, path) {
     }
   };
   useEffect(() => { load(); }, [path]);
-  return { ...st, reload: load };
+  const saved = (items) => {
+    const data = store.get(ck, null);
+    if (!data || !items.length) return;
+    const by = Object.fromEntries(items.map((x) => [x.door, x.result]));
+    const next = { ...data, doors: (data.doors || []).map((d) => (by[d.key] ? { ...d, result: by[d.key] } : d)) };
+    store.set(ck, next);
+    setSt((s) => ({ ...s, data: next }));
+  };
+  return { ...st, reload: load, saved };
 }
 
 function SyncPill({ q }) {
@@ -100,10 +126,11 @@ function sideLabel(side) { return side === 'odd' ? 'odd side' : side === 'even' 
 export function CanvassView({ cacheKey, path, sendPath, volunteer, backHref }) {
   useCss('/css/pages/field.css');
   const list = useCachedList(cacheKey, path);
-  const q = useQueue(cacheKey, sendPath);
+  const q = useQueue(cacheKey, sendPath, list.saved);
   const [open, setOpen] = useState(null); // door key
   const [showScript, setShowScript] = useState(true);
   const data = list.data;
+  useEffect(() => { if (data) keepForOffline(); }, [!!data]);
 
   // Results waiting on the phone count as done here.
   const local = useMemo(() => {

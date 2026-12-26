@@ -25,6 +25,8 @@ function micro(m) {
 }
 const perMillion = (micros) => `$${(micros / 1_000_000).toFixed(2)}`;
 const cost = (cents) => (cents < 1000 ? moneyExact(cents) : money(cents));
+// A budget typed as $25.50 is shown as $25.50, not rounded to $26.
+const budget = (cents) => (cents % 100 ? moneyExact(cents) : money(cents));
 
 function Ago({ at, empty = 'Never' }) {
   if (!at) return html`<span class="ai-muted">${empty}</span>`;
@@ -63,7 +65,7 @@ function Intro({ s }) {
   return html`<${Card} tone="lavender" icon="bot" title=${title}>
     <p class="ai-lead">${!s.has_key
       ? 'Claude writes drafts your team checks, answers supporters from your approved answers, and writes the candidate a weekly summary. You pay Anthropic directly for what it uses, and Campaign HQ stops it at your monthly budget.'
-      : s.ready ? `This month Claude has used ${cost(s.spent_cents)} of your ${money(s.budget_cents)} budget.`
+      : s.ready ? `This month Claude has used ${cost(s.spent_cents)} of your ${budget(s.budget_cents)} budget.`
       : 'This month\'s budget is used up, so nothing calls Claude until next month. Raise the budget below to turn it back on.'}</p>
     <${Stack} row gap=${2} wrap>
       <${Badge} tone=${s.has_key ? 'good' : 'warn'} dot>${s.has_key ? 'Key saved' : 'No key yet'}<//>
@@ -217,7 +219,7 @@ function BudgetCard({ s, reload }) {
   };
   const dirty = cents !== s.budget_cents || limit !== String(s.dm_daily_limit);
   return html`<${Section} title="3. Monthly budget" subtitle="Checked before every call. The bell rings at 80%, and at 100% Claude stops until next month.">
-    <${Card} icon="piggy-bank" title=${`This month: ${cost(s.spent_cents)} of ${money(s.budget_cents)}`}>
+    <${Card} icon="piggy-bank" title=${`This month: ${cost(s.spent_cents)} of ${budget(s.budget_cents)}`}>
       <div class="ai-stack">
         <${Progress} value=${Math.min(s.spent_cents, s.budget_cents)} max=${Math.max(1, s.budget_cents)} label="Budget used this month"
           tone=${s.budget_cents && s.spent_cents >= s.budget_cents ? 'bad' : s.budget_cents && s.spent_cents >= s.budget_cents * 0.8 ? 'warn' : undefined} />

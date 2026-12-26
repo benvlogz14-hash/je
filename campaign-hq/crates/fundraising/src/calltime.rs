@@ -93,7 +93,7 @@ pub fn suggest_for(c: &Connection, rule: &str, limit: i64, days: i64, now: DateT
         let (why, ask) = match rule {
             "lapsed" => (format!("Gave {} in all. Last gift was {}.", money::fmt_whole(total), nice_date(last)), nice_ask(largest.max(2_500))),
             "top" => (
-                format!("Has given {} over {} gifts. Largest was {}.", money::fmt_whole(total), r["gift_count"].as_i64().unwrap_or(0), money::fmt_whole(largest)),
+                format!("Has given {} over {}. Largest was {}.", money::fmt_whole(total), match r["gift_count"].as_i64().unwrap_or(0) { 1 => "1 gift".to_string(), n => format!("{n} gifts") }, money::fmt_whole(largest)),
                 nice_ask(largest * 3 / 2),
             ),
             "lapsed_monthly" => {

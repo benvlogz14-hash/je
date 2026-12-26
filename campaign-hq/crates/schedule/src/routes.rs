@@ -1026,7 +1026,9 @@ async fn daysheet(State(state): State<AppState>, AuthUser(user): AuthUser, Query
     let warnings = model::warnings(&events, &user);
     let day_warnings = model::day_warnings(&events);
     let s: SchedSettings = model::settings(&state).await?;
-    let first_leave = events.iter().filter(|e| !e.busy).filter_map(|e| model::leave_by(e, &s)).min().map(time::fmt);
+    // Something still going from the night before is listed, but the day's first stop and first leave time are today's.
+    let todays = || events.iter().filter(|e| e.start_date >= date);
+    let first_leave = todays().filter(|e| !e.busy).filter_map(|e| model::leave_by(e, &s)).min().map(time::fmt);
     let mut items = Vec::new();
     for e in &events {
         let x = extras(&state, &user, e).await?;
@@ -1037,9 +1039,13 @@ async fn daysheet(State(state): State<AppState>, AuthUser(user): AuthUser, Query
         }
         items.push(v);
     }
-    let first = events.iter().filter(|e| !e.all_day).map(|e| e.start_at.clone()).min();
+    let first = todays().filter(|e| !e.all_day).map(|e| e.start_at.clone()).min();
     let last = events.iter().filter(|e| !e.all_day).map(|e| e.end_at.clone()).max();
-    let drive: i64 = events.iter().filter(|e| !e.busy).map(|e| e.travel_before_min + e.travel_after_min).sum();
+    let drive: i64 = events
+        .iter()
+        .filter(|e| !e.busy)
+        .map(|e| if e.start_date < date { e.travel_after_min } else { e.travel_before_min + e.travel_after_min })
+        .sum();
     Ok(Json(json!({
         "date": date,
         "weekday": d.format("%A").to_string(),

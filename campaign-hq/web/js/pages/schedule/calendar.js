@@ -18,7 +18,7 @@ import { CalendarLine } from './connect.js';
 import { askScope, AddToSchedule } from './repeat.js';
 import {
   LIVE, addDays, weekStart, monthStart, addMonths, dayName, monthName, dayNum, niceDay, hm, hmOf, minutesOf, whenText, leaveText,
-  toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta, endDay, isOvernight,
+  toneStyle, mins, useTypes, usePeople, EventSheet, EventForm, QuickAdd, EventChip, StatusBadge, Warnings, BRIEF_FIELDS, Meta, endDay, isOvernight, movedEnd,
 } from './shared.js';
 
 const STAFF_HOUR = 48; // how tall an hour is, in px (the candidate's is taller: her blocks carry larger words)
@@ -229,9 +229,9 @@ function TodayView({ onOpen, canEdit, onAdd }) {
     ${!next && timed.length ? html`<p class="sch-today__done"><${Icon} name="circle-check" size=${18} /> That is everything on the schedule for today.</p>` : null}
     <ol class="sch-today__list">
       ${timed.map((e) => html`<li><button type="button" class=${cx('sch-trow', new Date(e.end_at) < new Date() && 'is-past')} style=${toneStyle(e.tone)} onClick=${() => onOpen(e)}>
-          <span class="sch-trow__time">${hm(e.start_time)}</span>
+          <span class="sch-trow__time">${e.start_date < d.date ? `Until ${hm(e.end_time)}` : hm(e.start_time)}</span>
           <span class="sch-trow__body"><b>${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</b>
-            <${Meta} parts=${[e.location, e.leave_by ? `Leave by ${leaveText(e)}` : null]} /></span>
+            <${Meta} parts=${[e.location, e.leave_by && e.start_date >= d.date ? `Leave by ${leaveText(e)}` : null]} /></span>
           <${Icon} name="chevron-right" size=${18} />
         </button></li>`)}
     </ol>
@@ -242,10 +242,20 @@ function TodayView({ onOpen, canEdit, onAdd }) {
 // ---------------------------------------------------------------------------------------------------------------
 // Day and week: the time grid
 
-function layout(events) {
+/** The part of a timed event that falls on `day`, in minutes: one that runs past midnight is drawn on each of its days.
+ *  Null when it has no part there (ending at midnight leaves nothing on the next day). */
+function onDate(e, day) {
+  if (day < e.start_date || day > e.end_date) return null;
+  const first = day === e.start_date;
+  const s = first ? minutesOf(e.start_time) : 0;
+  const end = day === e.end_date ? minutesOf(e.end_time) || (e.end_date === e.start_date ? 24 * 60 : 0) : 24 * 60;
+  if (!first && !end) return null;
+  return { e, s, en: Math.max(end, s + SNAP), first, last: day === e.end_date || (day === addDays(e.end_date, -1) && !minutesOf(e.end_time)) };
+}
+
+function layout(parts) {
   // Side by side when they overlap: greedy columns inside each cluster.
-  const evs = events.map((e) => ({ e, s: minutesOf(e.start_time), en: e.end_date !== e.start_date ? 24 * 60 : Math.max(minutesOf(e.end_time) || 24 * 60, minutesOf(e.start_time) + 15) }))
-    .sort((a, b) => a.s - b.s || b.en - a.en);
+  const evs = parts.sort((a, b) => a.s - b.s || b.en - a.en);
   const out = [];
   let cluster = [], cols = [], end = -1;
   const flush = () => { for (const c of cluster) c.n = cols.length; out.push(...cluster); cluster = []; cols = []; };
@@ -305,13 +315,13 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
     ev.currentTarget.setPointerCapture(ev.pointerId);
     setDrag({ kind: 'new', day: di, a: m, b: m + SNAP * 4, moved: false, x0: ev.clientX, y0: ev.clientY });
   }
-  function downEvent(ev, e, kind) {
+  function downEvent(ev, e, kind, di) {
     if (ev.button !== 0) return;
     ev.stopPropagation();
     if (!e.can_edit) { if (kind === 'move') setDrag({ kind: 'click', e }); return; }
     ev.preventDefault();
     ev.currentTarget.setPointerCapture(ev.pointerId);
-    setDrag({ kind, e, x0: ev.clientX, y0: ev.clientY, dm: 0, dd: 0, moved: false, startM: minutesOf(e.start_time), endM: minutesOf(e.end_time) || 24 * 60 });
+    setDrag({ kind, e, di, x0: ev.clientX, y0: ev.clientY, dm: 0, dd: 0, moved: false, startM: minutesOf(e.start_time), endM: minutesOf(e.end_time) || 24 * 60 });
   }
   function move(ev) {
     if (!drag) return;
@@ -321,8 +331,8 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
       setDrag({ ...drag, b: Math.max(m, drag.a + SNAP), moved });
     } else if (drag.kind === 'move' || drag.kind === 'resize') {
       const dm = Math.round((((ev.clientY - drag.y0) / HOUR) * 60) / SNAP) * SNAP;
-      const dd = drag.kind === 'move' ? dayAt(ev.clientX) - days.indexOf(drag.e.start_date) : 0;
-      setDrag({ ...drag, dm, dd: days.includes(drag.e.start_date) ? dd : 0, moved });
+      const dd = drag.kind === 'move' ? dayAt(ev.clientX) - drag.di : 0;
+      setDrag({ ...drag, dm, dd, moved });
     }
   }
   async function up() {
@@ -336,28 +346,32 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
     }
     if (!d.moved) return onOpen(d.e);
     const e = d.e;
-    // Past midnight: it is drawn to the bottom of its first day, and keeps its length when moved.
+    // Past midnight: it keeps its length when moved, and its last day's bottom edge changes when it ends.
     const span = Math.round((Date.parse(e.end_date) - Date.parse(e.start_date)) / 864e5);
-    if (span && d.kind === 'resize') { toast('This one ends on another day. Open it to change when it ends.'); return; }
-    let s = d.startM, en = d.endM;
+    let s = d.startM, en = d.endM, later = d.dd || 0;
     if (span) {
-      const long = minutesOf(e.end_time) + span * 24 * 60 - s;
-      s = Math.max(0, Math.min(24 * 60 - SNAP, s + d.dm));
-      en = s + long;
+      en = minutesOf(e.end_time) + span * 24 * 60;
+      if (d.kind === 'resize') en = Math.max(s + SNAP, en + d.dm);
+      else {
+        const days = Math.floor((s + d.dm) / (24 * 60));
+        s += d.dm - days * 24 * 60;
+        en += d.dm - days * 24 * 60;
+        later += days;
+      }
     } else {
       if (d.kind === 'move') { s += d.dm; en += d.dm; } else { en = Math.max(s + SNAP, en + d.dm); }
       if (s < 0) { en -= s; s = 0; }
       if (en > 24 * 60 - 1) { s -= en - (24 * 60 - 1); en = 24 * 60 - 1; }
     }
-    const nd = addDays(e.start_date, d.dd || 0);
+    const nd = addDays(e.start_date, later);
     let scope;
     if (e.series && !e.series.detached && !e.series.read_only) {
       scope = await askScope({ verb: d.kind === 'move' ? 'move' : 'change' });
       if (!scope) return;
     }
     try {
-      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en % (24 * 60)), end_date: addDays(nd, span ? Math.floor(en / (24 * 60)) : 0), all_day: false, ...(scope ? { scope } : {}) });
-      toast(d.kind === 'move' ? `Moved to ${niceDay(nd)}, ${hm(hmOf(s))}` : `Now ends at ${hm(hmOf(en))}`, { tone: 'good' });
+      await api.patch(`/api/schedule/events/${e.id}`, { date: nd, start_time: hmOf(s), end_time: hmOf(en % (24 * 60)), end_date: addDays(nd, Math.floor(en / (24 * 60))), all_day: false, ...(scope ? { scope } : {}) });
+      toast(d.kind === 'move' ? `Moved to ${niceDay(nd)}, ${hm(hmOf(s))}` : `Now ends at ${hm(hmOf(en % (24 * 60)))}`, { tone: 'good' });
     } catch { /* the request already told the person why */ }
   }
 
@@ -392,7 +406,7 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
         <div class="sch-grid__hours">${hours.map((h) => html`<div class="sch-grid__hour" style=${`top:${h * HOUR}px`}>${h ? hm(hmOf(h * 60)) : ''}</div>`)}</div>
         <div class="sch-grid__cols" ref=${cols} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => setDrag(null)}>
           ${days.map((d, di) => {
-            const evs = layout(timed.filter((e) => e.start_date === d));
+            const evs = layout(timed.map((e) => onDate(e, d)).filter(Boolean));
             return html`<div class=${cx('sch-grid__col', d === today && 'is-today', canEdit && 'can-add')} onPointerDown=${(ev) => downEmpty(ev, di)}
                 aria-label=${`${dayName(d)} ${dayNum(d)}`} data-date=${d}
                 onDragOver=${(ev) => { if (canEdit && [...ev.dataTransfer.types].includes('text/x-hq-task')) { ev.preventDefault(); setDropAt({ day: di, m: minuteAt(ev.clientY) }); } }}
@@ -410,20 +424,24 @@ function TimeGrid({ days, items, broadcasts = [], onOpen, canEdit, onAdd, confli
                 if (active && drag.kind === 'move') { s += drag.dm; en += drag.dm; }
                 if (active && drag.kind === 'resize') { en = Math.max(s + SNAP, en + drag.dm); }
                 const shift = active && drag.kind === 'move' ? drag.dd : 0;
+                // While it is dragged, say the times it will have.
+                const at = (m) => hm(hmOf(((m % (24 * 60)) + 24 * 60) % (24 * 60)));
+                const times = !active ? `${hm(e.start_time)} to ${hm(e.end_time)}`
+                  : `${at(drag.startM + (drag.kind === 'move' ? drag.dm : 0))} to ${at(minutesOf(e.end_time) + drag.dm)}`;
                 const w = 100 / x.n;
                 const style = `${toneStyle(e.tone)}top:${(s * HOUR) / 60}px;height:${Math.max(18, ((en - s) * HOUR) / 60 - 2)}px;left:calc(${x.col * w}% + ${shift * 100}%);width:calc(${w}% - 3px)`;
-                const travel = e.travel_before_min ? (e.travel_before_min * HOUR) / 60 : 0;
+                const travel = x.first && e.travel_before_min ? (e.travel_before_min * HOUR) / 60 : 0;
                 return html`
                   ${travel && !active ? html`<div class="sch-travel" style=${`top:${((s - e.travel_before_min) * HOUR) / 60}px;height:${travel}px;left:calc(${x.col * w}%);width:calc(${w}% - 3px)`} title=${`${mins(e.travel_before_min)} drive`}></div>` : null}
                   <div role="button" tabindex="0" onContextMenu=${(ev) => { if (e.can_edit && onQuick) { ev.preventDefault(); onQuick(e); } }} class=${cx('sch-ev', e.kind === 'routine' && 'sch-ev--routine', e.kind === 'pushed' && 'sch-ev--pushed', e.status === 'tentative' && 'sch-ev--hold', e.hidden && 'sch-ev--busy', conflicts.has(e.id) && 'sch-ev--conflict', en - s < 45 && 'sch-ev--short', active && 'is-dragging', e.can_edit && 'can-drag')}
-                    style=${style} onPointerDown=${(ev) => downEvent(ev, e, 'move')} onKeyDown=${(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onOpen(e); } }}
+                    style=${style} onPointerDown=${(ev) => downEvent(ev, e, 'move', di)} onKeyDown=${(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onOpen(e); } }}
                     aria-label=${`${e.title}, ${hm(e.start_time)} to ${hm(e.end_time)}`}>
                     <span class="sch-ev__title">${e.recurring ? html`<${Icon} name="repeat" size=${11} class="sch-ev__rep" />` : null}${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</span>
-                    <span class="sch-ev__time">${active ? `${hm(hmOf(s))} to ${hm(hmOf(en))}` : `${hm(e.start_time)} to ${hm(e.end_time)}`}</span>
+                    <span class="sch-ev__time">${times}</span>
                     ${e.location && en - s >= 60 ? html`<span class="sch-ev__place">${e.location}</span>` : null}
                     ${conflicts.has(e.id) ? html`<span class="sch-ev__flag" title="Overlaps another confirmed event"><${Icon} name="circle-alert" size=${12} /></span>` : null}
                     ${e.can_edit && onQuick && en - s >= 30 ? html`<button type="button" class="sch-ev__qe" aria-label=${`Quick edit ${e.title}`} onPointerDown=${(ev) => ev.stopPropagation()} onClick=${(ev) => { ev.stopPropagation(); onQuick(e); }}><${Icon} name="pencil" size=${12} /></button>` : null}
-                    ${e.can_edit ? html`<span class="sch-ev__resize" aria-hidden="true" onPointerDown=${(ev) => downEvent(ev, e, 'resize')}></span>` : null}
+                    ${e.can_edit && x.last ? html`<span class="sch-ev__resize" aria-hidden="true" onPointerDown=${(ev) => downEvent(ev, e, 'resize', di)}></span>` : null}
                   </div>`;
               })}
             </div>`;
@@ -465,7 +483,8 @@ function MonthView({ date, from, items, broadcasts = [], onOpen, canEdit, onAdd,
   return html`<div class="sch-month">
     ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => html`<div class="sch-month__dow">${d}</div>`)}
     ${days.map((d) => {
-      const evs = items.filter((e) => e.start_date <= d && e.end_date >= d);
+      // Something ending at midnight is not on the next day.
+      const evs = items.filter((e) => e.start_date <= d && e.end_date >= d && (e.all_day || e.start_date === d || e.end_date > d || minutesOf(e.end_time)));
       return html`<div class=${cx('sch-month__cell', d.slice(0, 7) !== month && 'is-other', d === today && 'is-today', over === d && 'is-over')}
           onClick=${() => (canEdit ? onAdd(d) : onDay(d))}
           onDragOver=${(ev) => { if (canEdit) { ev.preventDefault(); setOver(d); } }} onDragLeave=${() => setOver(null)} onDrop=${(ev) => drop(ev, d)}>
@@ -473,7 +492,7 @@ function MonthView({ date, from, items, broadcasts = [], onOpen, canEdit, onAdd,
         <div class="sch-month__evs">
           ${evs.slice(0, 3).map((e) => html`<div draggable=${e.can_edit ? 'true' : 'false'} class=${cx(conflicts.has(e.id) && 'sch-conflict')}
               onDragStart=${(ev) => { ev.dataTransfer.setData('text/x-hq-event', e.id); ev.dataTransfer.effectAllowed = 'move'; }}>
-              <${EventChip} e=${e} onOpen=${onOpen} /></div>`)}
+              <${EventChip} e=${e} onOpen=${onOpen} day=${d} /></div>`)}
           ${broadcasts.filter((b) => b.date === d).slice(0, 2).map((b) => html`<${BroadcastChip} b=${b} />`)}
           ${evs.length > 3 ? html`<button type="button" class="sch-month__more" onClick=${(ev) => { ev.stopPropagation(); onDay(d); }}>${evs.length - 3} more</button>` : null}
         </div>
@@ -581,7 +600,7 @@ function QuickEdit({ e, onClose, onMore }) {
     <div class="sch-form">
       <${Field} label="What is it?"><${Input} value=${f.title} onInput=${(v) => setF({ ...f, title: v })} maxLength=${200} autofocus onEnter=${save} /><//>
       ${e.all_day ? null : html`<div class="sch-grid2">
-        <${Field} label="Starts"><${TimeInput} value=${f.start_time} step=${900} onChange=${(v) => setF({ ...f, start_time: v })} /><//>
+        <${Field} label="Starts"><${TimeInput} value=${f.start_time} step=${900} onChange=${(v) => setF({ ...f, start_time: v, end_time: movedEnd(f, v) })} /><//>
         <${Field} label="Ends"><${TimeInput} value=${f.end_time} step=${900} onChange=${(v) => setF({ ...f, end_time: v })} /><//>
       </div>`}
       <${Field} label="Colour"><${TonePicker} value=${f.tone || e.tone} onChange=${(v) => setF({ ...f, tone: v })} /><//>

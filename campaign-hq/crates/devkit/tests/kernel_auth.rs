@@ -682,6 +682,13 @@ async fn campaign_and_appearance_settings() {
         .patch("/api/settings/appearance", json!({ "theme": "system" }))
         .await;
     assert_eq!(b["theme"], "auto", "system means auto");
+    for theme in ["ocean", "sunset", "flag", "light"] {
+        let (s, b) = app
+            .as_role(Role::Candidate)
+            .patch("/api/settings/appearance", json!({ "theme": theme }))
+            .await;
+        assert_eq!((s.as_u16(), b["theme"].as_str()), (200, Some(theme)));
+    }
     // Another person's appearance is untouched.
     let (_, b) = app
         .as_role(Role::Staff)

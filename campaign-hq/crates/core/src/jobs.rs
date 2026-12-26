@@ -236,36 +236,69 @@ impl JobQueue {
             .await
     }
 
-    /// Cancels one queued job by id.
+    /// Cancels one queued job by id. A repeating job only skips this run: the next one stays scheduled.
     pub async fn cancel(&self, id: &str) -> Result<bool> {
         let i = id.to_string();
-        Ok(self
-            .db
-            .call(move |c| {
-                Ok(c.execute(
-                    "UPDATE jobs SET status = 'cancelled', finished_at = ?2 WHERE id = ?1 AND status = 'queued'",
+        let reg = self.registry();
+        self.db
+            .tx(move |tx| {
+                let found: Option<(String, Option<String>, String)> = tx
+                    .query_row(
+                        "SELECT kind, key, run_at FROM jobs WHERE id = ?1 AND status = 'queued'",
+                        [&i],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .optional()?;
+                let Some((kind, key, run_at)) = found else { return Ok(false) };
+                tx.execute(
+                    "UPDATE jobs SET status = 'cancelled', finished_at = ?2 WHERE id = ?1",
                     rusqlite::params![i, time::now()],
-                )?)
+                )?;
+                let key = key.filter(|k| k.starts_with("every:"));
+                if let (Some(key), Some(interval)) = (key, reg.interval_for(&kind)) {
+                    let step = chrono::Duration::from_std(interval).unwrap_or(chrono::Duration::minutes(5));
+                    let due = time::parse(&run_at).map_or_else(time::now_utc, |t| t.max(time::now_utc()));
+                    insert(tx, &kind, Some(&key), &json!({}), due + step, None)?;
+                }
+                Ok(true)
             })
-            .await?
-            == 1)
+            .await
     }
 
-    /// Queues a failed job again, now, with a fresh set of attempts.
+    /// Queues a failed job again, now, with a fresh set of attempts. When the same work is already waiting (a repeating
+    /// job's next run), that one is brought forward to now and the failed one is put away.
     pub async fn retry(&self, id: &str) -> Result<bool> {
         let i = id.to_string();
-        let n = self
+        let ok = self
             .db
-            .call(move |c| {
-                Ok(c.execute(
-                    "UPDATE jobs SET status = 'queued', attempts = 0, run_at = ?2, last_error = NULL, finished_at = NULL
-                     WHERE id = ?1 AND status = 'failed'",
-                    rusqlite::params![i, time::now()],
-                )?)
+            .tx(move |tx| {
+                let found: Option<Option<String>> = tx
+                    .query_row("SELECT key FROM jobs WHERE id = ?1 AND status = 'failed'", [&i], |r| r.get(0))
+                    .optional()?;
+                let Some(key) = found else { return Ok(false) };
+                let now = time::now();
+                let live = match &key {
+                    Some(k) => tx.execute(
+                        "UPDATE jobs SET run_at = CASE status WHEN 'queued' THEN ?2 ELSE run_at END
+                         WHERE key = ?1 AND status IN ('queued','running')",
+                        rusqlite::params![k, now],
+                    )?,
+                    None => 0,
+                };
+                if live > 0 {
+                    tx.execute("UPDATE jobs SET status = 'cancelled' WHERE id = ?1", [&i])?;
+                } else {
+                    tx.execute(
+                        "UPDATE jobs SET status = 'queued', attempts = 0, run_at = ?2, last_error = NULL, finished_at = NULL
+                         WHERE id = ?1",
+                        rusqlite::params![i, now],
+                    )?;
+                }
+                Ok(true)
             })
             .await?;
         self.wake();
-        Ok(n == 1)
+        Ok(ok)
     }
 
     /// One job as a JSON row.

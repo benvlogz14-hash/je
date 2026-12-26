@@ -70,6 +70,7 @@ impl Filter {
     pub fn sql(&self, c: &Connection) -> Result<(String, Vec<Sql>)> {
         let mut w = vec!["p.merged_into IS NULL".to_string()];
         let mut v: Vec<Sql> = Vec::new();
+        hq_imports::text::prepare(c)?;
         self.add(c, &mut w, &mut v, 0)?;
         Ok((w.join(" AND "), v))
     }
@@ -78,13 +79,14 @@ impl Filter {
         let text = |s: &str| Sql::Text(s.to_string());
         if let Some(q) = set(&self.q) {
             let digits: String = q.chars().filter(|c| c.is_ascii_digit()).collect();
+            // Both sides are folded, so "pena" finds "Peña".
             let mut any = String::from(
-                "(p.name LIKE ? ESCAPE '\\' OR p.email LIKE ? ESCAPE '\\' OR p.city LIKE ? ESCAPE '\\' OR m.username LIKE ? ESCAPE '\\' OR d.employer LIKE ? ESCAPE '\\'
-                 OR EXISTS (SELECT 1 FROM ppl_notes n WHERE n.person_id = p.id AND n.body LIKE ? ESCAPE '\\')
-                 OR EXISTS (SELECT 1 FROM ppl_tags t WHERE t.person_id = p.id AND t.tag LIKE ? ESCAPE '\\')",
+                "(fold(p.name) LIKE ? ESCAPE '\\' OR fold(p.email) LIKE ? ESCAPE '\\' OR fold(p.city) LIKE ? ESCAPE '\\' OR fold(m.username) LIKE ? ESCAPE '\\' OR fold(d.employer) LIKE ? ESCAPE '\\'
+                 OR EXISTS (SELECT 1 FROM ppl_notes n WHERE n.person_id = p.id AND fold(n.body) LIKE ? ESCAPE '\\')
+                 OR EXISTS (SELECT 1 FROM ppl_tags t WHERE t.person_id = p.id AND fold(t.tag) LIKE ? ESCAPE '\\')",
             );
             for _ in 0..7 {
-                v.push(text(&like(q)));
+                v.push(text(&like(&hq_imports::text::fold(q))));
             }
             if digits.len() >= 3 {
                 any.push_str(" OR p.phone LIKE ? ESCAPE '\\'");

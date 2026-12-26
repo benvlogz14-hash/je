@@ -330,6 +330,11 @@ async fn record(state: &AppState, c: &Call, model: &str, t: Tokens, cost: i64, e
     Ok(())
 }
 
+/// The budget in a notice: whole dollars, unless it was typed with cents.
+fn budget_text(cents: i64) -> String {
+    if cents % 100 == 0 { money::fmt_whole(cents) } else { money::fmt(cents) }
+}
+
 /// A bell notice for owners and admins at 80% and again at 100% of the month's budget (once each per month).
 pub async fn check_budget_notices(state: &AppState, s: &AiSettings) -> Result<()> {
     if s.budget_cents <= 0 {
@@ -360,7 +365,7 @@ pub async fn check_budget_notices(state: &AppState, s: &AiSettings) -> Result<()
             "The AI budget for this month is used up",
             format!(
                 "Claude has spent the full {} for this month, so the assistant is paused until next month. Raise the budget to turn it back on.",
-                money::fmt_whole(s.budget_cents)
+                budget_text(s.budget_cents)
             ),
             "bad",
         )
@@ -370,7 +375,7 @@ pub async fn check_budget_notices(state: &AppState, s: &AiSettings) -> Result<()
             format!(
                 "Claude has spent {} of this month's {}. It stops by itself at the limit.",
                 money::fmt((spent + 9_999) / 10_000),
-                money::fmt_whole(s.budget_cents)
+                budget_text(s.budget_cents)
             ),
             "warn",
         )

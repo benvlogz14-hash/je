@@ -20,6 +20,9 @@ pub struct Draft {
     pub subject: String,
     #[serde(default)]
     pub body: String,
+    /// Names of the files that were attached. The files are not kept, so the person is told to add them again.
+    #[serde(default)]
+    pub files: Vec<String>,
 }
 
 fn check(key: &str) -> Result<()> {
@@ -69,10 +72,10 @@ pub async fn read(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
 pub async fn save(State(state): State<AppState>, AuthUser(user): AuthUser, Path(key): Path<String>, Json(d): Json<Draft>) -> Result<Json<Value>> {
     need(&user)?;
     check(&key)?;
-    if [&d.to, &d.cc, &d.subject, &d.body].iter().all(|s| s.trim().is_empty()) {
+    if d.files.is_empty() && [&d.to, &d.cc, &d.subject, &d.body].iter().all(|s| s.trim().is_empty()) {
         return forget(State(state), AuthUser(user), Path(key)).await;
     }
-    if d.body.len() > 200_000 || d.to.len() + d.cc.len() + d.subject.len() > 20_000 {
+    if d.body.len() > 200_000 || d.to.len() + d.cc.len() + d.subject.len() + d.files.iter().map(String::len).sum::<usize>() > 20_000 {
         return Err(invalid("That is too long to keep."));
     }
     let Some(c) = cipher(&state, &user.id, true).await? else { return Err(internal("no draft key")) };

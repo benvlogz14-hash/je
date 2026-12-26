@@ -24,7 +24,9 @@ export default function FundraisingOverview() {
   const phone = usePhone();
   useCss('/css/pages/fundraising.css');
   const s = useSession();
-  const { range, setRange, params, by } = useRange();
+  const { range, setRange, params, by, days } = useRange();
+  // What the changes on the number cards are against: the same number of days just before the ones picked.
+  const before = range.preset === 'all' ? '' : days === 1 ? 'the day before' : `the ${num(days)} days before`;
   const canEdit = s.can('edit_fundraising');
   const [split, setSplit] = useState('none');
   const sum = useApi('/api/fundraising/summary', { params, live: LIVE });
@@ -45,7 +47,7 @@ export default function FundraisingOverview() {
       ${sum.error && !d ? html`<${LoadError} error=${sum.error} reload=${sum.reload} what="the numbers" />` : html`
       <div class="fr-stats">
         <${Stat} filled size="lg" tone="mint" label="Money raised" value=${d ? money(d.raised_cents) : null} loading=${!d}
-          delta=${d ? change(d.raised_cents, p && p.raised_cents) : null} deltaLabel="vs the period before" trend=${trend}
+          delta=${d ? change(d.raised_cents, p && p.raised_cents) : null} deltaLabel=${d && before && change(d.raised_cents, p && p.raised_cents) !== null ? `vs ${before}` : undefined} trend=${trend}
           sub=${d ? raisedSub(d) : ''} class="fr-stats__key fr-fit" />
         <${Stat} label="People who gave" value=${d ? num(d.donors) : null} loading=${!d} icon="users" tone="mint"
           delta=${d ? change(d.donors, p && p.donors) : null} href=${s.can('view_donors') ? '/fundraising/donors' : undefined} />
@@ -59,9 +61,9 @@ export default function FundraisingOverview() {
         <${Stat} label="You keep" value=${d ? money(d.net_cents) : null} loading=${!d} icon="piggy-bank" tone="sage"
           sub=${d ? `After ${moneyExact(d.fees_cents)} in ActBlue fees` : ''} />
         <${Stat} label="From gifts of $200 or less" value=${d ? pct(d.small_dollar_share) : null} loading=${!d} icon="hand-coins" tone="peach"
-          sub=${d && p && p.small_dollar_share !== undefined && p.small_dollar_share !== null ? `${pct(p.small_dollar_share)} in the period before` : 'Share of the money from small gifts'} />
+          sub=${d && before && p && p.gifts > 0 ? `${pct(p.small_dollar_share)} in ${before}` : 'Share of the money from small gifts'} />
       </div>
-      ${d && html`<p class="fr-small">Money raised counts ${d.includes}${d.in_kind_cents ? ` Goods and services given: ${money(d.in_kind_cents)}.` : ''}</p>`}`}
+      ${d && html`<p class="fr-small">Money raised counts ${d.includes}${before ? ` The arrows compare these dates with ${before}.` : ''}${d.in_kind_cents ? ` Goods and services given: ${money(d.in_kind_cents)}.` : ''}</p>`}`}
 
       <${Card} class="fr-wrap-card" title="Money raised over time" subtitle=${pinned ? `The dashed line is what each ${by} needs to reach ${pinned.name}` : 'Each bar of time adds up the gifts in it'}
         action=${html`<${Segmented} size="sm" label="Split by" value=${split} onChange=${setSplit} options=${[

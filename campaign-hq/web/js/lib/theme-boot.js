@@ -6,7 +6,7 @@
     if (!a) return;
     var root = document.documentElement;
     var scale = { '-1': 0.92, '0': 1, '1': 1.08, '2': 1.18, '3': 1.3 }[String(a.textSize)] || 1;
-    root.setAttribute('data-theme', a.theme === 'gray' ? 'gray' : 'light');
+    root.setAttribute('data-theme', /^(ocean|sunset|flag|gray)$/.test(a.theme) ? a.theme : 'light');
     root.setAttribute('data-text-size', String(a.textSize || 0));
     root.style.setProperty('--text-scale', String(scale));
     if (a.simple) root.setAttribute('data-simple', '');

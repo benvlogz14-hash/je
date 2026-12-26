@@ -72,9 +72,11 @@
 }
 
 /* Appearance */
-.set-themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-3); }
+.set-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--s-3); }
 .set-theme {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--s-2);
   justify-items: center;
   padding: var(--s-3);
@@ -88,13 +90,19 @@
 .set-theme:hover { background: var(--fill-hover); }
 .set-theme.is-on { border-color: var(--accent-line); background: var(--accent-softer); }
 .set-theme:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.set-theme__pic { width: 100%; max-width: 170px; aspect-ratio: 16 / 9; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--hairline); display: grid; grid-template-columns: 1fr 2fr 2fr; grid-template-rows: 1fr 1fr; gap: 6px; }
+.set-theme__pic { box-sizing: border-box; min-width: 0; width: 100%; max-width: 170px; aspect-ratio: 16 / 9; padding: 10px; border-radius: var(--r-sm); border: 1px solid var(--hairline); display: grid; grid-template-columns: 1fr 2fr 2fr; grid-template-rows: 1fr 1fr; gap: 6px; }
 .set-theme__pic i { border-radius: 6px; }
 .set-theme__pic i:first-child { grid-row: 1 / -1; }
 .set-theme__pic i:nth-child(2) { grid-column: 2 / -1; }
-.set-theme__pic--pastel { background: #ebf6ff; }
-.set-theme__pic--pastel i:nth-child(1) { background: #cfe9fe; } .set-theme__pic--pastel i:nth-child(2) { background: #5eb4ef; }
-.set-theme__pic--pastel i:nth-child(3) { background: #c2f2dc; } .set-theme__pic--pastel i:nth-child(4) { background: #ffdec9; }
+.set-theme__pic--light { background: #ebf6ff; }
+.set-theme__pic--light i:nth-child(1) { background: #cfe9fe; } .set-theme__pic--light i:nth-child(2) { background: #5eb4ef; }
+.set-theme__pic--light i:nth-child(3) { background: #c2f2dc; } .set-theme__pic--light i:nth-child(4) { background: #ffdec9; }
+.set-theme__pic--ocean { background: #e9f7fe; }
+.set-theme__pic--ocean i:nth-child(1) { background: #caebfd; } .set-theme__pic--ocean i:nth-child(2) { background: #47b8ec; } .set-theme__pic--ocean i:nth-child(3) { background: #c1f2de; } .set-theme__pic--ocean i:nth-child(4) { background: #c3eff4; }
+.set-theme__pic--sunset { background: #fef1ee; }
+.set-theme__pic--sunset i:nth-child(1) { background: #fedcd3; } .set-theme__pic--sunset i:nth-child(2) { background: #ec8f75; } .set-theme__pic--sunset i:nth-child(3) { background: #f5e5b3; } .set-theme__pic--sunset i:nth-child(4) { background: #f9dceb; }
+.set-theme__pic--flag { background: #eef5fe; }
+.set-theme__pic--flag i:nth-child(1) { background: #d6e6ff; } .set-theme__pic--flag i:nth-child(2) { background: #2460b7; } .set-theme__pic--flag i:nth-child(3) { background: #af283d; } .set-theme__pic--flag i:nth-child(4) { background: #fedcdc; }
 .set-theme__pic--gray { background: #151516; }
 .set-theme__pic--gray i:nth-child(1) { background: #48484b; } .set-theme__pic--gray i:nth-child(2) { background: #ededef; }
 .set-theme__pic--gray i:nth-child(3) { background: #39393c; } .set-theme__pic--gray i:nth-child(4) { background: #a9a9ae; }

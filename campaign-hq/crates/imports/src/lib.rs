@@ -26,6 +26,7 @@ pub mod routes;
 pub mod sample;
 pub mod signin;
 pub mod table;
+pub mod text;
 pub mod timeline;
 pub mod van;
 pub mod xlsx;

@@ -265,6 +265,13 @@ export function RequestFacts({ r, by }) {
 
 /** "10pm to 1am" runs past midnight; "2pm to 1pm" is a mistake. */
 export const overnight = (start, end) => !!start && !!end && start >= '12:00' && end <= '06:00';
+/** The end time once the start moves to `start`: it lasts as long as it did. */
+export function movedEnd(f, start, fallback = 60) {
+  const length = f.start_time && f.end_time ? (minutesOf(f.end_time) - minutesOf(f.start_time) + 24 * 60) % (24 * 60) || fallback : fallback;
+  const at = minutesOf(start) + length;
+  if (at < 24 * 60) return hmOf(at);
+  return overnight(start, hmOf(at - 24 * 60)) ? hmOf(at - 24 * 60) : '23:59';
+}
 const daysApart = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 /** It runs into the next morning and no further. */
 export const isOvernight = (e) => !e.all_day && daysApart(e.start_date, e.end_date) === 1 && e.end_time <= e.start_time;
@@ -371,7 +378,7 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
         <div class="sch-grid3">
           <${Field} label="Date"><${DateInput} value=${f.date} onChange=${set('date')} /><//>
           ${f.all_day ? html`<${Field} label="Last day" optional><${DateInput} value=${f.end_date} onChange=${set('end_date')} min=${f.date} /><//>` : html`
-            <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: s.end_time && (minutesOf(s.end_time) > minutesOf(v) || overnight(v, s.end_time)) ? s.end_time : hmOf(minutesOf(v) + (t?.default_minutes || 60)) }))} step=${900} /><//>`}
+            <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: movedEnd(s, v, t?.default_minutes || 60) }))} step=${900} /><//>`}
           ${f.all_day ? null : html`<${Field} label="Ends"><${TimeInput} value=${f.end_time} onChange=${set('end_time')} step=${900} /><//>`}
         </div>
         <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="All day" />
@@ -456,10 +463,12 @@ export function Meta({ parts, class: c }) {
   return html`<span class=${cx('sch-meta', c)}>${p.map((x, i) => html`<span key=${i}>${x}</span>`)}</span>`;
 }
 
-export function EventChip({ e, onOpen, showTime = true }) {
+export function EventChip({ e, onOpen, showTime = true, day }) {
+  // On a later day of something that ran past midnight, say when it ends, not when it began the night before.
+  const later = day && !e.all_day && day > e.start_date;
   return html`<button type="button" class=${cx('sch-chip', e.status === 'tentative' && 'sch-chip--hold', e.hidden && 'sch-chip--busy')}
       style=${toneStyle(e.tone)} onClick=${(ev) => { ev.stopPropagation(); onOpen(e); }} title=${e.title}>
-    ${showTime && !e.all_day ? html`<span class="sch-chip__time">${hm(e.start_time)}</span>` : null}
+    ${showTime && !e.all_day ? html`<span class="sch-chip__time">${later ? (day === e.end_date ? `Until ${hm(e.end_time)}` : 'All day') : hm(e.start_time)}</span>` : null}
     <span class="sch-chip__title">${e.status === 'tentative' ? 'Hold: ' : ''}${e.title}</span>
   </button>`;
 }

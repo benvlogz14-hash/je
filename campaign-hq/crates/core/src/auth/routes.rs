@@ -719,7 +719,7 @@ pub async fn get_appearance(
     Ok(Json(appearance_for(&state, &user).await?))
 }
 
-/// `PATCH /api/settings/appearance` with any of `theme` (light | gray, or auto | dark from older versions; "system" also means auto), `text_size`
+/// `PATCH /api/settings/appearance` with any of `theme` (light | ocean | sunset | flag | gray, or auto | dark from older versions; "system" also means auto), `text_size`
 /// (small | default | large | larger | largest), `reduce_motion`, `reduce_transparency`, `simple_view`. Applies to the
 /// signed-in person.
 pub async fn patch_appearance(
@@ -746,6 +746,9 @@ pub async fn patch_appearance(
                     "light" => "light",
                     "dark" => "dark",
                     "gray" => "gray",
+                    "ocean" => "ocean",
+                    "sunset" => "sunset",
+                    "flag" => "flag",
                     _ => {
                         return Err(invalid(
                             "Please pick a look from the list.",

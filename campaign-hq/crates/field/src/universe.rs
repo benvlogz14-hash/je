@@ -58,6 +58,7 @@ impl Filters {
 
 /// The WHERE clause over `fld_voters v` (only voters with a street address, never removed ones) and its values.
 pub fn where_sql(c: &Connection, f: &Filters) -> Result<(String, Vec<SqlValue>)> {
+    hq_imports::text::prepare(c)?;
     let mut parts: Vec<String> = vec!["v.removed_at IS NULL".into(), "v.street_key IS NOT NULL".into()];
     let mut vals: Vec<SqlValue> = Vec::new();
     let list = |col: &str, items: &[String], vals: &mut Vec<SqlValue>, lower: bool| -> String {
@@ -80,7 +81,9 @@ pub fn where_sql(c: &Connection, f: &Filters) -> Result<(String, Vec<SqlValue>)>
         parts.push(list("v.precinct", &f.precincts, &mut vals, false));
     }
     if !f.cities.is_empty() {
-        parts.push(list("LOWER(v.city)", &f.cities, &mut vals, true));
+        // SQLite's LOWER leaves "Ñ" alone, so towns are matched with accents folded away.
+        let towns: Vec<String> = f.cities.iter().map(|c| hq_imports::text::fold(c)).collect();
+        parts.push(list("fold(v.city)", &towns, &mut vals, false));
     }
     if !f.zips.is_empty() {
         parts.push(list("v.zip", &f.zips, &mut vals, false));

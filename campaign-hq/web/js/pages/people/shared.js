@@ -46,6 +46,9 @@ export function Filters({ value: f, set, facets, lists }) {
     <${Chip} selected=${f.noted === 'yes'} icon="notebook-pen" onClick=${() => set({ noted: f.noted === 'yes' ? null : 'yes' })}>Has notes<//>`;
 }
 
+/** For searching on the page: no capitals or accents, so "pena" finds "Peña". */
+export const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 /** Drops empty keys. */
 export const tidy = (f) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined && v !== ''));
 

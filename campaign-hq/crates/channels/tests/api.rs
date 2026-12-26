@@ -252,6 +252,14 @@ async fn the_24_hour_window_is_enforced_with_a_plain_reason() {
     assert_eq!(out.status, SendStatus::Sent);
     assert_eq!(sends_to(page).len(), 1);
 
+    // A teammate's answer inside the 24 hours is an ordinary reply: no tag that needs Meta's extra approval.
+    let mut soon = auto(&cid, "Here is the answer.");
+    soon.origin = Origin::Agent { user_id: app.user(Role::Staff).id.clone() };
+    soon.human_agent = true;
+    assert_eq!(sender.send(&app.state, soon).await.unwrap().status, SendStatus::Sent);
+    assert_eq!(sends_to(page).last().unwrap().body["messaging_type"], "RESPONSE");
+    app.conn().execute("UPDATE msg_contacts SET automation_paused_until = NULL WHERE id = ?1", params![cid]).unwrap();
+
     let late = time::fmt(time::now_utc() - chrono::Duration::hours(24) - chrono::Duration::seconds(1));
     app.conn().execute("UPDATE msg_contacts SET last_inbound_at = ?2 WHERE id = ?1", params![cid, late]).unwrap();
     let out = sender.send(&app.state, auto(&cid, "One more thing")).await.unwrap();
@@ -259,7 +267,7 @@ async fn the_24_hour_window_is_enforced_with_a_plain_reason() {
         SendStatus::Blocked { reason } => assert!(reason.contains("24 hours"), "{reason}"),
         s => panic!("expected blocked, got {s:?}"),
     }
-    assert_eq!(sends_to(page).len(), 1, "nothing went out");
+    assert_eq!(sends_to(page).len(), 2, "nothing went out");
     let (status, err): (String, Option<String>) = app
         .conn()
         .query_row("SELECT status, error FROM msg_messages WHERE id = ?1", [out.message_id.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -428,4 +436,16 @@ async fn ice_breakers_and_menu_are_written_to_meta() {
     assert_eq!(st, 200, "{b}");
     let (st, _) = app.as_role(Role::Viewer).post(&format!("/api/channels/{ch}/menu"), json!({ "items": [] })).await;
     assert_eq!(st, 403);
+}
+
+#[tokio::test]
+async fn meta_return_to_localhost_goes_on_to_the_address_the_app_is_open_at() {
+    let app = app().await;
+    let back = "/oauth/meta/callback?code=abc&state=xyz";
+    let r = app.anonymous().with_header("host", "localhost:4300").send(Method::GET, back, None).await;
+    assert_eq!(r.status, 303);
+    assert_eq!(r.header("location").unwrap(), format!("http://127.0.0.1:{}{back}", app.state.cfg.port));
+    // Already there: it is answered, never sent round again.
+    let r = app.anonymous().with_header("host", "127.0.0.1:4300").send(Method::GET, back, None).await;
+    assert!(r.header("location").unwrap().starts_with("/settings/connections/meta?meta_error="));
 }

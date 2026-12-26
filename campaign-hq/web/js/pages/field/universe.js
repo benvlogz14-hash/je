@@ -30,6 +30,12 @@ function Chips({ options, value, onChange, max = 30, labelOf = (o) => o.value })
   </div>`;
 }
 
+// Streets are kept whole, so the number of lists can only be estimated.
+const cutLabel = (doors, per) => {
+  const n = Math.max(1, Math.round(doors / Math.max(5, Number(per) || 50)));
+  return n === 1 ? 'Cut into walk lists' : `Cut into about ${num(n)} walk lists`;
+};
+
 export default function Universe() {
   useCss('/css/pages/field.css');
   const opts = useApi('/api/field/options', { live: ['field.voters.*'] });
@@ -128,7 +134,7 @@ export default function Universe() {
               <${Input} value=${name} onInput=${setName} placeholder="For example Saturday canvass" />
             <//>
             <${Button} variant="primary" full icon="scissors" loading=${busy} disabled=${!count || count.doors === 0} onClick=${cut}>
-              ${count && count.doors ? `Cut into ${plural(Math.max(1, Math.round(count.doors / Math.max(5, Number(per) || 50))), 'walk list')}` : 'Cut into walk lists'}
+              ${count && count.doors ? cutLabel(count.doors, per) : 'Cut into walk lists'}
             <//>
           </div>
         <//>

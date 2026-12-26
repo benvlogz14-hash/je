@@ -5,7 +5,7 @@
 import { html, useState, useEffect } from '/js/lib/html.js';
 import {
   Page, Card, Section, Grid, Stat, Sheet, Button, Badge, Callout, Select, Field, FileDrop, Checkbox, Segmented, Table, SearchInput,
-  Skeleton, EmptyState, Progress, toast,
+  Skeleton, EmptyState, Progress, toast, confirm,
 } from '/js/ui/index.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useLive } from '/js/lib/live.js';
@@ -107,7 +107,7 @@ export function MappingSheet({ id, onClose, agreed, useNote }) {
   <//>`;
 }
 
-function Imports() {
+function Imports({ onCheck }) {
   const r = useApi('/api/field/imports', { live: ['field.voters.*'] });
   const [progress, setProgress] = useState({});
   useLive(['jobs.progress'], (ev) => {
@@ -116,6 +116,10 @@ function Imports() {
   });
   const rows = (r.data && r.data.imports) || [];
   if (!rows.length) return null;
+  const drop = async (i) => {
+    if (!(await confirm({ title: `Remove ${i.filename}?`, body: 'The file is thrown away. Voters already imported stay.', confirmLabel: 'Remove', danger: true }))) return;
+    try { await api.del(`/api/field/imports/${i.id}`); r.reload(); } catch { /* toast */ }
+  };
   return html`<${Section} title="Imports">
     <${Card}><ul class="fld-imports">${rows.map((i) => {
       const p = progress[i.job_id];
@@ -126,6 +130,10 @@ function Imports() {
           ${i.status === 'done' && html`<span class="fld-small">${countsLine(i)}${i.millis ? `. Took ${Math.max(1, Math.round(i.millis / 1000))} s` : ''}</span>`}
           ${i.status === 'failed' && html`<span class="fld-small fld-bad">${i.error}</span>`}
           ${i.status === 'running' && html`<${Progress} value=${p ? p.progress : 0} max=${1} label=${p ? p.note : 'Starting'} />`}
+          ${(i.status === 'preview' || i.status === 'failed') && html`<span class="fld-row">
+            ${i.status === 'preview' && html`<${Button} size="sm" onClick=${() => onCheck(i.id)}>Check the columns<//>`}
+            <${Button} size="sm" variant="ghost" onClick=${() => drop(i)}>Remove<//>
+          </span>`}
         </span>
         <${Badge} tone=${i.status === 'done' ? 'mint' : i.status === 'failed' ? 'rose' : i.status === 'running' ? 'sky' : 'slate'}>
           ${{ done: 'Done', failed: 'Did not finish', running: 'Importing', preview: 'Waiting for you' }[i.status] || i.status}
@@ -169,7 +177,7 @@ export default function VoterFile() {
           title=${busy ? `Uploading… ${Math.round(up * 100)}%` : 'Drop the voter file here'} hint="CSV or the state's text file. Big files are fine: hundreds of thousands of rows." />
         <p class="fld-muted fld-small fld-gap-top">Import the voter list first, then the vote history. Importing a newer copy later updates each voter and keeps what changed.</p>
       <//>
-      <${Imports} />
+      <${Imports} onCheck=${setOpen} />
       ${c && c.voters > 0 && html`<${Section} title="Find a voter">
         <div class="fld-search">
           <${SearchInput} value=${q} onInput=${setQ} placeholder="Name, address, ZIP or voter ID" />

@@ -7,7 +7,7 @@
 //     needs_setup: bool,                          // true when nobody has an account yet
 //     campaign: { name, candidate_name, timezone, sample_data, ... },
 //     perms: ["view_money", ...],                 // optional; worked out from the role when absent
-//     appearance: { theme: "light" | "gray", text_size: -1..3 },
+//     appearance: { theme: "light" | "ocean" | "sunset" | "flag" | "gray", text_size: -1..3 },
 //     sample_data: bool, version: "1.2.0", people_online: [{ id, name, tone }] }
 
 import { useState, useEffect, useRef } from '/js/lib/html.js';
@@ -83,6 +83,7 @@ function normPerms(perms, role) {
 
 const TEXT_SCALE = { '-1': 0.92, 0: 1, 1: 1.08, 2: 1.18, 3: 1.3 };
 const TEXT_NAMES = { small: -1, default: 0, normal: 0, large: 1, larger: 2, largest: 3 };
+const THEMES = ['ocean', 'sunset', 'flag', 'gray']; // theme-boot.js has the same list
 const CACHE_KEY = 'hq.appearance';
 let applied = { theme: 'light', textSize: 0, simple: false };
 
@@ -93,11 +94,11 @@ function textStep(v) {
 }
 
 /**
- * Put the appearance on <html>: data-theme="light|gray" (gray is the Grayscale look; anything else saved earlier means
+ * Put the appearance on <html>: data-theme="light|ocean|sunset|flag|gray" (gray is the Grayscale look; anything else saved earlier means
  * the pastel one), data-simple when the candidate's simple view is on, data-text-size="-1..3" and --text-scale.
  */
 export function applyAppearance({ theme = 'light', textSize = 0, simple = false } = {}) {
-  const pref = theme === 'gray' ? 'gray' : 'light';
+  const pref = THEMES.includes(theme) ? theme : 'light';
   const step = textStep(textSize);
   applied = { theme: pref, textSize: step, simple: !!simple };
   const root = document.documentElement;

@@ -11,7 +11,7 @@ import {
   Page, Button, Sheet, Field, Input, Textarea, Select, DateInput, TimeInput, TonePicker, Toggle, Callout, EmptyState, Skeleton,
   Badge, Stack, Icon, toast, confirm, cx,
 } from '/js/ui/index.js';
-import { LIVE, niceDay, hm, toneStyle, usePeople, useTypes, Meta, minutesOf, hmOf } from './shared.js';
+import { LIVE, niceDay, hm, toneStyle, usePeople, useTypes, Meta, minutesOf, hmOf, movedEnd } from './shared.js';
 import { RepeatPicker } from './repeat.js';
 
 export default function RoutinesPage() {
@@ -71,7 +71,7 @@ function RoutineCard({ x, onEdit }) {
     <div class="sch-rcard__main">
       <h3 class="sch-rcard__title"><span class="sch-dot"></span>${x.title}${x.paused ? html` <${Badge}>Paused<//>` : null}</h3>
       <p class="sch-rcard__when"><${Icon} name="repeat" size=${14} /> ${x.repeat_text}</p>
-      <${Meta} class="sch-muted" parts=${[`For ${x.for_name.toLowerCase() === 'everyone' ? 'everyone' : x.for_name}`, !x.paused && x.next_date ? `Next: ${niceDay(x.next_date)}` : null, x.checklist?.length ? `${x.checklist.length} to-dos each time` : null, x.calendar_id ? 'Also in Google Calendar' : null]} />
+      <${Meta} class="sch-muted" parts=${[`For ${['Everyone', 'The candidate'].includes(x.for_name) ? x.for_name.toLowerCase() : x.for_name}`, !x.paused && x.next_date ? `Next: ${niceDay(x.next_date)}` : null, x.checklist?.length ? `${x.checklist.length} to-dos each time` : null, x.calendar_id ? 'Also in Google Calendar' : null]} />
     </div>
     ${x.can_edit ? html`<div class="sch-rcard__actions">
         <${Button} size="sm" icon="pencil" onClick=${onEdit} disabled=${busy}>Change<//>
@@ -138,7 +138,7 @@ function RoutineForm({ open, routine, onClose }) {
       <${RepeatPicker} value=${f.repeat} onChange=${set('repeat')} date=${f.start_date} allowNone=${false} />
       <div class="sch-grid3">
         <${Field} label="Starting"><${DateInput} value=${f.start_date} onChange=${set('start_date')} /><//>
-        ${f.all_day ? null : html`<${Field} label="From"><${TimeInput} value=${f.start_time} step=${900} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: minutesOf(s.end_time) > minutesOf(v) ? s.end_time : hmOf(minutesOf(v) + 60) }))} /><//>
+        ${f.all_day ? null : html`<${Field} label="From"><${TimeInput} value=${f.start_time} step=${900} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: movedEnd(s, v) }))} /><//>
         <${Field} label="To"><${TimeInput} value=${f.end_time} step=${900} onChange=${set('end_time')} /><//>`}
       </div>
       <${Toggle} checked=${f.all_day} onChange=${set('all_day')} label="All day" />

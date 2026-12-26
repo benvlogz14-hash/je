@@ -7,14 +7,14 @@ import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { Link } from '/js/lib/router.js';
 import { num, plural } from '/js/lib/format.js';
-import { LIVE, Filters, tidy } from './shared.js';
+import { LIVE, Filters, tidy, plain } from './shared.js';
 
 export default function ListsPage() {
   useCss('/css/pages/people.css');
   const r = useApi('/api/people/lists', { live: LIVE });
   const [edit, setEdit] = useState(null);
   const [q, setQ] = useState('');
-  const items = ((r.data && r.data.items) || []).filter((l) => l.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const items = ((r.data && r.data.items) || []).filter((l) => plain(l.name).includes(plain(q.trim())));
   const remove = async (l) => {
     if (!(await confirm({ title: `Delete ${l.name}?`, body: 'The people stay in People.', confirmLabel: 'Delete list', danger: true }))) return;
     try { await api.del(`/api/people/lists/${l.id}`); toast('List deleted'); } catch { /* shown */ }
