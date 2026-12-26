@@ -1979,6 +1979,7 @@ r.post('/api/claude/upload', async (req, res) => {
 
 // The management side: Home, the founders' Team chat, Notes, the client log, reminders and client communication.
 require('./manage/routes')(r);
+require('./claude/command').routes(r);
 // Settings → Agent Connections and the Agent Conversations panel (peer-to-peer agent messaging).
 require('./agents/routes')(r);
 // For Claude (the MCP connector): every feature, searchable, with how careful each one is (server/core/endpoints.js).

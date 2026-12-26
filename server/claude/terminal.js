@@ -169,7 +169,7 @@ function start(chatId, msg) {
   const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}`;
   const allowed = allowList(c.mode);
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcpConfig(),
-    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, c.title === HAL_CHAT), '--allowedTools', allowed.join(',')];
+    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, c.title === HAL_CHAT) + (c.command ? `\n\n${require('./command').teamNoteSync()}` : ''), '--allowedTools', allowed.join(',')];
   if (c.mode === 'full') args.push('--permission-mode', 'acceptEdits', '--add-dir', folder());
   const model = ctx.setting('claude.model', ''); if (model) args.push('--model', model);
   if (c.sessionId) args.push('--resume', c.sessionId);

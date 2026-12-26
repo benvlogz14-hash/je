@@ -29,6 +29,7 @@ import { Clipper } from './modules/clipper.js';
 import { Automations } from './modules/automations.js';
 import { Notifications } from './modules/notifications.js';
 import { ClaudeTab } from './modules/claude.js';
+import { Command } from './modules/command.js';
 import { Home } from './modules/home.js';
 import { Team } from './modules/team.js';
 import { Notes } from './modules/notes.js';
@@ -38,6 +39,7 @@ import { Review } from './modules/review.js';
 const NAV = [
   { path: '/home', tone: 'teal', icon: 'home', label: 'Home', hint: 'Today: reminders, money, clients, what needs you', key: '1' },
   { path: '/claude', tone: 'gold', icon: 'sparkle', label: 'Claude', hint: 'Talk to Claude: it runs Euclidean for you (Ctrl+J)' },
+  { path: '/command', tone: 'coral', icon: 'robot', label: 'Command center', hint: 'One main agent you give orders to, with the bots, HAL and the other AIs under it' },
   { path: '/team', tone: 'lav', icon: 'user', label: 'Team', badge: 'team', hint: 'Ryan and Ben: chat, ideas, hand-offs, with reminders that ring', key: '2' },
   { path: '/calendar', tone: 'moss', icon: 'calendar', label: 'Calendar', badge: 'due', hint: 'Events, reminders, Google Calendar and scheduled posts', key: '3' },
   { path: '/clients', tone: 'gold', icon: 'clients', label: 'Clients', hint: 'Every client: their money, posts, messages, notes and log', key: '4' },
@@ -61,7 +63,7 @@ const NAV = [
   { path: '/bridge', tone: 'lav', icon: 'sparkle', label: 'Connections', hint: 'Talk to your Grok, Claude and ChatGPT accounts (no API keys)', video: true },
   { path: '/system', tone: 'slate', icon: 'system', label: 'System', key: '0', video: true },
 ];
-const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/stickies': Stickies, '/claude': ClaudeTab, '/messages': Messages, '/production': Production, '/approvals': Review, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
+const ROUTES = { '/home': Home, '/team': Team, '/notes': Notes, '/stickies': Stickies, '/claude': ClaudeTab, '/command': Command, '/messages': Messages, '/production': Production, '/approvals': Review, '/studio': Studio, '/clients': Clients, '/calendar': Calendar, '/growth': Growth, '/politics': Politics, '/bridge': Bridge, '/bots': Bots, '/data': DataTab, '/seo': Seo, '/clipper': Clipper, '/automations': Automations, '/notifications': Notifications, '/analytics': Analytics, '/finance': Finance, '/system': System, '/settings': Settings, '/lite': Lite };
 
 function useCounts() {
   const [counts, setCounts] = useState({ approvals: 0, unread: 0, notices: 0, team: 0, due: 0 });

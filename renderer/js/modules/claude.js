@@ -61,7 +61,7 @@ function Welcome({ status, onStart }) {
   </div>`;
 }
 
-function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
+export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
   const [msgs, setMsgs] = useState(null);
   const [live, setLive] = useState('');
   const [busy, setBusy] = useState(!!chat.busy);
@@ -150,7 +150,7 @@ function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
   </div>`;
 }
 
-function Msg({ m, prev }) {
+export function Msg({ m, prev }) {
   const [open, setOpen] = useState(false);
   if (m.role === 'you') return html`<div class="cl-msg you"><div class="cl-bubble">${m.text}${(m.files || []).length ? html`<div class="cl-att">${m.files.map((f) => html`<span class="cl-file" title=${f}><${Icon} name="paperclip" size=${12} />${fileName(f)}</span>`)}</div>` : null}${m.by && m.by !== 'you' && !/^(ryan|ben|owner|user)$/i.test(m.by) ? html`<div class="cl-by">from ${m.by}</div>` : null}${m.queued ? html`<div class="cl-by">Waiting · goes next <button class="linkish" onClick=${() => api.del(`/api/claude/messages/${m.id}`)}>cancel</button></div>` : null}</div></div>`;
   if (m.role === 'tool') return html`<div class=${'cl-step ' + (m.status || '')}><button class="cl-step-h" onClick=${() => setOpen(!open)}><span class="cl-step-i">${m.status === 'running' ? html`<span class="cl-dot" />` : m.status === 'error' ? '!' : '✓'}</span><span class="grow ellipsis">${m.label || m.name}</span><${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /></button>
@@ -161,7 +161,7 @@ function Msg({ m, prev }) {
 }
 
 // ------------------------------------------------------------------ a small, safe Markdown reader (no HTML from text)
-function md(src) {
+export function md(src) {
   const parts = String(src || '').split(/```[\w-]*\n?/);
   return parts.map((p, i) => (i % 2 ? html`<pre class="cl-code"><button class="cl-copy" title="Copy" onClick=${(e) => { navigator.clipboard?.writeText(p.replace(/\n$/, '')).then(() => toast('Copied', { kind: 'ok' })).catch(() => {}); e.stopPropagation(); }}>Copy</button>${p.replace(/\n$/, '')}</pre>` : blocks(p)));
 }
