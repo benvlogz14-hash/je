@@ -1,5 +1,6 @@
 //! The sample campaign's connection statuses (setting `connections.sample`), so the hub and the Home banner have
-//! something to show: ActBlue connected, Google Calendar needing its sign-in again, everything else not connected.
+//! something to show: ActBlue connected, everything else not connected. Google Calendar has no sample status, so the
+//! sample never says two different things about it (its own page and the calendar read the real connection).
 //! Labelled "Sample" on the cards. No keys are stored and nothing is called. A real connection always wins over
 //! its sample status.
 
@@ -41,15 +42,6 @@ pub async fn seed(state: &AppState) -> Result<()> {
             summary: "Connected both ways".into(),
             last_sync_at: Some(time::fmt(time::now_utc() - chrono::Duration::minutes(7))),
             last_error: None,
-        },
-    );
-    m.insert(
-        "google".to_string(),
-        SampleStatus {
-            level: "attention".into(),
-            summary: "Needs signing in again".into(),
-            last_sync_at: Some(time::fmt(time::now_utc() - chrono::Duration::days(2))),
-            last_error: Some("Google asked for the candidate's sign-in again. Open Google Calendar and press Reconnect.".into()),
         },
     );
     state.settings.set("connections.sample", &m, None).await

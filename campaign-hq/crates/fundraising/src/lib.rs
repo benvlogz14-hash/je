@@ -345,7 +345,15 @@ impl Limits {
     }
 
     pub async fn load(state: &AppState) -> Result<Limits> {
-        let v: Option<Value> = state.settings.get("finance.limits").await?;
+        let mut v: Option<Value> = state.settings.get("finance.limits").await?;
+        if v.is_none() {
+            // The campaign may have picked its rules (Colorado, say) without saving any limits: Finance then works
+            // them out from the rules, and donor pages and call time must show the same figure, not the federal one.
+            let l = hq_finance::rules::load_limits(state).await?;
+            if l.preset != "federal" {
+                v = serde_json::to_value(&l).ok();
+            }
+        }
         let s: Option<Value> = state.settings.get("finance.settings").await?;
         let today = today(state).format("%Y-%m-%d").to_string();
         Ok(Limits::from_finance(v.as_ref(), s.as_ref(), &today))

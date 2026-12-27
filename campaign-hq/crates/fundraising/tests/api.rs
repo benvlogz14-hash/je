@@ -515,6 +515,24 @@ async fn call_time_from_list_to_kept_promise() {
 }
 
 #[tokio::test]
+async fn a_list_made_earlier_never_asks_past_the_limit() {
+    let app = app_with_sample().await;
+    let c = app.as_role(Role::Staff);
+    let (_, made) = c.post("/api/fundraising/calltime/sheets", json!({ "rule": "top", "limit": 5 })).await;
+    let sheet = made["id"].as_str().unwrap().to_string();
+    let url = format!("/api/fundraising/calltime/sheets/{sheet}");
+    let (_, body) = c.get(&url).await;
+    assert!(body["items"][0]["ask_cents"].as_i64().unwrap() > 1_000);
+    // The limit comes down (or they give again) after the list was made.
+    app.state.settings.set_many(vec![("finance.limits".into(), json!({ "per_election_cents": 1_000, "label": "State limit" }))], None).await.unwrap();
+    let (_, body) = c.get(&url).await;
+    for i in body["items"].as_array().unwrap() {
+        let room = i["can_still_give_cents"].as_i64().unwrap();
+        assert!(i["ask_cents"].as_i64().unwrap() <= room, "{i}");
+    }
+}
+
+#[tokio::test]
 async fn idle_call_clocks_close_at_the_last_call() {
     let app = app_with_sample().await;
     let c = app.as_role(Role::Staff);
@@ -560,4 +578,28 @@ async fn reports_for_forms_map_patterns_and_recurring() {
     let (_, rec) = c.get("/api/fundraising/recurring").await;
     assert!(rec["monthly_cents"].as_i64().unwrap() > 0, "{rec}");
     assert!(!rec["months"].as_array().unwrap().is_empty());
+    // A second monthly gift from the same person is one more gift, not one more monthly donor.
+    app.conn()
+        .execute(
+            "INSERT INTO ab_recurring (id, donor_id, started_at, amount_cents, period, status)
+             SELECT 'second-pledge', donor_id, started_at, 500, 'monthly', 'active' FROM ab_recurring WHERE status = 'active' LIMIT 1",
+            [],
+        )
+        .unwrap();
+    let (_, two) = c.get("/api/fundraising/recurring").await;
+    assert_eq!(two["active_count"].as_i64().unwrap(), rec["active_count"].as_i64().unwrap() + 1);
+    assert_eq!(two["donor_count"], rec["donor_count"]);
+}
+
+#[tokio::test]
+async fn donor_limit_follows_the_rules_the_campaign_picked() {
+    let app = app_with_sample().await;
+    app.state
+        .settings
+        .set("compliance.settings", &json!({ "rule_set": "colorado", "office": "other", "custom": { "limit_cents": 250_000, "per": "election" } }), None)
+        .await
+        .unwrap();
+    let limits = hq_fundraising::Limits::load(&app.state).await.unwrap();
+    let finance = hq_finance::rules::load_limits(&app.state).await.unwrap();
+    assert_eq!(limits.per_election_cents, 250_000, "{} {}", limits.label, finance.preset);
 }

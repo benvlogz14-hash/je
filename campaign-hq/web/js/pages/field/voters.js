@@ -196,7 +196,7 @@ export default function VoterFile() {
             ]} />
         <//>
         ${v && html`<div class="fld-row fld-gap-top">
-          <span class="fld-muted fld-small">${num(v.total)} voters${v.total > 50 ? `, page ${page + 1} of ${Math.ceil(v.total / 50)}` : ''}</span>
+          <span class="fld-muted fld-small">${plural(v.total, 'voter')}${v.total > 50 ? `, page ${page + 1} of ${Math.ceil(v.total / 50)}` : ''}</span>
           ${page > 0 && html`<${Button} size="sm" onClick=${() => setPage(page - 1)}>Back<//>`}
           ${(page + 1) * 50 < v.total && html`<${Button} size="sm" onClick=${() => setPage(page + 1)}>More<//>`}
         </div>`}

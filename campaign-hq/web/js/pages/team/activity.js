@@ -12,13 +12,13 @@ import { Page, Chip, SearchInput, Select, DateRange, Avatar, Tile, Badge, EmptyS
 import { usePeople, dayHeading, dayKeyIn, refHref } from './shared.js';
 
 const AREA_ICON = {
-  team: 'users', settings: 'settings', actblue: 'hand-coins', fundraising: 'hand-coins', finance: 'landmark', inbox: 'messages-square',
+  team: 'users', settings: 'settings', mail: 'mail', actblue: 'hand-coins', fundraising: 'hand-coins', finance: 'landmark', inbox: 'messages-square',
   channels: 'instagram', flows: 'workflow', broadcasts: 'megaphone', growth: 'qr-code', schedule: 'calendar-days', ai: 'bot',
   home: 'house', data: 'database', automation: 'workflow', automations: 'workflow', sequences: 'repeat', approvals: 'shield-check',
   people: 'users', auth: 'users', core: 'zap', system: 'zap',
 };
 const AREA_TONE = {
-  team: 'butter', settings: 'slate', actblue: 'mint', fundraising: 'mint', finance: 'sage', inbox: 'peach', channels: 'peach',
+  team: 'butter', settings: 'slate', mail: 'sky', actblue: 'mint', fundraising: 'mint', finance: 'sage', inbox: 'peach', channels: 'peach',
   flows: 'lavender', broadcasts: 'lavender', growth: 'lavender', schedule: 'rose', ai: 'lavender', home: 'sky', data: 'slate',
   automation: 'lavender', automations: 'lavender', sequences: 'lavender', approvals: 'butter', people: 'slate', auth: 'slate', core: 'slate', system: 'slate',
 };

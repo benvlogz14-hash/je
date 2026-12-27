@@ -1,4 +1,4 @@
-//! The schedule's routines and automations: call time every weekday, the morning brief, the Friday finance check,
+//! The schedule's routines and automations: call time on Tuesdays and Fridays, the morning brief, the Friday finance check,
 //! a repeating volunteer call, two automations (the module adds its three examples itself), and two things put on the schedule from other pages (an open pledge
 //! and a to-do). Plain campaign logistics only: nothing about the candidate's positions, office or record.
 //! The days of each routine are made by the schedule module itself the first time the calendar is opened.
@@ -23,7 +23,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     // (title, rule, time, minutes, type, colour, for, person, checklist, page, button, template)
     type R<'a> = (&'a str, &'a str, Option<&'a str>, i64, &'a str, &'a str, &'a str, Option<&'a str>, &'a [&'a str], Option<&'a str>, Option<&'a str>, Option<&'a str>, &'a str);
     let rows: &[R] = &[
-        ("Call time", "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", Some("10:00"), 120, "call_time", "mint", "candidate", None,
+        // Monday, Wednesday and Thursday call time is already on the calendar with its own notes (schedule.rs).
+        ("Call time", "FREQ=WEEKLY;BYDAY=TU,FR", Some("10:00"), 120, "call_time", "mint", "candidate", None,
             &["Open today's call sheet", "Log every promise before the end of the block"], Some("/fundraising/calltime"), Some("Open call time"), Some("call_time"), "routine"),
         ("Morning brief", "FREQ=DAILY", Some("07:00"), 15, "staff", "sky", "candidate", None,
             &["Read today's day sheet"], Some("/schedule/day"), Some("Open the day sheet"), Some("morning_brief"), "routine"),

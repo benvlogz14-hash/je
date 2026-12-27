@@ -234,6 +234,7 @@ export default function EmailPage() {
 
 function FullEmail() {
   useCss('/css/pages/mail.css');
+  const session = useSession();
   useCheckNow();
   const route = useRoute();
   const q0 = route.query || {};
@@ -316,6 +317,8 @@ function FullEmail() {
     ${q0.error && html`<${Callout} tone="warn" icon="circle-alert" title="Google sign-in did not finish">${q0.error}<//>`}
     ${!a.connected && show !== 'with_me'
       ? html`<${Card} title="Connect your email" icon="mail" class="mail-connect-card">
+          ${session.sampleData && session.user?.role !== 'candidate' && html`<${Callout} tone="info" icon="info" title="Looking for the sample email?">
+            It is in the candidate's inbox. Email is private, so only its owner sees it.<//>`}
           <${ConnectEmail} acct=${a} onDone=${() => { acct.reload(); list.reload(); }} />
           <p class="mail-muted mail-gap">Teammates may have shared conversations with you: <button type="button" class="mail-linkbtn" onClick=${() => setShow('with_me')}>see Shared with me</button>.</p>
         <//>`

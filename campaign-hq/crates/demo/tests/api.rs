@@ -264,7 +264,11 @@ async fn sample_data_for_another_candidate_names_them_and_invents_nothing() {
     ];
     let found: Vec<String> = all_text(&t.conn())
         .into_iter()
-        .filter(|(_, _, v)| {
+        .filter(|(_, col, v)| {
+            // Record numbers are random letters, and now and then they spell a name.
+            if col == "id" || col.ends_with("_id") {
+                return false;
+            }
             let v = v.replace("Janet", "").replace("janet", "");
             banned.iter().any(|b| v.contains(b))
         })
@@ -300,4 +304,46 @@ async fn clear_needs_no_other_module() {
     hq_demo::clear(&t.state).await.unwrap();
     let n: i64 = t.conn().query_row("SELECT COUNT(*) FROM ab_contributions", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
+}
+
+/// Sample chat is stamped in waking hours, campaign time, and never in the future, whatever time it is filled at.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sample_chat_is_in_the_daytime() {
+    let t = app(hq_server::modules()).await;
+    hq_demo::seed(&t.state).await.expect("seed");
+    let tz = hq_core::campaign::Campaign::load(&t.state).await.unwrap().timezone;
+    let tz: hq_core::chrono_tz::Tz = tz.parse().unwrap();
+    let conn = t.conn();
+    let mut st = conn.prepare("SELECT at FROM chat_messages").unwrap();
+    let all: Vec<String> = st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    assert!(all.len() > 40, "{}", all.len());
+    for at in all {
+        let when = hq_core::chrono::DateTime::parse_from_rfc3339(&at).unwrap().with_timezone(&hq_core::chrono::Utc);
+        assert!(when <= hq_core::chrono::Utc::now(), "{at}");
+        let hour = hq_core::chrono::Timelike::hour(&when.with_timezone(&tz));
+        assert!((8..=20).contains(&hour), "{at} is {hour}:00 for the campaign");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_sample_is_a_colorado_campaign_inside_its_own_limits() {
+    let t = app(hq_server::modules()).await;
+    hq_demo::seed(&t.state).await.expect("seed");
+    let one = |sql: &str| -> i64 { t.conn().query_row(sql, [], |r| r.get(0)).unwrap() };
+    // Nobody has given past the limit, and donor totals are what a real import would make of the gifts.
+    assert_eq!(one("SELECT COUNT(*) FROM (SELECT donor_id FROM ab_contributions WHERE status != 'refunded' GROUP BY donor_id HAVING SUM(amount_cents) > 250000)"), 0);
+    assert_eq!(one("SELECT COALESCE(SUM(total_cents), 0) FROM ab_donors"), one("SELECT COALESCE(SUM(amount_cents - COALESCE(refund_cents, 0)), 0) FROM ab_contributions"));
+    assert_eq!(one("SELECT COUNT(*) FROM fr_call_items i JOIN ab_donors d ON d.id = i.donor_id WHERE i.ask_cents > 250000 - d.total_cents OR i.ask_cents <= 0"), 0);
+    // Colorado towns and numbers, like the rules it is checked against.
+    assert_eq!(one("SELECT COUNT(*) FROM ab_donors WHERE state = 'CT' OR city IN ('Branford', 'Guilford', 'Madison') OR phone LIKE '%203) 555%'"), 0);
+    assert!(one("SELECT COUNT(*) FROM ab_donors WHERE city = 'Arvada' AND state = 'CO'") > 0);
+    // Compliance shows a few recent things to fix, none past its deadline.
+    let (status, body) = t.as_role(Role::Owner).get("/api/finance/compliance").await;
+    assert!(status.is_success(), "{body}");
+    let issues = body["issues"].as_array().unwrap();
+    assert!((2..=4).contains(&issues.len()), "{issues:#?}");
+    let today = body["today"].as_str().unwrap();
+    assert!(issues.iter().all(|i| i["due_date"].as_str().unwrap_or("9999") >= today), "{issues:#?}");
+    let (_, alerts) = t.as_role(Role::Owner).get("/api/finance/alerts").await;
+    assert!(alerts["items"].as_array().unwrap().iter().all(|a| a["days_left"].as_i64().unwrap_or(0) >= 0), "nothing in the sample is late: {alerts}");
 }

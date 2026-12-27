@@ -31,7 +31,7 @@ export default function FinanceOverview() {
     ]} trigger=${html`<${Button} variant="primary" icon="plus">Record<//>`} />`}>
     <div class="fin-page">
       ${ov.error && !d ? html`<${LoadError} error=${ov.error} reload=${ov.reload} what="the money picture" />` : html`
-      ${urgent > 0 && html`<${Banner} tone="warn" title=${`${plural(urgent, 'deadline')} coming up or overdue`}
+      ${urgent > 0 && html`<${Banner} tone="warn" title=${`${plural(urgent, 'deadline')} due within 3 days or overdue`}
         action=${html`<${Button} size="sm" href="/finance/limits">See what to do<//>`}>
         Legal timers for deposits, donor details or notices. Each one says what to do.
       <//>`}
@@ -159,6 +159,10 @@ function CashCard({ d, canEdit, reload }) {
       { label: html`<strong>Money in the bank</strong>`, value: html`<strong class="fin-num">${moneyExact(c.total_cents)}</strong>` },
     ]} />
     ${c.opening_cents !== 0 && html`<p class="fin-note">A starting balance already has everything from before its date in it, so older money in and out is not added again.</p>`}
+    ${c.opening_cents === 0 && canEdit && (d.starting_set
+      // $0 with a date was typed in by someone: a new campaign account. Only offer to change it.
+      ? html`<p class="fin-note">The starting balance is $0. If the bank already had money in it, <a href="/finance/ledger?tool=accounts">change it on the account</a>.</p>`
+      : html`<p class="fin-note">No starting balance yet. If the bank already had money in it, <a href="/finance/ledger?tool=accounts">add it to the account</a> so this number is right.</p>`)}
     <p class="fin-note">${d.basis === 'paid_out'
       ? `Counting ActBlue gifts once ActBlue sends them to your bank, so this matches the bank statement.${d.on_the_way_cents ? ` ${money(d.on_the_way_cents)} has been given but not paid out yet.` : ''}`
       : 'Counting ActBlue gifts the day the donor gives, so new money shows at once. The bank sees it a few days later.'}

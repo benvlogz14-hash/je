@@ -1,7 +1,7 @@
 {
   "name": "campaign-hq-desktop",
   "productName": "Campaign HQ",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "Campaign HQ in its own window, with ActBlue inside it",
   "author": "Euclidean Media",
   "private": true,

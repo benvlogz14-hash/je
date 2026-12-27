@@ -56,7 +56,7 @@ export function CalendarLine({ onAdd, back }) {
         title="Something missing? Press Refresh"><${Icon} name="refresh-cw" size=${28} stroke=${2.5} /><span>${busy ? 'Checking...' : 'Refresh'}</span></button>`)}
     ${back && !again && !wrong.length && !said ? null : on || again ? html`
       <p class="gcal-line" role="status">
-        <b>${again ? 'Google Calendar needs you to sign in again' : said ? said.text : wrong.length ? `${wrong[0].name}: ${wrong[0].error}` : 'Google Calendar is connected'}</b>
+        <b>${again ? 'Google Calendar needs you to sign in again' : said ? said.text : wrong.length ? `${wrong[0].name}: ${wrong[0].error}` : c.connected ? 'Google Calendar is connected' : 'Your calendar link is connected'}</b>
         <span>${last ? `Last checked ${relTime(last)}. ` : ''}Something missing? Press Refresh.</span>
       </p>
       <${Button} size="lg" variant=${again ? 'primary' : 'ghost'} onClick=${() => setOpen(true)}>${again ? 'Connect again' : 'Change'}<//>`

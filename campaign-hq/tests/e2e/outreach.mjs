@@ -125,6 +125,14 @@ async function owner(width) {
   check(!/\{first_name\}/.test(said), 'the first name is filled in');
   await flat(p, 'New text');
   await shot(p, `${w}-write`);
+  // Practice texts ignore texting hours, and the screen says so.
+  check(await p.getByText('Practice sends go at any hour').count() > 0, 'practice says it ignores texting hours');
+  // A double click on the button leaves the question open: the second click must not close it or answer it.
+  await p.getByRole('button', { name: /^(Send it|Ask for a yes)$/ }).dblclick();
+  await p.waitForTimeout(700);
+  check(await p.getByRole('alertdialog').count() === 1, 'a double click leaves the question open');
+  await p.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await p.getByRole('alertdialog').waitFor({ state: 'detached' });
   await p.getByRole('button', { name: /^(Send it|Ask for a yes)$/ }).click();
   await p.getByRole('alertdialog').or(p.getByRole('dialog')).getByRole('button', { name: /^(Send|Ask)$/ }).click();
   await p.locator('.rs, .hq-badge', { hasText: /Sent|Sending|Waiting for a yes/ }).first().waitFor();

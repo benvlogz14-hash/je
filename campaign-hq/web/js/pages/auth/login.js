@@ -1,5 +1,5 @@
 // /login: email and password. Wrong details show a plain message on the page. People without a password sign in
-// with a link a teammate makes for them on Settings, People.
+// with a link a teammate makes for them on Settings, Team members.
 
 import { html, useState, useEffect } from '/js/lib/html.js';
 import { api } from '/js/lib/api.js';
@@ -60,7 +60,7 @@ export default function LoginPage() {
         <${Field} label="Password"><${Input} type="password" value=${password} onInput=${setPassword} autocomplete="current-password" /><//>
         <${Button} type="submit" variant="primary" size="lg" full loading=${busy}>Sign in<//>
       </form>
-      <p class="team-auth__foot">Forgot your password, or never set one? Ask an owner or admin for a sign-in link. They make it on Settings, People.</p>
+      <p class="team-auth__foot">Forgot your password, or never set one? Ask an owner or admin for a sign-in link. They make it on Settings, Team members.</p>
     </div>
   </main>`;
 }

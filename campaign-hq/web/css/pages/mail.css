@@ -226,3 +226,5 @@ html[data-theme="gray"] .smail-row__subj i { color: #151516; }
   .mail-refresh__hint.is-pointing svg { transform: rotate(90deg); animation: none; }
   .smail-row[data-mailc] { padding-left: calc(var(--s-4) + 6px); }
 }
+
+.mail-connect-card .mail-connect { margin-top: var(--s-3); }

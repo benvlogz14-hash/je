@@ -29,6 +29,12 @@
 .callwin__edge.is-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 .callwin-open { position: fixed; z-index: 90; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 0 28px; border: 6px solid var(--accent-soft); border-radius: 999px; background: var(--accent); color: var(--ink-on-accent); box-shadow: 0 10px 32px rgb(1 67 47 / .26); font: inherit; font-size: 1.2rem; font-weight: 700; cursor: pointer; }
 .callwin-open:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+.callpanel { position: fixed; z-index: 91; box-sizing: border-box; border: 8px solid var(--accent-soft); border-radius: 30px; background: var(--surface); color: var(--ink); box-shadow: 0 0 0 2px var(--accent), 0 16px 40px rgb(1 67 47 / .24); }
+.callpanel__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 8px 0 14px; border-radius: 22px; background: var(--accent-soft); color: var(--accent-ink); cursor: grab; user-select: none; touch-action: none; }
+.callpanel__bar h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+.callpanel__body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.callpanel__count { display: flex; align-items: center; justify-content: space-between; }
+.callpanel__count output { font-size: 2rem; font-weight: 700; }
 @media (max-width: 640px) {
   .callwin { padding: 0 10px 10px; border-radius: 28px; }
   .callwin__icon, .callwin__tools .hq-iconbtn { display: none; }

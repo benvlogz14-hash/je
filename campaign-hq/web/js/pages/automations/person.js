@@ -138,7 +138,7 @@ export function PersonDetails({ id, compact }) {
   const g = d.giving;
   const followerText = p.is_follower === true || p.is_follower === 1 ? 'Follows us' : p.is_follower === false || p.is_follower === 0 ? 'Does not follow us' : 'Not known';
   const facts = [
-    { label: 'Channel', value: `${CHANNEL[p.channel_kind] || 'Messages'}${p.channel_name ? `, ${p.channel_name}` : ''}` },
+    { label: 'Channel', value: `${CHANNEL[p.channel_kind] || 'Messages'}${p.channel_name && p.channel_name !== CHANNEL[p.channel_kind] ? `, ${p.channel_name}` : ''}` },
     { label: 'Follower', value: followerText },
     { label: 'Email', value: p.email || null },
     { label: 'Phone', value: p.phone || null },

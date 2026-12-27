@@ -193,7 +193,7 @@ pub fn delimiter(first_line: &str) -> u8 {
 fn decode_cell(b: &[u8]) -> String {
     match std::str::from_utf8(b) {
         Ok(s) => s.trim().to_string(),
-        Err(_) => b.iter().map(|&c| c as char).collect::<String>().trim().to_string(),
+        Err(_) => hq_imports::text::windows_1252(b).trim().to_string(),
     }
 }
 
@@ -309,12 +309,18 @@ pub fn title_case(s: &str) -> String {
             if matches!(up.as_str(), "N" | "S" | "E" | "W" | "NE" | "NW" | "SE" | "SW") || w.chars().any(|c| c.is_ascii_digit()) {
                 return up;
             }
-            let lower = w.to_lowercase();
-            let mut c = lower.chars();
-            match c.next() {
-                Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
-                None => String::new(),
+            // Capital at the start, after a hyphen (Smith-Jones) and after a leading O' or D' (O'Brien).
+            let mut out = String::new();
+            let mut up_next = true;
+            for (i, ch) in w.to_lowercase().chars().enumerate() {
+                if up_next {
+                    out.extend(ch.to_uppercase());
+                } else {
+                    out.push(ch);
+                }
+                up_next = ch == '-' || (i == 1 && matches!(ch, '\'' | '\u{2019}'));
             }
+            out
         })
         .collect::<Vec<_>>()
         .join(" ")

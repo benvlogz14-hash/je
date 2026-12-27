@@ -41,7 +41,7 @@ export default function FieldDashboard() {
     <div class="fld-page">
       <${Grid} min=${200}>
         <${Stat} label="Doors knocked" value=${num(d.knocked)} sub=${`Of ${num(d.doors_on_lists)} doors on open walk lists`} icon="door-open" tone="sand" />
-        <${Stat} label="Contact rate" value=${pct(d.contact_rate)} sub=${`${num(d.talked)} doors where someone talked`} icon="users" tone="mint" />
+        <${Stat} label="Contact rate" value=${pct(d.contact_rate)} sub=${`${plural(d.talked, 'door')} where someone talked`} icon="users" tone="mint" />
         <${Stat} label="People talked to" value=${num(d.people_talked)} sub="Voters with a Talked result" icon="user-round" tone="sky" />
         <${Stat} label="Voters on file" value=${num(d.voters)} sub="From the imported voter file" icon="vote" tone="lavender" />
       <//>

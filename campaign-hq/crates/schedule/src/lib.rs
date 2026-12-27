@@ -38,6 +38,9 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("schedule_003_calls", include_str!("../migrations/003_calls.sql")),
     // "Only in Campaign HQ": never sent to Google, however often Google is connected.
     ("schedule_004_only_here", "ALTER TABLE sch_events ADD COLUMN only_here INTEGER NOT NULL DEFAULT 0"),
+    // Up to 1.1.4, deleting an event made in Google only hid it here and left it marked as waiting. Writing those
+    // out now would delete them from the real Google Calendar without anyone asking, so the marks are cleared.
+    ("schedule_005_old_google_deletes", "UPDATE sch_events SET sync_state = 'synced' WHERE source = 'google' AND deleted_at IS NOT NULL AND sync_state IN ('dirty','error')"),
 ];
 
 /// The module, as the server and the dev kit mount it.

@@ -140,7 +140,10 @@ async fn overview(State(state): State<AppState>, AuthUser(user): AuthUser) -> Re
                 "SELECT id, name, kind, balance_cents, due_date FROM fin_debts WHERE closed_at IS NULL AND balance_cents > 0 ORDER BY balance_cents DESC LIMIT 5",
                 [],
             )?;
+            // Someone has said what the bank held: a balance, or $0 on a date.
+            let starting_set: bool = db::one(c, "SELECT EXISTS(SELECT 1 FROM fin_accounts WHERE opening_date IS NOT NULL OR opening_cents != 0)", [])?;
             Ok(json!({
+                "starting_set": starting_set,
                 "summary": sum,
                 "cash": cash,
                 "basis": s.actblue_basis,

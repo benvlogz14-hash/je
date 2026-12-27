@@ -1,4 +1,4 @@
-//! Sample data for "Jane Doe for State Senate" (a made-up campaign in Connecticut's 12th district). Only this crate
+//! Sample data for "Jane Doe for State Senate" (a made-up campaign in Colorado's 12th district). Only this crate
 //! creates sample data, and the app labels it as sample while the setting `campaign.sample_data` is on.
 //! With `set_candidate` the sample campaign is about another candidate instead: their name everywhere Jane's was,
 //! a neutral office line, and sample wording in place of anything Jane's made-up record or positions would say.
@@ -344,7 +344,7 @@ fn made_up(key: &str, who: &[Candidate]) -> Vec<Value> {
         "campaign.candidate_name" => each(&|c| vec![c.full.clone()]),
         "campaign.candidate_first_name" => each(&|c| vec![c.first.clone()]),
         "campaign.office" => vec![json!("State Senate"), json!(NEUTRAL_OFFICE)],
-        "campaign.state" => vec![json!("CT"), json!("")],
+        "campaign.state" => vec![json!("CO"), json!("CT"), json!("")],
         "campaign.district" => vec![json!("12"), json!("")],
         "campaign.goal_cents" => vec![json!(30_000_000i64)],
         "campaign.donate_url" => each(&|c| vec![format!("https://secure.actblue.com/donate/{}", c.rewrite(DEFAULT_FORM))]),
@@ -924,7 +924,7 @@ async fn campaign_settings(state: &AppState, cand: &Candidate) -> Result<()> {
         // Nothing is known here about the real person's race: no office, state or district is made up.
         (NEUTRAL_OFFICE, "", "")
     } else {
-        ("State Senate", "CT", "12")
+        ("State Senate", "CO", "12")
     };
     let committee = if cand.custom { cand.campaign.clone() } else { "Friends of Jane Doe".to_string() };
     let want = [

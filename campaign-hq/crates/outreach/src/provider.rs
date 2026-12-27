@@ -62,7 +62,13 @@ pub async fn practice(state: &AppState) -> Result<bool> {
 
 pub(crate) fn client() -> reqwest::Client {
     static C: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
-    C.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default()).clone()
+    C.get_or_init(|| {
+        let b = reqwest::Client::builder().timeout(Duration::from_secs(20)).redirect(reqwest::redirect::Policy::none());
+        // Tests share this client between runtimes: a connection kept from one that has ended fails the next message.
+        let b = if hq_connections::standin::active() { b.pool_max_idle_per_host(0) } else { b };
+        b.build().unwrap_or_default()
+    })
+    .clone()
 }
 
 impl Texter {

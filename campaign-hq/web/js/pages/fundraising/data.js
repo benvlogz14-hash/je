@@ -157,9 +157,9 @@ function Running({ items, canEdit, onOpen }) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
-function PathCard({ icon, title, on, onLabel, offLabel, children, footer }) {
+function PathCard({ icon, title, on, onLabel, offLabel, offTone = 'warn', children, footer }) {
   return html`<${Card} class="ab-path" icon=${icon} title=${title}
-    action=${html`<${Badge} tone=${on ? 'good' : 'warn'} dot>${on ? onLabel : offLabel}<//>`} footer=${footer}>
+    action=${html`<${Badge} tone=${on ? 'good' : offTone} dot>${on ? onLabel : offLabel}<//>`} footer=${footer}>
     <div class="ab-path__body">${children}</div>
   <//>`;
 }
@@ -172,15 +172,16 @@ function Paths({ s, canEdit, canConnect, syncing, onSync, onBackfill }) {
     ? html`<${Button} size="sm" href="/settings/connections/actblue" iconRight="chevron-right">Set up<//>`
     : html`<span class="ab-muted">An owner or admin can set this up.</span>`;
   const paused = a.paused_until && new Date(a.paused_until) > new Date();
+  const here = !w.https_ok && !w.configured; // no web address: ActBlue cannot call this computer
   return html`<${Section} title="How gifts get here" subtitle="Three ways in. Every gift is kept once, however it arrives.">
     <${Grid} min=${260} cols=${3}>
-      <${PathCard} icon="zap" title="Webhooks" on=${w.configured} onLabel="On" offLabel="Off"
-        footer=${w.configured ? (canConnect ? html`<${Button} size="sm" variant="ghost" href="/settings/connections/actblue">Settings<//>` : null) : setup}>
+      <${PathCard} icon="zap" title="Webhooks" on=${w.configured} onLabel="On" offLabel=${here ? 'Not needed' : 'Off'} offTone=${here ? 'slate' : 'warn'}
+        footer=${w.configured ? (canConnect ? html`<${Button} size="sm" variant="ghost" href="/settings/connections/actblue">Settings<//>` : null) : here ? null : setup}>
         <p>ActBlue tells us about each gift, refund and cancelled monthly gift within seconds.</p>
         ${w.configured ? html`<${KeyValue} cols=${1} items=${[
           { label: 'Last delivery', value: html`<${Ago} at=${w.last_received_at} empty="None yet" />` },
           { label: 'In the last day', value: `${num(w.received_24h || 0)} received${w.failed_24h ? `, ${num(w.failed_24h)} could not be read` : ''}` },
-        ]} />` : html`<p class="ab-muted">Not switched on yet.</p>`}
+        ]} />` : html`<p class="ab-muted">${here ? 'They need a public web address, which this computer does not have. The sync and file upload bring in everything.' : 'Not switched on yet.'}</p>`}
       <//>
       <${PathCard} icon="refresh-cw" title="ActBlue sync" on=${a.connected && !a.last_error} onLabel=${a.auto_sync ? 'Every 15 minutes' : 'Paused'}
         offLabel=${a.connected ? 'Needs a look' : 'Not connected'}

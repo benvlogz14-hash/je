@@ -116,7 +116,7 @@ export function MappingSheet({ id, onClose }) {
       <//>`;
 
   return html`<${Sheet} open=${!!id} onClose=${cancel} size="lg" title=${b ? `Check how ${b.filename} is read` : 'Reading the file'}
-    subtitle=${b ? `${num(b.rows_total)} rows. Nothing is saved until you press Import.` : ''} footer=${footer}>
+    subtitle=${b ? `${plural(b.rows_total, 'row')}. Nothing is saved until you press Import.` : ''} footer=${footer}>
     ${!b || !m ? html`<${Skeleton} h=${260} />` : html`<div class="imp-map">
       ${done ? html`<${Result} out=${done} />` : b.status === 'done' && b.result ? html`<${Result} out=${b.result} />` : null}
       ${!done && b.status === 'preview' && html`

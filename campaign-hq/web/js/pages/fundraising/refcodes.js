@@ -63,7 +63,7 @@ export default function RefCodesPage() {
       ${building && canEdit && html`<${LinkBuilder} onClose=${() => setQuery({ build: null })} />`}
       <${Grid} cols=${3} min=${200}>
         <${Stat} filled tone="mint" label="Money raised through link tags" value=${q.data ? money(totals.raised) : null} loading=${!q.data}
-          sub=${q.data ? (totals.plain ? `Plus ${money(totals.plain)} from links with no tag` : 'Every gift came through a tagged link') : ''} />
+          sub=${q.data ? (totals.plain ? `Plus ${money(totals.plain)} from links with no tag` : totals.raised ? 'Every gift came through a tagged link' : 'No gifts in these dates') : ''} />
         <${Stat} label="Spent on tagged links" value=${q.data ? money(totals.cost) : null} loading=${!q.data} icon="receipt" tone="peach"
           sub=${totals.cost ? `${ratio(totals.raised / totals.cost)} back for each $1` : 'Add costs to see what came back'} />
         <${Stat} label="Tags with no name" value=${q.data ? num(totals.unlabeled) : null} loading=${!q.data} icon="tag" tone="butter"

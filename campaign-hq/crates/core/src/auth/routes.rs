@@ -626,6 +626,9 @@ pub async fn bootstrap(
     let stand_in = !sample_data && campaign.candidate_name == "Jane Doe";
     let mut shown = serde_json::to_value(&campaign)?;
     shown["stand_in_name"] = Value::Bool(stand_in);
+    // The same for the owner's account, which a new copy also starts with a made-up name.
+    let stand_in_you = !sample_data && user.email == "owner@example.org" && user.name == "Morgan Lee";
+    shown["stand_in_your_name"] = Value::Bool(stand_in_you);
     Ok(Json(json!({
         "user": user,
         "perms": user.perms(),

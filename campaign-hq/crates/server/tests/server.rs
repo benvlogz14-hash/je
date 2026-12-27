@@ -560,3 +560,16 @@ fn a_second_start_finds_its_own_copy_and_never_another_one() {
     assert!(a.close_pipe_and_wait().success());
     assert!(!running(&da).exists());
 }
+
+/// A new copy signs its first person in under a made-up name; the screens are told so they can ask for the real one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_made_up_name_is_flagged_until_the_person_gives_their_own() {
+    let t = hq_devkit::test::app(hq_server::modules()).await;
+    let owner = t.as_role(hq_core::auth::Role::Owner);
+    let (_, b) = owner.get("/api/bootstrap").await;
+    assert_eq!(b["campaign"]["stand_in_your_name"], true, "{b}");
+    let (status, r) = owner.patch("/api/team/me", hq_core::serde_json::json!({ "name": "Sam Ortiz" })).await;
+    assert!(status.is_success(), "{r}");
+    let (_, b) = owner.get("/api/bootstrap").await;
+    assert_eq!(b["campaign"]["stand_in_your_name"], false, "{b}");
+}

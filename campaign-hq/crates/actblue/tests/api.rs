@@ -299,6 +299,12 @@ async fn upload_previews_imports_and_is_idempotent() {
     assert_eq!(d["total_cents"], 2500);
     assert_eq!(d["refund_cents"], 10000);
     assert_eq!(d["gift_count"], 1);
+    // The data page counts people who gave as the Donors page does: not someone given back in full.
+    c.execute("UPDATE ab_donors SET total_cents = 0 WHERE match_key = 'avery.sample@example.com'", []).unwrap();
+    let all = db::one::<i64>(&c, "SELECT COUNT(*) FROM ab_donors", []).unwrap();
+    let (_, st) = app.as_role(Role::Staff).get("/api/actblue/status").await;
+    assert_eq!(st["totals"]["donors"], all - 1, "{st}");
+    c.execute("UPDATE ab_donors SET total_cents = 2500 WHERE match_key = 'avery.sample@example.com'", []).unwrap();
     drop(c);
     // An older paid file does not undo the refund.
     upload_and_import(&app, "contributions.csv", &csv).await;

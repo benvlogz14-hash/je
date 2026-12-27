@@ -287,6 +287,26 @@ pub async fn launch_real(state: &AppState, candidate: &str, owner: &str, timezon
     state.settings.set("demo.launch_sample", &LAUNCH_REAL, None).await
 }
 
+/// The separate demo program (desktop/main.js, `DEMO`): its folder is filled with the sample campaign the first time it
+/// opens, and what somebody does in it stays until they start the demo over.
+pub async fn sample_copy(state: &AppState, candidate: &str, owner: &str, timezone: Option<&str>) -> Result<()> {
+    if state.settings.get_or("demo.sample_copy", false).await? {
+        return Ok(());
+    }
+    // A folder that is somebody's real campaign is never filled.
+    if state.settings.get_or("demo.launch_sample", 0i64).await? != 0 {
+        return Err(invalid("This folder holds a real campaign, so the demo does not open in it."));
+    }
+    hq_demo::set_candidate(state, candidate).await?;
+    hq_demo::set_owner(state, owner).await?;
+    // On this computer's own clock, so "10 AM" in the sample is 10 AM on the wall.
+    if let Some(tz) = timezone.map(str::trim).filter(|t| hq_core::time::parse_tz(t).is_some()) {
+        state.settings.set("campaign.timezone", &tz, None).await?;
+    }
+    seed_demo(state).await?;
+    state.settings.set("demo.sample_copy", &true, None).await
+}
+
 /// Runs the server until Ctrl+C (or a stop signal), then stops the job worker cleanly.
 pub async fn run(mut o: Options) -> Result<()> {
     // Double-click mode takes its port before anything else, so no other program can slip in while it gets ready.
@@ -311,7 +331,9 @@ pub async fn run(mut o: Options) -> Result<()> {
     let mut demo_people = None;
     if o.demo {
         let (cand, owner) = (o.demo_candidate.as_deref().unwrap_or(""), o.demo_owner.as_deref().unwrap_or(""));
-        if o.launch {
+        if o.launch && std::env::var("HQ_SAMPLE_COPY").is_ok_and(|v| v == "1") {
+            sample_copy(&state, cand, owner, std::env::var("HQ_TIMEZONE").ok().as_deref()).await?;
+        } else if o.launch {
             launch_real(&state, cand, owner, std::env::var("HQ_TIMEZONE").ok().as_deref()).await?;
         } else {
             hq_demo::set_candidate(&state, cand).await?;

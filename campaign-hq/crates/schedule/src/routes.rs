@@ -551,7 +551,7 @@ async fn get_event(State(state): State<AppState>, AuthUser(user): AuthUser, Path
 
 /// Puts a new or changed Campaign HQ event on its way to Google when it lives (or should live) there.
 pub async fn after_save(state: &AppState, e: &EventRow) -> Result<()> {
-    if e.calendar_id.is_some() && e.source == "hq" && e.sync_state == "dirty" {
+    if e.calendar_id.is_some() && e.source != "ical" && e.sync_state == "dirty" {
         google::queue_push(state, &e.id).await?;
     }
     Ok(())
@@ -656,7 +656,9 @@ async fn update_event(
         return Err(forbidden("Only the candidate and admins can make private events."));
     }
     check_refs(&state, &e).await?;
-    if what.is_empty() && !m.contains_key("briefing_ready") && !m.contains_key("reminder_minutes") && !m.contains_key("travel_after_min") {
+    // Some things are saved beside the event (see `set_extras`), so a change to only one of them still counts.
+    let beside = ["briefing_ready", "reminder_minutes", "travel_after_min", "tone", "for_user_id"];
+    if what.is_empty() && !beside.iter().any(|k| m.contains_key(*k)) {
         return Ok(Json(view_one(&state, &user, e).await?));
     }
     e.updated_at = time::now();
@@ -666,7 +668,10 @@ async fn update_event(
         let eid = e.id.clone();
         state.db.call(move |c| Ok(c.execute("DELETE FROM sch_reminders WHERE event_id = ?1", [eid])?)).await?;
     }
-    if e.calendar_id.is_some() && e.source == "hq" {
+    // One that came from Google is changed there too (read-only ones were refused above).
+    // Colour and "on whose schedule" are not sent to Google, so on their own they leave Google alone.
+    let only_ours = what.is_empty() && !["briefing_ready", "reminder_minutes", "travel_after_min"].iter().any(|k| m.contains_key(*k));
+    if e.calendar_id.is_some() && e.source != "ical" && !only_ours {
         e.sync_state = "dirty".into();
     }
     let summary = if what.is_empty() { "Changed".to_string() } else { format!("Changed the {}", what.join(", ")) };
@@ -763,15 +768,17 @@ async fn restore_event(State(state): State<AppState>, AuthUser(user): AuthUser, 
     if e.private && !model::sees_private(&user) {
         return Err(forbidden("Only the candidate and admins can restore private events."));
     }
-    if e.source != "hq" {
+    if e.source == "ical" || e.read_only {
         return Err(conflict("This event came from another calendar; add it there again."));
     }
     e.deleted_at = None;
     e.updated_at = time::now();
     if e.calendar_id.is_some() {
-        // Gone from Google: it is written there again as a new event.
-        e.external_id = None;
-        e.etag = None;
+        // The same event in Google is brought back, never a second copy: its link, reminders and notes are still on it.
+        // If the delete already got there, the version we hold is out of date, so it is not sent.
+        if e.sync_state == "synced" {
+            e.etag = None;
+        }
         e.sync_state = "dirty".into();
     }
     let (e2, u) = (e.clone(), user.clone());

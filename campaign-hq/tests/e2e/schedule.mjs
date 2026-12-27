@@ -413,6 +413,18 @@ async function requestFlows() {
   await owner.context().close();
 }
 
+async function bigLetters() {
+  console.log('The largest letters: the hours down the side of the week are not cut off');
+  const page = await open('candidate', 1366, { start: '/schedule' });
+  await page.goto(`${BASE}/schedule?view=week`);
+  await page.locator('.sch-grid__hour').nth(9).waitFor();
+  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.3'));
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.sch-grid__hour')]
+    .filter((e) => e.textContent.trim() && e.getBoundingClientRect().left < e.closest('.sch-grid__hours').getBoundingClientRect().left).length);
+  check(cut === 0, `every hour label fits its column (${cut} cut off)`);
+  await page.context().close();
+}
+
 async function viewerChecks() {
   console.log('A viewer');
   const v = await open('viewer', 1440, { start: '/schedule?view=agenda' });
@@ -520,7 +532,7 @@ async function phoneFlows() {
     if (!r || !r.ok) throw new Error(`The dev server is not answering at ${BASE}. Start it first (see the top of this file).`);
     needShim = (await fetch(`${BASE}/js/pages/settings/connection.js`)).status === 404;
     if (needShim) console.log('  note settings/connection.js is not there yet; using a stand-in to show the Google card');
-    const steps = { everyPage, candidateBlocks, calendarFlows, liveUpdates, requestFlows, viewerChecks, googleFlows, phoneFlows };
+    const steps = { everyPage, candidateBlocks, bigLetters, calendarFlows, liveUpdates, requestFlows, viewerChecks, googleFlows, phoneFlows };
     const only = (process.env.ONLY || '').split(',').filter(Boolean);
     for (const [name, fn] of Object.entries(steps)) if (!only.length || only.includes(name)) await fn();
   } catch (e) {

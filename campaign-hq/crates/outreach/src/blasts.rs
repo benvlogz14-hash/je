@@ -748,22 +748,28 @@ async fn deliver(state: &AppState, x: &Ctx, mid: &str) -> Result<std::result::Re
             if taken == 0 {
                 return Ok(None);
             }
-            let r: (String, Option<String>, Option<String>, Option<String>, i64) = c.query_row(
+            let r: (String, Option<String>, Option<String>, Option<String>, i64, bool) = c.query_row(
                 "SELECT o.address, o.token, p.first_name, p.name,
                     (SELECT COUNT(*) FROM out_stops s WHERE s.channel = o.channel AND s.address = o.address) + COALESCE(d.do_not_contact, 0)
-                    + (p.id IS NULL) + (CASE o.channel WHEN 'sms' THEN p.no_sms_at ELSE p.no_email_at END IS NOT NULL)
+                    + (p.id IS NULL) + (CASE o.channel WHEN 'sms' THEN p.no_sms_at ELSE p.no_email_at END IS NOT NULL),
+                    o.channel = 'sms' AND COALESCE(p.line_type, '') IN ('landline', 'tollfree')
                  FROM out_messages o LEFT JOIN ppl_people p ON p.id = o.person_id LEFT JOIN ab_donors d ON d.id = p.donor_id WHERE o.id = ?1",
                 [&m],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )?;
             if r.4 > 0 {
                 c.execute("UPDATE out_messages SET status = 'blocked', error = 'They opted out.' WHERE id = ?1", [&m])?;
                 return Ok(None);
             }
+            // Learned after the list was made (a check, an import, a failed text).
+            if r.5 {
+                c.execute("UPDATE out_messages SET status = 'blocked', error = 'This number is a landline.' WHERE id = ?1", [&m])?;
+                return Ok(None);
+            }
             Ok(Some(r))
         })
         .await?;
-    let Some((addr, token, first, name, _)) = who else { return Ok(Ok(())) };
+    let Some((addr, token, first, name, _, _)) = who else { return Ok(Ok(())) };
     let name = name.unwrap_or_default();
     let img = b.image_url.as_deref().map(|i| file_url(state, i, b.practice)).transpose()?;
     let (body, res) = if b.channel == "sms" {
@@ -828,6 +834,10 @@ async fn hold(state: &AppState, b: &Blast, why: &str) -> Result<()> {
 async fn batch(state: &AppState, id: &str) -> Result<()> {
     let x = context(state, id).await?;
     let b = &x.blast;
+    // Stopped while one was on its way: nothing else will ever look at that one again.
+    if b.status == "cancelled" {
+        return sweep(state, id).await;
+    }
     if b.status != "sending" || b.mode == "one" {
         return Ok(());
     }
@@ -849,11 +859,7 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
     let ids: Vec<String> = state
         .db
         .call(move |c| {
-            // Left over from a crash: it may have gone, so it is never sent again.
-            c.execute(
-                "UPDATE out_messages SET status = 'failed', error = 'Campaign HQ was closed while sending, so this one may or may not have gone.' WHERE blast_id = ?1 AND status = 'sending' AND at < ?2",
-                params![i, time::fmt(time::now_utc() - chrono::Duration::minutes(5))],
-            )?;
+            leftovers(c, &i)?;
             let mut st = c.prepare("SELECT id FROM out_messages WHERE blast_id = ?1 AND status = 'queued' ORDER BY id LIMIT ?2")?;
             let v = st.query_map(params![i, if b_fast(c, &i)? { 200 } else { BATCH }], |r| r.get(0))?.collect::<hq_core::rusqlite::Result<_>>()?;
             Ok(v)
@@ -880,6 +886,32 @@ async fn batch(state: &AppState, id: &str) -> Result<()> {
     }
     blast_changed(state, id);
     state.jobs.enqueue_at("outreach.batch", json!({ "id": id }), time::now_utc()).await?;
+    Ok(())
+}
+
+/// Left over from a crash: it may have gone, so it is never sent again. A fresh one is still being sent.
+fn leftovers(c: &Connection, id: &str) -> Result<()> {
+    c.execute(
+        "UPDATE out_messages SET status = 'failed', error = 'Campaign HQ was closed while sending, so this one may or may not have gone.' WHERE blast_id = ?1 AND status = 'sending' AND at < ?2",
+        params![id, time::fmt(time::now_utc() - chrono::Duration::minutes(5))],
+    )?;
+    Ok(())
+}
+
+/// For a stopped one: clears the leftovers, and looks again later while any is still marked "Sending".
+async fn sweep(state: &AppState, id: &str) -> Result<()> {
+    let i = id.to_string();
+    let open: i64 = state
+        .db
+        .call(move |c| {
+            leftovers(c, &i)?;
+            Ok(c.query_row("SELECT COUNT(*) FROM out_messages WHERE blast_id = ?1 AND status = 'sending'", [&i], |r| r.get(0))?)
+        })
+        .await?;
+    if open > 0 {
+        state.jobs.enqueue_at("outreach.batch", json!({ "id": id }), time::now_utc() + chrono::Duration::minutes(6)).await?;
+    }
+    blast_changed(state, id);
     Ok(())
 }
 
@@ -955,6 +987,9 @@ async fn cancel(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
     state.jobs.cancel_key(&format!("outreach.start:{id}")).await?;
     let i = id.clone();
     state.db.call(move |c| Ok(c.execute("UPDATE out_messages SET status = 'blocked', error = 'Cancelled before it went.' WHERE blast_id = ?1 AND status = 'queued'", [&i])?)).await?;
+    if to == "cancelled" {
+        sweep(&state, &id).await?;
+    }
     audit::log(&state, Some(&user), "outreach.cancelled", &format!("{} stopped \"{}\"", user.first_name(), b.name), Some(("blast", &id)), json!({})).await?;
     Ok(Json(json!({ "status": to })))
 }

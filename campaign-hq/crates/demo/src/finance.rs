@@ -439,22 +439,32 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
 }
 
 /// Made-up gifts that each trip one compliance check (Finance, Compliance): two checks from one person that go over
-/// the limit, a gift of $100 or more with no occupation or employer, an LLC, a company, and cash over the $100 cap.
+/// the limit, a gift of $100 or more with no occupation or employer, an LLC, and cash over the $100 cap.
 fn compliance_samples(tx: &Transaction, cx: &Ctx, rng: &mut Rng, cats: &Cats, account: &str) -> Result<()> {
     // The donor-detail columns come with the finance module's own migration; without it there is no Compliance page.
     let has: i64 = tx.query_row("SELECT COUNT(*) FROM pragma_table_info('fin_transactions') WHERE name = 'contributor_addr'", [], |r| r.get(0))?;
     if has == 0 {
         return Ok(());
     }
+    // The other checks and cash gifts came with the giver's job written down, as a careful treasurer would have it.
+    let jobs: [(&str, &str); 6] = [("Teacher", "City Schools"), ("Nurse", "County Hospital"), ("Engineer", "Mesa Engineering"), ("Retired", "Retired"), ("Attorney", "Self-employed"), ("Owner", "Self-employed")];
+    let gifts: Vec<String> = db::rows(tx, "SELECT id FROM fin_transactions WHERE source = 'demo' AND contributor_type = 'individual' AND direction = 'in' ORDER BY date, id", params![])?
+        .iter()
+        .filter_map(|r| r["id"].as_str().map(str::to_string))
+        .collect();
+    for (i, id) in gifts.iter().enumerate() {
+        let (occupation, employer) = jobs[i % jobs.len()];
+        tx.execute("UPDATE fin_transactions SET contributor_occupation = ?2, contributor_employer = ?3 WHERE id = ?1", params![id, occupation, employer])?;
+    }
     let cat = cats.id("Checks and cash gifts");
+    // A few recent things to fix, each still inside its deadline.
     #[allow(clippy::type_complexity)]
     let rows: &[(i64, i64, &str, &str, &str, &str, &str, &str, &str)] = &[
         // (days ago, cents, payee, method, type, employer, occupation, memo, street)
         (30, 150_000, "Jordan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "House party", "418 Larch St"),
-        (12, 125_000, "Jordan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "Second gift", "418 Larch St"),
+        (5, 125_000, "Jordan Ellis", "check", "individual", "Front Range Clinic", "Nurse", "Second gift", "418 Larch St"),
         (20, 15_000, "Riley Brooks", "check", "individual", "", "", "Mailed in", "77 Aspen Ct"),
         (16, 20_000, "Summit Ridge Partners LLC", "check", "other", "", "", "Business check", "1200 Market St"),
-        (9, 10_000, "Bright Path Consulting Inc.", "check", "other", "", "", "Company check", "55 Canyon Blvd"),
         (6, 14_000, "Casey Lindqvist", "cash", "individual", "City Library", "Librarian", "Cash at the meet and greet", "9 Spruce Way"),
     ];
     for (ago, cents, payee, method, ctype, employer, occupation, memo, street) in rows {
@@ -490,6 +500,11 @@ fn compliance_samples(tx: &Transaction, cx: &Ctx, rng: &mut Rng, cats: &Cats, ac
             ],
         )?;
     }
+    // Checks and cash more than a week old have been taken to the bank.
+    tx.execute(
+        "UPDATE fin_transactions SET deposited_on = date(date, '+3 days') WHERE source = 'demo' AND direction = 'in' AND method IN ('check', 'cash') AND date <= ?1",
+        [ds(cx.today - days(7))],
+    )?;
     Ok(())
 }
 

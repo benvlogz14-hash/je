@@ -480,6 +480,12 @@ pub async fn send(
     if cur["content"].is_null() && cur["flow_id"].is_null() {
         return Err(invalid("Write a message or pick a flow before sending."));
     }
+    // A donate button with no donate page would fail for every single person, so say so before anything is asked or sent.
+    if cur["content"].to_string().contains(crate::util::DONATE_TOKEN)
+        && hq_core::campaign::Campaign::load(&state).await?.donate_url.is_empty()
+    {
+        return Err(invalid("This message has a Donate button, but there is no donate page yet. Add your ActBlue page in Settings, Campaign, or remove the button."));
+    }
     let rules: RuleSet = serde_json::from_value(cur["audience"].clone()).unwrap_or_default();
     let ch = cur["channel_id"].as_str().map(String::from);
     let pv = state.db.call(move |c| preview_of(c, &rules, ch.as_deref(), 0, false)).await?;

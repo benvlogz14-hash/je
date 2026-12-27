@@ -141,7 +141,8 @@ function PeriodSheet({ p, onClose }) {
 }
 
 function PresetSheet({ open, onClose }) {
-  const [profile, setProfile] = useState('fec');
+  const s = useSession();
+  const [profile, setProfile] = useState(String((s.campaign && s.campaign.state) || '').toUpperCase() === 'CO' ? 'co' : 'fec');
   const [year, setYear] = useState(Number(todayKey().slice(0, 4)) + 1);
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -153,7 +154,7 @@ function PresetSheet({ open, onClose }) {
     footer=${html`<div class="fin-sheet-foot"><span class="fin-grow"></span><${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} onClick=${go}>Add the dates<//></div>`}>
     <div class="fin-form">
       <${Field} label="Which calendar"><${Select} value=${profile} onChange=${setProfile} options=${[
-        { value: 'fec', label: 'Federal (FEC), House and Senate' }, { value: 'ct', label: 'Connecticut (SEEC)' }, { value: 'ny', label: 'New York (Board of Elections)' }]} /><//>
+        { value: 'fec', label: 'Federal (FEC), House and Senate' }, { value: 'co', label: 'Colorado (Secretary of State)' }, { value: 'ct', label: 'Connecticut (SEEC)' }, { value: 'ny', label: 'New York (Board of Elections)' }]} /><//>
       <${Field} label="Year"><${Select} value=${year} onChange=${setYear} options=${ys} /><//>
       <${Callout} tone="warn" title="Check these dates with your treasurer">The calendar follows the usual pattern for each office. Special elections and primaries can add reports. Dates already on the list are skipped.<//>
     </div>

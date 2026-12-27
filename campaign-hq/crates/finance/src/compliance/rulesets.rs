@@ -524,7 +524,7 @@ const CO_2026: &[(&str, &str, &str)] = &[
     ("2026-10-29", "2026-12-03", "2026-12-08"),
 ];
 
-fn co_calendar(general: NaiveDate, _primary: NaiveDate) -> Vec<DueDate> {
+pub fn co_calendar(general: NaiveDate, _primary: NaiveDate) -> Vec<DueDate> {
     let mut out = Vec::new();
     let y = general.year();
     if y == 2026 {

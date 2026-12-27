@@ -558,6 +558,8 @@ pub fn recurring_for(c: &Connection, now: NaiveDate, tz: hq_core::chrono_tz::Tz,
         [],
     )?;
     let monthly = |amount: i64, period: &str| if period == "weekly" { amount * 52 / 12 } else { amount };
+    // One person can have more than one monthly gift: "monthly donors" counts people, not gifts.
+    let donor_count = rows.iter().map(|r| r["donor_id"].as_str().or(r["id"].as_str()).unwrap_or("")).collect::<std::collections::HashSet<_>>().len();
     let active: Vec<Value> = rows
         .into_iter()
         .map(|r| {
@@ -636,6 +638,7 @@ pub fn recurring_for(c: &Connection, now: NaiveDate, tz: hq_core::chrono_tz::Tz,
     .collect::<Vec<_>>();
     Ok(json!({
         "active_count": active.len(),
+        "donor_count": donor_count,
         "monthly_cents": monthly_total,
         "avg_cents": avg,
         "churn_last_month": churn_last,

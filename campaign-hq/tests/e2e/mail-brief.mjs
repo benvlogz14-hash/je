@@ -143,6 +143,7 @@ async function main() {
     const own = await api(staff, 'GET', '/api/mail/threads');
     check(own.body && own.body.items.length === 0, 'staff: none of the candidate\'s other email shows as theirs');
     await waitFor(staff, 'text=Connect your email', 'staff: their own Email page asks them to connect their own');
+    await waitFor(staff, 'text=Looking for the sample email', 'staff: told the sample email is in the candidate\'s inbox');
 
     const owner = await open('owner', 1440, '/');
     const o = await api(owner, 'GET', '/api/mail/threads');

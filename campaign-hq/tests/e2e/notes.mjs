@@ -177,6 +177,9 @@ async function main() {
     await owner.locator('.notes-panel .note-ed__title').fill(title);
     const area = owner.locator('.notes-panel textarea.note-ed__area');
     if (!(await area.count())) await owner.locator('.notes-panel .note-ed__view').click();
+    // A fast typist: the box added by Enter is in place before the next letter arrives.
+    await area.pressSequentially('- [ ] Pens\nName tags');
+    check((await area.inputValue()) === '- [ ] Pens\n- [ ] Name tags', 'owner: fast typing lands after the new checkbox');
     await owner.locator('.notes-panel textarea.note-ed__area').fill('- [ ] Pens\n- [ ] Name tags\nMap: https://example.org/map');
     await waitText(owner.locator('.notes-panel .note-save'), 'Saved', 'owner: the note autosaves and says Saved', 6000);
     await owner.locator('.notes-panel .note-ed__title').click();

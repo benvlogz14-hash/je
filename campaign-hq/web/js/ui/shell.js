@@ -268,8 +268,8 @@ export function AppShell({ areas = [], area, tab, route = {}, session = {}, conn
           </div>
         </header>
         <main id="hq-main" class=${cx('hq-main', route.full && 'is-full')} tabindex="-1">
-          ${!simple && can('manage_settings') && session.campaign && session.campaign.stand_in_name && !String(route.path || '').startsWith('/settings') && html`<${Callout} tone="info" icon="pencil" style=${{ marginBottom: 16 }} title="Who is this campaign for?">
-            The name at the top is only a stand-in. <${Link} href="/settings">Put in your candidate and campaign name<//>.<//>`}
+          ${!simple && can('manage_settings') && session.campaign && (session.campaign.stand_in_name || session.campaign.stand_in_your_name) && !String(route.path || '').startsWith('/settings') && html`<${Callout} tone="info" icon="pencil" style=${{ marginBottom: 16 }} title="Who is this campaign for?">
+            ${session.campaign.stand_in_your_name ? 'Your name and the campaign\u2019s names are only stand-ins. ' : 'The name at the top is only a stand-in. '}<${Link} href="/settings">${session.campaign.stand_in_your_name ? 'Put in your own name, your candidate and the campaign name' : 'Put in your candidate and campaign name'}<//>.<//>`}
           ${children}</main>
       </div>
 
@@ -367,7 +367,7 @@ function simpleChoices(session) {
     }
   };
   const leave = async () => {
-    if (await confirm({ title: 'Sign out?', body: 'You will need your email address and password to get back in.', confirmLabel: 'Sign out', cancelLabel: 'Stay signed in', danger: true })) signOut();
+    if (await confirm({ title: 'Sign out?', body: 'To get back in you need your email and password, or a new sign-in link. An owner or admin on your team can make one.', confirmLabel: 'Sign out', cancelLabel: 'Stay signed in', danger: true })) signOut();
   };
   return [
     { label: 'Bigger letters', icon: 'zoom-in', disabled: sizeStep(session) >= 3, onClick: () => resize(session, 1) },
@@ -480,7 +480,8 @@ function SearchSheet({ open, onClose, hook, session }) {
     const t = setTimeout(() => {
       Promise.resolve(hook.search(q.trim())).then(
         (all) => {
-          const items = (Array.isArray(all) ? all : []).filter((r) => !session.simple || !r.href || inSimple(r.href));
+          // A person's own page stays findable in the simple view: a name typed here must not say nothing matches.
+          const items = (Array.isArray(all) ? all : []).filter((r) => !session.simple || !r.href || inSimple(r.href) || r.href.startsWith('/people/'));
           if (live) setExtra({ q: needle, items: items.slice(0, 20), busy: false });
         },
         () => { if (live) setExtra({ q: needle, items: [], busy: false }); },

@@ -114,7 +114,25 @@ pub fn draft(kind: &str, rules: &RuleSet, cs: &CompSettings, c: &Campaign, g: &G
     let sign = format!("{}\n{}", if cs.treasurer_name.trim().is_empty() { "Treasurer".to_string() } else { format!("{}, Treasurer", cs.treasurer_name.trim()) }, cm);
     let paid = disclaimer(rules, cs, c)["line"].as_str().unwrap_or("").to_string();
     let due = issue.due_date.as_deref().map(long_date).unwrap_or_default();
+    // An over-limit item can stand for several gifts: it then carries the first one's date and the whole excess, while
+    // `g` is only the latest. Such a letter gives the election's total instead of naming one gift.
+    let several = issue.date != g.date || issue.cents > g.cents;
+    let total = rules
+        .limit_for(&g.kind)
+        .or_else(|| rules.limit_for("individual"))
+        .map(|l| format!(" of {}", money::fmt(l.cents + issue.cents)))
+        .unwrap_or_default();
     let (subject, body, how): (String, String, Vec<String>) = match kind {
+        "excess" if rules.key == "colorado" && several => (
+            "Returning part of your contributions".into(),
+            format!(
+                "Dear {first},\n\nThank you for your contributions to {cm}.\n\nColorado limits how much one person may give a candidate for each election. Your gifts for the {el} election add up to a total{total}, which is more than the limit, so we are returning {over}, the amount over it, with this letter.\n\nThank you for your generous support.\n\n{sign}\n\n{paid}",
+                first = first_of(g),
+                el = g.election,
+                over = money::fmt(issue.cents)
+            ),
+            vec![format!("Colorado: the excess goes back within 10 days of receiving each gift. The first of those deadlines is {due}. Record the refund in Finance."), "Keep a copy with the refund check or receipt.".into()],
+        ),
         "best_efforts" if rules.key == "colorado" => (
             "Your occupation and employer".into(),
             format!(
@@ -150,12 +168,16 @@ pub fn draft(kind: &str, rules: &RuleSet, cs: &CompSettings, c: &Campaign, g: &G
         ),
         "excess" => {
             let other = if g.election == "primary" { "general" } else { "primary" };
+            let (thanks, so) = if several {
+                (format!("your contributions to {cm}"), format!("Your gifts for the {} election add up to a total{total}", g.election) + ", which is")
+            } else {
+                (format!("your contribution of {amount} on {when} to {cm}"), format!("With this gift, your total for the {} election is", g.election))
+            };
             (
                 "About your contribution".into(),
                 format!(
-                    "Dear {first},\n\nThank you for your contribution of {amount} on {when} to {cm}.\n\nFederal law limits how much one person may give a candidate for each election. With this gift, your total for the {el} election is {over} more than the limit. You can choose one of these:\n\n[ ] Refund the {over} to me.\n[ ] Use the {over} for the {other} election instead (redesignation).\n[ ] Part of this came from a joint account: count {over} as a gift from the other account holder, who also signs below (reattribution).\n\nSignature: ______________________   Date: __________\nSecond signature (joint account only): ______________________\n\nIf we don't hear from you by {due}, we will refund the {over}.\n\nThank you,\n{sign}\n\n{paid}",
+                    "Dear {first},\n\nThank you for {thanks}.\n\nFederal law limits how much one person may give a candidate for each election. {so} {over} more than the limit. You can choose one of these:\n\n[ ] Refund the {over} to me.\n[ ] Use the {over} for the {other} election instead (redesignation).\n[ ] Part of this came from a joint account: count {over} as a gift from the other account holder, who also signs below (reattribution).\n\nSignature: ______________________   Date: __________\nSecond signature (joint account only): ______________________\n\nIf we don't hear from you by {due}, we will refund the {over}.\n\nThank you,\n{sign}\n\n{paid}",
                     first = first_of(g),
-                    el = g.election,
                     over = money::fmt(issue.cents)
                 ),
                 vec![
@@ -205,6 +227,7 @@ mod tests {
     use super::super::checks::{run, Gift};
     use super::super::rulesets::build;
     use super::*;
+    use hq_core::money;
     use std::collections::HashSet;
 
     fn camp() -> Campaign {
@@ -225,6 +248,33 @@ mod tests {
             assert!(!body.to_lowercase().contains(ask), "no new ask: {ask}");
         }
         assert!(d["how"][0].as_str().unwrap().contains("March 31, 2026"));
+    }
+
+    #[test]
+    fn a_letter_about_several_gifts_names_the_total_not_one_small_gift() {
+        for set in ["colorado", "federal"] {
+            let mut cs = CompSettings { rule_set: set.into(), ..Default::default() };
+            if set == "colorado" {
+                cs.office = "other".into();
+                cs.custom.limit_cents = 250_000;
+                cs.custom.per = "election".into();
+            }
+            let r = build(&cs, Some("2026-11-03"), "CO", chrono::NaiveDate::from_ymd_opt(2026, 10, 20).unwrap());
+            let limit = r.limit_for("individual").expect("a limit").cents;
+            let gift = |id: &str, date: &str, cents: i64| Gift { id: id.into(), date: date.into(), cents, kind: "individual".into(), name: "Pat Lee".into(), first: "Pat".into(), donor_key: "x".into(), election: "general".into(), ..Default::default() };
+            let gifts = [gift("a", "2026-07-01", limit + 100_000), gift("b", "2026-10-12", 25_100)];
+            let issues = run(&r, &gifts, &HashSet::new());
+            let i = issues.iter().find(|i| i.kind == "over_limit").unwrap();
+            let d = draft("excess", &r, &cs, &camp(), &gifts[1], i).unwrap();
+            let body = d["body"].as_str().unwrap();
+            assert!(!body.contains("$251.00") && !body.contains("October 12"), "{set}: {body}");
+            assert!(body.contains(&money::fmt(limit + 125_100)) && body.contains("$1,251.00"), "{set}: {body}");
+            // One gift over on its own is still named.
+            let one = [gift("c", "2026-10-12", limit + 500)];
+            let issues = run(&r, &one, &HashSet::new());
+            let d = draft("excess", &r, &cs, &camp(), &one[0], issues.iter().find(|i| i.kind == "over_limit").unwrap()).unwrap();
+            assert!(d["body"].as_str().unwrap().contains("October 12, 2026"));
+        }
     }
 
     #[test]

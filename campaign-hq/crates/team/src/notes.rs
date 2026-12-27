@@ -697,7 +697,7 @@ async fn restore(
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
     let (nid, u) = (id.clone(), user.clone());
-    let out = state
+    let (out, was_gone) = state
         .db
         .tx(move |tx| {
             let (a, _) = need(tx, &nid, &u, true)?;
@@ -706,10 +706,32 @@ async fn restore(
                     "Only the person who made this note can put it back.",
                 ));
             }
-            tx.execute("UPDATE notes SET deleted_at = NULL WHERE id = ?1", [&nid])?;
-            get_note(tx, &nid, &u)
+            let was_gone = tx.execute(
+                "UPDATE notes SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+                [&nid],
+            )? > 0;
+            Ok((get_note(tx, &nid, &u)?, was_gone))
         })
         .await?;
+    // The activity list said it was deleted, so it says when a shared note comes back.
+    let shared = out["share"].as_str().unwrap_or("private");
+    if was_gone && shared != "private" {
+        let title = out["title"].as_str().unwrap_or("");
+        let label = if shared == "team" && !title.trim().is_empty() {
+            format!("the note {}", util::clip(title, 60))
+        } else {
+            "a shared note".to_string()
+        };
+        audit::log(
+            &state,
+            Some(&user),
+            "team.note.restored",
+            &format!("{} put back {label}", user.first_name()),
+            Some(("note", &id)),
+            json!({}),
+        )
+        .await?;
+    }
     state.bus.publish("team.note.changed", json!({ "id": id }));
     Ok(Json(out))
 }

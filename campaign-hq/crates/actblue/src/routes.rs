@@ -114,7 +114,8 @@ async fn status(State(state): State<AppState>, AuthUser(user): AuthUser) -> Resu
                  FROM ab_contributions",
                 [],
             )?;
-            let donors: i64 = db::one(c, "SELECT COUNT(*) FROM ab_donors", [])?;
+            // People who gave, counted as the Donors page counts them (someone refunded in full did not give).
+            let donors: i64 = db::one(c, "SELECT COUNT(*) FROM ab_donors WHERE total_cents > 0", [])?;
             let last_upload = db::row(
                 c,
                 "SELECT id, filename, finished_at, started_at, status, rows_new, rows_updated, rows_skipped

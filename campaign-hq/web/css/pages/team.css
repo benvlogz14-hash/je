@@ -245,7 +245,8 @@
   border-radius: 22px;
   padding: 11px 16px;
 }
-.team-composer__box::placeholder { color: var(--ink-3); }
+.team-composer__box::placeholder { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.team-composer__box:placeholder-shown { overflow: hidden; }
 .team-composer__box:focus { outline: none; border-color: var(--accent-line); background: var(--surface); box-shadow: 0 0 0 3px var(--focus); }
 .team-composer__attach, .team-composer__send { flex: none; }
 .team-composer__hint { margin: 0 var(--s-2); font-size: var(--fs-caption); color: var(--ink-3); }

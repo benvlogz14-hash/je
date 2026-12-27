@@ -468,3 +468,33 @@ async fn an_evening_can_run_past_midnight() {
     assert_eq!(v["end_date"], "2027-03-07");
     assert_eq!(v["end_time"], "02:00");
 }
+
+#[tokio::test]
+async fn a_change_of_colour_or_person_alone_is_kept() {
+    let app = app().await;
+    let staff = app.as_role(Role::Staff);
+    let (_, v) = staff.post("/api/schedule/events", ev("Door knocking", "2027-01-05", "10:00", "11:00")).await;
+    let path = format!("/api/schedule/events/{}", v["id"].as_str().unwrap());
+    let (st, _) = staff.patch(&path, json!({ "tone": "rose" })).await;
+    assert_eq!(st, 200);
+    let (_, v) = staff.get(&path).await;
+    assert_eq!(v["tone"], "rose", "{v}");
+    let who: String = app.conn().query_row("SELECT id FROM users LIMIT 1", [], |r| r.get(0)).unwrap();
+    let (st, _) = staff.patch(&path, json!({ "for_user_id": who })).await;
+    assert_eq!(st, 200);
+    let (_, v) = staff.get(&path).await;
+    assert_eq!(v["for_user_id"], json!(who), "{v}");
+}
+
+#[tokio::test]
+async fn the_update_does_not_delete_old_events_from_google() {
+    let app = app().await;
+    let (_, sql) = hq_schedule::MIGRATIONS.iter().find(|(n, _)| *n == "schedule_005_old_google_deletes").unwrap();
+    let staff = app.as_role(Role::Staff);
+    let (_, v) = staff.post("/api/schedule/events", ev("Old", "2027-01-05", "10:00", "11:00")).await;
+    let id = v["id"].as_str().unwrap();
+    app.conn().execute("UPDATE sch_events SET source = 'google', deleted_at = '2026-01-01T00:00:00Z', sync_state = 'dirty' WHERE id = ?1", [id]).unwrap();
+    app.conn().execute_batch(sql).unwrap();
+    let state: String = app.conn().query_row("SELECT sync_state FROM sch_events WHERE id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(state, "synced");
+}

@@ -157,7 +157,7 @@ struct PresetIn {
     year: Option<i32>,
 }
 
-/// Adds a year of reports from a preset (federal, Connecticut or New York). Reports already there (same code and
+/// Adds a year of reports from a preset (federal, Colorado, Connecticut or New York). Reports already there (same code and
 /// dates) are skipped.
 async fn add_presets(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b): Json<PresetIn>) -> Result<Json<Value>> {
     user.need(Perm::EditFinance)?;
@@ -168,12 +168,17 @@ async fn add_presets(State(state): State<AppState>, AuthUser(user): AuthUser, Js
     }
     let list = match b.profile.as_str() {
         "fec" => calc::fec_periods(year, now.election),
+        "co" => calc::co_periods(year),
         "ct" => calc::ct_periods(year, now.election),
         "ny" => calc::ny_periods(year, now.election),
-        _ => return Err(invalid("Please pick federal, Connecticut or New York.")),
+        _ => return Err(invalid("Please pick federal, Colorado, Connecticut or New York.")),
     };
+    if list.is_empty() {
+        return Err(invalid("Colorado's dates for that year are not published yet. Add them with Add one."));
+    }
     let label = match b.profile.as_str() {
         "fec" => "federal",
+        "co" => "Colorado",
         "ct" => "Connecticut",
         _ => "New York",
     };

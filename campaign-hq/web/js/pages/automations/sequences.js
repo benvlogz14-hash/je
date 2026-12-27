@@ -165,7 +165,7 @@ function SequenceCard({ s, onEdit, onPeople, onChanged }) {
   return html`<${Card} title=${s.name} subtitle=${plural(s.step_count, 'step')}
     action=${(!canEdit || !['live', 'paused'].includes(s.status)) && html`<${Badge} tone=${st.tone} dot>${st.label}<//>`}>
     <ol class="bc-seqlist">${(s.steps || []).slice(0, 4).map((x, i) => html`<li key=${x.id || i}><span class="bc-muted">${waitText(x, i)}</span>
-      <span class="bc-clip">${x.content ? (x.content.text || 'A picture or card') : 'Starts a flow'}</span></li>`)}
+      <span class="bc-clip">${x.content ? ((x.content.text || '').replace(/\{\{first_name\}\}/g, '[first name]').replace(/\{\{candidate\}\}/g, '[candidate]') || 'A picture or card') : 'Starts a flow'}</span></li>`)}
       ${s.steps && s.steps.length > 4 && html`<li class="bc-muted">and ${plural(s.steps.length - 4, 'more step')}</li>`}</ol>
     <div class="bc-seqnums">
       <span><strong>${num(s.active || 0)}</strong> in it now</span>

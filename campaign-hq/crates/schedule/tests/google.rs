@@ -195,6 +195,44 @@ async fn google_calendar_both_ways() {
     let did: String = app.conn().query_row("SELECT id FROM sch_events WHERE external_id = 'gdentist'", [], |r| r.get(0)).unwrap();
     let (st, _) = app.as_role(Role::Candidate).patch(&format!("/api/schedule/events/{did}"), json!({ "title": "x" })).await;
     assert_eq!(st, 200, "a Google event she owns can be changed");
+    // ...and the change is written to Google, without our boilerplate, then so are a delete and its Undo.
+    app.run_jobs().await;
+    let ge = g.event(PRIMARY, "gdentist").unwrap();
+    assert_eq!(ge["summary"], "x", "{ge}");
+    assert_eq!(ge["visibility"], "private");
+    assert!(ge.get("extendedProperties").is_none() && !ge.to_string().contains("Campaign HQ event"), "{ge}");
+    admin.delete(&format!("/api/schedule/events/{did}")).await;
+    app.run_jobs().await;
+    assert_eq!(g.event(PRIMARY, "gdentist").unwrap()["status"], "cancelled");
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    let (st, v) = admin.post(&format!("/api/schedule/events/{did}/restore"), json!({})).await;
+    assert_eq!(st, 200, "{v}");
+    app.run_jobs().await;
+    let copies = |g: &StandIn| g.events(PRIMARY).into_iter().filter(|e| e["summary"] == "x" && e["status"] != "cancelled").count();
+    assert_eq!(copies(&g), 1, "back in Google after Undo");
+    assert_eq!(g.event(PRIMARY, "gdentist").unwrap()["status"], "confirmed", "the same event, not a new one");
+
+    // Undo pressed before the delete got to Google: still one event, there and here.
+    admin.delete(&format!("/api/schedule/events/{did}")).await;
+    admin.post(&format!("/api/schedule/events/{did}/restore"), json!({})).await;
+    app.run_jobs().await;
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    assert_eq!(copies(&g), 1);
+    assert_eq!(g.event(PRIMARY, "gdentist").unwrap()["status"], "confirmed");
+    let here: i64 = app.conn().query_row("SELECT COUNT(*) FROM sch_events WHERE title = 'x' AND deleted_at IS NULL", [], |r| r.get(0)).unwrap();
+    assert_eq!(here, 1);
+
+    // A place too long to keep whole here is not cut short in Google when something else is changed.
+    let long = "https://meet.example.org/".to_string() + &"a".repeat(300);
+    g.put(PRIMARY, json!({ "id": "glong", "summary": "Call", "location": long,
+        "start": { "dateTime": "2027-01-05T18:00:00-05:00" }, "end": { "dateTime": "2027-01-05T19:00:00-05:00" } }));
+    hq_schedule::google::sync_calendar(&app.state, &pid).await.unwrap();
+    let lid: String = app.conn().query_row("SELECT id FROM sch_events WHERE external_id = 'glong'", [], |r| r.get(0)).unwrap();
+    admin.patch(&format!("/api/schedule/events/{lid}"), json!({ "title": "Call with the team" })).await;
+    app.run_jobs().await;
+    let ge = g.event(PRIMARY, "glong").unwrap();
+    assert_eq!(ge["summary"], "Call with the team");
+    assert_eq!(ge["location"], json!(long));
 
     // Old sync token: Google says 410, a full read starts again.
     g.expire_sync_tokens();

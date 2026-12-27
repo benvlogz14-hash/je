@@ -297,11 +297,10 @@ async fn sample_statuses_are_labelled_and_lose_to_real_ones() {
     let (_, v) = owner.get("/api/connections").await;
     assert_eq!(find(&v, "actblue")["level"], "connected");
     assert_eq!(find(&v, "actblue")["sample"], true);
-    assert_eq!(find(&v, "google")["level"], "attention");
+    assert_eq!(find(&v, "google")["level"], "off", "the sample asks nobody to sign in to Google again");
     assert_eq!(find(&v, "meta")["level"], "off");
     let (_, h) = owner.get("/api/connections/health").await;
-    assert_eq!(h["items"][0]["id"], "google");
-    assert_eq!(h["items"][0]["sample"], true);
+    assert_eq!(h["items"], json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -19,6 +19,12 @@ export function Sheet({ open, onClose, title, subtitle, size = 'md', footer, chi
   const close = () => { if (dismissible && onClose) onClose(); };
   useFocusTrap(panel, open && mounted, close);
   useScrollLock(open && mounted);
+  // A double click on the button that opened the sheet must not land in it: the second click would close it, or press
+  // whatever button now sits under the pointer.
+  // Stamped while drawing, not in an effect: a fast second click arrives before effects run.
+  const openedAt = useRef(0);
+  if (!open) openedAt.current = 0; else if (!openedAt.current) openedAt.current = Date.now();
+  const secondClick = (e) => { if (e.detail > 1 && Date.now() - openedAt.current < 600) { e.preventDefault(); e.stopPropagation(); } };
   if (!mounted) return null;
 
   const down = (e) => {
@@ -37,7 +43,7 @@ export function Sheet({ open, onClose, title, subtitle, size = 'md', footer, chi
   };
 
   return html`<${Portal}>
-    <div class=${cx('hq-sheet-wrap', shown && open && 'is-open', phone && 'is-phone')}>
+    <div class=${cx('hq-sheet-wrap', shown && open && 'is-open', phone && 'is-phone')} onClickCapture=${secondClick}>
       <div class="hq-scrim" onClick=${close} aria-hidden="true"></div>
       <div class=${cx('hq-sheet', `hq-sheet--${size}`, drag > 0 && 'is-dragging', klass)} role="dialog" aria-modal="true"
         aria-labelledby=${title ? `${id}-t` : undefined} tabindex="-1" ref=${panel}

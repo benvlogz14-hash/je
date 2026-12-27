@@ -91,7 +91,7 @@ function Write({ b, setup, reload }) {
           ${!sms && html`<${Field} label="Button words" optional><${Input} value=${f.link_label} onInput=${up('link_label')} placeholder="Chip in" /><//>`}</div></div><//>
       <${Card}><div class="pp-form">
         ${sms && html`<div><${Segmented} full label="How to send" value=${f.mode} onChange=${up('mode')} options=${[{ value: 'all', label: 'All at once' }, { value: 'one', label: 'Person to person' }]} />
-          <p class="pp-empty">${f.mode === 'one' ? 'The texts are lined up and someone on your team presses Send for each one.' : `About one a second, only between ${setup ? setup.hours.from : 9} AM and ${setup ? setup.hours.to - 12 : 8} PM.`}</p></div>`}
+          <p class="pp-empty">${f.mode === 'one' ? 'The texts are lined up and someone on your team presses Send for each one.' : `About one a second, only between ${setup ? setup.hours.from : 9} AM and ${setup ? setup.hours.to - 12 : 8} PM.`}${setup && setup.practice ? ' Practice sends go at any hour, because nothing really goes out.' : ''}</p></div>`}
         <div class="pp-row"><${Segmented} size="sm" label="When" value=${later ? 'later' : 'now'} onChange=${(v) => setLater(v === 'later')} options=${[{ value: 'now', label: 'Now' }, { value: 'later', label: 'Later' }]} />
           ${later && html`<${DateInput} value=${when.date} min=${todayKey()} onChange=${(v) => setWhen((o) => ({ ...o, date: v }))} aria-label="Day" /><${TimeInput} value=${when.time} onChange=${(v) => setWhen((o) => ({ ...o, time: v }))} aria-label="Time" />`}</div>
         <${Button} full size="lg" variant="primary" icon="send" loading=${busy === 'send'} disabled=${!who || !who.reach || (!f.body.trim() && !img)} onClick=${go}>${setup && setup.approval ? 'Ask for a yes' : later ? 'Schedule it' : 'Send it'}<//></div><//>
@@ -103,7 +103,7 @@ function Write({ b, setup, reload }) {
 
 function Who({ who, sms }) {
   const left = who ? [[who.landlines, who.landlines === 1 ? 'landline' : 'landlines'], [who.not_agreed, 'who never agreed to texts'], [who.stopped, 'who opted out'], [who.no_address, sms ? 'with no number' : 'with no email']].filter(([n]) => n > 0) : [];
-  return html`<p class="wr-who"><strong>${who ? num(who.reach) : '…'}</strong> will get it${left.length ? html`<span>. Left out: ${left.map(([n, t]) => `${num(n)} ${t}`).join(', ')}</span>` : ''}</p>`;
+  return html`<p class="wr-who"><strong>${who ? num(who.reach) : '…'}</strong> will get it${left.length ? html`<span>. Left out: ${left.map(([n, t]) => `${num(n)} ${t}`).join(', ')}</span>` : ''}${who && who.matched === 0 && html`<span>. No contacts match yet. <${Link} href="/people">Add or import people<//> first, or change the choices above.</span>`}</p>`;
 }
 
 function Shot({ b, p, img }) {
@@ -129,7 +129,7 @@ function Result({ b, setup, can, reload }) {
       ${b.status === 'sending' && html`<${Button} icon="pause" onClick=${() => act('pause')}>Pause<//>`}${b.status === 'paused' && html`<${Button} variant="primary" icon="play" onClick=${() => act('resume')}>Resume<//>`}
       ${['waiting', 'scheduled', 'sending', 'paused'].includes(b.status) && html`<${Button} variant="danger" onClick=${() => act('cancel', { title: b.started_at ? 'Stop this for good?' : 'Take it back to a draft?', body: b.started_at ? 'What already went out stays out.' : '', confirmLabel: b.started_at ? 'Stop it' : 'Back to draft', danger: true })}>${b.started_at ? 'Stop' : 'Cancel'}<//>`}
       <${Button} icon="copy" onClick=${copy}>Make a copy<//>`}>
-    ${b.practice && html`<${Callout} tone="info" icon="flask-conical" title="Practice: nothing really went out" />`}
+    ${b.practice && html`<${Callout} tone="info" icon="flask-conical" title="Practice: nothing really went out">${sms && b.mode !== 'one' ? 'Practice sends go at any hour. Real texts only go between 9 AM and 8 PM.' : ''}<//>`}
     ${b.note && html`<${Callout} tone="warn" title=${b.note} />`}
     <div class="wr"><div class="wr-form">
       <div class="pp-row"><${StatusBadge} b=${b} />${live && html`<span>${num(st.waiting)} left of ${num(st.total)}</span>`}</div>

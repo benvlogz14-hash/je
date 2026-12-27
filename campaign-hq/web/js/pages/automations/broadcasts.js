@@ -39,6 +39,7 @@ function tomorrowAt(h) {
 /** The composer: new broadcast, or editing one that has not gone out. */
 export function Composer({ open, onClose, broadcast, onSaved, needsApproval }) {
   const channels = useChannels();
+  const canGive = !!(useSession().campaign || {}).donate_url;
   const flows = useApi('/api/flows', { params: { status: 'live' }, quiet: true, skip: !open });
   const phone = usePhone();
   const [name, setName] = useState('');
@@ -58,7 +59,7 @@ export function Composer({ open, onClose, broadcast, onSaved, needsApproval }) {
     setName(b ? b.name : '');
     setChannel(b ? b.channel_id || '' : '');
     setKind(b && b.flow_id && !b.content ? 'flow' : 'content');
-    setMsg(b && b.content ? toEditor(b.content) : { text: '', buttons: [{ kind: 'donate', title: 'Chip in', url: '' }] });
+    setMsg(b && b.content ? toEditor(b.content) : { text: '', buttons: canGive ? [{ kind: 'donate', title: 'Chip in', url: '' }] : [] });
     setFlowId(b ? b.flow_id || '' : '');
     setAud(b && b.audience ? { mode: b.audience.mode || 'all', rules: b.audience.rules || [] } : { mode: 'all', rules: [] });
     setRefcode(b ? b.refcode || '' : '');

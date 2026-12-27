@@ -1,6 +1,8 @@
 //! The team: chat history (the general room, direct messages and threads on things), tasks, approvals waiting for a
 //! yes plus decided ones, the activity feed and notifications.
 
+use hq_core::chrono::{DateTime, Duration as CDuration, Timelike, Utc};
+use hq_core::chrono_tz::Tz;
 use hq_core::prelude::*;
 
 use crate::util::*;
@@ -85,6 +87,21 @@ const ACTIVITY: &[(&str, &str, usize)] = &[
     ("team.invite.sent", "invited a new teammate", 0),
 ];
 
+/// The moment `by` before `now`, counted in waking hours only (9 in the morning to 7 at night, campaign time), so sample
+/// chat is never stamped in the middle of the night. Keeps the order of the lines and never lands after `now`.
+fn earlier(now: DateTime<Utc>, tz: Tz, by: CDuration) -> DateTime<Utc> {
+    const DAY: i64 = 10 * 3600;
+    let local = now.with_timezone(&tz);
+    let since_nine = (i64::from(local.time().num_seconds_from_midnight()) - 9 * 3600).clamp(0, DAY - 60);
+    // Before nine nothing has happened yet today: count from the end of yesterday.
+    let today = if local.hour() < 9 { -DAY } else { 0 };
+    let start = if local.hour() < 9 { DAY - 60 } else { since_nine };
+    let at = today + start - by.num_seconds() * 10 / 24;
+    let day = local.date_naive() + days(at.div_euclid(DAY));
+    let s = at.rem_euclid(DAY) as u32;
+    at_local(day, 9 + s / 3600, s % 3600 / 60, tz).min(now)
+}
+
 pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let mut rng = Rng::new(0x7EA4);
     let p = &cx.people;
@@ -99,10 +116,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     for i in 0..total {
         let (w, line) = GENERAL[i % GENERAL.len()];
         let back = (total - i) as i64;
-        let at = cx.now - hours(back * 6) + mins(rng.range(0, 50));
-        if at > cx.now {
-            continue;
-        }
+        let at = earlier(cx.now, cx.tz, hours(back * 6)) + mins(rng.range(0, 50));
+        let at = at.min(earlier(cx.now, cx.tz, mins(0)));
         let mentions: Vec<String> = if line.contains("Jane") && w != 3 { vec![p.candidate.id.clone()] } else { vec![] };
         let round = i / GENERAL.len();
         let body = if round + 1 == rounds { line.to_string() } else { vary(line, round) };
@@ -122,7 +137,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     }
     // A system line now and then.
     for k in 0..4 {
-        let at = cx.now - days(k * 7 + 2);
+        let at = earlier(cx.now, cx.tz, days(k * 7 + 2));
         ins(
             tx,
             "chat_messages",
@@ -139,10 +154,10 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     for (a, b, lines) in DMS {
         let (ia, ib) = (&who[*a].id, &who[*b].id);
         let room = if ia < ib { format!("dm:{ia}:{ib}") } else { format!("dm:{ib}:{ia}") };
-        let mut at = cx.now - hours(rng.range(3, 60));
+        let mut at = earlier(cx.now, cx.tz, hours(rng.range(3, 60)));
         for (from_a, line) in lines.iter() {
             at += mins(rng.range(2, 40));
-            let at2 = at.min(cx.now);
+            let at2 = at.min(earlier(cx.now, cx.tz, mins(0)));
             ins(
                 tx,
                 "chat_messages",
@@ -181,7 +196,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         ));
     }
     for (room, title, href, lines) in &threads {
-        let mut at = cx.now - hours(rng.range(10, 40));
+        let mut at = earlier(cx.now, cx.tz, hours(rng.range(10, 40)));
         if has_threads {
             ins(
                 tx,
@@ -191,7 +206,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         }
         for (w, line) in lines {
             at += mins(rng.range(5, 90));
-            let at2 = at.min(cx.now);
+            let at2 = at.min(earlier(cx.now, cx.tz, mins(0)));
             ins(
                 tx,
                 "chat_messages",
@@ -202,7 +217,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     }
     // Who has read the general room: most people are caught up; the owner has a few unread.
     for (k, person) in who.iter().enumerate() {
-        let read = if k == 0 { cx.now - hours(14) } else { cx.now - mins(5 + k as i64 * 7) };
+        let read = if k == 0 { earlier(cx.now, cx.tz, hours(14)) } else { cx.now - mins(5 + k as i64 * 7) };
         tx.execute(
             "INSERT OR REPLACE INTO chat_reads (room, user_id, last_read_at) VALUES ('general', ?1, ?2)",
             params![person.id, ts(read)],

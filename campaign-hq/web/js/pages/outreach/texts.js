@@ -22,8 +22,13 @@ export default function TextsPage() {
   const r = useApi('/api/outreach/threads', { params: { q: find || undefined, show: show === 'unread' ? 'unread' : undefined }, live: ['outreach.*'] });
   const setup = useApi('/api/outreach/setup');
   const items = (r.data && r.data.items) || [];
+  const [looking, setLooking] = useState(false);
+  const look = async () => {
+    setLooking(true);
+    try { const x = await api.post('/api/outreach/texts/refresh', {}); await Promise.all([r.reload(), setup.reload()]); if (!x.last_error) toast('Checked for new texts'); } catch { /* shown */ } finally { setLooking(false); }
+  };
   const id = q.person || (!small && items[0] && items[0].id) || null;
-  return html`<${Page} title="Texts" subtitle="One to one, from the campaign's number" wide class="pp" actions=${html`<${SetupButton} setup=${setup.data} />${s.can('reply_inbox') && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setPick(true)}>New text<//>`}`}>
+  return html`<${Page} title="Texts" subtitle="One to one, from the campaign's number" wide class="pp" actions=${html`${setup.data && setup.data.sms && !setup.data.practice && html`<${IconButton} icon="refresh-cw" label="Check for new texts" disabled=${looking} onClick=${look} />`}<${SetupButton} setup=${setup.data} />${s.can('reply_inbox') && html`<${Button} variant="primary" icon="square-pen" onClick=${() => setPick(true)}>New text<//>`}`}>
     <${SetupStrip} setup=${setup.data} channel="sms" oneToOne />
     <div class=${`tx${id ? ' has-open' : ''}`}>
       <aside class="tx-list"><div class="tx-tools"><${SearchInput} value=${find} onInput=${setFind} placeholder="Search" />

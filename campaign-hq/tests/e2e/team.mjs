@@ -194,6 +194,19 @@ async function chatFlows() {
   await owner.locator('.team-composer__send').click();
   await expectSel(owner, '.team-msg.is-mine .team-file >> text=walk-list.csv', { timeout: 8000 }, 'a message with only a file is sent', 'file message missing');
 
+  // Typing the next message while the last one is still on its way loses nothing.
+  const sends = '**/chat/rooms/general/messages';
+  await owner.route(sends, async (r) => { if (r.request().method() === 'POST') await new Promise((done) => setTimeout(done, 1200)); await r.continue(); });
+  await box.click();
+  await owner.keyboard.type('first of two');
+  await owner.keyboard.press('Enter');
+  await owner.keyboard.type('second of two');
+  await owner.waitForTimeout(2000);
+  check((await box.inputValue()) === 'second of two', 'what is typed while a message is sending stays in the box');
+  await owner.keyboard.press('Enter');
+  await expectSel(owner, '.team-msg.is-mine >> text=second of two', { timeout: 8000 }, 'the next message sends too', 'the second message was lost');
+  await owner.unroute(sends);
+
   await shot(owner, 'chat-after-actions-1440');
   await owner.context().close();
   await staff.context().close();

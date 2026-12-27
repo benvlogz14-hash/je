@@ -30,6 +30,7 @@ pub fn area_label(prefix: &str) -> &'static str {
         "data" => "Data",
         "automation" | "automations" | "sequences" => "Automations",
         "approvals" => "Approvals",
+        "mail" => "Email",
         "auth" | "people" => "People",
         "core" | "system" => "Campaign HQ",
         _ => "Other",
@@ -187,7 +188,7 @@ mod tests {
 
     #[test]
     fn every_module_that_writes_activity_has_a_plain_area_name() {
-        for p in ["automation", "broadcasts", "flows", "schedule", "approvals", "core", "ai"] {
+        for p in ["automation", "mail", "broadcasts", "flows", "schedule", "approvals", "core", "ai"] {
             assert_ne!(area_label(p), "Other", "{p} has no area name");
         }
         assert_eq!(area_label("automation"), "Automations");

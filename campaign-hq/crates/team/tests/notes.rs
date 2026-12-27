@@ -394,6 +394,14 @@ async fn delete_undo_search_pins_and_bad_input() {
         .await;
     assert_eq!(s, 200);
     assert_eq!(back["title"], "Alpha list");
+    // A shared note that is deleted and put back says both in the activity list.
+    let share = format!("/api/team/notes/{aid}/share");
+    assert_eq!(owner.put(&share, json!({ "share": "team" })).await.0, 200);
+    assert_eq!(owner.delete(&format!("/api/team/notes/{aid}")).await.0, 200);
+    assert_eq!(owner.post(&format!("/api/team/notes/{aid}/restore"), json!({})).await.0, 200);
+    let (_, feed) = owner.get("/api/team/activity").await;
+    assert!(feed.to_string().contains("put back the note Alpha list"), "{feed}");
+    assert_eq!(owner.put(&share, json!({ "share": "private" })).await.0, 200);
     // Bad input.
     assert_eq!(
         owner

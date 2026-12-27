@@ -14,6 +14,8 @@ use crate::{Ctx, Donor, Gift, PlanEvent, DEFAULT_FORM};
 const HISTORY_DAYS: i64 = 548;
 /// About how many people have given.
 const DONORS: usize = 1300;
+/// The sample's limit for one person (the same as `finance::sample_rules`), so no sample donor is over it.
+const LIMIT_CENTS: i64 = 250_000;
 /// Recurring pledges started over the campaign.
 const PLEDGES: usize = 190;
 /// The month the Instagram automations started (days before today).
@@ -450,17 +452,33 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let mut emails: HashSet<String> = HashSet::new();
     let mut loyalty: Vec<f64> = Vec::new();
     let mut donor_of_slot: Vec<usize> = vec![0; slots.len()];
+    // What each donor has given or pledged so far: a repeat gift only goes to someone with room left.
+    let mut given: Vec<i64> = Vec::new();
     for (i, s) in slots.iter().enumerate() {
+        // A pledge's later charges are counted when it starts.
+        let need = match s.pledge {
+            Some(pi) if s.recurrence == 1 => s.amount * pledges[pi].charges,
+            Some(_) => 0,
+            None => s.amount,
+        };
         let d = if let Some(pi) = s.pledge.filter(|_| s.recurrence > 1) {
             pledges[pi].donor
         } else if new_set.contains(&i) || cx.donors.is_empty() {
             let di = cx.donors.len();
             cx.donors.push(make_donor(&mut rng, di, s.at, &mut emails));
             loyalty.push(0.15 + 6.0 * rng.f().powi(4));
+            given.push(0);
             di
         } else {
-            rng.weighted(&loyalty)
+            let di = rng.weighted(&loyalty);
+            if given[di] + need <= LIMIT_CENTS {
+                di
+            } else {
+                let open: Vec<f64> = loyalty.iter().zip(&given).map(|(w, g)| if g + need <= LIMIT_CENTS { *w } else { 0.0 }).collect();
+                rng.weighted(&open)
+            }
         };
+        given[d] += need;
         if let Some(pi) = s.pledge.filter(|_| s.recurrence == 1) {
             pledges[pi].donor = d;
         }
@@ -585,7 +603,8 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 ("updated_at", &created),
             ],
         )?;
-        let refunded = status != "paid";
+        // As a real import counts it: a disputed gift is still a gift until ActBlue takes it back.
+        let refunded = status == "refunded";
         cx.gifts.push(Gift {
             lineitem_id: lid,
             donor: di,
@@ -622,13 +641,13 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         if g.refcode.is_some() {
             a.last_rc = g.refcode.clone();
         }
-        a.count += 1;
         if g.refunded {
             a.refund += g.amount_cents;
         } else {
+            a.count += 1;
             a.total += g.amount_cents;
+            a.largest = a.largest.max(g.amount_cents);
         }
-        a.largest = a.largest.max(g.amount_cents);
         if g.refcode.as_deref().map(|r| r.starts_with("event_")).unwrap_or(false) {
             a.event = true;
         }
@@ -899,7 +918,10 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     }
 
     // 10. Call time: sheets of people to call, from the biggest and the lapsed donors.
-    let mut by_total: Vec<usize> = (0..cx.donors.len()).filter(|i| cx.donors[*i].phone.len() > 5).collect();
+    let mut by_total: Vec<usize> = (0..cx.donors.len())
+        // Nobody who has reached the limit: a call sheet never asks for money that cannot be taken.
+        .filter(|i| cx.donors[*i].phone.len() > 5 && cx.donors[*i].total_cents <= LIMIT_CENTS - 10_000)
+        .collect();
     by_total.sort_by_key(|i| -cx.donors[*i].total_cents);
     let sheets = [
         ("Year-end asks: top supporters", "Thank them for the year and ask for a year-end gift.", 0usize, 28usize),
@@ -928,7 +950,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
                 rng.pick_w(&[("todo", 0.45), ("reached", 0.1), ("left_message", 0.15), ("no_answer", 0.1), ("pledged", 0.1), ("gave", 0.06), ("declined", 0.04)])
             };
             let ask = ((d.largest_cents.max(10_000) * 3 / 2) / 5000).max(2) * 5000;
-            let ask = ask.min(50_000);
+            let ask = ask.min(50_000).min(LIMIT_CENTS - d.total_cents);
             let pledged = matches!(status, "pledged" | "gave").then_some(ask * if rng.chance(0.5) { 1 } else { 2 } / 2);
             let called = (status != "todo").then(|| ts(cx.now - hours(rng.range(2, 120))));
             let why = if si == 1 {

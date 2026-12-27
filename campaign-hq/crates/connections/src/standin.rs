@@ -34,6 +34,11 @@ pub fn base(name: &str, default: &str) -> String {
     http::endpoint(name, default)
 }
 
+/// Whether the stand-ins answer instead of the real services.
+pub fn active() -> bool {
+    OVERRIDES.get().is_some()
+}
+
 /// What the stand-in Slack received, oldest first.
 pub fn slack_sent() -> Vec<String> {
     SENT.lock().unwrap().clone()

@@ -379,6 +379,13 @@ pub async fn sheet(State(state): State<AppState>, AuthUser(user): AuthUser, Path
                 if let Some(d) = it["donor_id"].as_str().map(|s| s.to_string()) {
                     let lim = donor_limits(c, &d, &l)?;
                     it["can_still_give_cents"] = lim["can_still_give_cents"].clone();
+                    // They may have given since the list was made: never ask someone still to be called for more
+                    // than can be taken.
+                    if it["status"] == "todo" {
+                        if let (Some(ask), Some(room)) = (it["ask_cents"].as_i64(), lim["can_still_give_cents"].as_i64()) {
+                            it["ask_cents"] = json!(ask.min(room.max(0)));
+                        }
+                    }
                     let recent = db::rows(
                         c,
                         "SELECT paid_at, amount_cents, recurring FROM ab_contributions WHERE donor_id = ?1 ORDER BY paid_at DESC LIMIT 5",

@@ -107,6 +107,18 @@ async fn every_route_needs_sign_in_and_edits_need_permission() {
 }
 
 #[tokio::test]
+async fn a_starting_balance_of_zero_counts_as_entered() {
+    let app = app().await;
+    let owner = app.as_role(Role::Owner);
+    let (_, ov) = owner.get("/api/finance/overview").await;
+    assert_eq!(ov["starting_set"], false);
+    let (s, r) = owner.post("/api/finance/accounts", json!({ "name": "New campaign account", "opening_cents": 0, "opening_date": d(today(&app)) })).await;
+    assert_eq!(s, 200, "{r}");
+    let (_, ov) = owner.get("/api/finance/overview").await;
+    assert_eq!(ov["starting_set"], true);
+}
+
+#[tokio::test]
 async fn defaults_are_seeded_once() {
     let app = app().await;
     let (_, cats) = app.as_role(Role::Staff).get("/api/finance/categories").await;
@@ -410,6 +422,15 @@ async fn budget_starter_actuals_and_forecast() {
     assert_eq!(f["pace"]["online_week_cents"], (40_000 - 1_200) / 4);
     let (_, sum) = owner.get("/api/finance/summary").await;
     assert_eq!(sum["days_to_election"], 70);
+}
+
+#[test]
+fn colorado_report_dates_match_the_compliance_calendar() {
+    let odd = hq_finance::calc::co_periods(2027);
+    assert_eq!(odd.iter().map(|p| p.due_date.as_str()).collect::<Vec<_>>(), ["2027-04-15", "2027-07-15", "2027-10-15", "2028-01-15"]);
+    let published = hq_finance::calc::co_periods(2026);
+    assert_eq!(published.first().map(|p| p.due_date.as_str()), Some("2026-05-04"));
+    assert!(hq_finance::calc::co_periods(2028).is_empty(), "no made-up dates");
 }
 
 #[tokio::test]

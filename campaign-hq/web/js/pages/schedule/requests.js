@@ -94,6 +94,9 @@ function AskForm({ open, onClose, onSent }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   async function send() {
+    // Said out loud rather than a button that does nothing.
+    if (!f.title.trim()) return setErr('Please type what it is.');
+    if (!f.date) return setErr('Please pick a date.');
     setBusy(true); setErr(null);
     try {
       await api.post('/api/schedule/requests', { ...f, type_key: 'other' }, { quiet: true });
@@ -105,12 +108,11 @@ function AskForm({ open, onClose, onSent }) {
       setErr(e.message || 'That could not be sent.');
     } finally { setBusy(false); }
   }
-  const ready = f.title.trim() && f.date;
-  const footer = html`<${Stack} row gap=${2}><${Button} variant="primary" onClick=${send} disabled=${busy || !ready}>Send the request<//><${Button} variant="ghost" onClick=${onClose}>Cancel<//><//>`;
+  const footer = html`<${Stack} row gap=${2}><${Button} variant="primary" onClick=${send} disabled=${busy}>Send the request<//><${Button} variant="ghost" onClick=${onClose}>Cancel<//><//>`;
   return html`<${Sheet} open=${open} onClose=${onClose} title="Ask for the candidate's time" subtitle="Tell us what it is and who is asking. Staff will answer." size="lg" footer=${footer}>
     <div class="sch-form">
       ${err ? html`<${Callout} tone="bad" icon="circle-alert">${err}<//>` : null}
-      <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} placeholder="Spring meeting of the Elm Street block club" maxLength=${200} autofocus /><//>
+      <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} placeholder="Spring meeting of the Elm Street block club" maxLength=${200} autofocus onEnter=${send} /><//>
       <div class="sch-grid3">
         <${Field} label="Date"><${DateInput} value=${f.date} onChange=${set('date')} min=${todayKey()} /><//>
         <${Field} label="Starts"><${TimeInput} value=${f.start_time} onChange=${(v) => setF((s) => ({ ...s, start_time: v, end_time: movedEnd(s, v) }))} step=${900} /><//>

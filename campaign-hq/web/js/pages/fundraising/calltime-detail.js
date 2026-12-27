@@ -24,6 +24,9 @@ const OUTCOMES = [
   { status: 'skip', label: 'Skip for now', icon: 'forward' },
 ];
 
+// Someone who has given all the law allows: they can be thanked, not asked.
+const atLimit = (i) => i.status === 'todo' && i.ask_cents === 0 && i.can_still_give_cents === 0;
+
 function useTick(on) {
   const [, set] = useState(0);
   useEffect(() => { if (!on) return undefined; const t = setInterval(() => set((n) => n + 1), 1000); return () => clearInterval(t); }, [on]);
@@ -100,7 +103,7 @@ export default function CallSheetPage() {
             <//>
             <${Card} title="Up next" flush>
               <div class="fr-queue"><${List} inset=${false}>${items.map((i, j) => html`<${ListRow} key=${i.id} title=${i.name} selected=${j === idx}
-                subtitle=${i.status === 'todo' ? `Ask ${money(i.ask_cents)}` : (STATUS[i.status] || {}).label}
+                subtitle=${i.status === 'todo' ? (atLimit(i) ? 'At the limit' : `Ask ${money(i.ask_cents)}`) : (STATUS[i.status] || {}).label}
                 trailing=${i.status !== 'todo' && html`<${Badge} tone=${(STATUS[i.status] || {}).tone}>${(STATUS[i.status] || {}).label}<//>`}
                 onClick=${() => go(j)} />`)}<//></div>
             <//>
@@ -156,6 +159,7 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
       ${p.why && html`<p class="fr-person__why">${p.why}</p>`}
       ${p.do_not_contact && html`<${Callout} tone="warn">They asked not to be contacted since this list was made.<//>`}
       ${p.ask_cents > 0 && html`<span class="fr-ask"><small>Ask for</small>${money(p.ask_cents)}</span>`}
+      ${atLimit(p) && html`<span class="fr-ask"><small>At the limit</small>Do not ask</span>`}
       <div class="fr-row">
         ${tel ? html`<${Button} variant="primary" size="lg" icon="phone" href=${`tel:${tel}`} class="fr-dial">Call ${fmtPhone(p.phone) || p.phone}<//>` : html`<${Callout} tone="info">No phone number on file.<//>`}
         ${p.email && html`<${Button} variant="ghost" icon="mail" href=${`mailto:${p.email}`}>Email<//>`}
@@ -199,12 +203,12 @@ function Person({ p, pos, total, onPrev, onNext, onDone, reload }) {
 function WholeList({ items, phone, onPick }) {
   if (phone) {
     return html`<${Card} flush><${List} inset=${false}>${items.map((i) => html`<${ListRow} key=${i.id} title=${i.name}
-      subtitle=${`${(STATUS[i.status] || {}).label}, ask ${money(i.ask_cents)}`} chevron onClick=${() => onPick(i)} />`)}<//><//>`;
+      subtitle=${`${(STATUS[i.status] || {}).label}, ${atLimit(i) ? 'at the limit' : `ask ${money(i.ask_cents)}`}`} chevron onClick=${() => onPick(i)} />`)}<//><//>`;
   }
   return html`<${Card} flush><${Table} caption="Everyone on this list" rows=${items} onRowClick=${onPick} columns=${[
     { key: 'name', label: 'Name', render: (i) => html`<span class="fr-cell2"><strong>${i.name}</strong><span>${i.why || ''}</span></span>` },
     { key: 'phone', label: 'Phone', render: (i) => (i.phone ? fmtPhone(i.phone) || i.phone : html`<span class="fr-muted">None</span>`) },
-    { key: 'ask_cents', label: 'Ask', num: true, render: (i) => money(i.ask_cents) },
+    { key: 'ask_cents', label: 'Ask', num: true, render: (i) => (atLimit(i) ? 'At the limit' : money(i.ask_cents)) },
     { key: 'status', label: 'What happened', render: (i) => html`<${Badge} tone=${(STATUS[i.status] || {}).tone}>${(STATUS[i.status] || {}).label}<//>` },
     { key: 'pledged_cents', label: 'Promised', num: true, render: (i) => (i.pledged_cents ? money(i.pledged_cents) : 'None') },
     { key: 'follow_up_date', label: 'Call back', render: (i) => (i.follow_up_date ? date(i.follow_up_date) : 'None') },

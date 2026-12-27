@@ -117,6 +117,7 @@ export function TodoCard({ board, big }) {
   <//>`;
 }
 
+function emptyEvent() { return { title: '', date: '', start_time: '', end_time: '', location: '' }; }
 function emptyTodo() { return { title: '', notes: '', due_date: '', due_time: '', priority: 0 }; }
 
 function TodoFields({ form, set, autofocus, simple }) {
@@ -298,15 +299,18 @@ function SendSheet({ open, onClose, board }) {
   const first = cand ? cand.first_name : 'the candidate';
   const [kind, setKind] = useState('todo');
   const [form, setForm] = useState(emptyTodo);
+  const [ev, setEv] = useState(emptyEvent);
   const [ann, setAnn] = useState({ headline: '', body: '', importance: 'normal', audience: 'candidate', people: [] });
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!open) return;
     setKind('todo');
     setForm(emptyTodo());
+    setEv(emptyEvent());
     setAnn({ headline: '', body: '', importance: 'normal', audience: cand ? 'candidate' : 'team', people: [] });
   }, [open]);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v ?? '' }));
+  const setE = (k) => (v) => setEv((f) => ({ ...f, [k]: v ?? '' }));
   const setA = (k) => (v) => setAnn((f) => ({ ...f, [k]: v ?? '' }));
   const togglePerson = (id) => setAnn((f) => ({ ...f, people: f.people.includes(id) ? f.people.filter((p) => p !== id) : [...f.people, id] }));
 
@@ -318,6 +322,10 @@ function SendSheet({ open, onClose, board }) {
         await api.post('/api/home/send/todo', todoBody(form));
         toast(`Sent to ${first}'s to-dos`, { tone: 'good', icon: 'send' });
         board.todos.reload();
+      } else if (kind === 'event') {
+        if (!ev.title.trim() || !ev.date || !ev.start_time || !ev.end_time) { toast('Please give it a name, a day, a start and an end.', { tone: 'warn' }); setSaving(false); return; }
+        await api.post('/api/schedule/events', { ...ev, location: ev.location || null, type_key: 'other', for_user_id: cand.id });
+        toast(`Put on ${first}'s calendar`, { tone: 'good', icon: 'calendar-plus' });
       } else {
         if (!ann.headline.trim()) { toast('Please write a headline.', { tone: 'warn' }); setSaving(false); return; }
         if (ann.audience === 'people' && !ann.people.length) { toast('Please pick at least one person.', { tone: 'warn' }); setSaving(false); return; }
@@ -338,13 +346,20 @@ function SendSheet({ open, onClose, board }) {
   return html`<${Sheet} open=${open} onClose=${onClose} title=${`Send to ${cand ? first : 'the team'}`}
       subtitle="It shows up inside Campaign HQ only. Nothing is emailed or texted." size="md"
       footer=${html`<${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" icon="send" loading=${saving} onClick=${send}>
-        ${kind === 'todo' ? `Send the to-do` : ann.importance === 'big' ? 'Send big announcement' : 'Send announcement'}<//>`}>
+        ${kind === 'todo' ? `Send the to-do` : kind === 'event' ? 'Add to the calendar' : ann.importance === 'big' ? 'Send big announcement' : 'Send announcement'}<//>`}>
     <div class="home-form">
       <${Segmented} full value=${kind} onChange=${setKind} label="What to send"
-        options=${[{ value: 'todo', label: 'A to-do', icon: 'list-todo' }, { value: 'ann', label: 'An announcement', icon: 'megaphone' }]} />
-      ${kind === 'todo'
+        options=${[{ value: 'todo', label: 'A to-do', icon: 'list-todo' }, { value: 'ann', label: 'An announcement', icon: 'megaphone' }, ...(cand ? [{ value: 'event', label: 'A calendar event', icon: 'calendar-plus' }] : [])]} />
+      ${kind === 'event' ? html`
+          <p class="home-muted">It goes on ${first}'s calendar.</p>
+          <${Field} label="What is it"><${Input} value=${ev.title} onInput=${setE('title')} maxlength="200" placeholder="Coffee with the teachers" /><//>
+          <${Field} label="Day"><${Input} type="date" value=${ev.date} onInput=${setE('date')} /><//>
+          <${Field} label="From"><${Input} type="time" value=${ev.start_time} onInput=${setE('start_time')} /><//>
+          <${Field} label="To"><${Input} type="time" value=${ev.end_time} onInput=${setE('end_time')} /><//>
+          <${Field} label="Where" optional><${Input} value=${ev.location} onInput=${setE('location')} maxlength="200" /><//>`
+        : kind === 'todo'
         ? (cand ? html`<p class="home-muted">It goes on ${first}'s to-do list on Home, and under their bell.</p><${TodoFields} form=${form} set=${set} />`
-          : html`<p class="home-muted">There is no candidate on the team yet. Invite them on Settings, People first.</p>`)
+          : html`<p class="home-muted">There is no candidate on the team yet. Invite them on Settings, Team members first.</p>`)
         : html`
           <${Field} label="Headline"><${Input} value=${ann.headline} onInput=${setA('headline')} maxlength="120" placeholder="Debate prep moved to 4 PM" /><//>
           <${Field} label="Message" optional><${Textarea} value=${ann.body} onInput=${setA('body')} rows=${4} autosize maxLength=${2000} /><//>

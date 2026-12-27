@@ -47,7 +47,7 @@ export function Filters({ value: f, set, facets, lists }) {
 }
 
 /** For searching on the page: no capitals or accents, so "pena" finds "Peña". */
-export const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u2019/g, "'").toLowerCase();
 
 /** Drops empty keys. */
 export const tidy = (f) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null && v !== undefined && v !== ''));
@@ -97,7 +97,12 @@ export function AddPerson({ open, onClose, onDone, listId, kind: first = 'person
   };
   const org = f.kind === 'org';
   return html`<${Sheet} open=${open} onClose=${onClose} title="Add a contact" footer=${html`<${Button} onClick=${onClose}>Cancel<//><${Button} variant="primary" loading=${busy} disabled=${!f.name.trim()} onClick=${save}>Add<//>`}>
-    <div class="pp-form">
+    <div class="pp-form" onKeyDown=${(e) => {
+      // Enter in any box saves, like a paper form handed over.
+      if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT' || e.target.type === 'checkbox') return;
+      e.preventDefault();
+      if (f.name.trim() && !busy) save();
+    }}>
       <${Segmented} full label="Kind of contact" value=${f.kind} onChange=${up('kind')} options=${[{ value: 'person', label: 'Person' }, { value: 'org', label: 'Organization' }]} />
       <${Field} label="Name"><${Input} value=${f.name} onInput=${up('name')} autofocus /><//>
       <div class="pp-two"><${Field} label="Phone" optional><${Input} type="tel" value=${f.phone} onInput=${up('phone')} /><//><${Field} label="Email" optional><${Input} type="email" value=${f.email} onInput=${up('email')} /><//></div>

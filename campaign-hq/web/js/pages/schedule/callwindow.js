@@ -2,7 +2,8 @@
 // any edge, hidden to a small button and brought back, all without leaving the app. The page inside is ActBlue's own
 // (a real browser view, Electron's <webview>), so it needs the Campaign HQ desktop app (desktop/): ActBlue does not let
 // other websites show its pages, so in a normal browser calls.js opens a separate window instead.
-// Campaign HQ never reads what is on ActBlue's page.
+// Campaign HQ never reads what is on ActBlue's page. Beside it sits a small panel that moves and shrinks on its own,
+// for counting calls and finishing in one press.
 
 import { html, useState, useEffect, useRef } from '/js/lib/html.js';
 import { useCss } from '/js/lib/css.js';
@@ -13,6 +14,8 @@ export const inApp = () => !!((window.campaignHQ && window.campaignHQ.desktop) |
 
 const KEY = 'hq.calls.window';
 const EDGE = 12;
+const PANEL_KEY = 'hq.calls.panel';
+const PANEL_W = 232;
 const MIN_W = 460;
 const MIN_H = 380;
 const SIDES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -33,13 +36,15 @@ function first() {
     const b = JSON.parse(localStorage.getItem(KEY));
     if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) return fit(b);
   } catch { /* nothing saved */ }
-  const w = Math.min(1180, innerWidth - 96);
+  // Room is left on the right for the small panel.
+  const w = Math.min(1180, innerWidth - PANEL_W - EDGE * 3);
   const h = innerHeight - 72;
-  return fit({ w, h, x: (innerWidth - w) / 2, y: (innerHeight - h) / 2 });
+  return fit({ w, h, x: Math.max(EDGE, (innerWidth - w - PANEL_W - EDGE) / 2), y: (innerHeight - h) / 2 });
 }
 
 /** `lock`: nothing behind it can be pressed while it is open (the candidate's screen, so a stray click changes nothing). */
 export function CallWindow({ url, small, lock, onSmall, onDone }) {
+  const [calls, setCalls] = useState(0);
   useCss('/css/pages/schedule-callwindow.css');
   const [box, setBox] = useState(first);
   const [big, setBig] = useState(false);
@@ -132,7 +137,7 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
         <span class="callwin__tools">
           <${IconButton} icon=${big ? 'minimize-2' : 'maximize-2'} label=${big ? 'Make it smaller' : 'Make it bigger'} onClick=${() => setBig(!big)} />
           <${Button} icon="minus" onClick=${onSmall}>Hide<//>
-          <${Button} variant="primary" icon="check" onClick=${onDone}>I'm done<//>
+          <${Button} variant="primary" icon="check" onClick=${() => onDone(calls)}>I'm done<//>
         </span>
       </header>
       <div class="callwin__page" ref=${hold}>
@@ -146,9 +151,53 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
       </div>
       ${SIDES.map((s) => html`<span key=${s} class=${`callwin__edge is-${s}`} ...${grab(s)} />`)}
     </section>
+    ${!small && html`<${Panel} calls=${calls} setCalls=${setCalls} onDone=${() => onDone(calls)} />`}
     ${small && html`<button type="button" class="callwin-open" data-tone="mint" onClick=${() => onSmall(false)}>
       <${Icon} name="phone" size=${24} /><span>Back to my calls</span></button>`}
   <//>`;
+}
+
+/** The small panel beside ActBlue: drag it anywhere, shrink it to its top, count the calls, finish. */
+function Panel({ calls, setCalls, onDone }) {
+  const keep = (p) => ({ ...p, x: Math.min(Math.max(p.x, EDGE), Math.max(EDGE, innerWidth - EDGE - PANEL_W)), y: Math.min(Math.max(p.y, EDGE), Math.max(EDGE, innerHeight - 90)) });
+  const [at, setAt] = useState(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem(PANEL_KEY));
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return keep(p);
+    } catch { /* nothing saved */ }
+    return keep({ x: innerWidth, y: innerHeight / 2 - 160, min: false });
+  });
+  const drag = useRef(null);
+  const save = (p) => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(p)); } catch { /* not remembered */ } };
+  useEffect(() => {
+    const again = () => setAt(keep);
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, []);
+  const down = (e) => {
+    if (e.button || e.target.closest('button')) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { dx: e.clientX - at.x, dy: e.clientY - at.y };
+  };
+  const move = (e) => { const d = drag.current; if (d) setAt((p) => keep({ ...p, x: e.clientX - d.dx, y: e.clientY - d.dy })); };
+  const up = () => { if (!drag.current) return; drag.current = null; setAt((p) => { save(p); return p; }); };
+  const fold = () => setAt((p) => { const n = { ...p, min: !p.min }; save(n); return n; });
+  const step = (n) => setCalls((c) => Math.max(0, Math.min(500, c + n)));
+  return html`<section class="callpanel" data-tone="peach" role="dialog" aria-label="Your calls" style=${{ left: `${at.x}px`, top: `${at.y}px`, width: `${PANEL_W}px` }}>
+    <header class="callpanel__bar" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
+      <h2>Your calls${at.min && calls ? `: ${calls}` : ''}</h2>
+      <${IconButton} icon=${at.min ? 'chevron-down' : 'minus'} label=${at.min ? 'Open the panel' : 'Shrink the panel'} onClick=${fold} />
+    </header>
+    ${!at.min && html`<div class="callpanel__body">
+      <div class="callpanel__count">
+        <${IconButton} icon="minus" label="One less" size="lg" disabled=${!calls} onClick=${() => step(-1)} />
+        <output aria-label="Calls so far">${calls}</output>
+        <${IconButton} icon="plus" label="One more" size="lg" onClick=${() => step(1)} />
+      </div>
+      <${Button} size="lg" variant="primary" icon="check" onClick=${onDone}>Finish calls<//>
+    </div>`}
+  </section>`;
 }
 
 /** The demo has no ActBlue account to open, so it says what goes here. */

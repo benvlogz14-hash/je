@@ -278,13 +278,20 @@ export function NoteEditor({ note, compact, onSaved, autoEdit, simple }) {
     }
   }, [writing]);
 
+  // The new text and the caret go into the box at once, so a fast typist's next letters land in the right place.
+  const put = (el, next, from, to = from) => {
+    el.value = next;
+    el.focus();
+    el.setSelectionRange(from, to);
+    edit({ body: next });
+    autosize(el);
+  };
   const insert = (before, after = '') => {
     const el = area.current;
     if (!el) return;
     const { selectionStart: a, selectionEnd: b, value } = el;
     const next = value.slice(0, a) + before + value.slice(a, b) + after + value.slice(b);
-    edit({ body: next });
-    requestAnimationFrame(() => { el.focus(); el.selectionStart = a + before.length; el.selectionEnd = b + before.length; autosize(el); });
+    put(el, next, a + before.length, b + before.length);
   };
   const addBox = () => {
     const el = area.current;
@@ -293,8 +300,8 @@ export function NoteEditor({ note, compact, onSaved, autoEdit, simple }) {
     const lineStart = v.lastIndexOf('\n', at - 1) + 1;
     const prefix = lineStart === at && (at === 0 || v[at - 1] === '\n') ? '' : '\n';
     const next = v.slice(0, at) + prefix + '- [ ] ' + v.slice(at);
-    edit({ body: next });
-    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = at + prefix.length + 6; autosize(el); } });
+    if (el) put(el, next, at + prefix.length + 6);
+    else edit({ body: next });
   };
   // Enter on a checklist line starts the next box; Enter on an empty box ends the list.
   const onKey = (e) => {
@@ -310,13 +317,11 @@ export function NoteEditor({ note, compact, onSaved, autoEdit, simple }) {
     e.preventDefault();
     if (!m[3].trim()) {
       const next = v.slice(0, lineStart) + v.slice(at);
-      edit({ body: next });
-      requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = lineStart; });
+      put(el, next, lineStart);
       return;
     }
     const lead = `\n${m[1]}- ${m[2] ? '[ ] ' : ''}`;
-    edit({ body: v.slice(0, at) + lead + v.slice(at) });
-    requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = at + lead.length; autosize(el); });
+    put(el, v.slice(0, at) + lead + v.slice(at), at + lead.length);
   };
 
   return html`<div class=${cx('note-ed', compact && 'note-ed--compact')}>

@@ -6,8 +6,7 @@
 //   HQ_PORT=4840 HQ_CONNECTIONS_STANDIN=1 $CARGO_TARGET_DIR/release/campaign-hq --dev --demo          (in campaign-hq/)
 //   HQ_E2E_URL=http://localhost:4840 node tests/e2e/connections.mjs
 //
-// The owner opens the hub (every group, the sample statuses, the coming-soon cards), sees the Home banner for the
-// sample Google sign-in, connects OpenFEC with a stand-in key (a refused key first: plain words, nothing saved),
+// The owner opens the hub (every group, the sample statuses, the coming-soon cards), sees the Home banner, connects OpenFEC with a stand-in key (a refused key first: plain words, nothing saved),
 // sees "saved, ends in ..." and never the key, presses Test (the stand-in now refuses that key), sees the card and
 // the Home banner say it needs attention, disconnects it and sees OpenFEC leave the banner. Slack's Test asks first.
 // A viewer and staff get no hub and no banner. 1440 and 390 px: no console errors, no sideways scrolling.
@@ -110,7 +109,7 @@ async function main() {
     const text = await page.locator('main').innerText();
     for (const n of ['ActBlue', 'OpenFEC', 'Mobilize', 'Action Network', 'Slack', 'Twilio', 'Colorado voter file', 'Google Calendar', 'Daisychain', 'Pingdex', 'Zoom']) check(text.includes(n), `card ${n}`);
     check((await card(page, 'actblue').innerText()).includes('Sample'), 'ActBlue shows its sample status');
-    check((await card(page, 'google').innerText()).includes('Needs attention'), 'Google Calendar needs its sign-in (sample)');
+    check((await card(page, 'google').innerText()).includes('Not connected'), 'Google Calendar starts not connected in the sample');
     check((await card(page, 'daisychain').innerText()).includes('Import files'), 'Daisychain comes in with a file');
     check((await card(page, 'openfec').innerText()).includes('Not connected'), 'OpenFEC starts not connected');
     await more(page, 'openfec');
@@ -179,11 +178,11 @@ async function main() {
     await save('actionnetwork', (f) => card(page, 'actionnetwork').screenshot({ path: f }));
     check((await card(page, 'callhub').innerText()).includes('Import files'), 'CallHub comes in with a file');
 
-    // ---- Home banner shows OpenFEC and Google
+    // ---- Home banner shows OpenFEC
     await go(page, '/');
     await waitText(page, 'connections need attention', 'Home banner shows the problems');
     const home = await page.locator('main').innerText();
-    check(home.includes('OpenFEC') && home.includes('Google Calendar'), 'the banner names OpenFEC and Google Calendar');
+    check(home.includes('OpenFEC') && !home.includes('Google Calendar'), 'the banner names OpenFEC, not Google Calendar');
     await noSideways(page, 'home 1440');
     await save('home-banner-1440', (f) => page.locator('.conn-health').screenshot({ path: f }));
 
@@ -201,7 +200,7 @@ async function main() {
     await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Disconnect', exact: true }).click();
     await page.waitForTimeout(800);
     await go(page, '/');
-    await waitText(page, 'Google Calendar', 'the banner still has the sample Google sign-in', 15000, '.conn-health');
+    await page.waitForTimeout(1500);
     const left = await page.locator('.conn-health').innerText().catch(() => '');
     check(!left.includes('OpenFEC'), `OpenFEC left the banner (${left.replace(/\s+/g, ' ').slice(0, 160)})`);
     await page.context().close();
@@ -219,10 +218,31 @@ async function main() {
     await noSideways(phone, 'connect sheet 390');
     await phone.keyboard.press('Escape');
     await go(phone, '/');
-    await waitText(phone, 'attention', 'Home banner at phone width', 15000, '.conn-health');
+    await waitText(phone, 'Raised', 'Home at phone width');
     await noSideways(phone, 'home 390');
     await save('home-390', (f) => phone.screenshot({ path: f, fullPage: false }));
     await phone.context().close();
+
+    // ---- an invite link with no web address says it only works on this computer
+    {
+      const p = await open('owner', 1440, '/settings/people');
+      await p.getByRole('button', { name: /Invite/ }).first().click();
+      const d = p.getByRole('dialog');
+      await d.getByLabel(/their name/i).fill('Kim Po');
+      await d.getByLabel(/their email/i).fill(`kim${Date.now()}@example.org`);
+      await d.getByRole('button', { name: 'Make the invite link' }).click();
+      await waitText(p, 'only works on this computer', 'the invite link says it only works on this computer', 8000, '[role=dialog]');
+    }
+
+    // ---- search in the candidate's simple view still finds a person by name
+    {
+      const p = await open('candidate', 1366, '/');
+      await p.getByRole('button', { name: 'Later' }).click({ timeout: 3000 }).catch(() => {});
+      await p.waitForTimeout(600);
+      await p.getByRole('button', { name: 'Search' }).first().click();
+      await p.getByRole('dialog').locator('input').fill('Cynthia ');
+      await waitText(p, '@example.', 'the candidate can find a person by name', 8000, '[role=dialog]');
+    }
 
     // ---- other people: no hub, no banner
     for (const [role, width] of [['staff', 1440], ['viewer', 390]]) {

@@ -412,7 +412,7 @@ pub async fn send_todo(
                 Some(to) => active_user(tx, &to)?.ok_or_else(|| invalid("Please pick someone on the team."))?,
                 None => {
                     let cand = candidate(tx)?.ok_or_else(|| {
-                        invalid("There is no candidate on the team yet. Invite them on Settings, People first.")
+                        invalid("There is no candidate on the team yet. Invite them on Settings, Team members first.")
                     })?;
                     (
                         cand["id"].as_str().unwrap_or_default().to_string(),
@@ -514,7 +514,7 @@ pub async fn announce(
             match audience {
                 "candidate" => {
                     let cand = candidate(tx)?.ok_or_else(|| {
-                        invalid("There is no candidate on the team yet. Invite them on Settings, People first.")
+                        invalid("There is no candidate on the team yet. Invite them on Settings, Team members first.")
                     })?;
                     to.push((
                         cand["id"].as_str().unwrap_or_default().to_string(),

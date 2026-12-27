@@ -291,3 +291,16 @@ async fn insights_answer() {
     assert_eq!(s, 200);
     assert!(!b["items"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn donate_button_needs_a_donate_page() {
+    let (app, _) = setup().await;
+    app.state.settings.set("campaign.donate_url", &"", None).await.unwrap();
+    let staff = app.as_role(Role::Staff);
+    let (s, b) = staff.post("/api/broadcasts", json!({ "name": "Ask", "content": message() })).await;
+    assert_eq!(s, 200, "{b}");
+    let id = b["id"].as_str().unwrap().to_string();
+    let (s, b) = staff.post(&format!("/api/broadcasts/{id}/send"), json!({})).await;
+    assert_eq!(s, 422, "{b}");
+    assert!(b.to_string().contains("donate page"), "{b}");
+}

@@ -36,7 +36,7 @@ export default function RecurringPage() {
     <div class="fr-page">
       <div class="fr-stats4">
         <${Stat} filled size="lg" tone="mint" class="fr-fit" label="Monthly donor income" value=${d ? money(d.monthly_cents) : null} loading=${!d} sub="Each month, from active gifts" />
-        <${Stat} label="Monthly donors" value=${d ? num(d.active_count) : null} loading=${!d} icon="users" tone="lavender" sub="Giving every month right now" />
+        <${Stat} label="Monthly donors" value=${d ? num(d.donor_count) : null} loading=${!d} icon="users" tone="lavender" sub="Giving every month right now" />
         <${Stat} label="Average monthly gift" value=${d ? money(d.avg_cents) : null} loading=${!d} icon="coins" tone="butter" sub="Across the active monthly gifts" />
         <${Stat} label="Stopped last month" value=${d ? (d.churn_last_month === null ? 'Not enough yet' : pct(d.churn_last_month, 1)) : null} loading=${!d}
           icon="user-minus" tone="rose" sub="Share of monthly donors who stopped" />
@@ -53,7 +53,7 @@ export default function RecurringPage() {
                 series=${[{ name: 'Started', tone: 'mint', values: months.map((m) => m.new) }, { name: 'Stopped', tone: 'rose', values: months.map((m) => m.cancelled) }]} />`}
         <//>
       <//>
-      <${Section} title="Active monthly donors" subtitle=${d ? plural(d.active_count, 'person', 'people') : ''}>
+      <${Section} title="Active monthly donors" subtitle=${d ? `${plural(d.donor_count, 'person', 'people')}, ${plural(d.active_count, 'monthly gift', 'monthly gifts')}` : ''}>
         <${Card} flush>
           ${!d ? html`<div class="fr-pad"><${Skeleton} lines=${6} /></div>` : d.items.length === 0 ? html`<${EmptyState} icon="repeat" title="No active monthly donors" />`
             : phone ? html`<${List} inset=${false}>${d.items.slice(0, shown).map((r) => html`<${ListRow} key=${r.id} title=${r.name} subtitle=${`Since ${date(r.started_at)}, ${plural(r.charges, 'gift')}`}

@@ -75,7 +75,7 @@ export default function ChatPage() {
                 ${g.label && html`<h3 class="team-chat__group-title">${g.label}</h3>`}
                 <ul class="team-chat__list" role="list">${g.rows.map((r) => html`<${RoomRow} key=${r.room} r=${r} selected=${r.room === selected} onPick=${pick} />`)}</ul>
               </div>`)}
-        ${!simple && !rooms.loading && items.filter((r) => r.kind === 'dm').length === 0 && html`<p class="team-chat__none">Invite teammates on Settings, People to message them here.</p>`}
+        ${!simple && !rooms.loading && items.filter((r) => r.kind === 'dm').length === 0 && html`<p class="team-chat__none">Invite teammates on Settings, Team members to message them here.</p>`}
       </aside>`}
       ${showConvo && html`<div class="team-chat__main">
         ${selected && roomOk

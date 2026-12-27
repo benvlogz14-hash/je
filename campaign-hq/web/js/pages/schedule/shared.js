@@ -303,6 +303,22 @@ function fromEvent(e) {
   });
 }
 
+const TIME_KEYS = ['date', 'all_day', 'start_time', 'end_time', 'end_date'];
+
+/** The form as the server wants it. */
+function toBody(f, event) {
+  const body = { ...f };
+  if (!body.end_time) delete body.end_time;
+  if (!body.end_date) body.end_date = '';
+  // A time's last day moves with the day it starts on (the box for it is only there for all day).
+  if (!body.all_day) body.end_date = endDay(f.date, f.start_time, body.end_time, event && !event.all_day ? event : null);
+  if (!body.all_day && !body.end_time) body.end_date = '';
+  if (body.all_day) { delete body.start_time; delete body.end_time; }
+  if (!body.calendar_id) delete body.calendar_id;
+  body.goal_cents = f.goal_cents ?? null;
+  return body;
+}
+
 /** `event` edits it; otherwise adds one starting from `initial` ({ date, start_time, end_time, all_day }). */
 export function EventForm({ open, event, initial, onClose, onSaved }) {
   const session = useSession();
@@ -335,7 +351,16 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
   }
 
   async function save() {
-    const body = { ...f };
+    if (!f.title.trim() || !f.date) { setTab('basics'); return setErr(f.title.trim() ? 'Please pick a date.' : 'Please type what it is.'); }
+    const body = toBody(f, event);
+    if (event) {
+      // Send only what was changed here, so a change someone else saved while this was open is not undone.
+      const was = toBody(fromEvent(event), event);
+      const same = (k) => JSON.stringify(body[k] ?? null) === JSON.stringify(was[k] ?? null);
+      const timed = TIME_KEYS.some((k) => !same(k));
+      for (const k of Object.keys(body)) if (TIME_KEYS.includes(k) ? !timed : same(k)) delete body[k];
+      if (!Object.keys(body).length) return onClose();
+    }
     const inSeries = event?.series && !event.series.detached;
     if (inSeries) {
       const scope = await askScope({ verb: 'change' });
@@ -345,14 +370,6 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
     } else if (event) delete body.repeat;
     if (!body.repeat) delete body.repeat;
     setBusy(true); setErr(null);
-    if (!body.end_time) delete body.end_time;
-    if (!body.end_date) body.end_date = '';
-    // A time's last day moves with the day it starts on (the box for it is only there for all day).
-    if (!body.all_day) body.end_date = endDay(f.date, f.start_time, body.end_time, event && !event.all_day ? event : null);
-    if (!body.all_day && !body.end_time) body.end_date = '';
-    if (body.all_day) { delete body.start_time; delete body.end_time; }
-    if (!body.calendar_id) delete body.calendar_id;
-    body.goal_cents = f.goal_cents ?? null;
     try {
       const saved = event ? await api.patch(`/api/schedule/events/${event.id}`, body, { quiet: true }) : await api.post('/api/schedule/events', body, { quiet: true });
       toast(event ? 'Saved' : 'Added to the schedule', { tone: 'good' });
@@ -363,14 +380,14 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
     } finally { setBusy(false); }
   }
 
-  const footer = html`<${Stack} row gap=${2}><${Button} variant="primary" onClick=${save} disabled=${busy || !f.title.trim()}>${event ? 'Save' : 'Add to schedule'}<//><${Button} variant="ghost" onClick=${onClose}>Cancel<//><//>`;
+  const footer = html`<${Stack} row gap=${2}><${Button} variant="primary" onClick=${save} disabled=${busy}>${event ? 'Save' : 'Add to schedule'}<//><${Button} variant="ghost" onClick=${onClose}>Cancel<//><//>`;
   return html`<${Sheet} open=${open} onClose=${onClose} size="lg" title=${event ? 'Edit event' : 'New event'} footer=${footer}>
     <div class="sch-form">
       ${err ? html`<${Callout} tone="bad" icon="circle-alert">${err}<//>` : null}
       <${Segmented} full label="Part of the form" value=${tab} onChange=${setTab}
         options=${[{ value: 'basics', label: 'Basics' }, { value: 'briefing', label: 'Briefing' }, { value: 'money', label: 'Money and calls' }]} />
       ${tab === 'basics' ? html`
-        <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} placeholder="Coffee with the Main Street merchants" maxLength=${200} autofocus /><//>
+        <${Field} label="What is it?"><${Input} value=${f.title} onInput=${set('title')} placeholder="Coffee with the Main Street merchants" maxLength=${200} autofocus onEnter=${() => { if (!busy) save(); }} /><//>
         <div class="sch-grid2">
           <${Field} label="Type"><${Select} value=${f.type_key} onChange=${pickType} options=${types.items.filter((x) => !x.archived || x.key === f.type_key).map((x) => ({ value: x.key, label: x.label }))} /><//>
           <${Field} label="Status"><${Segmented} value=${f.status} onChange=${set('status')} options=${[{ value: 'confirmed', label: 'Confirmed' }, { value: 'tentative', label: 'Hold' }]} /><//>
@@ -388,7 +405,7 @@ export function EventForm({ open, event, initial, onClose, onSaved }) {
           <${Field} label="Colour" optional hint=${f.tone ? '' : "Using the type's colour."}><${TonePicker} value=${f.tone || t?.tone} onChange=${set('tone')} /><//>
         </div>
         <div class="sch-grid2">
-          <${Field} label="Place" optional><${Input} value=${f.location} onInput=${set('location')} placeholder="Corner Cafe" maxLength=${200} /><//>
+          <${Field} label="Place" optional><${Input} value=${f.location} onInput=${set('location')} placeholder="Corner Cafe" maxLength=${200} onEnter=${() => { if (f.title.trim() && !busy) save(); }} /><//>
           <${Field} label="Address" optional hint="For directions and drive time warnings."><${Input} value=${f.address} onInput=${set('address')} placeholder="12 Main St" maxLength=${300} /><//>
         </div>
         <${Field} label="Video or phone link" optional><${Input} value=${f.link} onInput=${set('link')} placeholder="https://" inputMode="url" /><//>

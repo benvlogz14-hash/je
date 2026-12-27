@@ -9,16 +9,19 @@ export function SetupStrip({ setup: x, channel, oneToOne }) {
   if (!x) return null;
   if (x.practice) return html`<p class="pp-practice"><${Icon} name="flask-conical" size=${15} /><span><strong>Practice mode.</strong> Nothing really goes out while the sample data is on.</span></p>`;
   const sms = channel !== 'email' && !x.sms; const mail = channel !== 'sms' && !x.email;
+  // Asking Twilio or SendGrid failed: say so, or replies and opt-outs just seem not to come.
+  const stale = [channel !== 'email' && x.sms && x.texts && x.texts.last_error, channel !== 'sms' && x.email && x.email_stops && x.email_stops.last_error].filter(Boolean);
+  const trouble = stale.map((why) => html`<${Callout} key=${why} tone="warn" icon="wifi-off" title="Replies and opt-outs are not updating">${why}<//>`);
   // Asked for at Send, so say it before anyone writes (mass messages only; the Texts page passes `oneToOne`).
   const paid = !oneToOne && !x.paid_for_by && html`<${Callout} tone="warn" title="Fill in who paid before you send">Mass messages must say who paid. ${s.can('manage_settings') ? html`<${Button} size="sm" href="/settings">Add it<//>` : 'An admin can add it in Settings, Campaign.'}<//>`;
   if (!sms && !mail) {
-    if (channel === 'sms' || !x.email) return paid || null;
-    return html`${paid}${!x.online && html`<${Callout} tone="warn" icon="wifi-off" title="Mass email cannot go out yet">Campaign HQ has to be online with its own web address first, so the unsubscribe link works. You can write and save emails now.<//>`}
+    if (channel === 'sms' || !x.email) return html`${trouble}${paid}`;
+    return html`${trouble}${paid}${!x.online && html`<${Callout} tone="warn" icon="wifi-off" title="Mass email cannot go out yet">Campaign HQ has to be online with its own web address first, so the unsubscribe link works. You can write and save emails now.<//>`}
       ${!x.mailing_address && html`<${Callout} tone="warn" title="Mass email needs a mailing address">Add it in Settings, Connections, Instagram and Facebook, under Privacy pages.
         ${s.can('manage_connections') && html` <${Button} size="sm" href="/settings/connections/meta">Add it<//>`}<//>`}`;
   }
   return html`${paid}<${Callout} tone="warn" icon="plug" title=${sms && mail ? 'Texts and mass email are not connected yet' : sms ? 'Texting is not connected yet' : 'Mass email is not connected yet'}>
-    ${sms ? 'Twilio sends the texts. ' : ''}${mail ? 'SendGrid sends the emails. ' : ''}You can write and save messages now.
+    ${sms ? 'Twilio sends the texts. ' : ''}${mail ? 'SendGrid sends the emails. ' : ''}${mail && !x.online ? 'Mass email also needs Campaign HQ to have its own web address. ' : ''}You can write and save messages now.
     ${s.can('manage_connections') ? html` <${Button} size="sm" href=${`/settings/connections#conn-${sms ? 'twilio' : 'sendgrid'}`}>Connect<//>` : ' An admin can connect it in Settings.'}<//>`;
 }
 

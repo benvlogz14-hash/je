@@ -95,9 +95,16 @@ export function CallTakeover() {
     return () => window.removeEventListener('hq:calls-start', go);
   }, [mine]);
   if (sample) return html`<${Screen} d=${sample} sample onSample=${setSample} />`;
+  // A number counted beside ActBlue finishes call time there and then. With none, the full screen asks, as before.
+  const done = async (calls) => {
+    setFloat(null);
+    const s = latest.current && latest.current.session;
+    if (!calls || !s) return;
+    try { await send('finish', { id: s.id, calls }); toast(`${plural(calls, 'call')}. Nice work.`, { tone: 'good' }); } catch { /* toast */ }
+  };
   if (float && mine) {
     return html`<${CallWindow} url=${float.url} small=${float.small} lock=${session.user?.role === 'candidate'}
-      onSmall=${(v) => setFloat({ ...float, small: v !== false })} onDone=${() => setFloat(null)} />`;
+      onSmall=${(v) => setFloat({ ...float, small: v !== false })} onDone=${done} />`;
   }
   if (!d || !d.show) return null;
   const sid = d.session && d.session.id;
@@ -150,7 +157,7 @@ function Screen({ d, sample, onSample, onHide }) {
       <span class="calls-screen__icon"><${Icon} name="phone" size=${44} /></span>
       ${calling ? html`
         <h1 id="calls-title">How many calls did you make?</h1>
-        <p>Answer this when you are finished. Your notes stay in ActBlue.</p>
+        <p>${!sample && !inApp() ? 'ActBlue opened in its own window. ' : ''}Answer this when you are finished. Your notes stay in ActBlue.</p>
         <div class="calls-count">
           <${IconButton} icon="minus" label="One less" size="lg" disabled=${!calls} onClick=${() => step(-1)} />
           <input class="calls-count__n" type="text" inputmode="numeric" aria-label="How many calls" value=${calls}

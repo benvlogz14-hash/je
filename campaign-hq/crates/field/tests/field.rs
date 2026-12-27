@@ -350,3 +350,11 @@ async fn share_links_open_one_list_with_little_shown() {
     let stored: i64 = t.conn().query_row("SELECT COUNT(*) FROM fld_shares WHERE token_hash = ?1", [&tok2], |r| r.get(0)).unwrap();
     assert_eq!(stored, 0);
 }
+
+#[test]
+fn capitals_in_names_read_like_names() {
+    let t = hq_field::voterfile::title_case;
+    assert_eq!(t("O\u{2019}BRIEN"), "O\u{2019}Brien");
+    assert_eq!(t("SMITH-JONES"), "Smith-Jones");
+    assert_eq!(t("JOE'S WAY NE"), "Joe's Way NE");
+}

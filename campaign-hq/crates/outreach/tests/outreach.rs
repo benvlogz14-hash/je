@@ -324,6 +324,38 @@ async fn bad_keys_pause_it_and_person_to_person_waits_for_a_press() {
 }
 
 #[tokio::test]
+async fn stopping_after_a_crash_leaves_nothing_stuck_at_sending() {
+    let t = setup().await;
+    let owner = t.as_role(Role::Owner);
+    t.state.settings.set("automations.broadcast_approval", &false, None).await.unwrap();
+    for i in 0..3 {
+        add(&t, json!({ "name": format!("Crash {i}"), "phone": format!("303-555-018{i}"), "sms_ok": true, "tags": ["Z"] })).await;
+    }
+    let id = make(&t, json!({ "channel": "sms", "mode": "one", "name": "Crash", "body": "Hi", "filter": { "tag": "Z" } })).await;
+    owner.post(&format!("/api/outreach/blasts/{id}/send"), json!({})).await;
+    drain(&t).await;
+    // One was mid-send when the computer went off long ago; another is being sent right now.
+    let two: Vec<String> = {
+        let c = t.conn();
+        let mut st = c.prepare("SELECT id FROM out_messages WHERE blast_id = ?1 ORDER BY id LIMIT 2").unwrap();
+        st.query_map([&id], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    };
+    let old = time::fmt(time::now_utc() - chrono::Duration::minutes(30));
+    for (m, at) in [(&two[0], old.clone()), (&two[1], time::now())] {
+        t.conn().execute("UPDATE out_messages SET status = 'sending', at = ?2 WHERE id = ?1", [m, &at]).unwrap();
+    }
+    assert_eq!(owner.post(&format!("/api/outreach/blasts/{id}/cancel"), json!({})).await.1["status"], "cancelled");
+    let status = |m: &str| t.conn().query_row("SELECT status FROM out_messages WHERE id = ?1", [m], |r| r.get::<_, String>(0)).unwrap();
+    assert_eq!(status(&two[0]), "failed", "the leftover says it may not have gone");
+    assert_eq!(status(&two[1]), "sending", "one that is on its way keeps its own answer");
+    // Looked at again later, even though the message was stopped.
+    t.conn().execute("UPDATE out_messages SET at = ?2 WHERE id = ?1", [&two[1], &old]).unwrap();
+    t.conn().execute("UPDATE jobs SET run_at = ?1 WHERE kind = 'outreach.batch' AND status = 'queued'", [&old]).unwrap();
+    drain(&t).await;
+    assert_eq!(status(&two[1]), "failed");
+}
+
+#[tokio::test]
 async fn mobile_or_landline() {
     let t = setup().await;
     let owner = t.as_role(Role::Owner);
@@ -335,9 +367,11 @@ async fn mobile_or_landline() {
     assert_eq!((v["unchecked"].as_i64(), v["mobile"].as_i64(), v["landline"].as_i64(), v["cost_cents"].as_i64()), (Some(2), Some(1), Some(1), Some(2)), "the file's own phone types cost nothing: {v}");
     assert_eq!(owner.post("/api/people/lines", json!({ "max": 1 })).await.1["checking"], 1, "never more than the person agreed to pay for");
     drain(&t).await;
-    owner.post("/api/people/lines", json!({ "max": 50 })).await;
+    let again = owner.post("/api/people/lines", json!({ "max": 50 })).await;
     drain(&t).await;
-    assert_eq!(owner.get("/api/people/lines").await.1["unchecked"], 0);
+    let left = owner.get("/api/people/lines").await.1;
+    let said = |t: &TestApp| t.conn().query_row("SELECT group_concat(title || ': ' || COALESCE(body, ''), ' | ') FROM notifications", [], |r| r.get::<_, Option<String>>(0)).ok();
+    assert_eq!(left["unchecked"], 0, "{again:?} {left} {:?}", said(&t));
     let (_, c) = owner.get(&format!("/api/people/{cell}")).await;
     assert_eq!((c["line_type"].as_str(), c["can_text"].as_bool()), (Some("mobile"), Some(true)));
     assert_eq!(owner.get(&format!("/api/people/{land}")).await.1["can_text"], false, "landlines are left out");
@@ -345,6 +379,25 @@ async fn mobile_or_landline() {
     assert_eq!((a["reach"].as_i64(), a["landlines"].as_i64()), (Some(2), Some(2)), "{a}");
     owner.patch(&format!("/api/people/{land}"), json!({ "phone": "303-555-0174" })).await;
     assert_eq!(owner.get(&format!("/api/people/{land}")).await.1["line_type"], Value::Null, "a new number starts over");
+}
+
+#[tokio::test]
+async fn a_landline_learned_after_the_list_was_made_is_not_texted() {
+    let t = setup().await;
+    let owner = t.as_role(Role::Owner);
+    add(&t, json!({ "name": "Late Land", "phone": "303-555-0148", "sms_ok": true, "tags": ["L"] })).await;
+    let id = make(&t, json!({ "channel": "sms", "mode": "one", "body": "Hi", "filter": { "tag": "L" } })).await;
+    owner.post(&format!("/api/outreach/blasts/{id}/send"), json!({})).await;
+    let ap: String = t.conn().query_row("SELECT approval_id FROM out_blasts WHERE id = ?1", [&id], |r| r.get(0)).unwrap();
+    approvals::decide(&t.state, &ap, t.user(Role::Candidate), "approve", None).await.unwrap();
+    drain(&t).await;
+    t.conn().execute("UPDATE ppl_people SET line_type = 'landline' WHERE phone = '+13035550148'", []).unwrap();
+    let (_, n) = owner.get(&format!("/api/outreach/blasts/{id}/next")).await;
+    let (st, r) = owner.post(&format!("/api/outreach/blasts/{id}/next"), json!({ "message_id": n["next"]["message_id"] })).await;
+    assert_eq!(st, 200, "{r}");
+    assert!(sent("+13035550148").is_empty());
+    let why: String = t.conn().query_row("SELECT error FROM out_messages WHERE blast_id = ?1", [&id], |r| r.get(0)).unwrap();
+    assert_eq!(why, "This number is a landline.");
 }
 
 /// A gift as ActBlue's import leaves it, with whatever else the table insists on.
@@ -429,6 +482,25 @@ async fn messy_files_come_in_once() {
 }
 
 #[tokio::test]
+async fn a_long_list_of_names_only_comes_in_once_and_quickly() {
+    let t = setup().await;
+    let staff = t.as_role(Role::Staff);
+    // Every name twice, spelled two ways: one person each, in the file and against what is already there.
+    let mut text = String::from("Name,City\n");
+    for i in 0..6000 {
+        text.push_str(&format!("José Person{i},Arvada\njose person{i},ARVADA\n"));
+    }
+    let started = std::time::Instant::now();
+    let (s, r) = staff.post("/api/people/import", json!({ "text": text })).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!((r["new"].as_i64(), r["updated"].as_i64()), (Some(6000), Some(6000)), "{r}");
+    let (_, r) = staff.post("/api/people/import", json!({ "text": text })).await;
+    assert_eq!(r["new"].as_i64(), Some(0), "{r}");
+    // Looking every row up in the table took far longer than this.
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+}
+
+#[tokio::test]
 async fn merging_two_entries_and_undoing_it() {
     let t = setup().await;
     let staff = t.as_role(Role::Staff);
@@ -463,7 +535,7 @@ async fn a_door_knock_shows_on_the_person() {
         .execute_batch(
             "CREATE TABLE imp_people (id TEXT PRIMARY KEY, email TEXT, phone TEXT, first_name TEXT, donor_id TEXT, contact_id TEXT);
              CREATE TABLE imp_events (id TEXT PRIMARY KEY, person_id TEXT, kind TEXT, at TEXT, result TEXT, detail TEXT, by_name TEXT);
-             INSERT INTO imp_people VALUES ('i1', NULL, '+13035550171', 'Pat', NULL, NULL), ('i2', NULL, '+13035550171', 'Sam', NULL, NULL);
+             INSERT INTO imp_people VALUES ('i1', NULL, '3035550171', 'Pat', NULL, NULL), ('i2', NULL, '3035550171', 'Sam', NULL, NULL);
              INSERT INTO imp_events VALUES ('e1', 'i1', 'door', '2026-10-01T18:00:00Z', 'Talked', 'Support 2 of 5', 'Jo'), ('e2', 'i2', 'door', '2026-10-02T18:00:00Z', 'Talked', NULL, 'Jo');",
         )
         .unwrap();
@@ -471,4 +543,13 @@ async fn a_door_knock_shows_on_the_person() {
     let doors: Vec<_> = d["timeline"].as_array().unwrap().iter().filter(|x| x["kind"] == "door").collect();
     assert_eq!(doors.len(), 1, "only Pat's own knock, not a housemate's: {d}");
     assert_eq!(d["last_talked"], "2026-10-01T18:00:00Z");
+}
+
+#[tokio::test]
+async fn an_accent_does_not_hide_a_duplicate() {
+    let t = setup().await;
+    let a = add(&t, json!({ "name": "Zoë Peña", "email": "zoe@example.com" })).await;
+    let b = add(&t, json!({ "name": "Zoe Pena", "phone": "303-555-0162" })).await;
+    let (_, d) = t.as_role(Role::Staff).get(&format!("/api/people/{a}")).await;
+    assert_eq!(d["dupes"][0]["id"], b.as_str(), "{d}");
 }

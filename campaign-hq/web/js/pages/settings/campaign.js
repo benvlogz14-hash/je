@@ -5,7 +5,7 @@ import { html, useState, useEffect, useMemo } from '/js/lib/html.js';
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useLeaveGuard } from '/js/lib/router.js';
-import { loadSession } from '/js/lib/store.js';
+import { loadSession, useSession } from '/js/lib/store.js';
 import { dateLong, plural } from '/js/lib/format.js';
 import {
   Page, Card, Field, Input, Select, DateInput, MoneyInput, Textarea, Toggle, Button, Skeleton, Callout, toast,
@@ -47,6 +47,11 @@ export default function CampaignSettings() {
   const [form, setForm] = useState(null);
   const [base, setBase] = useState(null);
   const [busy, setBusy] = useState(false);
+  // A new copy signs its first person in under a made-up name: ask for theirs here, with the campaign's.
+  const session = useSession();
+  const askMine = !!(session.campaign && session.campaign.stand_in_your_name);
+  const [mine, setMine] = useState('');
+  const typed = askMine ? mine.trim() : '';
 
   useEffect(() => {
     if (!camp.data) return;
@@ -59,7 +64,8 @@ export default function CampaignSettings() {
   }, [camp.data]);
 
   const changed = useMemo(() => (form && base ? FIELDS.filter((k) => JSON.stringify(form[k]) !== JSON.stringify(base[k])) : []), [form, base]);
-  useLeaveGuard(changed.length > 0);
+  const count = changed.length + (typed ? 1 : 0);
+  useLeaveGuard(count > 0);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
@@ -68,9 +74,12 @@ export default function CampaignSettings() {
     if ('goal_cents' in patch && (patch.goal_cents === null || patch.goal_cents === undefined)) patch.goal_cents = 0;
     setBusy(true);
     try {
-      const next = await api.patch('/api/settings/campaign', patch);
-      const p = pick(next);
-      setBase(p); setForm(p);
+      if (typed) await api.patch('/api/team/me', { name: typed });
+      if (changed.length) {
+        const p = pick(await api.patch('/api/settings/campaign', patch));
+        setBase(p); setForm(p);
+      }
+      setMine('');
       toast('Saved', { tone: 'good' });
       loadSession({ redirect: false });
     } catch { /* the toast explained */ } finally { setBusy(false); }
@@ -91,6 +100,8 @@ export default function CampaignSettings() {
     <div class="set-page">
       <${Card} title="The campaign" icon="flag" subtitle="Shown at the top of every page and used in messages.">
         <div class="set-form">
+          ${askMine && html`<${Field} label="Your name" class="is-wide" hint="You, the person using this computer. The team sees it on messages and to-dos.">
+            <${Input} value=${mine} onInput=${setMine} maxLength="80" /><//>`}
           <${Field} label="Campaign name" class="is-wide" hint=${`Like ${exName} Campaign`}>
             <${Input} value=${form.name} onInput=${set('name')} maxLength="200" /><//>
           <${Field} label="Candidate's full name"><${Input} value=${form.candidate_name} onInput=${set('candidate_name')} maxLength="200" /><//>
@@ -130,9 +141,9 @@ export default function CampaignSettings() {
           <p class="set-disclosure__preview">${lineShown}</p>
         </div>
       <//>
-      ${changed.length > 0 && html`<div class="set-savebar" role="region" aria-label="Unsaved changes">
-        <span class="set-savebar__text">${changed.length === 1 ? 'You changed 1 detail' : `You changed ${changed.length} details`}</span>
-        <${Button} variant="ghost" onClick=${() => setForm(base)}>Undo<//>
+      ${count > 0 && html`<div class="set-savebar" role="region" aria-label="Unsaved changes">
+        <span class="set-savebar__text">${count === 1 ? 'You changed 1 detail' : `You changed ${count} details`}</span>
+        <${Button} variant="ghost" onClick=${() => { setForm(base); setMine(''); }}>Undo<//>
         <${Button} variant="primary" loading=${busy} onClick=${save}>Save<//>
       </div>`}
     </div>

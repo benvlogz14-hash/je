@@ -326,7 +326,26 @@ pub fn parse(text: &str, today: NaiveDate) -> Quick {
                 continue;
             }
         }
-        // Dates.
+        // Dates. A written date wins over the day's name beside it: "Tuesday Jan 12" is January 12th.
+        let written_date = |k: usize| {
+            let a = low.get(k).map(String::as_str).unwrap_or("");
+            let b = low.get(k + 1).map(String::as_str).unwrap_or("");
+            (month(a).is_some() && day_num(b).is_some())
+                || (day_num(a).is_some() && month(b).is_some())
+                || (a.contains('/') && a.split('/').all(|p| p.parse::<u32>().is_ok()))
+        };
+        if (weekday(w).is_some() && written_date(i + 1)) || (w == "next" && next.and_then(weekday).is_some() && written_date(i + 2)) {
+            let len = if w == "next" { 2 } else { 1 };
+            let from = if i > 0 && connector(&low[i - 1]) && !used[i - 1] { i - 1 } else { i };
+            mark(&mut used, from, i + len);
+            i += len;
+            continue;
+        }
+        if q.date.is_some_and(|d| weekday(w) == Some(d.weekday())) {
+            used[i] = true;
+            i += 1;
+            continue;
+        }
         if q.date.is_none() {
             let consumed: Option<(NaiveDate, usize)> = match w {
                 "today" | "tonight" => Some((today, 1)),
@@ -724,6 +743,15 @@ mod tests {
         assert_eq!(q.start, t(9, 0));
         assert_eq!(q.date, None);
         assert_eq!(q.title, "Staff meeting");
+    }
+
+    #[test]
+    fn a_written_date_wins_over_the_day_beside_it() {
+        for text in ["Lunch Tuesday Jan 12 1pm", "Lunch on Tuesday, January 12 at 1pm", "Lunch Jan 12 Tuesday 1pm", "Lunch next Tuesday 1/12 1pm"] {
+            let q = parse(text, d(TODAY));
+            assert_eq!(q.title, "Lunch", "{text}");
+            assert_eq!(q.date.map(|x| (x.month(), x.day())), Some((1, 12)), "{text}");
+        }
     }
 
     #[test]

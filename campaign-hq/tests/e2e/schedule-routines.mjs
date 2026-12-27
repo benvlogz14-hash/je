@@ -249,7 +249,7 @@ async function main() {
     check(made.data?.end_date === '2031-05-08', 'an evening can end the next morning');
     await n.reload();
     await settle(n);
-    const block = n.locator('.sch-ev', { hasText: `Late show ${RUN}` });
+    const block = n.locator('.sch-ev', { hasText: `Late show ${RUN}` }).first(); // drawn on both its days
     await block.click({ button: 'right' });
     await n.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await settle(n);
@@ -266,6 +266,22 @@ async function main() {
     check(now.start_time === '20:00' && now.end_time === '00:00', `dragged an hour earlier it keeps its length (${now.start_time} to ${now.end_time})`);
     await call(n, 'DELETE', `/api/schedule/events/${made.data.id}`);
     await n.context().close();
+
+    // ---- Two people at once: saving the form keeps what someone else changed meanwhile; Enter saves it.
+    const two = await open(1440, 'owner', '/schedule?view=week&date=2031-05-14');
+    const shared = (await call(two, 'POST', '/api/schedule/events', { title: `Shared ${RUN}`, type_key: 'other', date: '2031-05-14', start_time: '09:00', end_time: '10:00' })).data;
+    await two.goto(`${new URL(two.url()).origin}/schedule?view=week&date=2031-05-14&event=${shared.id}`);
+    await settle(two);
+    await two.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click();
+    await call(two, 'PATCH', `/api/schedule/events/${shared.id}`, { start_time: '14:00', end_time: '15:00', location: 'Library' });
+    const name = two.getByRole('dialog').last().getByRole('textbox').first();
+    await name.fill(`Shared renamed ${RUN}`);
+    await name.press('Enter');
+    await settle(two);
+    const after = (await call(two, 'GET', `/api/schedule/events/${shared.id}`)).data;
+    check(after.title === `Shared renamed ${RUN}` && after.start_time === '14:00' && after.location === 'Library', `an open form does not undo another person's change (${after.title}, ${after.start_time}, ${after.location})`);
+    await call(two, 'DELETE', `/api/schedule/events/${shared.id}`);
+    await two.context().close();
 
     // ---- A viewer sees routines but not the automations.
     const v = await open(1440, 'viewer', '/schedule/routines');

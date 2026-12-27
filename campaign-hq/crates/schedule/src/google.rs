@@ -764,6 +764,9 @@ pub fn google_id(our_id: &str) -> String {
 
 /// What we write to Google for one of our events. Never attendees; private events carry no description.
 pub fn body(e: &EventRow, tz: Tz, base: &str, type_label: &str) -> Value {
+    if e.source == "google" {
+        return theirs(e, tz);
+    }
     let title = if e.status == "tentative" { format!("Hold: {}", e.title) } else { e.title.clone() };
     let (start, end) = if e.all_day {
         let end = NaiveDate::parse_from_str(&e.end_date, "%Y-%m-%d").map(|d| d + CDuration::days(1)).map(|d| d.to_string()).unwrap_or_default();
@@ -790,6 +793,30 @@ pub fn body(e: &EventRow, tz: Tz, base: &str, type_label: &str) -> Value {
         }
     }
     b
+}
+
+/// One that was made in Google: only what Campaign HQ shows and can change goes back, so its description, reminders
+/// and the rest stay as they were written there.
+fn theirs(e: &EventRow, tz: Tz) -> Value {
+    // A "maybe" keeps its own name and stays a "maybe" there: our "Hold:" is only for events made here.
+    let status = if e.status == "tentative" { "tentative" } else { "confirmed" };
+    let mut b = body(&EventRow { source: "hq".into(), status: "confirmed".into(), ..e.clone() }, tz, "", "");
+    let visibility = if e.private { "private" } else { "default" };
+    let mut out = json!({ "start": b["start"].take(), "end": b["end"].take(), "status": status, "visibility": visibility });
+    // A name or place that fills our 200 characters was probably cut short when read, so Google's own is left alone.
+    if e.title.chars().count() < 200 {
+        out["summary"] = b["summary"].take();
+    }
+    let place = e.location.clone().unwrap_or_default();
+    if place.chars().count() < 200 {
+        out["location"] = json!(place);
+    }
+    // Long notes were cut short when read, so those are left alone in Google.
+    let notes = e.notes.clone().unwrap_or_default();
+    if notes.chars().count() < 5000 {
+        out["description"] = json!(notes);
+    }
+    out
 }
 
 /// An event made here, not yet in Google, that is plainly this same one: same name, same start and end.
@@ -955,8 +982,12 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                         },
                     };
                     if item["status"] == "cancelled" {
+                        // Just brought back with Undo and still waiting to be written there: that wins.
+                        if existing.as_ref().is_some_and(|e| e.deleted_at.is_none() && e.sync_state == "dirty" && e.etag.is_none() && e.external_id.is_some()) {
+                            continue;
+                        }
                         if let Some(mut e) = existing {
-                            if e.source == "google" {
+                            if e.source == "google" && e.deleted_at.is_none() {
                                 tx.execute("DELETE FROM sch_events WHERE id = ?1", [&e.id])?;
                                 ids.push(e.id);
                                 n += 1;
@@ -976,18 +1007,21 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                         if e.etag.as_deref() == item["etag"].as_str() && e.etag.is_some() {
                             continue;
                         }
-                        if e.deleted_at.is_some() && e.source == "hq" {
+                        if e.deleted_at.is_some() && (e.source == "hq" || e.sync_state == "dirty") {
                             // Deleted here and still waiting to be deleted there: the push handles it.
                             continue;
                         }
                     }
-                    let was_dirty = existing.as_ref().is_some_and(|e| e.source == "hq" && e.sync_state == "dirty");
+                    let was_dirty = existing.as_ref().is_some_and(|e| e.sync_state == "dirty");
                     let is_new = existing.is_none();
                     let Some(mut row) = from_google(item, existing, &c2, tz) else { continue };
+                    if row.source == "google" {
+                        row.deleted_at = None; // brought back in Google
+                    }
                     // Linked again (after a disconnect, or matched above): later changes here must reach Google.
                     row.calendar_id.get_or_insert_with(|| c2.id.clone());
                     model::save(tx, &row)?;
-                    if !is_new && row.source == "hq" {
+                    if !is_new && (row.source == "hq" || was_dirty) {
                         model::note_change(
                             tx,
                             &row.id,
@@ -1003,7 +1037,7 @@ pub async fn sync_calendar(state: &AppState, cal_id: &str) -> Result<usize> {
                     // A full read lists everything from 30 days ago: Google events we have that it did not list are gone.
                     let cutoff = time::fmt(time::now_utc() - CDuration::days(30));
                     let mut st = tx.prepare(
-                        "SELECT id, external_id FROM sch_events WHERE calendar_id = ?1 AND source = 'google' AND end_at >= ?2",
+                        "SELECT id, external_id FROM sch_events WHERE calendar_id = ?1 AND source = 'google' AND end_at >= ?2 AND deleted_at IS NULL",
                     )?;
                     let rows = st
                         .query_map(params![c2.id, cutoff], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?
@@ -1103,7 +1137,7 @@ pub async fn push_event(state: &AppState, event_id: &str) -> Result<()> {
         return Ok(());
     }
     let Ok(e) = routes::load(state, event_id).await else { return Ok(()) };
-    if e.source != "hq" || e.sync_state != "dirty" {
+    if e.source == "ical" || e.read_only || e.sync_state != "dirty" {
         return Ok(());
     }
     let Some(cal_id) = e.calendar_id.clone() else { return Ok(()) };
@@ -1155,6 +1189,13 @@ pub async fn push_event(state: &AppState, event_id: &str) -> Result<()> {
             let (st, v) = api(state, reqwest::Method::PATCH, &format!("/calendars/{ext}/events/{}?sendUpdates=none", urlencoding::encode(x)), Some(b), e.etag.as_deref()).await?;
             if st == StatusCode::PRECONDITION_FAILED {
                 return take_google(state, &e, &c, tz, "Changed in Google Calendar at the same time; the change made here was not applied").await;
+            }
+            if (st == StatusCode::NOT_FOUND || st == StatusCode::GONE) && e.etag.is_none() {
+                // Brought back with Undo, but Google no longer has the old one: write it as a new event.
+                let id = e.id.clone();
+                state.db.call(move |c| Ok(c.execute("UPDATE sch_events SET external_id = NULL WHERE id = ?1", [id])?)).await?;
+                state.jobs.enqueue("schedule.google.push", json!({ "event_id": e.id })).await?;
+                return Ok(());
             }
             if st == StatusCode::NOT_FOUND || st == StatusCode::GONE {
                 let (id, ra) = (e.id.clone(), read_at.clone());
@@ -1377,7 +1418,7 @@ pub async fn tick(state: &AppState) -> Result<()> {
         .db
         .call(move |c| {
             let mut st = c.prepare(
-                "SELECT id FROM sch_events WHERE source = 'hq' AND calendar_id IS NOT NULL AND sync_state IN ('dirty','error')
+                "SELECT id FROM sch_events WHERE source != 'ical' AND read_only = 0 AND calendar_id IS NOT NULL AND sync_state IN ('dirty','error')
                    AND updated_at < ?1 LIMIT 100",
             )?;
             let rows = st.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;

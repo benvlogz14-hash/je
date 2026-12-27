@@ -111,7 +111,6 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
     const m = await api.post(`${roomPath(room)}/messages`, payload);
     stick.current = true;
     setSt((s) => ({ ...s, items: merge(s.items, [m]) }));
-    setReplyTo(null);
     return m;
   };
 
@@ -264,11 +263,15 @@ function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, on
   </div>`;
 }
 
+// Typed but not sent yet, per room, so moving to another room and back does not lose it.
+const unsent = new Map();
+
 /** The text box: Enter sends, Shift+Enter adds a line, @ suggests teammates, the clip attaches files. */
 export function Composer({ room, people, me, replyTo, onCancelReply, onSend, placeholder }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => unsent.get(room) || '');
   const [mentions, setMentions] = useState([]);
   const [files, setFiles] = useState([]);
+  const queue = useRef(Promise.resolve());
   const [uploading, setUploading] = useState(0);
   const [busy, setBusy] = useState(false);
   const [suggest, setSuggest] = useState(null); // { q, start, index }
@@ -322,17 +325,28 @@ export function Composer({ room, people, me, replyTo, onCancelReply, onSend, pla
     }
   };
 
-  const submit = async () => {
+  useEffect(() => { if (text) unsent.set(room, text); else unsent.delete(room); }, [text]);
+
+  // The box empties the moment Send is pressed, so what is typed while it is on its way is never wiped. Messages go
+  // one after another in the order they were written; one that could not be sent comes back into the box.
+  const submit = () => {
     const body = text.trim();
-    if ((!body && !files.length) || busy || uploading) return;
+    if ((!body && !files.length) || uploading) return;
+    const sent = { body, mentions: mentions.filter((id) => people.some((p) => p.id === id && body.includes(`@${p.name}`))), attachments: files };
+    const send = onSend;
+    const el = box.current;
+    if (el) { el.value = ''; el.focus(); }
+    if (replyTo) onCancelReply();
+    setText(''); setMentions([]); setFiles([]); setSuggest(null);
     setBusy(true);
-    try {
-      await onSend({ body, mentions: mentions.filter((id) => people.some((p) => p.id === id && body.includes(`@${p.name}`))), attachments: files });
-      setText(''); setMentions([]); setFiles([]); setSuggest(null);
-    } catch { /* toast shown by the api client */ } finally {
-      setBusy(false);
-      requestAnimationFrame(() => box.current && box.current.focus());
-    }
+    const mine = queue.current.then(() => send(sent)).catch(() => {
+      // toast shown by the api client
+      setText((now) => (now ? `${sent.body}\n${now}` : sent.body));
+      setMentions((list) => [...new Set([...list, ...sent.mentions])]);
+      setFiles((list) => [...sent.attachments, ...list]);
+      unsent.set(room, unsent.has(room) && unsent.get(room) !== sent.body ? `${sent.body}\n${unsent.get(room)}` : sent.body);
+    }).then(() => { if (queue.current === mine) setBusy(false); });
+    queue.current = mine;
   };
 
   const onKeyDown = (e) => {
@@ -376,7 +390,7 @@ export function Composer({ room, people, me, replyTo, onCancelReply, onSend, pla
         onClick=${(e) => readSuggest(e.currentTarget.value, e.currentTarget.selectionStart)}
         onBlur=${() => setTimeout(() => setSuggest(null), 150)}
         onKeyDown=${onKeyDown}></textarea>
-      <${Button} variant="primary" icon="send" loading=${busy} disabled=${(!text.trim() && !files.length) || uploading > 0}
+      <${Button} variant="primary" icon="send" loading=${busy && !text.trim() && !files.length} disabled=${(!text.trim() && !files.length) || uploading > 0}
         onClick=${submit} class="team-composer__send" aria-label="Send">Send<//>
     </div>
     <p class="team-composer__hint">${useSession().simple ? 'Press Enter to send.' : 'Press Enter to send, Shift and Enter for a new line. Type @ to mention someone.'}</p>

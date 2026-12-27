@@ -39,23 +39,25 @@ const fromEd = (e) => ({
 const words = (s) => String(s || '').split(',').map((w) => w.trim()).filter(Boolean);
 
 /** The editor's starting values for a kind, from a tool's stored settings (sample tools have older shapes). */
-function initial(kind, tool) {
+function initial(kind, tool, canGive) {
   const c = (tool && tool.config) || {};
+  // No donate page yet means no donate button to start with: it could never be sent.
+  const chip = canGive ? { button: { kind: 'donate', title: 'Chip in' } } : {};
   const base = { name: tool ? tool.name : KINDS[kind].title, channel: (tool && tool.channel_id) || '', enabled: tool ? !!tool.enabled : true };
   switch (kind) {
     case 'comment_to_dm': {
       const posts = Array.isArray(c.posts) ? c.posts : c.post_external_id ? [c.post_external_id] : [];
-      return { ...base, posts, keywords: (c.keywords || []).join(', '), replies: c.public_replies && c.public_replies.length ? c.public_replies : ['Check your messages!'], once: c.once_per_person !== false, msg: toEd(c.message || { text: 'Thanks for commenting, {{first_name}}! Here it is.', button: { kind: 'donate', title: 'Chip in' } }) };
+      return { ...base, posts, keywords: (c.keywords || []).join(', '), replies: c.public_replies && c.public_replies.length ? c.public_replies : ['Check your messages!'], once: c.once_per_person !== false, msg: toEd(c.message || { text: 'Thanks for commenting, {{first_name}}! Here it is.', ...chip }) };
     }
     case 'story_reply': return { ...base, keywords: (c.keywords || []).join(', '), msg: toEd(c.message || { text: 'Thanks for replying to the story, {{first_name}}!' }) };
     case 'keyword': return { ...base, keywords: (c.keywords || []).join(', '), match: c.match || 'contains', msg: toEd(c.message || { text: '' }) };
     case 'welcome': return { ...base, msg: toEd(c.message || { text: 'Hi {{first_name}}, thanks for writing to the campaign! How can we help?' }) };
     case 'ref_link':
-    case 'qr_code': return { ...base, ref: c.ref || '', label: c.label || '', msg: toEd(c.message || { text: 'Thanks for scanning, {{first_name}}! What would you like to do?', button: { kind: 'donate', title: 'Chip in' } }) };
+    case 'qr_code': return { ...base, ref: c.ref || '', label: c.label || '', msg: toEd(c.message || { text: 'Thanks for scanning, {{first_name}}! What would you like to do?', ...chip }) };
     case 'bio_page': {
       const list = c.buttons || (c.links || []).map((l) => ({ label: l.label, kind: /donate/i.test(l.label) ? 'link' : 'link', url: l.url }));
       return { ...base, slug: c.slug || '', title: c.title || '', subtitle: c.subtitle || '', photo: c.photo_url || '',
-        buttons: list.length ? list : [{ label: 'Donate', kind: 'donate', url: '' }, { label: 'Volunteer', kind: 'volunteer', url: '' }, { label: 'Message us', kind: 'message', url: '' }] };
+        buttons: list.length ? list : [...(canGive ? [{ label: 'Donate', kind: 'donate', url: '' }] : []), { label: 'Message us', kind: 'message', url: '' }] };
     }
     case 'ice_breakers': return { ...base, questions: (c.questions || ['How can I volunteer?']).map((q) => (typeof q === 'string' ? { question: q, msg: toEd({ text: '' }) } : { question: q.question, msg: toEd(q.answer) })) };
     case 'menu': return { ...base, items: (c.items && c.items.length ? c.items : [{ title: 'Donate', url: '' }]).map((it) => ({ title: it.title || '', kind: it.answer ? 'answer' : 'link', url: it.url || '', msg: toEd(it.answer || { text: '' }) })) };
@@ -268,6 +270,7 @@ const WIZ = ['The post', 'Words', 'Public replies', 'The message', 'Turn it on']
 
 function ToolEditor({ open, onClose, kind, tool, onSaved }) {
   const channels = useChannels();
+  const canGive = !!(useSession().campaign || {}).donate_url;
   const phone = usePhone();
   const [f, setF] = useState(null);
   const [step, setStep] = useState(0);
@@ -275,7 +278,7 @@ function ToolEditor({ open, onClose, kind, tool, onSaved }) {
   const [view, setView] = useState('edit');
   useEffect(() => {
     if (!open || !kind) return;
-    const v = initial(kind, tool);
+    const v = initial(kind, tool, canGive);
     if (!v.channel && channels.length === 1) v.channel = channels[0].id;
     v._for = `${kind}:${tool ? tool.id : ''}`;
     setF(v); setStep(0); setView('edit');

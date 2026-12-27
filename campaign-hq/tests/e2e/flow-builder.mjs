@@ -221,6 +221,12 @@ await check('triggers: the first card opens the trigger panel and a trigger can 
   await settle(page);
   await shot(page, 'trigger-comment-1440');
   await closeSheet(page);
+  // A word typed but never confirmed with Add still counts: the button must not stay greyed out.
+  await page.getByRole('button', { name: 'Add a trigger' }).click();
+  await page.locator('.fb-trigpick__item').filter({ hasText: 'Keyword in a DM' }).click();
+  await page.getByPlaceholder('rally').fill('SIGN');
+  ok(await page.getByRole('button', { name: 'Add trigger' }).isEnabled(), 'a typed word is enough to add the trigger');
+  await closeSheet(page);
 });
 
 await check('numbers overlay with a date range', async () => {

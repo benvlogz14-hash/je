@@ -258,6 +258,7 @@ function FeedCard() {
   }
   const f = r.data;
   return html`<${Card} icon="rss" title="The schedule on any phone" subtitle="A private address any calendar app can subscribe to. Private events show only as Busy. Anyone with the address can read it, so share it carefully.">
+    ${['localhost', '127.0.0.1'].includes(window.location.hostname) && html`<${Callout} tone="warn" icon="monitor">This address only works on this computer. A phone needs Campaign HQ on a web address; to see the calendar on a phone, connect Google Calendar above.<//>`}
     ${!f ? html`<${Skeleton} h=${60} />` : url ? html`<div class="sch-form">
         <${Callout} tone="warn" icon="eye" title="Copy it now">This address is shown only once. Make a new one any time.<//>
         <div class="sch-copyrow"><code>${url}</code><${CopyButton} text=${url} /></div>

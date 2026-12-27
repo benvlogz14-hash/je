@@ -241,6 +241,7 @@ async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
     let v = state
         .db
         .call(move |c| {
+            hq_imports::text::prepare(c)?;
             let mut p = db::row(
                 c,
                 &format!("SELECT {}, p.website, p.address, p.zip, p.sms_ok, p.sms_ok_how, p.no_sms_why, p.no_email_why, p.line_carrier, p.line_from, p.line_at, d.occupation, d.employer FROM {FROM} WHERE p.id = ?1 AND p.merged_into IS NULL", cols()),
@@ -286,8 +287,8 @@ async fn detail(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id
                 c,
                 "SELECT x.id, x.name, x.phone, x.email, x.city FROM ppl_people x JOIN ppl_people p ON p.id = ?1
                  WHERE x.id != p.id AND x.merged_into IS NULL AND x.kind = p.kind AND NOT (x.donor_id IS NOT NULL AND p.donor_id IS NOT NULL) AND NOT (x.contact_id IS NOT NULL AND p.contact_id IS NOT NULL)
-                   AND (x.id IN (SELECT id FROM ppl_people WHERE name = p.name COLLATE NOCASE) OR x.id IN (SELECT id FROM ppl_people WHERE email = p.email)
-                        OR x.id IN (SELECT id FROM ppl_people WHERE phone = p.phone AND substr(name, 1, 3) = substr(p.name, 1, 3) COLLATE NOCASE))
+                   AND (x.id IN (SELECT id FROM ppl_people WHERE name = p.name COLLATE FOLD) OR x.id IN (SELECT id FROM ppl_people WHERE email = p.email)
+                        OR x.id IN (SELECT id FROM ppl_people WHERE phone = p.phone AND substr(name, 1, 3) = substr(p.name, 1, 3) COLLATE FOLD))
                  ORDER BY x.name LIMIT 4",
                 [&id]
             )?);
@@ -310,7 +311,7 @@ fn knocks(c: &Connection, id: &str) -> Result<Vec<Value>> {
             SELECT i.id FROM ppl_people p JOIN imp_people i ON i.donor_id = p.donor_id WHERE p.id = ?1
             UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.contact_id = p.contact_id WHERE p.id = ?1
             UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.email = p.email WHERE p.id = ?1
-            UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.phone = p.phone AND i.first_name = p.first_name COLLATE NOCASE WHERE p.id = ?1)
+            UNION SELECT i.id FROM ppl_people p JOIN imp_people i ON i.phone IN (p.phone, substr(p.phone, 3)) AND i.first_name = p.first_name COLLATE FOLD WHERE p.id = ?1)
          ORDER BY e.at DESC LIMIT 20",
         [id],
     )
@@ -839,6 +840,16 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
             let mut ids_in = Vec::new();
             // A preview saves nothing, so it has to remember the file's own rows to count a repeat the way the import will.
             let mut seen_rows = std::collections::HashSet::new();
+            // Entries with only a name, by (name, city) as they sound. Read once: looking each row up in the table
+            // grew with the square of the file and held up every other save.
+            let mut name_only = std::collections::HashMap::<(String, String), String>::new();
+            {
+                let mut st = c.prepare("SELECT id, name, COALESCE(city, '') FROM ppl_people WHERE email IS NULL AND phone IS NULL AND kind = 'person' AND merged_into IS NULL")?;
+                let mut found = st.query([])?;
+                while let Some(r) = found.next()? {
+                    name_only.entry((hq_imports::text::fold(&r.get::<_, String>(1)?), hq_imports::text::fold(&r.get::<_, String>(2)?))).or_insert(r.get::<_, String>(0)?);
+                }
+            }
             let how = agreed.then(|| clean(b.agreed_how, 160).unwrap_or_else(|| format!("Imported by {}, who said they agreed", u.name)));
             for m in &rows {
                 let g = |k: &str| m.get(k).cloned();
@@ -869,14 +880,9 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                 }
                 // A row with only a name is the same person as an entry with that name and no way to reach them.
                 let city = g("city").unwrap_or_default();
-                if hit.is_none() && email.is_none() && phone.is_none() {
-                    hit = c
-                        .query_row(
-                            "SELECT id FROM ppl_people WHERE name = ?1 COLLATE FOLD AND email IS NULL AND phone IS NULL AND COALESCE(city, '') = ?2 COLLATE FOLD AND kind = 'person' AND merged_into IS NULL LIMIT 1",
-                            [&name, &city],
-                            |r| r.get(0),
-                        )
-                        .optional()?;
+                let alone_key = (email.is_none() && phone.is_none()).then(|| (hq_imports::text::fold(&name), hq_imports::text::fold(&city)));
+                if let (None, Some(k)) = (&hit, &alone_key) {
+                    hit = name_only.get(k).cloned();
                 }
                 let mut here = hit.is_some();
                 if preview {
@@ -909,6 +915,9 @@ async fn import(State(state): State<AppState>, AuthUser(user): AuthUser, Json(b)
                              VALUES (?1, 'person', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'import', ?10, ?11, ?12, ?13, ?13)",
                             params![id, name, first, email, phone, g("address"), g("city"), g("state"), g("zip"), ok, if ok { how.clone() } else { None }, u.id, now],
                         )?;
+                        if let Some(k) = alone_key {
+                            name_only.insert(k, id.clone());
+                        }
                         id
                     }
                 };

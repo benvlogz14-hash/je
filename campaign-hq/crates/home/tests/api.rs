@@ -635,3 +635,17 @@ async fn analytics_audience_leaves_out_stops() {
     let out = hq_home::analytics::build(&c, hq_core::chrono::Utc::now(), tz, hq_home::period::Period::Month).unwrap();
     assert_eq!((&out["audience"]["people"], &out["audience"]["can_text"], &out["audience"]["can_email"]), (&json!(2), &json!(1), &json!(1)));
 }
+
+#[tokio::test]
+async fn monthly_gifts_on_home_count_people_not_pledges() {
+    let app = seeded().await;
+    let owner = app.as_role(Role::Owner);
+    let before = owner.get("/api/home/overview").await.1["money"]["recurring_count"].as_i64().unwrap();
+    for id in ["twice_a", "twice_b"] {
+        app.conn()
+            .execute("INSERT INTO ab_recurring (id, donor_id, period, started_at, amount_cents, status) VALUES (?1, 'don_two_pledges', 'monthly', '2020-01-01T00:00:00Z', 500, 'active')", params![id])
+            .unwrap();
+    }
+    let after = owner.get("/api/home/overview").await.1["money"]["recurring_count"].as_i64().unwrap();
+    assert_eq!(after, before + 1, "one person with two monthly gifts");
+}

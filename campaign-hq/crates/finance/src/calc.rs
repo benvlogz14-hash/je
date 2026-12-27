@@ -170,6 +170,33 @@ pub fn fec_periods(year: i32, general: Option<NaiveDate>) -> Vec<PeriodPreset> {
 
 /// Connecticut (SEEC) candidate committee reports as the research remembers them: quarterly on the 10th of January,
 /// April, July and October, plus a report 7 days before the election. Not confirmed: check with your treasurer.
+/// Colorado state candidates: the same dates Compliance watches. 2026 is the Secretary of State's published
+/// calendar; an odd year has four quarterly reports. Later even years are not published, so none are made up.
+pub fn co_periods(year: i32) -> Vec<PeriodPreset> {
+    let odd = year % 2 != 0;
+    if !odd && year != 2026 {
+        return Vec::new();
+    }
+    let general = crate::compliance::rulesets::general_day(if odd { year + 1 } else { year });
+    let want = if odd { "co:q:" } else { "co:2026:" };
+    let note = if year == 2025 || year == 2026 {
+        "Colorado Secretary of State filing calendar."
+    } else {
+        "Follows the 2025 quarterly pattern. Check these dates with your treasurer."
+    };
+    crate::compliance::rulesets::co_calendar(general, general)
+        .into_iter()
+        .filter(|d| d.key.starts_with(want))
+        .enumerate()
+        .filter_map(|(i, d)| {
+            let day = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok();
+            let code = if odd { format!("CO-Q{}", i + 1) } else { format!("CO-{}", i + 1) };
+            let name = if odd { format!("Colorado quarterly report {}", i + 1) } else { format!("Colorado report {}", i + 1) };
+            Some(preset(&name, &code, day(d.from.as_deref()?)?, day(d.through.as_deref()?)?, day(&d.due)?, note))
+        })
+        .collect()
+}
+
 pub fn ct_periods(year: i32, election: Option<NaiveDate>) -> Vec<PeriodPreset> {
     let note = "Dates from background research, not confirmed. Check them with your treasurer.";
     let mut v = vec![

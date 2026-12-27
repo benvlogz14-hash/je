@@ -266,7 +266,8 @@ impl Candidate {
     /// The sample text with this candidate in Jane Doe's place (unchanged for Jane Doe herself).
     pub fn rewrite(&self, text: &str) -> String {
         if !self.custom {
-            return text.to_string();
+            // Jane's sample campaign is in Colorado too, like the rules it is checked against.
+            return to_colorado(text.to_string());
         }
         let mut s = text.to_string();
         for (from, to) in NEUTRAL {
@@ -300,7 +301,7 @@ impl Candidate {
     }
 }
 
-/// The founders' campaign is in Colorado, so a named candidate's sample people live there: towns, state, ZIP and area
+/// The founders' campaign is in Colorado, so the sample people live there: towns, state, ZIP and area
 /// codes. Longer names come first ("North Branford" before "Branford"). No first or last name in the lists is a town.
 fn to_colorado(mut s: String) -> String {
     if s == "CT" {
@@ -402,7 +403,7 @@ pub(crate) struct Speaking;
 
 impl Speaking {
     pub fn as_(cand: &Candidate) -> Speaking {
-        CANDIDATE.with(|c| *c.borrow_mut() = cand.custom.then(|| cand.clone()));
+        CANDIDATE.with(|c| *c.borrow_mut() = Some(cand.clone()));
         Speaking
     }
 }

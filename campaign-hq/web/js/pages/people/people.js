@@ -105,6 +105,7 @@ export default function PeoplePage() {
     <${Card} flush>
       ${r.error && !r.data ? html`<${EmptyState} icon="cloud-off" title="People did not load" action=${html`<${Button} onClick=${r.reload}>Try again<//>`}>${r.error.message}<//>`
         : !r.data ? html`<div class="pp-pad"><${Skeleton} lines=${8} /></div>`
+        : !rows.length && list && Object.keys(f).length === 1 ? html`<${EmptyState} icon="list-checks" title="Nobody on this list yet">${list.kind === 'picked' ? 'Press Add to put someone on it, or tick people on the People page and choose Add to list.' : 'People join by themselves as soon as they match it.'}<//>`
         : !rows.length ? html`<${EmptyState} icon="users" title=${active ? 'Nobody matches' : 'No contacts yet'}>${active ? 'Try fewer filters.' : 'Donors and people who message you join by themselves. You can also add or import them.'}<//>`
         : small ? html`<${List} inset=${false}>${rows.map((p) => html`<${ListRow} key=${p.id} leading=${html`<${Avatar} name=${p.name} size=${36} />`} title=${p.name} subtitle=${p.last_note || p.org || contactLine(p)} value=${p.total_cents ? money(p.total_cents) : ''} onClick=${() => open(p)} />`)}<//>`
         : html`<${Table} dense caption="People" columns=${columns} rows=${rows} selectable selected=${sel} onSelect=${(v) => { setSel(v); setEvery(false); }} onRowClick=${open} />`}

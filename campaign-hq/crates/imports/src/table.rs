@@ -47,8 +47,7 @@ fn decode(bytes: &[u8]) -> String {
     }
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
-        // Windows-1252 exports: keep plain ASCII and map the rest one byte at a time.
-        Err(_) => b.iter().map(|&c| c as char).collect(),
+        Err(_) => crate::text::windows_1252(b),
     }
 }
 

@@ -181,7 +181,7 @@ function FullCalendar() {
           ${grid && canEdit && !phone ? html`<${Chip} icon="list-todo" selected=${todosOpen} onClick=${() => setTodosOpen(!todosOpen)}>To-dos<//>` : null}
           ${conflictIds.size ? html`<${Badge} tone="bad" dot>${conflictIds.size} events overlap<//>` : null}
         </div>` : null}
-      ${view !== 'today' && (list.data?.day_warnings || []).length ? html`<div class="sch-warns">${list.data.day_warnings.map((w) => html`<div class="sch-warn" role="status"><${Icon} name="clock-alert" size=${16} /><span>${w}</span></div>`)}</div>` : null}
+      ${view !== 'today' ? html`<${LongDays} items=${list.data?.day_warnings || []} />` : null}
       ${view === 'today' ? html`<${TodayView} onOpen=${open} canEdit=${canEdit} onAdd=${() => setAdding({ date: todayKey() })} />`
       : !list.data ? html`<div class="sch-skel"><${Skeleton} h=${48} /><${Skeleton} h=${360} /></div>`
       : view === 'month' ? html`<${MonthView} date=${date} from=${from} items=${items} broadcasts=${broadcasts} onOpen=${open} canEdit=${canEdit}
@@ -199,6 +199,19 @@ function FullCalendar() {
     <${EventForm} open=${!!adding} initial=${adding || undefined} onClose=${() => setAdding(null)} onSaved=${(e) => open(e)} />
     <${EventForm} open=${!!editing} event=${editing || undefined} onClose=${() => setEditing(null)} />
   <//>`;
+}
+
+/** Days over 12 hours. One or two are written out; more are one line, so they never push the calendar off the screen. */
+function LongDays({ items }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  const many = items.length > 2;
+  return html`<div class="sch-warns">
+    ${many ? html`<div class="sch-warn" role="status"><${Icon} name="clock-alert" size=${16} />
+        <span>${items.length} days here are longer than 12 hours, counting drive time.</span>
+        <${Button} size="sm" variant="ghost" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? 'Hide' : 'Show them'}<//></div>` : null}
+    ${!many || open ? items.map((w) => html`<div class="sch-warn" role="status"><${Icon} name="clock-alert" size=${16} /><span>${w}</span></div>`) : null}
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -587,7 +600,14 @@ function QuickEdit({ e, onClose, onMore }) {
   useEffect(() => { if (e) setF({ title: e.title, start_time: e.start_time || '09:00', end_time: e.end_time || '10:00', tone: e.own_tone || '' }); }, [e?.id]);
   if (!e || !f) return null;
   async function save() {
-    const body = e.all_day ? { title: f.title, tone: f.tone || null } : { title: f.title, date: e.start_date, start_time: f.start_time, end_time: f.end_time, end_date: endDay(e.start_date, f.start_time, f.end_time, e), all_day: false, tone: f.tone || null };
+    // Only what was changed here: a move someone else saved meanwhile stays.
+    const body = {};
+    if (f.title !== e.title) body.title = f.title;
+    if ((f.tone || null) !== (e.own_tone || null)) body.tone = f.tone || null;
+    if (!e.all_day && (f.start_time !== e.start_time || f.end_time !== e.end_time)) {
+      Object.assign(body, { date: e.start_date, start_time: f.start_time, end_time: f.end_time, end_date: endDay(e.start_date, f.start_time, f.end_time, e), all_day: false });
+    }
+    if (!Object.keys(body).length) return onClose();
     if (e.series && !e.series.detached && !e.series.read_only) {
       const scope = await askScope({ verb: 'change' });
       if (!scope) return;

@@ -114,7 +114,7 @@ fn steps(f: &Facts, ticks: &Value) -> Vec<Value> {
         manual("automation", "Turn on a comment automation for the reviewer", "Automations, Growth tools, New growth tool, Comment to message, with the word VOLUNTEER. The reviewer instructions use it."),
         manual("calls", "Use each permission once, then wait up to 2 days", "Meta keeps the Request button grey until each permission has one successful call. The guide lists what to press for each."),
         manual("verification", "Business verification approved", "Meta asks for it before Advanced Access. Settings, Basic, Verification in the app dashboard."),
-        manual("reviewer", "Make a sign-in for the reviewer", "Settings, People: invite a reviewer email, accept the invite yourself and set a password to give Meta."),
+        manual("reviewer", "Make a sign-in for the reviewer", "Settings, Team members: invite a reviewer email, accept the invite yourself and set a password to give Meta."),
         manual("screencast", "Record the screencasts", "Run the screencast script for the in-app part, then film the phone part. See screencast.md."),
         manual("submitted", "Submit for review", "App Review, Requests: paste the texts below, attach the screencasts and submit."),
         manual("live", "Approved: switch the app to Live", "Only after Meta approves. The toggle is at the top of the app dashboard."),

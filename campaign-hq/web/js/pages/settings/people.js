@@ -26,11 +26,16 @@ function RolePicker({ value, onChange, allowOwner }) {
 }
 
 function LinkResult({ link, name, kind }) {
+  // With no web address the link points at this computer only, so it cannot be opened anywhere else.
+  const here = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/.test(link.url);
+  const lasts = kind === 'invite' ? 'It works once and lasts 7 days.' : 'It signs them in once and lasts 24 hours.';
   return html`<div class="set-link">
-    <${Callout} tone="info" icon="info" title=${kind === 'invite' ? `Send this link to ${name} yourself` : `A sign-in link for ${name}`}>
-      ${kind === 'invite'
-        ? 'Text it or email it to them. It works once and lasts 7 days. Campaign HQ does not send emails.'
-        : 'Send it to them yourself. It signs them in once and lasts 24 hours. Anyone with the link can use it, so send it only to them.'}
+    <${Callout} tone="info" icon="info" title=${here ? `This link for ${name} only works on this computer` : kind === 'invite' ? `Send this link to ${name} yourself` : `A sign-in link for ${name}`}>
+      ${here
+        ? `Have ${name} open it in a browser here while Campaign HQ is open. ${lasts} Using Campaign HQ from another computer or a phone needs a web address.`
+        : kind === 'invite'
+          ? `Text it or email it to them. ${lasts} Campaign HQ does not send emails.`
+          : `Send it to them yourself. ${lasts} Anyone with the link can use it, so send it only to them.`}
     <//>
     <p class="set-link__box">${link.url}</p>
     <div><${CopyButton} text=${link.url} label="Copy the link" size="md" variant="primary" /></div>

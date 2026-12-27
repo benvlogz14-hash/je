@@ -113,7 +113,7 @@ fn daily(all: &[Entry], last: NaiveDate, days: i64) -> Vec<(String, raised::Tota
 /// The monthly value of active recurring pledges as of `at` (a UTC time string), and how many there are.
 fn recurring_as_of(conn: &Connection, at: &str) -> Result<(i64, i64)> {
     Ok(conn.query_row(
-        "SELECT COALESCE(SUM(CASE WHEN period = 'weekly' THEN amount_cents * 52 / 12 ELSE amount_cents END), 0), COUNT(*)
+        "SELECT COALESCE(SUM(CASE WHEN period = 'weekly' THEN amount_cents * 52 / 12 ELSE amount_cents END), 0), COUNT(DISTINCT COALESCE(donor_id, id))
          FROM ab_recurring
          WHERE started_at <= ?1 AND period IN ('monthly', 'weekly')
            AND (status = 'active' OR (cancelled_at IS NOT NULL AND cancelled_at > ?1))",

@@ -150,7 +150,7 @@ async function main() {
     await shot(owner, 'field-universe');
     await noSideways(owner, 'target lists 1440');
     await owner.locator('.fld-universe__count input[type=number]').fill('10');
-    await owner.getByRole('button', { name: /Cut into \d+ walk lists?/ }).click();
+    await owner.getByRole('button', { name: /Cut into (about \d+ )?walk lists/ }).click();
     await owner.waitForURL(/\/field\/lists$/);
     await settle(owner);
     const lists = await api(owner, 'GET', '/api/field/lists');

@@ -1107,12 +1107,15 @@ function TriggerPanel({ flow, lookups, readOnly, onChanged, openSheet, flowId })
   </div>`;
 }
 
-function Words({ value, onChange, placeholder, label }) {
-  const [draft, setDraft] = useState('');
+// The saved words plus whatever is still typed in the box, so a word nobody pressed Add on is not lost.
+const withTyped = (list, typed) => [...new Set([...(list || []), ...String(typed || '').split(',').map((s) => s.trim()).filter(Boolean)])].slice(0, 30);
+
+function Words({ value, onChange, placeholder, label, onDraft }) {
+  const [draft, setText] = useState('');
+  const setDraft = (v) => { setText(v); if (onDraft) onDraft(v); };
   const add = () => {
-    const w = draft.split(',').map((s) => s.trim()).filter(Boolean);
-    if (!w.length) return;
-    onChange([...new Set([...(value || []), ...w])].slice(0, 30));
+    if (!draft.split(',').some((s) => s.trim())) return;
+    onChange(withTyped(value, draft));
     setDraft('');
   };
   return html`<div class="fb-words">
@@ -1128,14 +1131,18 @@ function TriggerSheet({ open, trigger, onClose, flowId, lookups, onSaved }) {
   const [channel, setChannel] = useState('');
   const [enabled, setEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [typed, setTyped] = useState({});
+  const typing = (k) => (v) => setTyped((t) => ({ ...t, [k]: v }));
   useEffect(() => {
     if (!open) return;
+    setTyped({});
     setKind(editing ? trigger.kind : null);
     setConfig(editing ? { ...(trigger.config || {}) } : {});
     setChannel(editing ? trigger.channel_id || '' : '');
     setEnabled(editing ? !!trigger.enabled : true);
   }, [open, trigger && trigger.id]);
   const pick = (k) => {
+    setTyped({});
     setKind(k);
     const base = {
       keyword: { match: 'contains', keywords: [], exclude: [] },
@@ -1145,10 +1152,12 @@ function TriggerSheet({ open, trigger, onClose, flowId, lookups, onSaved }) {
     setConfig(base);
   };
   const set = (p) => setConfig((c) => ({ ...c, ...p }));
+  const full = { ...config };
+  for (const k of ['keywords', 'exclude', 'public_replies']) if (String(typed[k] || '').trim()) full[k] = withTyped(config[k], typed[k]);
   const submit = async () => {
     setBusy(true);
     try {
-      const body = { config, channel_id: channel || null, enabled };
+      const body = { config: full, channel_id: channel || null, enabled };
       if (editing) await api.patch(`/api/flows/triggers/${trigger.id}`, body);
       else await api.post(`/api/flows/${flowId}/triggers`, { kind, ...body });
       toast(editing ? 'Trigger saved' : 'Trigger added');
@@ -1156,7 +1165,7 @@ function TriggerSheet({ open, trigger, onClose, flowId, lookups, onSaved }) {
     } catch (_) { /* toast */ } finally { setBusy(false); }
   };
   const channels = lookups.channels || [];
-  const canSave = kind && !(kind === 'keyword' && !(config.keywords || []).length) && !(kind === 'ref_link' && !String(config.ref || '').trim())
+  const canSave = kind && !(kind === 'keyword' && !(full.keywords || []).length) && !(kind === 'ref_link' && !String(config.ref || '').trim())
     && !(kind === 'ice_breaker' && !String(config.question || '').trim()) && !(kind === 'menu' && !String(config.title || '').trim());
   return html`<${Sheet} open=${open} onClose=${onClose} title=${editing ? 'Edit the trigger' : kind ? (TRIGGER[kind] || {}).label : 'What starts this flow?'} size="md"
     footer=${kind && html`<div class="fb-sheetfoot">
@@ -1168,12 +1177,12 @@ function TriggerSheet({ open, trigger, onClose, flowId, lookups, onSaved }) {
         ${(kind === 'keyword' || kind === 'comment') && html`<${Field} label="Match"><${Segmented} size="sm" full value=${config.match || 'contains'} label="How words match"
           options=${[{ value: 'contains', label: 'Contains' }, { value: 'is', label: 'Is exactly' }, { value: 'starts_with', label: 'Starts with' }]} onChange=${(v) => set({ match: v })} /><//>`}
         ${['keyword', 'comment', 'story_reply', 'live_comment'].includes(kind) && html`<${Field} label="Words" hint=${kind === 'keyword' ? 'Capitals do not matter.' : 'Leave empty to answer every one.'}>
-          <${Words} value=${config.keywords} label="Add a word" placeholder=${kind === 'comment' ? 'VOLUNTEER' : 'rally'} onChange=${(v) => set({ keywords: v })} /><//>`}
-        ${(kind === 'keyword' || kind === 'comment') && html`<${Field} label="But not when it has" optional><${Words} value=${config.exclude} label="Add a word to leave out" placeholder="unsubscribe" onChange=${(v) => set({ exclude: v })} /><//>`}
+          <${Words} value=${config.keywords} label="Add a word" onDraft=${typing('keywords')} placeholder=${kind === 'comment' ? 'VOLUNTEER' : 'rally'} onChange=${(v) => set({ keywords: v })} /><//>`}
+        ${(kind === 'keyword' || kind === 'comment') && html`<${Field} label="But not when it has" optional><${Words} value=${config.exclude} label="Add a word to leave out" onDraft=${typing('exclude')} placeholder="unsubscribe" onChange=${(v) => set({ exclude: v })} /><//>`}
         ${kind === 'comment' && html`<${PostPicker} value=${config.posts} channels=${channels} onChange=${(v) => set({ posts: v })} />
           <${Toggle} checked=${config.once_per_person !== false} label="Only once per person" hint="Someone who comments again does not get the DM twice." onChange=${(v) => set({ once_per_person: v })} />
           <${Field} label="Public replies under the comment" hint="We rotate them. Leave empty to reply only by DM.">
-            <${Words} value=${config.public_replies} label="Add a public reply" placeholder="Sent! Check your DMs." onChange=${(v) => set({ public_replies: v })} /><//>`}
+            <${Words} value=${config.public_replies} label="Add a public reply" onDraft=${typing('public_replies')} placeholder="Sent! Check your DMs." onChange=${(v) => set({ public_replies: v })} /><//>`}
         ${kind === 'default_reply' && html`<${Field} label="At most once every" hint="So people are not answered again and again.">
           <${Select} value=${String(config.cooldown_hours ?? 12)} options=${[1, 6, 12, 24, 72].map((h) => ({ value: String(h), label: `${h} hours` }))} onChange=${(v) => set({ cooldown_hours: Number(v) })} /><//>`}
         ${kind === 'ref_link' && html`<${Field} label="The word in your link" hint="Letters and numbers. People who open the link or scan the code start this flow.">

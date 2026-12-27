@@ -37,6 +37,33 @@ const block = async (from, to) => {
   return r.body;
 };
 
+// The sample calendar: one call time per time slot, and the same story about Google wherever it is told.
+{
+  const day = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  const items = (await call(cand, 'GET', `/api/schedule/events?from=${day(0)}&to=${day(14)}`)).body.items.filter((e) => e.title === 'Call time');
+  const slots = items.map((e) => `${e.start_date} ${e.start_time}`);
+  ok(slots.length > 3 && new Set(slots).size === slots.length, `no two call time blocks at the same hour (${slots.length})`);
+  await cand.goto(`${BASE}/schedule`); await cand.getByText('Your calendar link is connected').waitFor();
+  ok(true, 'a calendar link is not called Google Calendar being connected');
+  await cand.goto(`${BASE}/`); await cand.waitForSelector('.home-desk');
+  await owner.goto(`${BASE}/settings/connections/google`);
+  await owner.getByText('This address only works on this computer').waitFor();
+  ok(true, 'the phone address says it only works on this computer');
+  // Send to the candidate: a calendar event.
+  await owner.goto(`${BASE}/`); await owner.waitForSelector('.home-desk');
+  await owner.getByRole('button', { name: /^Send to / }).first().click();
+  const d = owner.getByRole('dialog');
+  await d.getByText('A calendar event').click();
+  await d.getByLabel('What is it').fill('Coffee with the teachers');
+  await d.getByLabel('Day', { exact: true }).fill(day(3));
+  await d.getByLabel('From', { exact: true }).fill('16:00');
+  await d.getByLabel('To', { exact: true }).fill('17:00');
+  await d.getByRole('button', { name: 'Add to the calendar' }).click();
+  await d.waitFor({ state: 'detached' });
+  const sent = (await call(cand, 'GET', `/api/schedule/events?from=${day(3)}&to=${day(3)}`)).body.items.find((e) => e.title === 'Coffee with the teachers');
+  ok(!!sent && !!sent.for_user_id && sent.start_time === '16:00', "it is on the candidate's calendar");
+}
+
 ok(await owner.locator('.calls-team').isVisible(), 'the team has a Call time card');
 ok(await cand.locator('.calls-mine').isVisible(), 'the candidate has a Call time card');
 await shot(cand, 'home');
@@ -116,6 +143,30 @@ ok((await owner.getByText('[object').count()) === 0, 'the Saved message reads as
 await owner.waitForTimeout(600); await shot(owner, 'sample');
 await owner.locator('.calls-screen__sample button').click();
 ok((await owner.locator('.calls-screen').count()) === 0, 'the look at the screen closes');
+
+// In the desktop app (its bridge stood in): a small panel beside ActBlue that moves, shrinks and finishes in one press.
+const desk = await as('candidate', { viewport: { width: 1366, height: 768 } });
+await desk.addInitScript(() => { window.campaignHQ = { desktop: true }; });
+await desk.reload(); await desk.waitForSelector('.home-desk'); await desk.waitForTimeout(700);
+const ask = desk.locator('.calls-screen');
+await ((await ask.count()) ? ask : desk.locator('.calls-mine')).getByRole('button', { name: 'Start my calls' }).click();
+const panel = desk.getByRole('dialog', { name: 'Your calls' });
+await panel.waitFor();
+const before = await panel.boundingBox();
+await desk.mouse.move(before.x + 40, before.y + 30); await desk.mouse.down(); await desk.mouse.move(300, 200, { steps: 4 }); await desk.mouse.up();
+ok((await panel.boundingBox()).x < before.x - 100, 'the small panel moves');
+await panel.getByRole('button', { name: 'Shrink the panel' }).click();
+ok((await panel.boundingBox()).height < 100, 'and shrinks');
+await panel.getByRole('button', { name: 'Open the panel' }).click();
+for (let i = 0; i < 4; i += 1) await panel.getByRole('button', { name: 'One more' }).click();
+await shot(desk, 'panel');
+await panel.getByRole('button', { name: 'Finish calls' }).click();
+await panel.waitFor({ state: 'detached' });
+await desk.waitForTimeout(800);
+ok((await ask.count()) === 0, 'finished in one press: nothing asks again');
+await owner.locator('.calls-team').getByText('4 calls', { exact: true }).first().waitFor({ timeout: 8000 });
+ok(true, 'the team sees the number from the panel');
+await desk.context().close();
 
 // On a phone.
 const ph = await as('candidate', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

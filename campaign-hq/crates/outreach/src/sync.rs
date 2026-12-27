@@ -38,7 +38,7 @@ fn find(tx: &Connection, col: &str, email: &Option<String>, phone: &Option<Strin
     if let Some(p) = phone {
         return Ok(tx
             .query_row(
-                &format!("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE NOCASE AND kind = 'person' AND {col} IS NULL AND merged_into IS NULL LIMIT 1"),
+                &format!("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE FOLD AND kind = 'person' AND {col} IS NULL AND merged_into IS NULL LIMIT 1"),
                 [p.as_str(), name],
                 |r| r.get(0),
             )
@@ -113,7 +113,7 @@ fn pulled(tx: &Connection) -> Result<usize> {
             hit = tx.query_row("SELECT COALESCE(merged_into, id) FROM ppl_people WHERE email = ?1 AND kind = 'person' ORDER BY merged_into IS NOT NULL LIMIT 1", [e], |r| r.get(0)).optional()?;
         }
         if let (None, Some(p)) = (&hit, &phone) {
-            hit = tx.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE NOCASE AND kind = 'person' AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
+            hit = tx.query_row("SELECT id FROM ppl_people WHERE phone = ?1 AND name = ?2 COLLATE FOLD AND kind = 'person' AND merged_into IS NULL LIMIT 1", [p, &name], |r| r.get(0)).optional()?;
         }
         let id = match hit {
             Some(id) => {
@@ -156,6 +156,7 @@ fn pulled(tx: &Connection) -> Result<usize> {
 
 /// How many contacts were added or filled in.
 pub fn copy(tx: &Connection) -> Result<usize> {
+    hq_imports::text::prepare(tx)?;
     // Records that are gone (sample data cleared, a person erased) let go of their contact.
     for sql in [
         "DELETE FROM ppl_people WHERE source = 'donor' AND donor_id NOT IN (SELECT id FROM ab_donors)",

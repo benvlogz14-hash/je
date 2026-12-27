@@ -15,7 +15,8 @@
 .home-stats .hq-stat__value { font-size: 1.375rem; margin-top: 2px; }
 .home-stats .hq-stat__foot { min-height: 22px; }
 .home-stats .hq-stat__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-stats .hq-stat__meta { flex-wrap: nowrap; }
+/* The small line goes under the change badge when both do not fit, so an amount is never cut off. */
+.home-stats .hq-stat__meta { flex-wrap: wrap; }
 /* Shortcuts to the things a team does all day. */
 .home-quick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .home-quick__item { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-ink); font-size: var(--fs-subhead); font-weight: 620; text-decoration: none; white-space: nowrap; transition: background var(--dur-1) var(--ease-out); }
