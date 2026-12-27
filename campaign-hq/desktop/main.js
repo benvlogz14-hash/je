@@ -418,6 +418,14 @@ function actblue(wc) {
 function outside(url) { if (isWeb(url) || isPhone(url) || /^mailto:/i.test(url)) shell.openExternal(url).catch(() => {}); }
 
 // ---- the menu and the address ----
+/** Whose program this is. The agreement is put beside the app by its setup (build/installer.nsi). */
+async function about() {
+  const paper = path.join(path.dirname(process.execPath), 'License.txt');
+  const has = fs.existsSync(paper);
+  const { response } = await dialog.showMessageBox(win, { type: 'info', title: `About ${NAME}`, message: `${NAME} ${app.getVersion()}`,
+    detail: 'Designed and made by Euclidean Media LLC.\n\nCopyright (c) 2026 Euclidean Media LLC. All rights reserved.', buttons: has ? ['OK', 'Read the license'] : ['OK'], cancelId: 0 });
+  if (has && response === 1) shell.openPath(paper);
+}
 function menu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Campaign HQ', submenu: [
@@ -428,6 +436,7 @@ function menu() {
       { label: 'Sign out of ActBlue on this computer', click: forget },
       ...(DEMO ? [] : [{ label: 'Look for a new version', click: lookNow }]),
       { type: 'separator' },
+      { label: `About ${NAME}`, click: about },
       { role: 'quit', label: 'Close Campaign HQ' },
     ] },
     { role: 'editMenu' },

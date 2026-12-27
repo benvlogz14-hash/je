@@ -231,10 +231,18 @@ jobs:
       - name: Install the demo beside it and try it
         timeout-minutes: 10
         run: |
-          MSYS_NO_PATHCONV=1 desktop/setup/demo.exe /S
-          P="$(cygpath "$LOCALAPPDATA")/Programs"; ls "$P" "$P/Campaign HQ Demo"
+          P="$(cygpath "$LOCALAPPDATA")/Programs"
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build/try-wizard.ps1 -Setup "$(cygpath -w "$PWD/desktop/setup/demo.exe")" -App "$(cygpath -w "$P/Campaign HQ Demo/Campaign HQ.exe")" -Shots "$(cygpath -w "$PWD/shots")"
+          ls "$P" "$P/Campaign HQ Demo"
           test -f "$(cygpath "$USERPROFILE")/Desktop/Campaign HQ Demo.lnk"; test -f "$P/Campaign HQ/Campaign HQ.exe"
           HQ_DEMO_APP="$(cygpath -w "$P/Campaign HQ Demo/Campaign HQ.exe")" node tests/demo.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: setup-pictures
+          path: campaign-hq/shots
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: campaign-hq-setup

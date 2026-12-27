@@ -1,0 +1,52 @@
+﻿CAMPAIGN HQ
+SOFTWARE LICENSE AGREEMENT
+
+Copyright (c) 2026 Euclidean Media LLC. All rights reserved.
+
+Please read this before you install. By pressing "I Agree", or by using Campaign HQ, you accept this agreement for yourself and for the campaign you work with. If you do not accept it, press Cancel and do not use the software.
+
+1. WHO OWNS IT
+Campaign HQ was designed and made by Euclidean Media LLC, which owns the software, its design, its name and its artwork. The software is licensed to you, not sold. You get only the rights written here.
+
+2. WHAT YOU MAY DO
+While your campaign has a paid plan or written permission from Euclidean Media LLC, the campaign's candidate, staff and volunteers may install Campaign HQ on the computers they use for that campaign, and use it for that campaign's work.
+
+3. PRICE AND PAYMENT
+The price, what it includes and how long it lasts are in the order or written agreement between your campaign and Euclidean Media LLC. If that agreement and this one say different things, that agreement wins. Installing the software does not charge you anything.
+
+4. DEMO AND TEST COPIES
+A demo or test copy is only for trying the software out. It is filled with made-up people, gifts and messages, and is given free of charge, as it is. Do not run a real campaign on it.
+
+5. WHAT YOU MAY NOT DO
+Unless Euclidean Media LLC agrees in writing or the law gives you the right, you may not:
+  - sell, rent, share or give the software to anyone outside your campaign;
+  - copy it, except to install it or to keep a backup;
+  - change it, take it apart to find out how it works, or make a competing product from it;
+  - remove its copyright notices; or
+  - use it to break the law or to send messages people did not agree to.
+
+6. YOUR INFORMATION
+What your campaign puts into Campaign HQ belongs to your campaign. You are responsible for having the right to use it, for keeping your passwords safe and for keeping backups.
+
+7. MESSAGES, GIVING AND CAMPAIGN RULES
+You are responsible for following the laws on calls, texts, email, political giving, reporting and "paid for by" notices. The checks and drafts in Campaign HQ are there to help. They are not legal, tax or accounting advice, and Campaign HQ does not file reports for you.
+
+8. OTHER COMPANIES' SERVICES
+Campaign HQ can connect to services run by other companies. They have their own terms and prices, and Euclidean Media LLC does not control them and is not responsible for them. Their names belong to them.
+
+9. UPDATES
+Campaign HQ may download and install newer versions of itself. This agreement covers those versions too.
+
+10. OPEN SOURCE PARTS
+Some parts were made by others and are used under their own licenses, which cover those parts.
+
+11. NO WARRANTY
+As far as the law allows, the software is provided "AS IS" and "AS AVAILABLE", without warranties of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. Euclidean Media LLC does not promise that it will always work or be free of mistakes.
+
+12. LIMIT OF LIABILITY
+As far as the law allows, Euclidean Media LLC is not liable for lost data, lost donations, fines, or any indirect, special or consequential damages. Its total liability is no more than what your campaign paid for the software in the 12 months before the claim.
+
+13. ENDING
+This license ends when your plan or permission ends, or if you break this agreement. Then stop using the software and remove it. Sections 1, 5, 6, 7, 11 and 12 continue.
+
+Campaign HQ is a product of Euclidean Media LLC.

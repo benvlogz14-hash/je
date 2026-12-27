@@ -8,7 +8,7 @@ NSIS=$(command -v makensis || find "${XDG_CACHE_HOME:-$HOME/.cache}/electron-bui
 [ "${1:-}" = "--where" ] && { echo "$NSIS"; exit 0; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/app/resources/server"
-touch "$T/app/Campaign HQ.exe" "$T/app/resources/app.asar" "$T/app/resources/server/campaign-hq.exe"
+touch "$T/app/Campaign HQ.exe" "$T/app/resources/app.asar" "$T/app/resources/server/campaign-hq.exe"; touch "$T/app/other.txt"
 [ "${NSIS%/linux/makensis}" = "$NSIS" ] || export NSISDIR="$(dirname "$(dirname "$NSIS")")"
 "$NSIS" -V2 -WX "-DAPP=$T/app" "-DOUT=${1:-$T/test.exe}" "-DICON=$PWD/icon.ico" installer.nsi
 echo "installer.nsi is good"
