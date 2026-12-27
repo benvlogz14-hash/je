@@ -11,6 +11,13 @@ const { isActBlue, isWeb, isPhone, isSignIn, homeOrigin } = require('./rules.js'
 
 const update = require('./update.js');
 
+// The demo: a separate program with a folder of its own, filled with the made-up sample campaign. It never touches the
+// real one on the same computer and does not update itself.
+const DEMO = !!require('./package.json').demo || process.env.HQ_SHELL_DEMO === '1';
+const NAME = DEMO ? 'Campaign HQ Demo' : 'Campaign HQ';
+if (DEMO && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'campaign-hq-demo'));
+const dataDir = () => process.env.HQ_DATA_DIR || path.join(app.getPath('userData'), 'sample');
+
 const PARTITION = 'persist:actblue';
 let win = null;
 let asker = null;
@@ -47,7 +54,7 @@ function ready() {
   guard(session.defaultSession, (origin, what) => !!home && origin.startsWith(home) && ['media', 'notifications', 'clipboard-sanitized-write', 'fullscreen'].includes(what));
   menu();
   win = new BrowserWindow({
-    width: 1440, height: 920, minWidth: 420, minHeight: 560, show: false, backgroundColor: '#ebf6ff', title: 'Campaign HQ', autoHideMenuBar: true,
+    width: 1440, height: 920, minWidth: 420, minHeight: 560, show: false, backgroundColor: '#ebf6ff', title: NAME, autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: true },
   });
   win.maximize();
@@ -74,8 +81,9 @@ function ready() {
   // The page itself crashed: a blank window otherwise.
   wc.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && !quitting) { if (few(crashed, 3)) open(); else trouble('Its window stopped by itself.'); } });
   // A newer version that came down last time goes in first. Whatever happens with it, the app opens.
-  const next = update.waiting();
+  const next = DEMO ? null : update.waiting();
   if (next) putIn(next); else open();
+  if (DEMO) return;
   const look = () => update.look().then((r) => { if (r === 'ready') offer(); });
   setTimeout(look, 5000); setInterval(look, update.EVERY);
   wc.on('did-finish-load', () => { if (offering) offer(); });
@@ -102,7 +110,7 @@ async function putIn(next) {
 }
 /** What is saved, as it was before the newer version first opened it. Only the last one is kept. */
 function keepCopy() {
-  const db = path.join(process.env.HQ_DATA_DIR || path.join(app.getPath('userData'), 'sample'), 'campaign-hq.db');
+  const db = path.join(dataDir(), 'campaign-hq.db');
   try { for (const x of ['', '-wal']) if (fs.existsSync(db + x)) fs.copyFileSync(db + x, `${db}.before-update${x}`); else fs.rmSync(`${db}.before-update${x}`, { force: true }); } catch { /* a full disk does not stop it */ }
 }
 /** A small card in the corner: Update now, or Later (then it goes in when the app is opened next). */
@@ -249,9 +257,9 @@ function startServer(port) {
   }
   const name = process.platform === 'win32' ? 'campaign-hq.exe' : 'campaign-hq';
   const exe = process.env.HQ_SERVER || path.join(process.resourcesPath, 'server', name);
-  const args = ['--open', '--data', process.env.HQ_DATA_DIR || path.join(app.getPath('userData'), 'sample'), ...(port ? ['--port', port] : [])];
+  const args = ['--open', '--data', dataDir(), ...(port ? ['--port', port] : [])];
   // The pipe into it is how it knows this app is still there: when the pipe ends, it stops in good order.
-  const p = spawn(exe, args, { env: { ...process.env, HQ_SHELL: '1', HQ_SHELL_PIPE: '1', HQ_TIMEZONE: Intl.DateTimeFormat().resolvedOptions().timeZone || '' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const p = spawn(exe, args, { env: { ...process.env, HQ_SHELL: '1', HQ_SHELL_PIPE: '1', HQ_SAMPLE_COPY: DEMO ? '1' : '', HQ_TIMEZONE: Intl.DateTimeFormat().resolvedOptions().timeZone || '' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const s = { p, up: false };
   s.ready = new Promise((resolve, reject) => { s.answer = resolve; s.fail = reject; });
   s.gone = new Promise((resolve) => { p.on('exit', resolve); p.on('error', resolve); });
@@ -416,9 +424,9 @@ function menu() {
       { label: 'Home', click: () => go(() => win.loadURL(`${home}/`).catch(() => {})) },
       { label: 'Load again', accelerator: 'CmdOrCtrl+R', click: () => go(() => win.webContents.reload()) },
       { type: 'separator' },
-      { label: "Your campaign's address...", click: ask },
+      ...(DEMO ? [{ label: 'Start the demo over...', click: startOver }] : [{ label: "Your campaign's address...", click: ask }]),
       { label: 'Sign out of ActBlue on this computer', click: forget },
-      { label: 'Look for a new version', click: lookNow },
+      ...(DEMO ? [] : [{ label: 'Look for a new version', click: lookNow }]),
       { type: 'separator' },
       { role: 'quit', label: 'Close Campaign HQ' },
     ] },
@@ -432,6 +440,17 @@ function go(what) {
   const at = win.webContents.getURL();
   if (mending) return; // it is starting again by itself
   if (home && at.startsWith(`${home}/`) && !lost) what(); else open();
+}
+/** The demo as it was the first time: its own folder is emptied and filled again. */
+async function startOver() {
+  if (!DEMO || !win || busy) return;
+  const { response } = await dialog.showMessageBox(win, { type: 'question', title: NAME, message: 'Start the demo over?', detail: 'Everything goes back to the made-up sample campaign. Anything you added to the demo goes away.', buttons: ['Start over', 'Cancel'], defaultId: 0, cancelId: 1 });
+  if (response !== 0 || !win) return;
+  ++turn; busy = true;
+  say('Starting the demo over', 'This takes a few seconds.').catch(() => {});
+  await stopServer();
+  try { fs.rmSync(dataDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* it opens as it was */ }
+  open();
 }
 async function forget() {
   await session.fromPartition(PARTITION).clearStorageData();

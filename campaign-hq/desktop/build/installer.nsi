@@ -14,11 +14,19 @@ Unicode true
 !ifndef VER
   !define VER "1.0.0"
 !endif
-!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CampaignHQ"
-Name "Campaign HQ"
-Caption "Campaign HQ"
+; The demo (-DDEMO) is a program of its own, beside the real one: another folder, icon name and entry in Windows.
+!ifdef DEMO
+  !define NAME "Campaign HQ Demo"
+  !define ID "CampaignHQDemo"
+!else
+  !define NAME "Campaign HQ"
+  !define ID "CampaignHQ"
+!endif
+!define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ID}"
+Name "${NAME}"
+Caption "${NAME}"
 OutFile "${OUT}"
-InstallDir "$LOCALAPPDATA\Programs\Campaign HQ"
+InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
@@ -27,7 +35,7 @@ AutoCloseWindow true
 BrandingText " "
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
-!define MUI_PAGE_HEADER_TEXT "Setting up Campaign HQ"
+!define MUI_PAGE_HEADER_TEXT "Setting up ${NAME}"
 !define MUI_PAGE_HEADER_SUBTEXT "It opens by itself in a moment."
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -53,8 +61,10 @@ VIAddVersionKey "FileVersion" "${VER}"
     Pop $0
   ${EndIf}
   ${If} $0 != 0 ; no PowerShell, or something would not stop: the app, and the small server it started
+!ifndef DEMO ; (by name this would end the real one too)
     nsExec::Exec 'taskkill /F /T /IM "Campaign HQ.exe"'
     Pop $0
+!endif
     Sleep 800
   ${EndIf}
 !macroend
@@ -64,9 +74,9 @@ VIAddVersionKey "FileVersion" "${VER}"
 Var Tries
 !macro Begin
   ; Always this folder: the whole of it is swapped or removed, so it must hold nothing else.
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Campaign HQ"
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${NAME}"
   ; Opened twice (it takes a moment to appear): two at once would delete each other's files, so the second one ends.
-  System::Call 'kernel32::CreateMutex(p 0, i 1, t "CampaignHQSetup") p .r1 ?e'
+  System::Call 'kernel32::CreateMutex(p 0, i 1, t "${ID}Setup") p .r1 ?e'
   Pop $0
   ${If} $0 = 183
     Quit
@@ -174,9 +184,9 @@ Section
   swapped:
   RMDir /r "$INSTDIR.old"
   SetOutPath "$INSTDIR"
-  CreateShortCut "$DESKTOP\Campaign HQ.lnk" "$INSTDIR\Campaign HQ.exe"
-  CreateShortCut "$SMPROGRAMS\Campaign HQ.lnk" "$INSTDIR\Campaign HQ.exe"
-  WriteRegStr HKCU "${KEY}" "DisplayName" "Campaign HQ"
+  CreateShortCut "$DESKTOP\${NAME}.lnk" "$INSTDIR\Campaign HQ.exe"
+  CreateShortCut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\Campaign HQ.exe"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Campaign HQ.exe"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${KEY}" "Publisher" "Euclidean Media"
@@ -188,8 +198,8 @@ SectionEnd
 
 Section "Uninstall"
   !insertmacro CloseApp 5
-  Delete "$DESKTOP\Campaign HQ.lnk"
-  Delete "$SMPROGRAMS\Campaign HQ.lnk"
+  Delete "$DESKTOP\${NAME}.lnk"
+  Delete "$SMPROGRAMS\${NAME}.lnk"
   DeleteRegKey HKCU "${KEY}"
   ; Only ever the folder this was installed into, and only when it really is ours.
   IfFileExists "$INSTDIR\Campaign HQ.exe" 0 +2
