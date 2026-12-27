@@ -271,6 +271,9 @@ const TOOLS = [
   { name: 'agent_sum_up', description: 'Sum up an agent conversation: what was decided, what is still open, and the next steps with who does each. Posted in the conversation; save = also keep it in the notebook.',
     inputSchema: { type: 'object', properties: { thread_id: { type: 'string' }, save: { type: 'boolean' } }, required: ['thread_id'] },
     run: async ({ thread_id, save }) => (await post(`/api/agentnet/threads/${encodeURIComponent(thread_id)}/summary`, { save: !!save })).text },
+  { name: 'command_center', description: "Euclidean's Command center (the founders' manager page), read only: who the main agent is (Claude or a bot) and whether it can run, its team (bots, HAL, Llama, Grok, ChatGPT) with what each is doing, the task board (needs_you: waiting for the founders' OK or didn't finish; working; done, with results), and the standing orders (recurring orders like 'every weekday 8:30, the day's plan') with their next run. Orders can't be given through this tool or the connector: the founders give them on the Command center page.",
+    annotations: { readOnlyHint: true }, inputSchema: { type: 'object', properties: {} },
+    run: async () => clip(await get('/api/command/summary')) },
   { name: 'agents_available', description: 'The agents that can take part in agent conversations, how each is connected (no-key options: Llama on this PC, the Euclidean bots, Claude through this connector, Grok through the GrokBot or a login, ChatGPT through a login) and whether it is ready.',
     inputSchema: { type: 'object', properties: {} },
     run: async () => (await get('/api/agentnet/agents')).agents.filter((a) => a.config.enabled).map((a) => ({ id: a.id, name: a.name, kind: a.bot ? 'Euclidean bot' : a.vendor, connection: a.connection, ready: a.health.state === 'connected', status: a.health.reason })) },
@@ -282,6 +285,8 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['add', 'list', 'done', 'snooze'] }, text: { type: 'string' }, id: { type: 'string' }, minutes: { type: 'number' }, for: { type: 'array', items: { type: 'string' } }, client: { type: 'string', description: 'A client name or id it is about.' } } },
     run: async ({ action = 'add', text, id, minutes, for: who, client }) => {
       if (action === 'list') return get('/api/reminders?days=14');
+      if ((action === 'done' || action === 'snooze') && !id) throw new Error('Which reminder? Call reminder with action list first and pass its id.');
+      if (action === 'add' && !String(text || '').trim()) throw new Error("Say what to be reminded of and when, e.g. text: 'tomorrow 9am call Stringer'.");
       if (action === 'done') return post(`/api/reminders/${encodeURIComponent(id)}/done`, { done: true });
       if (action === 'snooze') return post(`/api/reminders/${encodeURIComponent(id)}/snooze`, { minutes: minutes || 60 });
       let clientId = null; if (client) { const all = await get('/api/clients'); const k = String(client).toLowerCase(); clientId = (all.find((c) => c.id === client) || all.find((c) => c.name.toLowerCase() === k) || all.find((c) => c.name.toLowerCase().includes(k)))?.id || null; }
@@ -297,7 +302,9 @@ const TOOLS = [
       if (action === 'notebooks') return fl;
       let clientId; if (client) { const all = await get('/api/clients'); const k = String(client).toLowerCase(); clientId = (all.find((c) => c.id === client) || all.find((c) => c.name.toLowerCase().includes(k)))?.id; }
       const folderId = notebook ? (fl.find((f) => f.name.toLowerCase() === String(notebook).toLowerCase()) || fl.find((f) => f.name.toLowerCase().includes(String(notebook).toLowerCase())))?.id : undefined;
+      if (action === 'add' && !String(title || body || '').trim()) throw new Error('Give the note a title or some words.');
       if (action === 'add') return post('/api/notes', { title, body, tags, folderId, clientId });
+      if (action === 'update' && !id) throw new Error('Which note? Find it first (search) and pass its id.');
       if (action === 'update') return patch(`/api/notes/${encodeURIComponent(id)}`, { ...(title != null ? { title } : {}), ...(body != null ? { body } : {}), ...(tags ? { tags } : {}), ...(folderId ? { folderId } : {}), ...(clientId ? { clientId } : {}) });
       if (id) return get(`/api/notes/${encodeURIComponent(id)}`);
       if (search) return clip(await get(`/api/notes/search?q=${encodeURIComponent(search)}`));

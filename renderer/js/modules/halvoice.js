@@ -61,6 +61,7 @@ export function VoiceMode({ context, onClose, onSent }) {
   const [elapsed, setElapsed] = useState(0);
   const [keep, setKeep] = useState(() => PREF('eu.halKeepTalking', true));
   const [toClaude, setToClaude] = useState(() => PREF('eu.halToClaude', false));
+  useEffect(() => { const f = (e) => setToClaude(!!e.detail); window.addEventListener('eu:hal-claude', f); return () => window.removeEventListener('eu:hal-claude', f); }, []);
   const canvas = useRef(null); const rt = useRef({}); const alive = useRef(true);
   // The card can be dragged anywhere by its top bar; it remembers the spot (null = bottom centre).
   const [pos, setPos] = useState(() => PREF('eu.halVoicePos', null));
@@ -185,15 +186,22 @@ export function VoiceMode({ context, onClose, onSent }) {
   const listen = async () => {
     cleanupMic(); setHeard(''); setPhase('listen'); phaseRef.current = 'listen'; setElapsed(0);
     let stream;
+    // A page opened from another computer or a phone over plain http has no microphone at all (browsers only allow it
+    // in the desktop app, on this PC, or over https): say that instead of the Windows settings tip.
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { toast("Talking to HAL needs a microphone, and this window can't use one. Use the Euclidean app on this PC (or type to HAL instead).", { kind: 'warn' }); return end(); }
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch { toast('Euclidean needs your microphone to hear you. Allow it in Windows Settings → Privacy → Microphone.', { kind: 'warn' }); return end(); }
+    catch (e) { toast(/NotFound|DevicesNotFound|Overconstrained/i.test(e?.name || '') ? 'No microphone found. Plug one in (or turn it on), then press record again. You can always type to HAL instead.' : 'Euclidean needs your microphone to hear you. Allow it in Windows Settings → Privacy → Microphone, then press record again.', { kind: 'warn' }); return end(); }
     if (!alive.current) { stream.getTracks().forEach((t) => t.stop()); return; }
     // One audio context for the whole session, made on the first press (a context made later, without a click, can
     // start "suspended" and hear nothing).
-    const ac = rt.current.ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {});
-    const src = ac.createMediaStreamSource(stream);
-    const an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
-    const rec = new MediaRecorder(stream); const chunks = [];
+    let ac, src, an, rec;
+    try {
+      ac = rt.current.ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume().catch(() => {});
+      src = ac.createMediaStreamSource(stream);
+      an = ac.createAnalyser(); an.fftSize = 1024; src.connect(an);
+      rec = new MediaRecorder(stream);
+    } catch (e) { stream.getTracks().forEach((t) => t.stop()); toast(`The microphone couldn't start (${e?.message || 'unknown problem'}). Type to HAL instead, or try again.`, { kind: 'warn' }); return end(); }
+    const chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const started = Date.now(); let floor = 0, samples = 0, spoke = false, lastLoud = 0, bars = [];
     rec.onstop = async () => {
@@ -244,7 +252,7 @@ export function VoiceMode({ context, onClose, onSent }) {
   return html`<div class=${'hv-ring ' + phase + (who === 'claude' && (phase === 'speak' || phase === 'wait') ? ' claude' : '')} aria-hidden="true" />
     <div class=${'hv-card ' + phase + (pos ? ' moved' : '') + (toClaude ? ' to-claude' : '')} role="dialog" aria-label=${toClaude ? 'Talking to Claude' : 'Talking to HAL'} style=${pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : null}>
       <div class="hv-top" title="Drag to move (double-click to put it back)" onPointerDown=${grab} onDblClick=${() => { setPos(null); SAVE('eu.halVoicePos', null); }}><span class="hv-dot" /><b class="grow">${label}</b>
-        <span class="hv-seg" role="group" aria-label="Who you're talking to"><button type="button" class=${toClaude ? '' : 'on'} onClick=${() => { setToClaude(false); SAVE('eu.halToClaude', false); }}>HAL</button><button type="button" class=${toClaude ? 'on' : ''} onClick=${() => { setToClaude(true); SAVE('eu.halToClaude', true); }}>Claude</button></span>${phase === 'listen' ? html`<span class="hv-time tnum">${fmt(elapsed)}</span>` : null}<button type="button" class="hv-x" title="Stop talking (Esc)" onClick=${end}>×</button></div>
+        <span class="hv-seg" role="group" aria-label="Who you're talking to"><button type="button" class=${toClaude ? '' : 'on'} onClick=${() => { setToClaude(false); SAVE('eu.halToClaude', false); window.dispatchEvent(new CustomEvent('eu:hal-claude', { detail: false })); }}>HAL</button><button type="button" class=${toClaude ? 'on' : ''} onClick=${() => { setToClaude(true); SAVE('eu.halToClaude', true); window.dispatchEvent(new CustomEvent('eu:hal-claude', { detail: true })); }}>Claude</button></span>${phase === 'listen' ? html`<span class="hv-time tnum">${fmt(elapsed)}</span>` : null}<button type="button" class="hv-x" title="Stop talking (Esc)" onClick=${end}>×</button></div>
       ${phase === 'listen' ? html`<canvas ref=${canvas} class="hv-wave" width="560" height="84" />` : html`<div class=${'hv-eye ' + phase + (who === 'claude' || toClaude ? ' claude' : '')}>${toClaude ? html`<span class="hv-claude">✳</span>` : html`<span class="hal-eye" />`}</div>`}
       ${heard && heard !== '…' ? html`<div class="hv-heard">“${heard}”</div>` : phase === 'listen' ? html`<div class="hv-hint">${toClaude ? "Talk to Claude: it can read and run Euclidean for you. Stop talking and it goes." : 'Say it: "go to Finance", "Stringer paid 1000", "remind me at 3 to call Ben", "talk it over with Claude: …". Stop talking and I\'ll go.'}</div>` : null}
       ${reply && phase !== 'listen' ? html`<div class=${'hv-reply' + (who === 'claude' ? ' claude' : '')}>${reply}</div>` : null}

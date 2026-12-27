@@ -43,7 +43,7 @@ export function Political({ prospects, reload }) {
       <div class="panel pad col" style="gap:10px">
         <div class="row"><div class="avatar" style="background:var(--sky-soft);color:var(--sky-ink)"><${Icon} name="sparkle" size=${16} /></div><h4 class="grow">Make packages</h4></div>
         <div class="muted" style="font-size:var(--fs-sm)">One name per line. Add the office or state after a dash if the name is common.</div>
-        <textarea class="input" rows="5" id="pol-names" placeholder=${'Jane Rivera — Texas House District 12\nJohn Smith, Ohio State Senate'} value=${names} onInput=${(e) => setNames(e.target.value)} style="resize:vertical;font-family:inherit;height:120px;min-height:90px" />
+        <textarea class="textarea" rows="5" id="pol-names" placeholder=${'Jane Rivera — Texas House District 12\nJohn Smith, Ohio State Senate'} value=${names} onInput=${(e) => setNames(e.target.value)} style="resize:vertical;font-family:inherit;height:120px;min-height:90px" />
         <div class="row"><span class="faint grow" style="font-size:var(--fs-xs)">Each: brief, 2 videos, sheet, email draft</span><${Button} kind="primary" icon="sparkle" disabled=${!names.trim()} onClick=${make}>Make packages</${Button}></div>
         <${MakeProgress} ids=${[...new Set([...tracked, ...(jobs || []).filter((j) => j.type === 'political.package' && j.payload?.prospectId).map((j) => j.payload.prospectId)])]} list=${list} jobFor=${jobFor} steps=${steps || []} onOpen=${setOpen} onClear=${(id) => setTracked((t) => t.filter((x) => x !== id))} />
       </div>
@@ -378,7 +378,7 @@ function RunStatus({ p, onWatch }) {
 /** Every candidate's finished ads as cards, newest first: click one to open it and play, download or find the files. */
 function FinishedGallery({ list, jobs, onOpen }) {
   const done = list.filter((x) => ['v', 'h', 'hl', 's'].some((k) => x.pkg?.files?.[k])).sort((a, b) => String(b.pkg?.finishedAt || '').localeCompare(String(a.pkg?.finishedAt || '')));
-  if (!done.length) return html`<div class="faint pad" style="text-align:center">No finished ads yet. Make some on the Make ads tab and they show up here.</div>`;
+  if (!done.length) return html`<div class="faint pad" style="text-align:center">No sample ads yet. On the Make tab, choose Outreach sample, make one, and it shows up here.</div>`;
   const busy = (id) => (jobs || []).some((j) => ['political.package', 'political.restyle'].includes(j.type) && j.payload?.prospectId === id);
   return html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px">
     ${done.map((x) => { const f = x.pkg.files; const n = ['v', 'h', 'hl', 's'].filter((k) => f[k]).length; const pk = f.posterV ? 'posterV' : f.posterH ? 'posterH' : f.posterHL ? 'posterHL' : 'posterS';
@@ -421,7 +421,7 @@ function StoryPicker({ p, jobs, reload }) {
         <b>${on ? '✓ ' : ''}${t.title}</b><span class="faint" style="font-size:var(--fs-xs)">${t.pitch} · ${t.ids.length} lines carry it</span></button>`; })}
     </div>` : null}
     ${mode === 'brief' ? html`<div class="col" style="gap:6px">
-      <textarea class="input" rows="3" id="am-brief" placeholder=${'e.g. "Open on the fight over the corporate tax bill, show she\'s a scientist who wins for working families, end on Ithaca and the 125th. Punchy, under 30 seconds."'} value=${brief} onInput=${(e) => setBrief(e.target.value)} />
+      <textarea class="textarea" rows="3" id="am-brief" placeholder=${'e.g. "Open on the fight over the corporate tax bill, show she\'s a scientist who wins for working families, end on Ithaca and the 125th. Punchy, under 30 seconds."'} value=${brief} onInput=${(e) => setBrief(e.target.value)} />
       <div class="row" style="gap:8px"><${Button} size="sm" kind="primary" disabled=${brief.trim().length < 8} onClick=${() => save({ mode: 'brief', brief: brief.trim() }, 'Brief saved: Make the ads tells this story')}>${st.mode === 'brief' && st.brief === brief.trim() ? 'Saved' : 'Use this brief'}</${Button}><span class="faint" style="font-size:var(--fs-xs)">Their own words only: the brief picks and orders the lines, it never puts words in their mouth.</span></div>
     </div>` : null}
   </div>`;
@@ -894,7 +894,7 @@ const lookPoster = (id) => `/ui/assets/looks/${id}.jpg`;
 function StylesGallery({ presets, sel, onUse }) {
   if (!presets?.length) return html`<div class="faint pad">Loading the styles…</div>`;
   return html`<div class="col" style="gap:10px">
-    <span class="faint" style="font-size:var(--fs-xs)">A sample ad in each style, made by the ad engine from a real candidate's footage. Pick one, or describe your own on the Make ads tab.</span>
+    <span class="faint" style="font-size:var(--fs-xs)">A sample ad in each style, made by the ad engine from a real candidate's footage. Pick one, or describe your own on the Make tab.</span>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px">
       ${presets.map((x) => html`<div key=${x.id} class="col" style=${`gap:6px;padding:8px;border-radius:14px;background:var(--surface);border:2px solid ${sel === x.id ? 'var(--accent, #6c5ce7)' : 'var(--line)'}`}>
         <div style=${`position:relative;width:100%;aspect-ratio:9/16;border-radius:10px;overflow:hidden;background:linear-gradient(${x.colors.slice(0, 3).join(',')})`}>
@@ -944,7 +944,7 @@ function LookPanel({ p, pkg, busy, reload }) {
       ${own ? html`<div class="row" style="gap:12px;align-items:flex-start"><img src=${api.url(`/api/political/looks/preview?prospect=${p.id}&v=${encodeURIComponent(own.at || '')}`)} alt="" style="width:90px;border-radius:8px;border:1px solid var(--line)" onError=${(e) => { e.target.style.display = 'none'; }} />
         <div class="col" style="gap:4px;font-size:var(--fs-sm)"><b>${own.name}</b>${own.prompt ? html`<span class="faint">"${own.prompt}"</span>` : null}${own.notes ? html`<span class="faint">Editor notes: ${own.notes}</span>` : null}<span class="faint" style="font-size:var(--fs-xs)">${own.by === 'preset' ? 'Preset' : own.by === 'built-in' ? 'Read without an AI (connect one for finer control)' : `Designed by ${providerLabel ? providerLabel(String(own.by).split(':')[0]) : own.by}`}</span></div></div>` : null}
       <${LookPicker} presets=${data?.presets || []} sel=${sel} onSel=${(id) => { setSel(id); if (id) setPrompt(''); }} />
-      <textarea class="input" rows="2" placeholder=${LOOK_EXAMPLES} value=${prompt} onInput=${(e) => { setPrompt(e.target.value); if (e.target.value.trim()) setSel(null); }} />
+      <textarea class="textarea" rows="2" placeholder=${LOOK_EXAMPLES} value=${prompt} onInput=${(e) => { setPrompt(e.target.value); if (e.target.value.trim()) setSel(null); }} />
       <div class="row wrap" style="gap:6px"><${Button} size="sm" kind="primary" icon="sparkle" disabled=${busy || (!sel && !prompt.trim())} onClick=${go}>Make the ads in this look</${Button}>${own ? html`<${Button} size="sm" kind="ghost" onClick=${clear}>Use the default look</${Button}>` : null}</div>
       <div class="faint" style="font-size:var(--fs-xs)">A description can also steer the edit ("open on the housing line, keep it under 20 seconds"). Words on screen are always the candidate's own.</div>
     </div></details>`;
@@ -960,7 +960,7 @@ function DefaultLook() {
     <div class="row" style="gap:12px;align-items:center">${cur ? html`<img src=${api.url(`/api/political/looks/preview?default=1&v=${encodeURIComponent(cur.at || '')}`)} alt="" style="width:64px;border-radius:8px;border:1px solid var(--line)" onError=${(e) => { e.target.style.display = 'none'; }} />` : null}
       <div class="col" style="gap:2px"><b>Default look for the pro ads: ${cur?.name || 'Bold blocks (the reference ad)'}</b>${cur?.prompt ? html`<span class="faint" style="font-size:var(--fs-xs)">"${cur.prompt}"</span>` : null}<span class="faint" style="font-size:var(--fs-xs)">Each lead can have its own look too (open the lead → How the ads look).</span></div></div>
     <${LookPicker} presets=${data?.presets || []} sel=${sel} onSel=${(id) => { setSel(id); if (id) setPrompt(''); }} />
-    <textarea class="input" rows="2" placeholder=${LOOK_EXAMPLES} value=${prompt} onInput=${(e) => { setPrompt(e.target.value); if (e.target.value.trim()) setSel(null); }} />
+    <textarea class="textarea" rows="2" placeholder=${LOOK_EXAMPLES} value=${prompt} onInput=${(e) => { setPrompt(e.target.value); if (e.target.value.trim()) setSel(null); }} />
     <div class="row" style="gap:6px"><${Button} size="sm" kind="primary" disabled=${busy || (!sel && !prompt.trim())} onClick=${save}>${busy ? 'Designing…' : 'Save as the default look'}</${Button}></div>
   </div>`;
 }
@@ -989,7 +989,7 @@ function FootageLinks({ p, pkg, run, busy, reload }) {
       ${(ft?.clips || []).filter((c) => c.url).length ? html`<ul style="padding-left:18px;font-size:var(--fs-sm)">${ft.clips.filter((c) => c.url).map((c) => html`<li><a href=${c.url} target="_blank" rel="noreferrer">${c.title || c.url}</a> <span class="faint">${c.platform}${c.uploader ? ` · ${c.uploader}` : ''}</span></li>`)}</ul>` : null}
       ${(ft?.bites?.short || []).length ? html`<div class="col" style="gap:4px;font-size:var(--fs-sm)"><b>Lines in the short ads</b>${ft.bites.short.map((b) => html`<div>${b.label ? html`<span class="badge lav">${b.label}</span> ` : null}"${b.text}"</div>`)}</div>` : null}
       ${ft?.errors?.length ? html`<div class="faint" style="font-size:var(--fs-xs)">${ft.errors.slice(-3).join(' · ')}</div>` : null}
-      <textarea class="input" rows="2" placeholder="Or paste links to their videos, one per line (Facebook, YouTube, X, Instagram). Public videos only." value=${links} onInput=${(e) => setLinks(e.target.value)} />
+      <textarea class="textarea" rows="2" placeholder="Or paste links to their videos, one per line (Facebook, YouTube, X, Instagram). Public videos only." value=${links} onInput=${(e) => setLinks(e.target.value)} />
       <div class="row" style="gap:6px"><${Button} size="sm" kind="ghost" onClick=${save}>Save links</${Button}><${Button} size="sm" kind="primary" disabled=${busy || !!up} onClick=${() => save().then(() => run({ from: 'footage' }, 'Reading their footage and remaking the ads'))}>Make the ads from this footage</${Button}></div>
       <div class="faint" style="font-size:var(--fs-xs)">It uses whole sentences exactly as they said them, never stitched words. To change an ad, write a note below ("open on the line about rent", "use the district map earlier") and the AI re-plans it.</div>
     </div></details>`;

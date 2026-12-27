@@ -26,7 +26,12 @@ function ensure() {
 }
 function sweepTrash() {
   const cut = Date.now() - TRASH_DAYS * 864e5;
-  for (const n of ctx.store.all('notes', (x) => x.deletedAt && new Date(x.deletedAt).getTime() < cut)) ctx.store.remove('notes', n.id);
+  for (const n of ctx.store.all('notes', (x) => x.deletedAt && new Date(x.deletedAt).getTime() < cut)) removeForGood(n.id);
+}
+/** Gone for good: the note and the files and pictures attached to it. */
+function removeForGood(id) {
+  ctx.store.remove('notes', id);
+  try { fs.rmSync(filesDir(id), { recursive: true, force: true }); } catch { /* nothing attached */ }
 }
 const publish = (n) => events.publish('notes', { id: n?.id || null, folderId: n?.folderId || null }, { coalesceKey: 'notes' });
 
@@ -116,27 +121,34 @@ function list(q = {}) {
 function get(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); return view(n); }
 function create(b = {}, actor = 'user') {
   ensure();
-  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, paper: b.paper || null, sticky: !!b.sticky, paperColor: b.paperColor || null, texture: b.texture || null, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
+  const p = cleanNote({ title: b.title || '', body: b.body || '', tags: b.tags || [], pinned: !!b.pinned, color: b.color || null, paper: b.paper || null, sticky: !!b.sticky, paperColor: b.paperColor || null, texture: b.texture || null, textSize: b.textSize || null, folderId: b.folderId || null, clientId: b.clientId || null, prospectId: b.prospectId || null });
   const n = ctx.store.insert('notes', { ...p, createdBy: actor, deletedAt: null });
   publish(n); return view(n);
 }
-function update(id, b) {
+function update(id, b, { keepVersion = false } = {}) {
   const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
   const p = cleanNote(b);
   // Version history (like Evernote's): the text as it was, kept at most every 5 minutes while it changes; last 20.
+  // `taken` is when the copy was made (`at` is when that text was written), so a note last edited long ago doesn't get a
+  // second copy on the very next keystroke. Putting an old version back always keeps the text it replaces.
   if ((p.body !== undefined && p.body !== n.body) || (p.title !== undefined && p.title !== n.title)) {
     const h = n.history || []; const last = h[h.length - 1];
-    if ((n.body || n.title) && (!last || Date.now() - new Date(last.at).getTime() > 5 * 60000)) p.history = [...h, { at: n.updatedAt || now(), title: n.title || '', body: n.body || '' }].slice(-20);
+    const lastTaken = last ? new Date(last.taken || last.at).getTime() : 0;
+    const same = last && last.title === (n.title || '') && last.body === (n.body || '');
+    if ((n.body || n.title) && !same && (keepVersion || !last || Date.now() - lastTaken > 5 * 60000)) p.history = [...h, { at: n.updatedAt || now(), taken: now(), title: n.title || '', body: n.body || '' }].slice(-20);
   }
   const u = ctx.store.update('notes', id, p); publish(u); return view(u);
 }
 function history(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); return (n.history || []).map((h, i) => ({ i, at: h.at, title: h.title, words: words(h.body), preview: preview(h.body) })).reverse(); }
-function restoreVersion(id, i) { const n = ctx.store.get('notes', id); const h = n?.history?.[Number(i)]; if (!h) throw new HttpError(404, 'That version is gone.'); return update(id, { title: h.title, body: h.body }); }
+function restoreVersion(id, i) { const n = ctx.store.get('notes', id); const h = n?.history?.[Number(i)]; if (!h) throw new HttpError(404, 'That version is gone.'); return update(id, { title: h.title, body: h.body }, { keepVersion: true }); }
 
 // ------------------------------------------------------------------ files and pictures in a note
 const fs = require('fs'); const path = require('path');
 const filesDir = (id) => path.join(require('../core/paths').root, 'notes', id);
-const safeName = (s) => (decodeURIComponent(String(s || 'file')).replace(/[^\w .()-]/g, '').trim().slice(-80) || 'file');
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+const safeName = (s) => (decode(String(s || 'file')).replace(/[^\w .()-]/g, '').trim().slice(-80) || 'file');
+// Brackets in a file name would end the Markdown link early, so they're written as %28 / %29 too.
+const urlName = (s) => encodeURIComponent(s).replace(/\(/g, '%28').replace(/\)/g, '%29');
 async function attach(req, id) {
   const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
   const dir = filesDir(id); fs.mkdirSync(dir, { recursive: true });
@@ -144,16 +156,29 @@ async function attach(req, id) {
   await new Promise((ok, bad) => { const w = fs.createWriteStream(file); let size = 0; req.on('data', (c) => { size += c.length; if (size > 100e6) { req.destroy(); bad(new HttpError(400, 'That file is too big (100 MB max).')); } }); req.pipe(w); w.on('finish', ok); w.on('error', bad); req.on('error', bad); });
   const image = /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
   const label = name.replace(/^[a-z0-9]+-/, '');
-  return { name, label, image, url: `/api/notes/${id}/files/${encodeURIComponent(name)}`, markdown: `${image ? '!' : ''}[${label}](/api/notes/${id}/files/${encodeURIComponent(name)})` };
+  const url = `/api/notes/${id}/files/${urlName(name)}`;
+  return { name, label, image, url, markdown: `${image ? '!' : ''}[${label.replace(/[[\]]/g, '')}](${url})` };
 }
 
 // ------------------------------------------------------------------ clip a web page into a note (Evernote's web clipper)
 async function clip(b, actor) {
   const url = String(b.url || '').trim(); if (!/^https?:\/\//i.test(url)) throw new HttpError(400, 'Paste a link that starts with http.');
-  let page; try { page = await require('../integrations/websearch').read(url, { maxChars: 40000 }); } catch (e) { throw new HttpError(400, `Couldn't read that page: ${e.message}`); }
+  let page; try { page = await require('../integrations/websearch').read(url, { maxChars: 40000 }); } catch (e) { throw new HttpError(400, clipError(e)); }
+  if (!String(page?.text || '').trim() && !page?.title) throw new HttpError(400, "That page didn't have any words to clip. Try the link to the article itself.");
   const text = String(page.text || '').split(/\n{2,}/).map((x) => x.trim()).filter(Boolean).join('\n\n');
   const body = `Clipped from ${page.url || url} on ${new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}\n${page.description ? `\n> ${page.description}\n` : ''}\n${text}`;
   return create({ title: String(page.title || url).slice(0, 200), body, tags: ['clipped'], folderId: b.folderId || null, clientId: b.clientId || null }, actor);
+}
+
+/** Why a page couldn't be clipped, in plain words. */
+function clipError(e) {
+  const m = String(e?.message || '');
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(m)) return "Couldn't find that website. Check the link is typed right.";
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|timed? ?out|socket hang up/i.test(m)) return "That website didn't answer. It may be down, or try again in a minute.";
+  if (/\b404\b/.test(m)) return "That page doesn't exist any more (the site says it's not found). Check the link.";
+  if (/\b(401|403)\b/.test(m)) return "That page is private or blocks copying (it needs a login). Copy the words in by hand instead.";
+  if (/not allowed|blocked|private|local|internal/i.test(m)) return "For safety, Euclidean can't open pages on this computer or your home network.";
+  return `Couldn't read that page. ${m}`.trim();
 }
 
 // ------------------------------------------------------------------ links between notes and every to-do in one place
@@ -180,11 +205,11 @@ function check(id, line, done) {
 }
 function trash(id, actor, forever = false) {
   const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found');
-  if (forever) { ctx.store.remove('notes', id); audit.log(actor, 'notes.removed', { title: n.title }); publish(n); return { ok: true, forever: true }; }
+  if (forever) { removeForGood(id); audit.log(actor, 'notes.removed', { title: n.title }); publish(n); return { ok: true, forever: true }; }
   ctx.store.update('notes', id, { deletedAt: now() }); publish(n); return { ok: true, forever: false };
 }
 function restore(id) { const n = ctx.store.get('notes', id); if (!n) throw new HttpError(404, 'Note not found'); const u = ctx.store.update('notes', id, { deletedAt: null, folderId: ctx.store.get('noteFolders', n.folderId) ? n.folderId : inbox().id }); publish(u); return view(u); }
-function emptyTrash() { let n = 0; for (const x of ctx.store.all('notes', (y) => !!y.deletedAt)) { ctx.store.remove('notes', x.id); n++; } publish(); return { ok: true, removed: n }; }
+function emptyTrash() { let n = 0; for (const x of ctx.store.all('notes', (y) => !!y.deletedAt)) { removeForGood(x.id); n++; } publish(); return { ok: true, removed: n }; }
 
 /** Search titles, bodies and tags: each hit with a snippet around the first matched word. */
 function search(q, { limit = 60 } = {}) {

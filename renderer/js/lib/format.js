@@ -3,7 +3,8 @@
 // money and date formatting one of the busiest things on the Finance and clip pages.
 const F = new Map();
 const fmt = (kind, opts) => { const k = kind + JSON.stringify(opts); let f = F.get(k); if (!f) { f = kind === 'n' ? new Intl.NumberFormat(undefined, opts) : new Intl.DateTimeFormat(undefined, opts); F.set(k, f); } return f; };
-export const money = (v, digits = 0) => (v == null ? '—' : `$${fmt('n', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(v))}`);
+// A loss reads "−$860", not "$-860".
+export const money = (v, digits = 0) => { if (v == null) return '—'; const n = Number(v) || 0; const t = fmt('n', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(n)); return `${n < 0 && /[1-9]/.test(t) ? '−' : ''}$${t}`; };
 export const num = (v) => (v == null ? '—' : fmt('n', {}).format(Number(v)));
 export function ago(iso) {
   if (!iso) return '';

@@ -1,17 +1,21 @@
 .notif-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
 .notif-head h2 { margin: 0 0 4px; }
-.notif-head p { margin: 0; color: var(--muted, #666); }
+.notif-head p { margin: 0; color: var(--ink-2); }
 .notif-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 @media (max-width: 960px) { .notif-grid { grid-template-columns: 1fr; } .notif-prefs { order: -1; } }
-.notif-list, .notif-prefs { background: var(--card, #fff); border-radius: 18px; padding: 16px; min-width: 0; }
+.notif-list, .notif-prefs { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; min-width: 0; }
 .notif-item { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; border-left: 3px solid transparent; }
 .notif-item + .notif-item { margin-top: 4px; }
-.notif-item.new { background: var(--soft, rgba(0,0,0,0.035)); border-left-color: var(--moss, #4caf7a); }
-.notif-item.k-problems { border-left-color: var(--rose, #e05a5a); }
-.notif-body { font-size: var(--fs-sm); color: var(--muted, #555); overflow-wrap: anywhere; }
-.notif-kind { font-size: var(--fs-xs); color: var(--muted, #777); }
+.notif-item.new { background: var(--surface-2); border-left-color: var(--moss); }
+.notif-item.k-problems { border-left-color: var(--rose); }
+.notif-body { font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+.notif-kind { font-size: var(--fs-xs); color: var(--ink-3); }
 .notif-kinds { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
 .notif-k { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px 52px; gap: 8px; align-items: center; }
-.notif-k.hdr { font-size: var(--fs-xs); color: var(--muted, #777); }
+.notif-k.hdr { font-size: var(--fs-xs); color: var(--ink-3); }
 .notif-k.hdr span { text-align: center; }
 .notif-k.dim { opacity: 0.5; }
+.notif-item.k-reminders, .notif-item.k-money { border-left-color: var(--gold); }
+.notif-empty { padding: 26px 8px; text-align: center; color: var(--ink-3); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.notif-empty b { color: var(--ink-2); }
+@media (max-width: 520px) { .notif-k { grid-template-columns: minmax(0, 1fr) 44px 44px 44px; gap: 6px; } .notif-item { flex-wrap: wrap; } }

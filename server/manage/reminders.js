@@ -67,7 +67,9 @@ function list({ days = 7, userId = null } = {}) {
     if (e.deletedAt || e.remind === null || e.remind === undefined) continue;
     if (e.for && e.for !== 'all' && userId && ![].concat(e.for).includes(userId)) continue;
     const s = cal().shape(e); if (!s.date) continue;
-    const overdue = !s.done && startOf(e).getTime() < now && (e.kind === 'reminder' || s.date < t0);
+    // Only a to-do (kind reminder) stays "overdue" until it's ticked off; a meeting that rang and went by is just over
+    // (every timed event rings 15 minutes before by default, so counting those made Home's "due" number grow forever).
+    const overdue = !s.done && e.kind === 'reminder' && startOf(e).getTime() < now;
     if (s.done && s.date < t0) continue;
     if (!overdue && (s.date < t0 || s.date > t1)) continue;
     out.push({ ...s, overdue, ringAt: ringAt(e)?.toISOString() || null });

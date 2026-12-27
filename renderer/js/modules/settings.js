@@ -10,10 +10,12 @@ import { AgentConnections } from './agents.js';
 export function Settings() {
   const route = useRoute();
   const boot = useStore((s) => s.boot);
-  const [tab, setTab] = useState(route.query.tab || (route.path.split('/')[2]) || 'general');
+  const [want, setTab] = useState(route.query.tab || (route.path.split('/')[2]) || 'general');
   useEffect(() => { const t = route.query.tab || route.path.split('/')[2]; if (t) setTab(t); }, [route.query.tab, route.path]);
   const isOwner = boot.user.role === 'owner';
   const tabs = [{ value: 'general', label: 'General' }, ...(isOwner ? [{ value: 'connections', label: 'Connections' }, { value: 'ai', label: 'AI' }, { value: 'messaging', label: 'Messaging' }, { value: 'production', label: 'Production' }, { value: 'team', label: 'Team & agents' }, { value: 'agents', label: 'Agent Connections' }, { value: 'backups', label: 'Backups' }] : []), { value: 'appearance', label: 'Appearance' }];
+  // A link to a tab this person can't open (an owner-only one) lands on General instead of a page of errors.
+  const tab = tabs.some((t) => t.value === want) ? want : 'general';
   return html`<div class="page"><div class="page-head"><div class="grow"><h1>Settings</h1><div class="sub">Data folder: <span class="mono selectable">${boot.dataDir}</span></div></div></div>
     <${Tabs} value=${tab} onChange=${setTab} tabs=${tabs} />
     <div style=${{ maxWidth: tab === 'agents' ? '1400px' : '980px' }}>${(() => { const Tab = { general: General, connections: Connections, ai: AI, messaging: Messaging, production: Production, team: Team, agents: AgentConnections, backups: Backups, appearance: Appearance }[tab]; return Tab ? html`<${Tab} key=${tab} />` : null; })()}</div></div>`;
@@ -22,9 +24,13 @@ export function Settings() {
 function useSettings() {
   const boot = useStore((s) => s.boot);
   const [s, setS] = useState(() => JSON.parse(JSON.stringify(boot.settings)));
-  const save = (patch, ok = 'Settings saved') => act(() => api.patch('/api/settings', patch), { ok }).then((x) => { store.set((st) => ({ boot: { ...st.boot, settings: x } })); setS(JSON.parse(JSON.stringify(x))); });
+  // Resolves to the saved settings, or null when the engine refused (the toast already says why).
+  const save = (patch, ok = 'Settings saved') => act(() => api.patch('/api/settings', patch), { ok }).then((x) => { store.set((st) => ({ boot: { ...st.boot, settings: x } })); setS(JSON.parse(JSON.stringify(x))); return x; }, () => null);
   return [s, setS, save, boot];
 }
+// Every time zone this computer knows, for the Agency box (typing one by hand used to stop the engine).
+const ZONES = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'UTC']; } })();
+const tzOk = (tz) => { if (!String(tz || '').trim()) return false; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; } };
 const Section = ({ title, sub, children, action }) => html`<div class="panel pad col" style="gap:14px;margin-bottom:14px"><div class="row"><div class="grow"><h3>${title}</h3>${sub ? html`<div class="muted" style="font-size:var(--fs-sm);margin-top:2px">${sub}</div>` : null}</div>${action}</div>${children}</div>`;
 
 /** Use Euclidean on an iPhone: a home-screen app that connects to this computer over Wi-Fi. */
@@ -36,7 +42,7 @@ function PhoneSetup() {
   const restart = () => act(() => api.post('/api/system/restart'), { ok: 'Restarting Euclidean…' });
   return html`<${Section} title="Use on your iPhone" sub="Euclidean keeps running on this computer; your phone opens it full-screen from a home-screen icon, like an app. No App Store or jailbreak needed.">
     ${!ph.lanOn && !ph.publicUrl ? html`<div class="col" style="gap:8px"><div class="notice"><${Icon} name="phone" size=${16} />Phone access is off. Turning it on lets devices on your Wi-Fi reach Euclidean (each one still needs your private link).</div>
-        <div><${Button} kind="primary" icon="phone" onClick=${async () => { await save({ server: { lan: true } }, 'Phone access turned on'); if (ph.canRestart) await restart(); else reload(); }}>Turn on phone access${ph.canRestart ? ' and restart' : ''}</${Button}></div>
+        <div><${Button} kind="primary" icon="phone" onClick=${async () => { if (!(await save({ server: { lan: true } }, 'Phone access turned on'))) return; if (ph.canRestart) await restart().catch(() => {}); else reload(); }}>Turn on phone access${ph.canRestart ? ' and restart' : ''}</${Button}></div>
         <div class="faint" style="font-size:var(--fs-xs)">If Windows asks whether Euclidean may use your network, choose Allow on private networks.</div></div>`
     : !ph.lanActive && !ph.publicUrl ? html`<div class="row" style="gap:10px"><div class="notice gold grow"><${Icon} name="info" size=${16} />Phone access is on but needs a restart to start.</div>${ph.canRestart ? html`<${Button} kind="primary" icon="refresh" onClick=${restart}>Restart Euclidean</${Button}>` : null}</div>`
     : !ph.url ? html`<div><${Button} kind="primary" icon="phone" onClick=${() => act(() => api.post('/api/phone/link'), { ok: 'Phone link ready' }).then(reload)}>Create my phone link</${Button}></div>`
@@ -61,6 +67,9 @@ function General() {
   const setF = (i, k, v) => { const f = a.founders.slice(); f[i] = { ...f[i], [k]: v }; setS({ ...s, agency: { ...a, founders: f } }); };
   const own = a.founders.reduce((t, f) => t + Number(f.ownershipPct || 0), 0), dist = a.founders.reduce((t, f) => t + Number(f.distributionPct || 0), 0);
   const boot = useStore((st) => st.boot);
+  if (boot.user.role !== 'owner') return html`<${Section} title="General" sub="The agency's settings (test or live, the founders' split, the network) are changed by an owner.">
+    <div class=${'notice ' + (s.environment === 'test' ? 'gold' : '')}><${Icon} name="info" size=${16} />${s.environment === 'test' ? 'Euclidean is in Test: texts and emails go to the sandbox and nothing is posted.' : 'Euclidean is live: approved messages reach real people and approved posts go out.'}</div>
+    <div class="faint" style="font-size:var(--fs-sm)">You can change how the app looks under Appearance.</div></${Section}>`;
   return html`
     ${boot.user.role === 'owner' && window.euclidean ? html`<${PhoneSetup} />` : null}
     <${Section} title="Environment" sub="Rehearse safely before anything reaches real clients or audiences.">
@@ -72,23 +81,36 @@ function General() {
     </${Section}>
     <${Section} title="Agency" sub="Ownership is equity. Distribution share is how each period's distributable profit is split; they can differ.">
       <div class="form-grid"><${Field} label="Agency name" id="g-name"><input id="g-name" class="input" value=${a.name} onInput=${(e) => setS({ ...s, agency: { ...a, name: e.target.value } })} /></${Field}>
-        <${Field} label="Timezone" id="g-tz"><input id="g-tz" class="input" value=${a.timezone} onInput=${(e) => setS({ ...s, agency: { ...a, timezone: e.target.value } })} /></${Field}>
-        <${Field} label="Tax reserve %" id="g-tax"><input id="g-tax" class="input tnum" type="number" value=${a.taxReservePct} onInput=${(e) => setS({ ...s, agency: { ...a, taxReservePct: Number(e.target.value) } })} /></${Field}>
+        <${Field} label="Time zone" hint=${tzOk(a.timezone) ? `It's ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: a.timezone })} there now. Reminders, reports and the morning pick use it.` : 'Pick one from the list (start typing a city, like New_York or Chicago).'} id="g-tz"><input id="g-tz" class="input" list="g-tz-list" value=${a.timezone} onInput=${(e) => setS({ ...s, agency: { ...a, timezone: e.target.value } })} style=${tzOk(a.timezone) ? null : { borderColor: 'var(--coral)' }} /><datalist id="g-tz-list">${ZONES.map((z) => html`<option value=${z} />`)}</datalist></${Field}>
+        <${Field} label="Tax reserve %" hint=${s.tax?.mode === 'flat' ? 'Finance sets this much of the profit aside for taxes.' : 'Only used when Finance → Taxes is set to Flat. Right now Finance uses the real tax estimate.'} id="g-tax"><input id="g-tax" class="input tnum" type="number" value=${a.taxReservePct} onInput=${(e) => setS({ ...s, agency: { ...a, taxReservePct: Number(e.target.value) } })} /></${Field}>
         <${Field} label="Retained in business %" id="g-ret"><input id="g-ret" class="input tnum" type="number" value=${a.retainedEarningsPct} onInput=${(e) => setS({ ...s, agency: { ...a, retainedEarningsPct: Number(e.target.value) } })} /></${Field}></div>
       <div class="table-wrap"><table class="table"><thead><tr><th>Founder</th><th class="num">Ownership %</th><th class="num">Distribution %</th></tr></thead><tbody>${a.founders.map((f, i) => html`<tr><td><div class="row"><${Avatar} name=${f.name} size="sm" /><input class="input sm" value=${f.name} onInput=${(e) => setF(i, 'name', e.target.value)} aria-label="Founder name" /></div></td><td class="num"><input class="input sm tnum" style="width:80px;text-align:right" type="number" value=${f.ownershipPct} onInput=${(e) => setF(i, 'ownershipPct', Number(e.target.value))} aria-label="Ownership" /></td><td class="num"><input class="input sm tnum" style="width:80px;text-align:right" type="number" value=${f.distributionPct} onInput=${(e) => setF(i, 'distributionPct', Number(e.target.value))} aria-label="Distribution" /></td></tr>`)}
         <tr><td class="faint">Total</td><td class="num" style=${{ color: own === 100 ? 'inherit' : 'var(--coral-ink)' }}>${own}%</td><td class="num" style=${{ color: dist === 100 ? 'inherit' : 'var(--coral-ink)' }}>${dist}%</td></tr></tbody></table></div>
-      <div><${Button} kind="primary" disabled=${own !== 100 || dist !== 100} onClick=${() => save({ agency: s.agency })}>Save agency</${Button}></div>
+      <div class="row wrap" style="gap:10px"><${Button} kind="primary" disabled=${own !== 100 || dist !== 100 || !tzOk(a.timezone) || !String(a.name || '').trim()} onClick=${() => save({ agency: s.agency })}>Save agency</${Button}>${own !== 100 || dist !== 100 ? html`<span class="faint" style="font-size:var(--fs-sm)">Ownership and distribution each have to add up to 100% before you can save.</span>` : !tzOk(a.timezone) ? html`<span class="faint" style="font-size:var(--fs-sm)">Pick a time zone from the list to save.</span>` : !String(a.name || '').trim() ? html`<span class="faint" style="font-size:var(--fs-sm)">The agency needs a name.</span>` : null}</div>
     </${Section}>
     <${Section} title="Network" sub="Needed for the client portal, worker machines and Astra on another computer. Restart Euclidean after changing.">
       <div class="check-row"><${Toggle} on=${s.server.lan} label="LAN access" onChange=${(v) => setS({ ...s, server: { ...s.server, lan: v } })} /><span>Allow other computers on this network (worker desktop, Astra, portal on your Wi-Fi)</span></div>
-      <div class="form-grid"><${Field} label="Port" id="g-port"><input id="g-port" class="input tnum" type="number" value=${s.server.port} onInput=${(e) => setS({ ...s, server: { ...s.server, port: Number(e.target.value) } })} /></${Field}>
+      <div class="form-grid"><${Field} label="Port" id="g-port"><input id="g-port" class="input tnum" type="number" min="1024" max="65535" value=${s.server.port} onInput=${(e) => setS({ ...s, server: { ...s.server, port: Number(e.target.value) } })} /></${Field}>
         <${Field} label="Public URL (optional)" hint="If you expose the engine with Cloudflare Tunnel or similar, portal links and the Twilio webhook use this." id="g-pub"><input id="g-pub" class="input" value=${s.server.publicUrl || ''} onInput=${(e) => setS({ ...s, server: { ...s.server, publicUrl: e.target.value } })} placeholder="https://euclidean.example.com" /></${Field}></div>
       <div><${Button} kind="primary" onClick=${() => save({ server: s.server }, 'Saved. Restart Euclidean to apply network changes.')}>Save network</${Button}></div>
     </${Section}>`;
 }
 
+/** A connection test's error in plain words (the services answer with codes like "401: invalid x-api-key"). */
+function plainTest(err, name) {
+  const e = String(err || ''); const what = { ollama: 'Ollama', email: 'the mailbox', twilio: 'Twilio', ayrshare: 'Ayrshare', serper: 'Serper', elevenlabs: 'ElevenLabs' }[name] || 'the service';
+  if (name === 'ollama' && /not running|ECONNREFUSED|fetch failed/i.test(e)) return "Ollama isn't running on this PC right now. Open Ollama (or press Turn on Ollama in Agent Connections), then press Save & check again.";
+  if (/no api key saved/i.test(e)) return 'No key saved yet. Paste it into the box and press Save & test.';
+  if (/\b(401|403)\b|invalid|unauthori[sz]ed|incorrect|authentication|auth failed|bad credentials|login failed/i.test(e)) return `${what === 'the service' ? 'The service' : what} said these details aren't right. Copy the key or password again (all of it, no spaces) and press Save & test. (${e.slice(0, 120)})`;
+  if (/\b429\b|rate limit|quota|insufficient|billing|credit/i.test(e)) return `The details work, but the account is out of credit or busy right now. Check billing on ${what === 'the service' ? "the provider's" : `${what}'s`} website. (${e.slice(0, 120)})`;
+  if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ECONNRESET|timed? ?out|fetch failed|network|getaddrinfo/i.test(e)) return `Couldn't reach ${what}. Check this PC's internet connection (and the server name and port, for email), then try again. (${e.slice(0, 120)})`;
+  return e || 'It did not answer. Try again in a minute.';
+}
+
 function SecretInput({ k, label, status, value, onChange, type = 'password', placeholder }) {
-  return html`<${Field} label=${html`${label} ${status?.[k] ? html`<span class="badge moss" style="margin-left:4px">Saved</span>` : null}`} id=${k}><input id=${k} class="input" type=${type} placeholder=${status?.[k] ? '•••••••• (saved; type to replace)' : placeholder || ''} value=${value[k] || ''} onInput=${(e) => onChange({ ...value, [k]: e.target.value })} autocomplete="off" /></${Field}>`;
+  // A wrong key used to stay saved for good (every check kept failing); Remove takes it out.
+  const remove = async () => { if (await confirmDialog({ title: 'Remove this saved detail?', text: `${label} is taken off this computer. Anything that uses it stops until you save a new one.`, confirm: 'Remove' })) act(() => api.post('/api/secrets', { [k]: '' }), { ok: 'Removed' }).catch(() => {}); };
+  return html`<${Field} label=${html`${label} ${status?.[k] ? html`<span class="badge moss" style="margin-left:4px">Saved</span>` : null}`} hint=${status?.[k] ? html`<button type="button" class="btn ghost sm" style="padding:0 6px;min-height:0;height:22px" onClick=${remove}>Remove</button>` : null} id=${k}><input id=${k} class="input" type=${type} placeholder=${status?.[k] ? '•••••••• (saved; type to replace)' : placeholder || ''} value=${value[k] || ''} onInput=${(e) => onChange({ ...value, [k]: e.target.value })} autocomplete="off" /></${Field}>`;
 }
 
 /** Clone your voice, hear it, and switch on voice notes and the callback assistant. */
@@ -156,17 +178,20 @@ function FootageInbox() {
 /** Is the Claude app on this PC connected to Euclidean (the MCP connector)? Shows where it looked and what it wrote. */
 function ClaudeApp() {
   const { data: c, reload } = useApi('/api/claude/connect', []);
-  const getExt = () => act(() => api.post('/api/claude/extension', {}), { ok: 'The file is open in its folder: drag Euclidean.mcpb into Claude → Settings → Extensions' });
-  const connect = () => act(() => api.post('/api/claude/connect', {}), { ok: (r) => (r.status?.files?.some((f) => f.connected) ? 'Connected. Quit the Claude app (icon by the clock → Quit) and open it again.' : 'Claude app not found yet') }).then(reload);
+  const { data: used } = useApi('/api/logs?limit=1&q=claude.action', ['audit']);
+  const getExt = () => act(() => api.post('/api/claude/extension', {}), { ok: 'The file is open in its folder: drag Euclidean.mcpb into Claude → Settings → Extensions' }).catch(() => {});
+  const connect = () => act(() => api.post('/api/claude/connect', {}), { ok: (r) => (r.status?.files?.some((f) => f.connected) ? 'Connected. Quit the Claude app (icon by the clock → Quit) and open it again.' : "The Claude app isn't on this PC yet. Install it from claude.ai/download, open it once, then press Connect now.") }).then(reload, () => {});
+  const last = (used || []).find((e) => e.action === 'claude.action');
   if (!c) return null;
   const ok = c.files.some((f) => f.connected);
-  return html`<${Section} title="Claude app" sub="Lets the Claude desktop app on this PC check Euclidean's jobs, candidates and ad runs for you (it can't send or approve anything)." action=${html`<span class=${'badge ' + (ok ? 'moss' : '')}>${ok ? 'Connected' : 'Not connected'}</span>`}>
+  return html`<${Section} title="Claude app" sub="Lets the Claude app on this PC work in Euclidean for you: clients, money, notes, reminders, the calendar, the bots and the videos. Anything that sends, posts, approves or deletes waits for your yes in the chat first." action=${html`<span class=${'badge ' + (ok ? 'moss' : '')}>${ok ? 'Connected' : 'Not connected'}</span>`}>
     <div class="col" style="gap:8px;font-size:var(--fs-sm)">
       <div class="panel pad col" style="gap:6px;padding:10px 12px"><b>Easiest way: drag one file into Claude</b>
         <span>Press the button, then drag <b>Euclidean.mcpb</b> from the folder that opens into Claude → Settings → Extensions (the "Drag .MCPB or .DXT files here" box) and press Install. No link or settings needed.</span>
         <div class="row" style="gap:8px"><${Button} size="sm" kind="primary" icon="download" onClick=${getExt}>Show the Claude file</${Button}>${c.extension ? html`<span class="faint selectable" style="font-size:var(--fs-xs);overflow-wrap:anywhere">${c.extension}</span>` : null}</div></div>
       ${!c.claudeFound ? html`<span>The Claude app wasn't found on this PC. Install it from claude.ai/download, open it once, then press Connect now.</span>`
         : c.files.map((f) => html`<div class="row" style="gap:8px;align-items:flex-start"><span class=${'badge ' + (f.connected ? 'moss' : f.error ? 'coral' : 'gold')}>${f.connected ? 'Connected' : f.error ? 'Problem' : 'Not yet'}</span><span class="selectable grow" style="overflow-wrap:anywhere">${f.file}${f.error ? html`<br /><span class="faint">${f.error}</span>` : null}</span></div>`)}
+      ${last ? html`<span class="faint">Claude last did something here ${ago(last.at) === 'now' ? 'just now' : /^\d+[mh]$/.test(ago(last.at)) ? `${ago(last.at)} ago` : `on ${ago(last.at)}`} (${last.detail?.method || ''} ${String(last.detail?.path || '').replace(/^\/api\//, '')}). Every step it takes is in System → Activity log.</span>` : null}
       ${ok ? html`<span class="faint">If Claude doesn't list "euclidean" under its Connectors, quit Claude completely (right-click its icon by the clock → Quit) and open it again. Keep Euclidean open while you use it.</span>` : null}
       <div class="row" style="gap:8px"><${Button} size="sm" kind="ghost" onClick=${connect}>Connect now</${Button}><span class="faint selectable" style="font-size:var(--fs-xs);overflow-wrap:anywhere">Runs with ${c.command}</span></div>
     </div>
@@ -178,13 +203,13 @@ function Connections() {
   const { data: st, reload } = useApi('/api/secrets/status', ['connections']);
   const [v, setV] = useState({});
   const status = st?.secrets || {};
-  const saveKeys = (keys, test) => act(async () => { const body = Object.fromEntries(keys.filter((k) => v[k]).map((k) => [k, v[k]])); if (!Object.keys(body).length) throw new Error('Enter a value first'); await api.post('/api/secrets', body); setV((x) => { const y = { ...x }; keys.forEach((k) => delete y[k]); return y; }); reload(); if (test) { const r = await api.post(`/api/connections/test/${test}`); if (!r.ok) throw new Error(r.error); return r; } }, { ok: 'Saved and verified' });
-  const test = (name) => act(() => api.post(`/api/connections/test/${name}`).then((r) => { if (!r.ok) throw new Error(r.error); return r; }), { ok: 'Connection works' });
+  const saveKeys = (keys, test) => act(async () => { const body = Object.fromEntries(keys.filter((k) => v[k]).map((k) => [k, v[k]])); if (!Object.keys(body).length) throw new Error('Type the key or details into the box first, then press Save.'); await api.post('/api/secrets', body); setV((x) => { const y = { ...x }; keys.forEach((k) => delete y[k]); return y; }); reload(); if (test) { const r = await api.post(`/api/connections/test/${test}`); if (!r.ok) throw new Error(`Saved, but it isn't working yet. ${plainTest(r.error, test)}`); return r; } }, { ok: test ? 'Saved and checked: it works' : 'Saved' });
+  const test = (name) => act(() => api.post(`/api/connections/test/${name}`).then((r) => { if (!r.ok) throw new Error(plainTest(r.error, name)); return r; }), { ok: 'Connection works' });
   const ep = boot.emailPresets;
   const preset = (name) => setV({ ...v, 'global.email.smtpHost': ep[name].smtpHost, 'global.email.smtpPort': ep[name].smtpPort, 'global.email.imapHost': ep[name].imapHost, 'global.email.imapPort': ep[name].imapPort });
   const row = (label, ok) => html`<span class=${'badge ' + (ok ? 'moss' : '')}>${ok ? 'Connected' : 'Not connected'}</span>`;
   return html`
-    <div class="notice" style="margin-bottom:14px"><${Icon} name="lock" size=${16} />Credentials are encrypted on this computer (sealed with Windows DPAPI in the desktop app) and are never shown again or sent anywhere except the service they belong to.</div>
+    <div class="notice" style="margin-bottom:14px"><${Icon} name="lock" size=${16} />Credentials are encrypted on this computer (locked to your Windows account in the desktop app) and are never shown again or sent anywhere except the service they belong to.</div>
     <${ClaudeApp} />
     <${FootageInbox} />
     <${LocalAI} st=${st} test=${test} />
@@ -290,15 +315,16 @@ function Team() {
   const { data, reload } = useApi('/api/users', []);
   const [created, setCreated] = useState(null);
   const [f, setF] = useState({ name: '', role: 'agent' });
-  const create = () => act(() => api.post('/api/users', f), { ok: 'Token created' }).then((u) => { setCreated(u); setF({ name: '', role: 'agent' }); reload(); });
+  const me = useStore((st) => st.boot?.user?.id);
+  const create = () => act(() => api.post('/api/users', { ...f, name: f.name.trim() }), { ok: 'Token created' }).then((u) => { setCreated(u); setF({ name: '', role: 'agent' }); reload(); }, () => {});
   const engine = `http://${store.get().boot?.lan || 'THIS-PC'}:${store.get().boot?.settings?.server?.port || 4870}`;
   return html`
     <${Section} title="People and agents" sub="Each person, agent or worker machine gets its own token and role. Contractors can review and edit but can't see finance or credentials.">
-      <div class="list panel">${(data || []).map((u) => html`<div class="list-row"><${Avatar} name=${u.name} size="sm" icon=${u.role === 'agent' ? 'robot' : u.role === 'worker' ? 'cpu' : null} /><b class="grow">${u.name}</b><span class="badge outline">${u.role}</span><span class="faint mono">…${u.tokenHint}</span>
-        <${Button} size="sm" kind="ghost" icon="trash" title="Revoke" onClick=${async () => { if (await confirmDialog({ title: `Revoke ${u.name}?`, text: 'Their token stops working immediately.', confirm: 'Revoke' })) act(() => api.del(`/api/users/${u.id}`), { ok: 'Revoked' }).then(reload); }} /></div>`)}</div>
+      <div class="list panel">${(data || []).map((u) => html`<div class="list-row"><${Avatar} name=${u.name} size="sm" icon=${u.role === 'agent' ? 'robot' : u.role === 'worker' ? 'cpu' : null} /><b class="grow">${u.name}${u.id === me ? html` <span class="faint" style="font-weight:400">(you)</span>` : null}</b><span class="badge outline">${u.role}</span><span class="faint mono">…${u.tokenHint}</span>
+        ${u.id === me || u.id === 'ryan' ? html`<span class="faint" style="font-size:var(--fs-xs);width:32px;text-align:center" title=${u.id === 'ryan' ? "The desktop app's own account can't be revoked" : "You can't revoke the account you're signed in with"}><${Icon} name="lock" size=${14} /></span>` : html`<${Button} size="sm" kind="ghost" icon="trash" title="Revoke" onClick=${async () => { if (await confirmDialog({ title: `Revoke ${u.name}?`, text: 'Their token stops working immediately.', confirm: 'Revoke' })) act(() => api.del(`/api/users/${u.id}`), { ok: 'Revoked' }).then(reload, () => {}); }} />`}</div>`)}${data && !data.length ? html`<div class="list-row faint">Nobody yet.</div>` : null}</div>
       <div class="row wrap"><input class="input" style="max-width:240px" placeholder="Name (e.g. Astra, Desktop 2, Maya)" value=${f.name} onInput=${(e) => setF({ ...f, name: e.target.value })} aria-label="Name" />
         <${Seg} value=${f.role} onChange=${(r) => setF({ ...f, role: r })} options=${[{ value: 'agent', label: 'Agent' }, { value: 'worker', label: 'Worker' }, { value: 'contractor', label: 'Contractor' }, { value: 'owner', label: 'Owner' }]} />
-        <${Button} kind="primary" disabled=${!f.name} onClick=${create}>Create token</${Button}></div>
+        <${Button} kind="primary" disabled=${!f.name.trim()} onClick=${create}>Create token</${Button}></div>
     </${Section}>
     <${Section} title="Connecting Astra (computer use)" sub="Astra drives Premiere Pro. Euclidean gives it a work order; Astra edits and exports; Euclidean takes over again for QC, approval and scheduling.">
       <pre class="panel mono selectable" style="padding:12px;font-size:11.5px;overflow:auto;margin:0;white-space:pre">GET  ${engine}/api/agent/next?capability=premiere      → { job: { brief, files[], source, range, outputPath, instructions } }
@@ -327,11 +353,11 @@ function Appearance() {
   const [motionOff, setMotionOff] = useState(reduced());
   const apply = (t) => { setTheme(t); try { localStorage.setItem('eu.theme', t); } catch { /* ignore */ } window.__applyTheme?.(t); window.euclidean?.setTheme?.(t); };
   return html`<${Section} title="Appearance">
-    <div class="row"><span class="label" style="width:120px">Theme</span><${Seg} value=${theme} onChange=${apply} options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'tech', label: 'Tech' }, { value: 'system', label: 'Match system' }]} /></div>
+    <div class="row wrap"><span class="label" style="width:120px">Theme</span><${Seg} value=${theme} onChange=${apply} options=${[{ value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }, { value: 'tech', label: 'Tech' }, { value: 'system', label: 'Match system' }]} /></div>
     <div class="row"><span class="label" style="width:120px">Motion</span><${Toggle} on=${!motionOff} label="Animations" onChange=${(v) => { setReduced(!v); setMotionOff(!v); }} /><span class="muted" style="font-size:var(--fs-sm)">${motionOff ? 'Reduce motion is on: pages and popups appear without sliding' : 'Smooth page changes, gliding lists and springy popups'}</span></div>
-    <div class="row"><span class="label" style="width:120px">Sounds</span><${Toggle} on=${snd} label="Sounds" onChange=${(v) => { setSound(v); setSnd(v); }} /><span class="muted" style="font-size:var(--fs-sm)">Soft clicks, send and receive tones</span></div>
+    <div class="row"><span class="label" style="width:120px">Sounds</span><${Toggle} on=${snd} label="Sounds" onChange=${(v) => { setSound(v); setSnd(v); }} /><span class="muted" style="font-size:var(--fs-sm)">Soft clicks, send and receive tones. Reminder rings and notification sounds are set on the <a href="#/notifications">Notifications</a> page.</span></div>
     <div class="divider" /><div class="eyebrow">Keyboard</div>
-    <div class="grid c2" style="font-size:var(--fs-sm)">${[['Ctrl K', 'Search and commands'], ['Ctrl 1–0', 'Switch module'], ['Ctrl ,', 'Settings'], ['/', 'Commands in any composer'], ['A / R / X', 'Approve, request changes, reject'], ['J / K', 'Next / previous in Approvals'], ['Space', 'Play / pause'], ['S', 'Split in Studio']].map(([k, d]) => html`<div class="row"><kbd>${k}</kbd><span class="muted">${d}</span></div>`)}</div>
+    <div class="grid c2" style="font-size:var(--fs-sm)">${[['Ctrl K', 'Search and commands'], ['Ctrl 1–9', 'Open a page in the sidebar order'], ['Ctrl Tab', 'Next open tab (Ctrl W closes it)'], ['Ctrl ,', 'Settings'], ['Ctrl J', 'Talk to Claude'], ['Ctrl Shift N', 'New sticky note'], ['Ctrl Shift H', 'Open or close HAL'], ['Ctrl Shift Space', 'Talk to HAL out loud'], ['Ctrl Shift G', 'Arcade'], ['/', 'Commands in any composer'], ['A / R / X', 'Approve, request changes, reject'], ['J / K', 'Next / previous in Review'], ['Space', 'Play / pause'], ['Ctrl B', 'Cut at the playhead in Studio']].map(([k, d]) => html`<div class="row"><kbd>${k}</kbd><span class="muted">${d}</span></div>`)}</div>
   </${Section}>`;
 }
 
@@ -341,7 +367,7 @@ function LocalAI({ st, test }) {
   const init = boot.settings?.ai || {};
   const [o, setO] = useState({ enabled: init.ollama?.enabled !== false, url: init.ollama?.url || 'http://127.0.0.1:11434', model: init.ollama?.model || 'llama3.2', local: init.local || 'all', searxngUrl: init.searxngUrl || '' });
   const on = !!st?.ai?.ollama;
-  const save = () => act(() => api.patch('/api/settings', { ai: { ollama: { enabled: o.enabled, url: o.url, model: o.model }, local: o.local, searxngUrl: o.searxngUrl } }), { ok: 'Saved' }).then(() => test('ollama'));
+  const save = () => act(() => api.patch('/api/settings', { ai: { ollama: { enabled: o.enabled, url: o.url.trim(), model: o.model.trim() }, local: o.local, searxngUrl: o.searxngUrl.trim() } }), { ok: 'Saved' }).then(() => (o.enabled ? test('ollama') : null)).catch(() => {});
   return html`<${Section} title="Free AI on this computer (Ollama)" sub="Runs Llama on your own PC at no cost. Euclidean uses it automatically whenever Ollama is open, so your paid keys are only used where they matter." action=${html`<span class=${'badge ' + (on ? 'moss' : '')}>${on ? 'Running' : 'Not running'}</span>`}>
     <div class="form-grid">
       <${Field} label="Use the free local AI for" id="loc-mode"><select id="loc-mode" class="input" value=${o.local} onChange=${(e) => setO({ ...o, local: e.target.value })}>

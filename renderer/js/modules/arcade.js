@@ -449,13 +449,17 @@ function Launcher({ open, mood }) {
   return html`<div class="arc-launch">
     <div class="arc-mood"><span class="hal-eye" style=${{ filter: `saturate(${0.4 + mood / 100}) brightness(${0.6 + mood / 200})` }} />
       <div class="grow"><div>HAL is <b>${moodWord(mood)}</b></div><div class="arc-meter"><i style=${{ width: `${mood}%` }} /></div><div class="faint" style="font-size:11px">Play with him to keep him happy. He gets bored when you don't.</div></div></div>
-    <div class="arc-grid">${Object.entries(GAMES).map(([k, G]) => html`<button type="button" class="arc-game" onClick=${() => open(k)}><b>${G.name}</b><span class="faint">${G.help}</span>${best[k] ? html`<span class="arc-best">Best ${best[k]}</span>` : null}</button>`)}</div>
+    <div class="arc-grid">${Object.entries(GAMES).map(([k, G]) => html`<button type="button" class="arc-game" onClick=${(e) => { e.currentTarget.blur(); open(k); }}><b>${G.name}</b><span class="faint">${G.help}</span>${best[k] ? html`<span class="arc-best">Best ${best[k]}</span>` : null}</button>`)}</div>
   </div>`;
 }
 
 /** Mounted once at the app root (main.js), so the windows stay open as you move between pages. */
 export function ArcadeDock() {
-  const [wins, setWins] = useState(() => LS('eu.arcadeWins', []).filter((w) => w.game === 'launcher' || GAMES[w.game]));
+  // Windows saved on a bigger screen are pulled back into view (and shrunk) so none is lost off the edge.
+  const [wins, setWins] = useState(() => LS('eu.arcadeWins', []).filter((w) => w.game === 'launcher' || GAMES[w.game]).map((w) => {
+    const W = window.innerWidth, H = window.innerHeight; const ww = Math.min(w.w || 380, W - 20), hh = Math.min(w.h || 430, H - 60);
+    return { ...w, w: ww, h: hh, x: Math.max(4, Math.min(W - ww - 4, w.x || 10)), y: Math.max(4, Math.min(H - 60, w.y || 60)) };
+  }));
   const [mood, setMood] = useState(halMood);
   const [says, setSays] = useState({});
   const active = useRef(null); const timers = useRef({});
@@ -467,7 +471,9 @@ export function ArcadeDock() {
   const close = (id) => setWins((list) => { const next = list.filter((w) => w.id !== id); save(next); if (active.current === id) active.current = null; return next; });
   const open = (game) => setWins((list) => {
     if (game === 'launcher' && list.some((w) => w.game === 'launcher')) { const next = list.filter((w) => w.game !== 'launcher'); save(next); return next; } // the button toggles it
-    const d = game === 'launcher' ? { w: 380, h: 430 } : DEF(game); const n = list.length;
+    const d0 = game === 'launcher' ? { w: 380, h: 430 } : DEF(game); const n = list.length;
+    // On a narrow window (a phone) the game is shrunk to fit, keeping its shape.
+    const fit = Math.min(1, (window.innerWidth - 20) / d0.w, (window.innerHeight - 70) / d0.h); const d = { w: Math.round(d0.w * fit), h: Math.round(d0.h * fit) };
     // New games open beside the launcher (not on top of it), each a little offset from the last.
     const L = list.find((x) => x.game === 'launcher'); const games = list.filter((x) => x.game !== 'launcher').length;
     const x = L && L.x - d.w - 12 - games * 24 > 0 ? L.x - d.w - 12 - games * 24 : Math.max(10, window.innerWidth - d.w - 40 - n * 24);

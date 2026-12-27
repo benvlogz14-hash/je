@@ -30,14 +30,17 @@ export function Notes() {
   const [q, setQ] = useState('');
   const [pane, setPane] = useState('list'); // phone: 'folders' | 'list' | 'editor'
   const [undo, setUndo] = useState(null); // the note just moved to the trash, for 8 s
+  // The note you asked to open stays open even when it isn't in the list being shown (a new note while Pinned or a search
+  // is showing, "Open in Notes" from a sticky note while another notebook is picked). Picking another list lets it go.
+  const [asked, setAsked] = useState(() => { try { return localStorage.getItem('eu.notesOpen') || null; } catch { return null; } });
   const { data: folders, reload: reloadFolders } = useApi('/api/notes/folders', ['notes']);
   const { data: tags } = useApi('/api/notes/tags', ['notes']);
   const route = useRoute();
-  useEffect(() => { const id = route?.query?.note; if (id) { setNoteId(id); setPane('editor'); if (sel.kind === 'todos' || sel.kind === 'trash') setSel({ kind: 'all' }); } }, [route?.query?.note]);
+  useEffect(() => { const id = route?.query?.note; if (id) { setNoteId(id); setAsked(id); markRecent(id); setPane('editor'); if (sel.kind === 'todos' || sel.kind === 'trash') setSel({ kind: 'all' }); } }, [route?.query?.note]);
   const listPath = q.trim() ? `/api/notes/search?q=${encodeURIComponent(q.trim())}` : sel.kind === 'todos' ? '/api/notes/todos' : sel.kind === 'folder' ? `/api/notes?folderId=${encodeURIComponent(sel.id)}` : sel.kind === 'tag' ? `/api/notes?tag=${encodeURIComponent(sel.tag)}` : sel.kind === 'pinned' ? '/api/notes?pinned=1' : sel.kind === 'trash' ? '/api/notes?trash=1' : '/api/notes';
   const { data: notes, reload: reloadNotes } = useApi(listPath, ['notes']);
-  const pick = (s) => { setSel(s); setQ(''); setPane('list'); try { localStorage.setItem('eu.notesSel', JSON.stringify(s)); } catch { /* fine */ } };
-  const open = (id) => { setNoteId(id); if (id) { setPane('editor'); markRecent(id); } try { localStorage.setItem('eu.notesOpen', id || ''); } catch { /* fine */ } };
+  const pick = (s) => { setSel(s); setQ(''); setPane('list'); setAsked(null); try { localStorage.setItem('eu.notesSel', JSON.stringify(s)); } catch { /* fine */ } };
+  const open = (id) => { setNoteId(id); setAsked(id || null); if (id) { setPane('editor'); markRecent(id); } try { localStorage.setItem('eu.notesOpen', id || ''); } catch { /* fine */ } };
   const searchBox = useRef(null);
   const newNote = async (tpl) => {
     const folderId = sel.kind === 'folder' ? sel.id : null;
@@ -52,13 +55,13 @@ export function Notes() {
     const onKey = (e) => {
       if (!document.querySelector('.nt-page')?.closest('.screen.on')) return;
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 'n') { e.preventDefault(); newNote(); }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newNote(); } // Ctrl+Shift+N is a sticky note
       if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); searchBox.current?.focus(); searchBox.current?.select(); }
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [sel]);
   const shown = sel.kind === 'recent' && !q.trim() ? recentIds().map((id) => (notes || []).find((n) => n.id === id)).filter(Boolean) : sel.kind === 'todos' && !q.trim() ? [] : notes || [];
-  const current = noteId && (sel.kind === 'todos' || (notes || []).some((n) => n.id === noteId)) ? noteId : null;
+  const current = noteId && (sel.kind === 'todos' || asked === noteId || (notes || []).some((n) => n.id === noteId)) ? noteId : null;
   const title = q.trim() ? `Search: ${q.trim()}` : sel.kind === 'folder' ? (folders || []).find((f) => f.id === sel.id)?.name || 'Notebook' : sel.kind === 'tag' ? `#${sel.tag}` : VIEWS[sel.kind] || 'All notes';
   return html`<div class=${'page nt-page pane-' + pane}>
     <aside class="nt-side">
@@ -111,8 +114,8 @@ export function noteMenu(e, n, { folders = [], open, reload = () => {}, trashVie
     { label: n.pinned ? 'Unpin' : 'Pin to the top', icon: 'pin', onClick: () => patch({ pinned: !n.pinned }, n.pinned ? 'Unpinned' : 'Pinned') },
     n.sticky ? { label: 'Take it off the screen', icon: 'x', onClick: () => patch({ sticky: false }, 'Off the screen (still a sticky note)') } : { label: 'Stick on the screen', icon: 'pin', onClick: () => patch({ sticky: true, paper: n.paper || 'yellow' }, 'On the screen') },
     { heading: 'Paper colour' },
-    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c ? 'check' : null, onClick: () => patch({ paper: c }) })),
-    n.paper && { label: 'No paper (plain note)', onClick: () => patch({ paper: null, sticky: false }) },
+    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c && !n.paperColor ? 'check' : null, onClick: () => patch({ paper: c, paperColor: null }) })),
+    (n.paper || n.paperColor) && { label: 'No paper (plain note)', onClick: () => patch({ paper: null, paperColor: null, sticky: false }) },
     'sep',
     { heading: 'Move to' },
     ...folders.map((f) => ({ label: `${f.parentId ? '   ' : ''}${f.name}`, icon: n.folderId === f.id ? 'check' : null, onClick: () => patch({ folderId: f.id }, `Moved to ${f.name}`) })),
@@ -178,7 +181,7 @@ function Editor({ id, folders, inTrash, onBack, onGone }) {
   const timer = useRef(null); const dirty = useRef({}); const bodyRef = useRef(null);
   // A note with words in it opens as the finished page (pictures, ticks, links); click it to write. A new one opens to write.
   useEffect(() => { api.get(`/api/notes/${id}`).then((x) => { setN(x); setPreview(!!String(x.body || '').trim() && !inTrash); }).catch((e) => { if (e.status === 404) onGone(null); }); }, [id]);
-  useEvent('notes', (e) => { if (e?.id === id && !Object.keys(dirty.current).length) api.get(`/api/notes/${id}`).then((x) => setN((cur) => (cur && cur.updatedAt === x.updatedAt ? cur : x))).catch(() => {}); }, [id]);
+  useEvent('notes', (e) => { if (e?.id === id && !Object.keys(dirty.current).length) api.get(`/api/notes/${id}`).then((x) => setN((cur) => (!cur || Object.keys(dirty.current).length || cur.updatedAt === x.updatedAt ? cur : x))).catch(() => {}); }, [id]);
   const flush = async () => {
     clearTimeout(timer.current); timer.current = null;
     const patch = dirty.current; if (!Object.keys(patch).length) return; dirty.current = {};
@@ -322,7 +325,7 @@ function hilite(s, terms = []) {
 function md(src, onToggle) {
   const parts = String(src || '').split(/```[\w-]*\n?/);
   let line = 0;
-  return parts.map((p, i) => { const out = i % 2 ? html`<pre class="nt-code">${p.replace(/\n$/, '')}</pre>` : blocks(p, line, onToggle); line += p.split('\n').length - (i % 2 ? 0 : 1) + 1; return out; });
+  return parts.map((p, i) => { const out = i % 2 ? html`<pre class="nt-code">${p.replace(/\n$/, '')}</pre>` : blocks(p, line, onToggle); line += p.split('\n').length; return out; });
 }
 function blocks(text, base, onToggle) {
   const out = []; let list = null; let para = [];

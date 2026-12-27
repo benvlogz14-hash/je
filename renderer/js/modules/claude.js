@@ -1,10 +1,13 @@
 // The Claude tab: talk to Claude straight from Euclidean. Claude Code runs on this PC with Euclidean's own tools
 // attached (server/claude/terminal.js), so anything in the app can be done by just asking. Each chat remembers the whole
 // conversation, replies stream in as they're written, and the same chat can be opened in a real terminal window.
-import { html, useState, useEffect, useRef, useApi, useEvent, Button, Seg, act, toast, confirmDialog, promptDialog, navigate } from '../lib/ui.js';
+import { html, useState, useEffect, useRef, useApi, useEvent, Button, Seg, act as act0, toast, confirmDialog, promptDialog, navigate } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { ago } from '../lib/format.js';
+
+// act() shows the error and then re-throws; here the toast is enough, so a failure never becomes an unhandled page error.
+const act = (fn, opts) => act0(fn, opts).catch(() => null);
 
 const IDEAS = [
   'What needs my attention in Euclidean today?',
@@ -29,35 +32,48 @@ export function ClaudeTab() {
       <div class="cl-chats">
         ${(chats || []).map((c) => html`<button key=${c.id} class=${'cl-chat' + (current?.id === c.id ? ' on' : '')} onClick=${() => pick(c.id)}>
           <span class="cl-chat-t">${c.title}</span>
-          <span class="cl-chat-m">${c.busy ? html`<span class="cl-dot" /> Working` : ago(c.updatedAt)}${c.mode === 'full' ? ' · Full access' : ''}</span></button>`)}
+          <span class="cl-chat-m">${c.busy ? html`<span class="cl-dot" /> Working${c.queued ? ` · ${c.queued} waiting` : ''}` : ago(c.updatedAt)}${c.mode === 'full' ? ' · Full access' : ''}</span></button>`)}
         ${chats && !chats.length ? html`<div class="faint cl-none">No chats yet.</div>` : null}
       </div>
-      <${SetupNote} status=${status} reload=${reloadStatus} />
     </aside>
     <section class="cl-main">
       ${current ? html`<${Chat} key=${current.id} chat=${current} status=${status} reloadChats=${reloadChats} reloadStatus=${reloadStatus} onGone=${() => pick(null)} />`
-        : html`<${Welcome} status=${status} onStart=${newChat} />`}
+        : html`<${Welcome} status=${status} onStart=${newChat} reload=${reloadStatus} />`}
     </section>
   </div>`;
 }
 
-/** Install / sign in, only when needed. */
-function SetupNote({ status, reload }) {
+// The sign-in window (a terminal with Claude Code in it). Says plainly when it couldn't open.
+export const claudeSignIn = () => act0(() => api.post('/api/agentnet/claude/code/login'), { quiet: true, sound: 'tap' })
+  .then((r) => { if (r?.ok === false) toast(r.error || "The sign-in window couldn't open.", { kind: 'error' }); else toast(r?.message || 'A sign-in window opened', { kind: 'ok' }); return r; })
+  .catch((e) => toast(e.message, { kind: 'error' }));
+
+/** Install / sign in, only when needed: shown over the chat so it's never off screen. */
+export function SetupNote({ status, reload }) {
+  const [busy, setBusy] = useState(false);
   if (!status) return null;
-  const install = () => act(() => api.post('/api/agentnet/claude/code/install'), { ok: (r) => r?.message || 'Installed' }).then((r) => { if (r?.ok === false) toast(r.error || 'Install failed', { kind: 'error' }); reload(); });
-  const login = () => act(() => api.post('/api/agentnet/claude/code/login'), { ok: (r) => r?.message || 'A sign-in window opened' }).then(reload);
-  if (!status.installed) return html`<div class="cl-setup"><b>Set up Claude here</b><div>Claude Code runs Claude on this PC with your Claude account (no API key).</div><${Button} size="sm" kind="primary" onClick=${install}>Install Claude Code</${Button}><${Button} size="sm" kind="ghost" onClick=${login}>Then sign in</${Button}></div>`;
-  if (status.login === 'needed') return html`<div class="cl-setup"><b>Sign in once</b><div>A window opens: type /login, press Enter and sign in with your Claude account, then close it.</div><${Button} size="sm" kind="primary" onClick=${login}>Sign in to Claude Code</${Button}></div>`;
+  const install = async () => {
+    setBusy(true);
+    const r = await act(() => api.post('/api/agentnet/claude/code/install'), { quiet: true });
+    setBusy(false);
+    if (!r) toast("Claude Code couldn't be installed. Check the internet connection and try again.", { kind: 'error' });
+    else if (r.ok === false) toast(r.needsNode ? 'Claude Code needs Node.js first. Run "Start Euclidean.bat" once (it installs Node), then try again.' : r.error || 'The install failed.', { kind: 'error' });
+    else toast(r.message || 'Claude Code installed. Now sign in.', { kind: 'ok' });
+    reload();
+  };
+  const login = () => claudeSignIn().then(reload);
+  if (!status.installed) return html`<div class="cl-setup"><div class="grow"><b>Set up Claude on this PC</b><div>One click installs Claude Code, which runs Claude here with your own Claude account (no API key). It takes a minute or two. Then you sign in once.</div></div><${Button} size="sm" kind="primary" busy=${busy} onClick=${install}>${busy ? 'Installing…' : 'Install Claude Code'}</${Button}></div>`;
+  if (status.login === 'needed') return html`<div class="cl-setup"><div class="grow"><b>Sign in once</b><div>A window opens: type /login, press Enter and sign in with your Claude account, then close it and send your message again.</div></div><${Button} size="sm" kind="primary" onClick=${login}>Sign in to Claude Code</${Button}></div>`;
   return null;
 }
 
-function Welcome({ status, onStart }) {
+function Welcome({ status, onStart, reload }) {
   return html`<div class="cl-welcome">
     <div class="cl-mark"><${Icon} name="sparkle" size=${28} /></div>
     <h1>Talk to Claude</h1>
     <p>Ask for anything in Euclidean in plain words. Claude can see your clients, footage, clips, Studio, ads, leads, drafts and numbers, and does the work for you. Anything that sends or posts waits for your yes.</p>
-    ${status && !status.installed ? html`<p class="faint">First install Claude Code (on the left). It uses your Claude account, no API key.</p>` : null}
-    <${Button} kind="primary" icon="plus" onClick=${onStart}>Start a chat</${Button}>
+    <${SetupNote} status=${status} reload=${reload} />
+    <${Button} kind=${status && !status.installed ? 'ghost' : 'primary'} icon="plus" onClick=${onStart}>Start a chat</${Button}>
   </div>`;
 }
 
@@ -78,7 +94,7 @@ export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
     if (e.kind === 'chats') load();
   }, [chat.id]);
   // Keep the newest message in view unless they scrolled up to read.
-  useEffect(() => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [msgs, live, busy]);
+  useEffect(() => { const el = scroller.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [msgs, live, busy, status?.installed, status?.login, chat.mode]);
   useEffect(() => { try { sessionStorage.setItem(`eu.claudeDraft.${chat.id}`, text); } catch { /* fine */ } const t = box.current; if (t) { t.style.height = 'auto'; t.style.height = Math.min(220, t.scrollHeight) + 'px'; } }, [text]);
   useEffect(() => { box.current?.focus(); }, [chat.id]);
 
@@ -90,10 +106,15 @@ export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
   const stop = () => act(() => api.post(`/api/claude/chats/${chat.id}/stop`), { sound: 'tap' });
   const setMode = (mode) => act(() => api.patch(`/api/claude/chats/${chat.id}`, { mode }), { ok: mode === 'full' ? 'Full access on: Claude can run commands and edit files on this PC' : 'Euclidean only' }).then(reloadChats);
   const rename = async () => { const v = await promptDialog({ title: 'Rename chat', value: chat.title, confirm: 'Save' }); if (v) act(() => api.patch(`/api/claude/chats/${chat.id}`, { title: v })).then(reloadChats); };
-  const remove = async () => { if (await confirmDialog({ title: 'Delete this chat?', text: 'The conversation is removed from Euclidean. Nothing Claude made is undone.', confirm: 'Delete' })) act(() => api.del(`/api/claude/chats/${chat.id}`), { ok: 'Deleted' }).then(() => { onGone(); reloadChats(); }); };
+  const remove = async () => { if (await confirmDialog({ title: 'Delete this chat?', text: 'The conversation is removed from Euclidean. Nothing Claude made is undone.', confirm: 'Delete' })) act(() => api.del(`/api/claude/chats/${chat.id}`), { ok: 'Deleted' }).then((r) => { if (r) { onGone(); reloadChats(); } }); };
   const terminal = () => act(() => api.post(`/api/claude/chats/${chat.id}/terminal`), { ok: (r) => (r?.resumed ? 'Opened in a terminal window, carrying on this chat' : 'Opened Claude in a terminal window') });
-  const folder = () => act(() => api.post('/api/claude/settings', { pickFolder: true }), { ok: 'Folder saved' }).then(reloadStatus);
-  const model = (m) => act(() => api.post('/api/claude/settings', { model: m }), { sound: 'tap' }).then(reloadStatus);
+  // The desktop app picks the folder in a window; in a browser (or on the phone) it's typed.
+  const folder = async () => {
+    if (status?.desktop) return act(() => api.post('/api/claude/settings', { pickFolder: true }), { ok: 'Folder saved' }).then(reloadStatus);
+    const v = await promptDialog({ title: 'Folder Claude works in', label: 'A folder on the PC Euclidean runs on. Claude saves what it makes there.', value: status?.folder || '', confirm: 'Use this folder' });
+    if (v && v.trim()) act(() => api.post('/api/claude/settings', { folder: v.trim() }), { ok: 'Folder saved' }).then(reloadStatus);
+  };
+  const model = (m) => act(() => api.post('/api/claude/settings', { model: m }), { sound: 'tap', ok: m ? `${m[0].toUpperCase()}${m.slice(1)} answers from the next message` : 'The default model answers from the next message' }).then(reloadStatus);
 
   const attachPaths = (paths) => setFiles((f) => [...f, ...paths.filter(Boolean).map((p) => ({ path: p, name: fileName(p) }))].slice(0, 20));
   const attachFiles = async (list) => {
@@ -116,6 +137,10 @@ export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
   };
   const onKey = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } if (e.key === 'Escape' && busy) stop(); };
   const lastTool = [...(msgs || [])].reverse().find((m) => m.role === 'tool' && m.status === 'running');
+  // Shown in the order things happened; messages still waiting their turn go under Claude's current answer.
+  const key = (m) => String(m.sortAt || m.at || m.createdAt || '');
+  const sorted = (msgs || []).map((m, i) => [m, i]).sort((a, b) => key(a[0]).localeCompare(key(b[0])) || a[1] - b[1]).map((x) => x[0]);
+  const shown = sorted.filter((m) => !m.queued); const waiting = sorted.filter((m) => m.queued);
 
   return html`<div class=${'cl-chatwrap' + (drag ? ' drag' : '')}
       onDragOver=${(e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDrag(true); } }}
@@ -133,15 +158,17 @@ export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
     <div class="cl-scroll" ref=${scroller} onScroll=${(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
       <div class="cl-msgs">
         ${msgs && !msgs.length && !busy ? html`<div class="cl-ideas"><div class="faint">Try one of these, or ask anything:</div>${IDEAS.map((t) => html`<button class="cl-idea" onClick=${() => send(t)}>${t}</button>`)}</div>` : null}
-        ${(msgs || []).map((m, i) => html`<${Msg} key=${m.id} m=${m} prev=${msgs[i - 1]} />`)}
+        ${shown.map((m, i) => html`<${Msg} key=${m.id} m=${m} prev=${shown[i - 1]} />`)}
         ${busy ? html`<div class="cl-msg claude">${live ? html`<div class="cl-text">${md(live)}<span class="cl-caret" /></div>` : html`<div class="cl-working"><span class="cl-dot" /> ${lastTool ? lastTool.label : 'Thinking'}…</div>`}</div>` : null}
+        ${waiting.map((m) => html`<${Msg} key=${m.id} m=${m} />`)}
       </div>
     </div>
+    ${status && (!status.installed || status.login === 'needed') ? html`<div class="cl-setup-bar" data-hal-avoid><${SetupNote} status=${status} reload=${reloadStatus || (() => {})} /></div>` : null}
     <footer class="cl-input" data-hal-avoid>
       ${files.length ? html`<div class="cl-files">${files.map((f, i) => html`<span class="cl-file" title=${f.path}><${Icon} name="paperclip" size=${12} />${f.name}<button aria-label="Remove" onClick=${() => setFiles(files.filter((_, j) => j !== i))}>×</button></span>`)}</div>` : null}
       <div class="cl-row">
         <${Button} kind="ghost" icon="paperclip" title="Attach files (or drop them anywhere here)" busy=${uploading} onClick=${pickFiles} />
-        <textarea ref=${box} id="cl-box" class="cl-box" rows="1" placeholder=${busy ? 'Claude is working. Type the next message; it goes next.' : 'Ask Claude anything about Euclidean…'} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} />
+        <textarea ref=${box} id="cl-box" class="cl-box" rows="1" placeholder=${status && !status.installed ? 'Install Claude Code first (just above), then ask anything.' : busy ? 'Claude is working. Type the next message; it goes next.' : 'Ask Claude anything about Euclidean…'} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${onKey} />
         ${busy ? html`<${Button} kind="ghost" icon="stop" title="Stop (Esc)" onClick=${stop}>Stop</${Button}>` : null}
         <${Button} kind="primary" icon="send" disabled=${!text.trim() && !files.length} onClick=${() => send()}>${busy ? 'Queue' : 'Send'}</${Button}>
       </div>
@@ -152,10 +179,10 @@ export function Chat({ chat, status, reloadChats, reloadStatus, onGone }) {
 
 export function Msg({ m, prev }) {
   const [open, setOpen] = useState(false);
-  if (m.role === 'you') return html`<div class="cl-msg you"><div class="cl-bubble">${m.text}${(m.files || []).length ? html`<div class="cl-att">${m.files.map((f) => html`<span class="cl-file" title=${f}><${Icon} name="paperclip" size=${12} />${fileName(f)}</span>`)}</div>` : null}${m.by && m.by !== 'you' && !/^(ryan|ben|owner|user)$/i.test(m.by) ? html`<div class="cl-by">from ${m.by}</div>` : null}${m.queued ? html`<div class="cl-by">Waiting · goes next <button class="linkish" onClick=${() => api.del(`/api/claude/messages/${m.id}`)}>cancel</button></div>` : null}</div></div>`;
-  if (m.role === 'tool') return html`<div class=${'cl-step ' + (m.status || '')}><button class="cl-step-h" onClick=${() => setOpen(!open)}><span class="cl-step-i">${m.status === 'running' ? html`<span class="cl-dot" />` : m.status === 'error' ? '!' : '✓'}</span><span class="grow ellipsis">${m.label || m.name}</span><${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /></button>
+  if (m.role === 'you') return html`<div class="cl-msg you"><div class="cl-bubble">${m.text}${(m.files || []).length ? html`<div class="cl-att">${m.files.map((f) => html`<span class="cl-file" title=${f}><${Icon} name="paperclip" size=${12} />${fileName(f)}</span>`)}</div>` : null}${m.by && m.by !== 'you' && !/^(ryan|ben|owner|user)$/i.test(m.by) ? html`<div class="cl-by">from ${m.by}${m.context ? ", with HAL's recent chat" : ''}</div>` : null}${m.queued ? html`<div class="cl-by">Waiting · goes next <button class="linkish" onClick=${() => act(() => api.del(`/api/claude/messages/${m.id}`), { sound: 'tap' })}>cancel</button></div>` : null}${m.dropped ? html`<div class="cl-by cl-dropped">Not sent (Stop was pressed) · <button class="linkish" onClick=${() => act(() => api.post(`/api/claude/messages/${m.id}/resend`), { sound: 'tap' })}>Send again</button> · <button class="linkish" onClick=${() => act(() => api.del(`/api/claude/messages/${m.id}`), { sound: 'tap' })}>remove</button></div>` : null}</div></div>`;
+  if (m.role === 'tool') return html`<div class=${'cl-step ' + (m.status || '')}><button class="cl-step-h" onClick=${() => setOpen(!open)}><span class="cl-step-i">${m.status === 'running' ? html`<span class="cl-dot" />` : m.status === 'error' ? '!' : m.status === 'stopped' ? '–' : '✓'}</span><span class="grow ellipsis">${m.label || m.name}</span><${Icon} name=${open ? 'chevronDown' : 'chevronRight'} size=${12} /></button>
     ${open ? html`<pre class="cl-step-b">${m.input ? `Asked: ${m.input}\n\n` : ''}${m.result || (m.status === 'running' ? 'Working…' : '(nothing came back)')}</pre>` : null}</div>`;
-  if (m.role === 'error') return html`<div class="cl-msg note err">${m.text}${m.login ? html` <${Button} size="sm" kind="primary" onClick=${() => act(() => api.post('/api/agentnet/claude/code/login'), { ok: (r) => r?.message || 'A sign-in window opened' })}>Sign in to Claude Code</${Button}>` : null}</div>`;
+  if (m.role === 'error') return html`<div class="cl-msg note err">${m.text}${m.login ? html` <${Button} size="sm" kind="primary" onClick=${claudeSignIn}>Sign in to Claude Code</${Button}>` : null}</div>`;
   if (m.role === 'note') return html`<div class="cl-msg note">${m.text}</div>`;
   return html`<div class="cl-msg claude${prev?.role === 'claude' || prev?.role === 'tool' ? ' cont' : ''}"><div class="cl-text">${md(m.text)}</div></div>`;
 }
@@ -181,8 +208,13 @@ function blocks(text) {
   return out;
 }
 const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{13}-/, '');
-const FILE = /^(?:[A-Za-z]:\\[^\s"'<>|*?]+|\/(?:[\w .()-]+\/)+[\w .()-]+)\.\w{2,4}$/;
-const reveal = (p) => act(() => api.post('/api/claude/reveal', { path: p }), { ok: 'Opened its folder' });
+// Inside `code` a path may have spaces ("C:\Users\Ryan Rosario\Videos\clip.mp4"); in plain text it can't.
+const FILE = /^(?:[A-Za-z]:\\[^"'<>|*?\n]+|~?\/(?:[\w .()'-]+\/)+[\w .()'-]+)\.\w{2,4}$/;
+// Desktop app: shows the file in its folder. In a browser that can't be done, so the path is copied instead.
+const reveal = (p) => api.post('/api/claude/reveal', { path: p }).then(() => toast('Opened its folder', { kind: 'ok' })).catch((e) => {
+  if (e.status === 400) navigator.clipboard?.writeText(p).then(() => toast(`Copied the path. ${e.message}`, { kind: 'ok' })).catch(() => toast(e.message, { kind: 'error' }));
+  else toast(e.message, { kind: 'error' });
+});
 function inline(s) {
   const out = []; const rx = /(`[^`]+`)|(\*\*[^*]+\*\*)|(https?:\/\/[^\s)<>\]]+)|([A-Za-z]:\\[^\s"'<>|*?]+\.\w{2,4}|\/(?:[\w.()-]+\/)+[\w.()-]+\.\w{2,4})|(\/[a-z]+(?:\?[\w=&%-]+)?)(?=[\s.,)]|$)/g; let last = 0; let m;
   while ((m = rx.exec(s))) {
@@ -198,4 +230,4 @@ function inline(s) {
   if (last < s.length) out.push(s.slice(last));
   return out;
 }
-const PAGES = new Set(['/messages', '/production', '/approvals', '/studio', '/clients', '/calendar', '/politics', '/growth', '/clipper', '/seo', '/bots', '/data', '/bridge', '/notifications', '/automations', '/analytics', '/finance', '/system', '/settings']);
+const PAGES = new Set(['/home', '/claude', '/command', '/team', '/notes', '/stickies', '/messages', '/production', '/approvals', '/studio', '/clients', '/calendar', '/politics', '/growth', '/clipper', '/seo', '/bots', '/data', '/bridge', '/notifications', '/automations', '/analytics', '/finance', '/system', '/settings']);

@@ -31,6 +31,9 @@ export function Production() {
   const { data: clients } = useApi('/api/clients', ['clients']);
   const [clientId, setClientId] = useState(() => { try { return localStorage.getItem('eu.prodClient') || ''; } catch { return ''; } });
   useEffect(() => { try { localStorage.setItem('eu.prodClient', clientId); } catch { /* ignore */ } }, [clientId]);
+  // A remembered client that was deleted or archived since: go back to All clients (the page used to filter footage and
+  // clips by the missing client, so it looked empty while the upload box said another client's name).
+  useEffect(() => { if (clients && clientId && !clients.some((c) => c.id === clientId)) setClientId(''); }, [clients, clientId]);
   const q = clientId ? `?clientId=${clientId}` : '';
   const { data: clips, loading } = useApi(`/api/clips${q}`, ['clips', 'job', 'approval', 'posts']);
   const { data: assets } = useApi(`/api/assets${q}`, ['assets', 'job']);
@@ -43,7 +46,7 @@ export function Production() {
   return html`<div class="page">
     <div class="page-head"><div class="grow"><h1>Production</h1><div class="sub">Footage in, finished shorts out. Everything here runs automatically; step in only where you're needed.</div></div>
       <select class="select" id="prod-client" style="width:220px" value=${clientId} onChange=${async (e) => { const v = e.target.value; if (v === '__new') { e.target.value = clientId; const c = await quickClient().catch(() => null); if (c) setClientId(c.id); return; } setClientId(v); }} aria-label="Client">
-        <option value="">${(clients || []).length ? 'All clients' : 'No clients yet'}</option>${(clients || []).map((c) => html`<option value=${c.id}>${c.name}</option>`)}<option value="__new">+ New client…</option></select>
+        <option value="" selected=${!clientId}>${(clients || []).length ? 'All clients' : 'No clients yet'}</option>${(clients || []).map((c) => html`<option value=${c.id} selected=${c.id === clientId}>${c.name}</option>`)}<option value="__new">+ New client…</option></select>
     </div>
     <${HealthBanner} clientId=${clientId} />
     ${client?.quota ? html`<${QuotaStrip} client=${client} />` : null}
@@ -428,7 +431,7 @@ function VideoPlan({ a, reload }) {
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px">${[...(styles || []), { id: 'custom', label: 'Custom (client look)' }].map((st) => html`<div class="row" style="gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:4px 6px">
       <span class="grow ellipsis" style="font-size:var(--fs-sm)" title=${st.blurb || ''}>${st.label}</span>
       <button type="button" class="btn ghost sm" style="min-width:28px;padding:2px 6px" onClick=${() => step(st.id, -1)}>−</button><b class="tnum" style="min-width:14px;text-align:center">${mix[st.id] || 0}</b><button type="button" class="btn ghost sm" style="min-width:28px;padding:2px 6px" onClick=${() => step(st.id, 1)}>+</button></div>`)}</div>
-    <textarea class="input" rows="2" placeholder=${'Notes for this video: "start at the reveal of the basement", "skip the intro", "focus on the drone shots"'} value=${notes} onInput=${(e) => setNotes(e.target.value)} />
+    <textarea class="textarea" rows="2" placeholder=${'Notes for this video: "start at the reveal of the basement", "skip the intro", "focus on the drone shots"'} value=${notes} onInput=${(e) => setNotes(e.target.value)} />
     <div class="row wrap" style="gap:6px">${a.status === 'waiting' ? html`<${Button} kind="primary" icon="play" onClick=${make}>Make clips with this plan</${Button}>` : null}<${Button} kind="ghost" disabled=${!dirty} onClick=${save}>Save plan</${Button}></div>
   </div>`;
 }
@@ -463,8 +466,8 @@ const KIND_TONE = { speaker: 'sky', interview: 'sky', crowd: 'lav', broll: 'moss
 function ShotsDrawer({ asset, onClose }) {
   const { data } = useApi(`/api/assets/${asset.id}/shots`, []);
   const shots = data?.shots || [];
-  return html`<${Drawer} wide title=${`Shots in ${asset.name}`} sub=${data ? `${shots.length} shots · ${data.engine && data.engine !== 'measured' ? 'described by AI' : 'faces, sharpness and brightness only (connect an AI that can see for descriptions)'}` : ''} onClose=${onClose}>
-    ${!data ? html`<${Loading} />` : html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px">${shots.map((x) => html`<div class="panel" style=${{ overflow: 'hidden', opacity: x.usable ? 1 : 0.5 }}>
+  return html`<${Drawer} wide title=${`Shots in ${asset.name}`} sub=${data && shots.length ? `${shots.length} shots · ${data.engine && data.engine !== 'measured' ? 'described by AI' : 'faces, sharpness and brightness only (connect an AI that can see for descriptions)'}` : ''} onClose=${onClose}>
+    ${!data ? html`<${Loading} />` : !shots.length ? html`<${Empty} icon="eye" title="Not looked through yet" action=${html`<${Button} kind="primary" icon="eye" onClick=${() => act(() => api.post(`/api/assets/${asset.id}/look`, {}), { ok: 'Looking through the video. The shots show here when it finishes.' })}>Look through it now</${Button}>`}>Euclidean hasn't gone through this video shot by shot yet. It finds each shot, grabs a still and measures it, so clips and B-roll can use the best ones.</${Empty}>` : html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px">${shots.map((x) => html`<div class="panel" style=${{ overflow: 'hidden', opacity: x.usable ? 1 : 0.5 }}>
       ${x.hasFrame ? html`<img src=${api.url(`/api/assets/${asset.id}/shot/${x.n}`)} style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block" loading="lazy" />` : null}
       <div class="pad col" style="gap:4px;padding:8px 10px"><div class="row" style="gap:6px"><span class=${'badge ' + (KIND_TONE[x.kind] || '')}>${x.kind}</span><span class="faint tnum" style="font-size:var(--fs-xs)">${dur(x.s)}–${dur(x.e)}</span><span class="grow" /><span class="faint" style="font-size:var(--fs-xs)">${'★'.repeat(x.quality || 0)}</span></div>
       ${x.what ? html`<div style="font-size:var(--fs-sm)">${x.what}</div>` : null}${x.text ? html`<div class="faint" style="font-size:var(--fs-xs)">On screen: "${x.text}"</div>` : null}${!x.usable ? html`<div class="faint" style="font-size:var(--fs-xs)">Not usable</div>` : null}</div></div>`)}</div>`}

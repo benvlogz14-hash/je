@@ -60,14 +60,16 @@ const HAND = /(?:^|\n)\s*@hal\b[:,]?\s*([^\n]+(?:\n(?!\s*@)[^\n]+)*)\s*$/i;
  */
 async function viaTab(text, askId = null, actor = 'ryan', hops = 0) {
   const tab = require('../claude/terminal');
-  const prompt = `${text}\n\n[HAL's chat so far, newest last]\n${recent(10)}`;
-  let out = '';
-  try { out = await tab.ask(prompt); } catch (e) { out = ''; }
+  let out = ''; let why = '';
+  try { out = await tab.ask(text, { context: `[HAL's chat so far, newest last]\n${recent(10)}` }); } catch (e) { out = ''; why = e.message; }
+  if (!String(out || '').trim() && !why) {
+    try { if (tab.status().login === 'needed') why = 'Claude Code needs you to sign in once: open the Claude tab and click "Sign in to Claude Code".'; } catch { /* fine */ }
+  }
   if (askId) ctx.store.update('halMessages', askId, { answered: true });
   const answer = String(out || '').trim();
   const m = HAND.exec(answer);
   const shown = m ? answer.slice(0, m.index).trim() : answer;
-  post({ who: 'claude', text: shown || (m ? 'Handing this to HAL.' : "I couldn't answer that here. Open the Claude tab to see what happened."), by: 'Claude (Claude tab)', speak: true });
+  post({ who: 'claude', text: shown || (m ? 'Handing this to HAL.' : why || "I couldn't answer that here. Open the Claude tab (the \"From HAL's chat\" chat) to see what happened."), by: 'Claude (Claude tab)', speak: true });
   if (shown) learnFromChat(shown, 'Claude').catch(() => {});
   if (m && hops < 1) {
     const job = m[1].trim().slice(0, 2000);

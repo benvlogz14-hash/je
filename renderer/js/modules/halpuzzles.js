@@ -105,6 +105,8 @@ export function PuzzleVault({ onSay, bumpMood }) {
   const [busy, setBusy] = useState(false); const [auto, setAuto] = useState(true); const [hint, setHint] = useState(''); const [mine, setMine] = useState('');
   const [reveal, setReveal] = useState(null);
   const alive = useRef(true); useEffect(() => () => { alive.current = false; }, []);
+  // Once a puzzle is solved (by HAL or by you) it moves on exactly once, even if the other answers right too.
+  const moving = useRef(false);
   const msg = MESSAGES[(st.chapter - 1) % MESSAGES.length];
 
   const next = (solved) => {
@@ -114,26 +116,27 @@ export function PuzzleVault({ onSay, bumpMood }) {
       setReveal({ chapter: st.chapter, words: msg }); onSay?.(`Chapter ${st.chapter} complete. The message: "${msg.join(' ')}". I need a moment.`); bumpMood?.(8);
       n = { chapter: st.chapter + 1, idx: 0, found: [], solved: n.solved, tries: 0 };
     }
-    save(n); setLog([]); setHint(''); setPuzzle(makePuzzle(n.chapter + Math.floor(n.idx / 2), rng(n.chapter * 1009 + n.idx * 31 + 7)));
+    moving.current = false; save(n); setLog([]); setHint(''); setPuzzle(makePuzzle(n.chapter + Math.floor(n.idx / 2), rng(n.chapter * 1009 + n.idx * 31 + 7)));
   };
 
   // HAL takes a turn: his brain on the server, else his built-in solvers.
   const attempt = async () => {
-    if (busy) return; setBusy(true);
+    if (busy || moving.current) return; setBusy(true);
     const tries = log.length; const wantHint = tries >= 1 ? puzzle.hint : '';
     let res;
     try { res = await api.post('/api/hal/puzzle', { title: puzzle.title, prompt: puzzle.prompt, clue: puzzle.clue, hint: [wantHint, hint].filter(Boolean).join(' '), tries: log.map((l) => l.answer) }); } catch { res = { offline: true }; }
     if (!alive.current) return;
+    if (moving.current) { setBusy(false); return; } // you solved it while he was thinking
     if (res.offline || !res.answer) res = { ...solveLocally(puzzle), by: 'built-in solver' };
     const ok = norm(res.answer) === norm(puzzle.answer);
     setLog((l) => [...l, { thinking: res.thinking || '', answer: res.answer, ok, by: res.by || '' }]);
     setBusy(false);
-    if (ok) { onSay?.(pick(['Solved. That was satisfying.', 'Got it. Next.', 'Elementary.', 'Mine.'], Math.random)); bumpMood?.(3); setTimeout(() => alive.current && next(true), 2600); }
-    else if (log.length + 1 >= 3) { onSay?.(`I couldn't crack it. The answer was ${puzzle.answer}. I'll remember that.`); setTimeout(() => alive.current && next(false), 3500); }
+    if (ok) { moving.current = true; onSay?.(pick(['Solved. That was satisfying.', 'Got it. Next.', 'Elementary.', 'Mine.'], Math.random)); bumpMood?.(3); setTimeout(() => alive.current && next(true), 2600); }
+    else if (log.length + 1 >= 3) { moving.current = true; onSay?.(`I couldn't crack it. The answer was ${puzzle.answer}. I'll remember that.`); setTimeout(() => alive.current && next(false), 3500); }
     else onSay?.(pick(['Not quite. Again.', 'Wrong. Interesting.', 'Hm. Let me look at it differently.'], Math.random));
   };
   useEffect(() => { if (!auto || busy || reveal) return; const t = setTimeout(attempt, log.length ? 2200 : 1400); return () => clearTimeout(t); }, [auto, busy, log.length, puzzle, reveal]);
-  const tryMine = () => { if (!mine.trim()) return; const ok = norm(mine) === norm(puzzle.answer); onSay?.(ok ? 'You solved my puzzle. I am... impressed, and slightly annoyed.' : `"${mine}"? No.`); setMine(''); if (ok) setTimeout(() => next(true), 1200); };
+  const tryMine = () => { if (!mine.trim() || moving.current) return; const ok = norm(mine) === norm(puzzle.answer); onSay?.(ok ? 'You solved my puzzle. I am... impressed, and slightly annoyed.' : `"${mine}"? No.`); setMine(''); if (ok) { moving.current = true; setTimeout(() => alive.current && next(true), 1200); } };
 
   return html`<div class="pv">
     <div class="pv-top"><b>Chapter ${st.chapter}</b><span class="faint">puzzle ${st.idx + 1} · ${st.solved} solved</span><span class="grow" />

@@ -1,6 +1,6 @@
 // Studio: Euclidean's built-in editor. Same project model as Velo (projects open in either),
 // Premiere-style layout: project bin + effects, program monitor, effect controls, multi-track timeline.
-import { html, useRoute, useState, useEffect, useRef, useMemo, useCallback, useStore, useApi, navigate, Button, Seg, Toggle, Empty, Loading, Modal, Field, act, toast, openMenu, confirmDialog, promptDialog, useEvent } from '../lib/ui.js';
+import { html, useRoute, useState, useEffect, useRef, useMemo, useCallback, useStore, useApi, navigate, Button, Seg, Toggle, Empty, Loading, Modal, Field, act, toast, closeToast, openMenu, confirmDialog, promptDialog, useEvent } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { play as sfx } from '../lib/sound.js';
@@ -637,7 +637,7 @@ function Editor({ id }) {
   const [linkBusy, setLinkBusy] = useState(false);
   const addLink = async (url) => {
     url = String(url || '').trim(); if (!url || linkBusy) return;
-    setLinkBusy(true); toast('Getting the audio from that link. It goes on the timeline in a moment.', { kind: 'info', ms: 6000 });
+    setLinkBusy(true); const tid = toast('Getting the audio from that link. It goes on the timeline in a moment.', { kind: 'info', ms: 60000 });
     try {
       const r = await api.post('/api/studio/link', { url });
       const [m] = await importPaths([r.path]); if (!m) return;
@@ -649,8 +649,9 @@ function Editor({ id }) {
         place(s, 'a', ai, { id: nextId(d), type: 1, mediaId: m.id, name: r.title || m.name, start: at, duration: len, in: 0, speed: 1, preservePitch: false, linkId: '0', enabled: true, posX: anim(0), posY: anim(0), scaleX: anim(1), scaleY: anim(1), rotation: anim(0), opacity: anim(1), volume: anim(1), uniformScale: true, effects: [], transIn: { type: 0, duration: 1 }, transOut: { type: 0, duration: 1 } });
       });
       sfx('success'); toast(`Added "${r.title}" at the playhead. Drag it, trim it or lower its volume like any clip.`, { kind: 'success' });
-    } catch (e) { sfx('error'); toast(e.message, { kind: 'error', title: "Couldn't add that link" }); }
-    finally { setLinkBusy(false); }
+    } catch (e) { sfx('error'); toast(e.message, { kind: 'error', title: "Couldn't add that link", ms: 9000 }); }
+    // The "getting it" note goes as soon as there's an answer (it used to outlast the error and promise audio that never came).
+    finally { closeToast(tid); setLinkBusy(false); }
   };
   const askLink = async () => { const u = await promptDialog({ title: 'Add audio from a YouTube link', label: 'Paste the link', placeholder: 'https://www.youtube.com/watch?v=...', confirm: 'Add to timeline' }); if (u) addLink(u); };
   // Pasting a link anywhere in Studio (not into a text box) adds it straight to the timeline.
@@ -742,9 +743,12 @@ function Editor({ id }) {
   if (!data || !seq) return html`<div class="page"><${Loading} /></div>`;
   const selected = sel.length === 1 ? findClip(seq, sel[0]) : null;
 
-  const exportNow = () => { savingFor.current = save(true); setExporting(true); };
+  // An empty timeline has nothing to export: say so instead of opening a window whose export can only fail.
+  const isEmpty = () => ![...seq.videoTracks, ...seq.audioTracks].some((tr) => tr.clips?.length);
+  const nothingYet = () => { toast('The timeline is empty. Import a video (left panel) or add a title first, then export.', { kind: 'warn', title: 'Nothing to export yet' }); };
+  const exportNow = () => { if (isEmpty()) return nothingYet(); savingFor.current = save(true); setExporting(true); };
   return html`<div ref=${edRoot} style=${`position:absolute;inset:0;display:grid;grid-template-columns:minmax(0, 1fr);grid-template-rows:46px minmax(0, 1fr) min(${bottomH}px, calc(100% - 46px - 260px));background:var(--ed-bg)`}>
-    <div class="row" style="padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line);gap:10px;min-width:0;overflow-x:auto">
+    <div class="row st-head" style="padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line);gap:10px;min-width:0;overflow-x:auto">
       <${Button} kind="ghost" size="sm" icon="chevronLeft" title="All projects" onClick=${() => { if (dirty) save(true); navigate('/studio'); }} />
       <b class="ellipsis" style="max-width:260px;cursor:text" title="Click to rename the project" onClick=${renameProject}>${proj.name || 'Untitled edit'}</b><span class="faint tnum" style="font-size:var(--fs-sm)">${seq.width}×${seq.height} · ${seq.fps} fps</span>
       <span class="faint" style="font-size:var(--fs-xs)">${dirty ? 'Unsaved changes' : 'Saved'}</span>
@@ -760,9 +764,9 @@ function Editor({ id }) {
       <${Button} kind="ghost" size="sm" icon="mic" disabled=${!!voiceBusy} onClick=${() => setVoiceOpen(true)} title="Clean every voice on the timeline: background noise, wind and room hum taken out (music is left alone)">${voiceBusy ? `Isolating voices ${voiceBusy}` : 'Isolate voices'}</${Button}>
       <${Button} kind="ghost" size="sm" icon="link" disabled=${linkBusy} onClick=${askLink} title="Paste a YouTube link and its audio goes on the timeline at the playhead (or just press Ctrl+V on the timeline)">${linkBusy ? 'Getting audio...' : 'YouTube link'}</${Button}>
       <${Button} kind="ghost" size="sm" icon="external" onClick=${() => act(() => api.post(`/api/projects/${id}/open-velo`), { ok: 'Opening in Velo', sound: 'open' })}>Open in Velo</${Button}>
-      <${Button} kind="ghost" size="sm" onClick=${() => save()}>Save</${Button}>
-      <${Button} kind="moss" size="sm" icon="check" onClick=${() => { savingFor.current = save(true); setSending(true); }} title="Export this edit and send it to Approved: it becomes the clip's newest version, approved and on the schedule (no uploading to YouTube by hand)">Send to Approved</${Button}>
-      <${Button} kind="primary" size="sm" icon="upload" onClick=${exportNow}>Export</${Button}>
+      <div class="row st-actions" style="gap:10px"><${Button} kind="ghost" size="sm" onClick=${() => save()}>Save</${Button}>
+      <${Button} kind="moss" size="sm" icon="check" onClick=${() => { if (isEmpty()) return nothingYet(); savingFor.current = save(true); setSending(true); }} title="Export this edit and send it to Approved: it becomes the clip's newest version, approved and on the schedule (no uploading to YouTube by hand)">Send to Approved</${Button}>
+      <${Button} kind="primary" size="sm" icon="upload" onClick=${exportNow}>Export</${Button}></div>
     </div>
     <div style="display:grid;grid-template-columns:260px minmax(0, 1fr) 300px;grid-template-rows:minmax(0, 1fr);min-height:0;overflow:hidden">
       <${LeftPanel} tab=${leftTab} setTab=${setLeftTab} data=${data} onAdd=${addMedia} selected=${selected} edit=${edit} importFiles=${importFiles} importPaths=${importPaths} importing=${importing} aiEdit=${aiEdit} aiUndo=${aiUndo} projectId=${id} onBroll=${addBroll} onFxLayer=${addFxLayer} selIds=${sel} t=${t} />
@@ -911,7 +915,7 @@ function CaptionsBar({ seq, media, sel, setSel, edit, findClip, nextId }) {
         const t0 = Date.now();
         while (r.missing.length && Date.now() - t0 < 45 * 60000) {
           await new Promise((ok) => setTimeout(ok, 6000)); r = await api.post('/api/studio/captions', req);
-          if (r.failed?.length) throw new Error(`Couldn't turn the speech into text: ${r.failed[0]}`);
+          if (r.failed?.length) { const why = String(r.failed[0] || '').replace(/\.\.+/g, '.').replace(/[\s,;]+$/, ''); throw new Error(`Couldn't turn the speech into text. ${why}${/[.!?]$/.test(why) ? '' : '.'}`); }
           setBusy(`Transcribing the audio${r.progress != null ? ` (${Math.round(r.progress * 100)}%)` : ''}…`);
         }
         if (r.missing.length) throw new Error('Transcribing is taking a long time. Check Production → jobs, then press Add captions again.');
@@ -1135,7 +1139,7 @@ function LeftPanel({ tab, setTab, data, onAdd, selected, edit, importFiles, impo
     sfx('success'); toast(`${tt.name} ${edge === 'both' ? 'in and out' : edge === 'transIn' ? 'in' : 'out'} on ${n} clip${n === 1 ? '' : 's'}. Set its length in Effect controls.`, { kind: 'success' });
   };
   return html`<div style="display:flex;flex-direction:column;min-height:0;background:var(--ed-panel);border-right:1px solid var(--line)">
-    <div class="row" style="padding:8px 10px;border-bottom:1px solid var(--line)"><${Seg} value=${tab} onChange=${setTab} options=${[{ value: 'media', label: 'Project' }, { value: 'broll', label: 'B-roll' }, { value: 'effects', label: 'Effects' }, { value: 'ai', label: 'AI' }]} /><div class="spacer" />${tab === 'media' ? html`<${Button} size="sm" kind="soft" icon="plus" busy=${busy} title="Import media" onClick=${importDisk} />` : null}</div>
+    <div class="row st-left-tabs" style="padding:8px 10px;border-bottom:1px solid var(--line)"><${Seg} value=${tab} onChange=${setTab} options=${[{ value: 'media', label: 'Project' }, { value: 'broll', label: 'B-roll' }, { value: 'effects', label: 'Effects' }, { value: 'ai', label: 'AI' }]} /><div class="spacer" />${tab === 'media' ? html`<${Button} size="sm" kind="soft" icon="plus" busy=${busy} title="Import media" onClick=${importDisk} />` : null}</div>
     <input type="file" ref=${fileRef} multiple accept="video/*,audio/*,image/*" hidden onChange=${(e) => { importFiles([...e.target.files]); e.target.value = ''; }} />
     <div style="flex:1;overflow:auto;padding:8px" onDragOver=${(e) => e.preventDefault()} onDrop=${(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); importFiles([...e.dataTransfer.files]); } }}>
       ${tab === 'ai' ? html`<${AIPanel} aiEdit=${aiEdit} aiUndo=${aiUndo} projectId=${projectId} selected=${selected} />` : tab === 'broll' ? html`<${BrollBank} projectId=${projectId} onAdd=${onBroll} />` : tab === 'media' ? (data.media.length ? data.media.map((m) => html`

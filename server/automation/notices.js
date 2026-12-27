@@ -29,11 +29,12 @@ function classify(type, p = {}) {
   if (p.kind && BY[p.kind]) return p.kind;
   const t = `${p.title || ''} ${p.body || ''}`;
   if (type === 'alert') return /needs footage|renews|renewal/i.test(t) ? 'reminders' : 'problems';
-  if (/invoice|paid|overdue|retainer/i.test(t)) return 'money';
+  // Who it's from first: a client's email that mentions an invoice is still a message, not a money alert.
   if (/^HAL\b/.test(p.title || '')) return 'hal';
-  if (/callback/i.test(t)) return 'calls';
+  if (/callback/i.test(p.title || '')) return 'calls';
   if (/ replied$/.test(p.title || '')) return 'replies';
   if (p.conversationId) return 'messages';
+  if (/invoice|paid|overdue|retainer/i.test(t)) return 'money';
   if (/has a message waiting|needs your approval/i.test(t)) return 'agents';
   if (/uploaded footage|Drive inbox/i.test(t)) return 'footage';
   if (/lead|Email ready|follow-up/i.test(t)) return 'leads';
@@ -50,7 +51,7 @@ function decorate(type, p) {
   if (!p || typeof p !== 'object' || !ctx.store) return p;
   try {
     const kind = classify(type, p); const pr = prefs(); const k = pr.kinds[kind];
-    const n = ctx.store.insert('notifications', { kind, level: p.level || null, title: String(p.title || '').slice(0, 200), body: String(p.text || p.body || '').slice(0, 400), route: p.route || (p.conversationId ? `/messages/${p.conversationId}` : null), read: false, at: new Date().toISOString() });
+    const n = ctx.store.insert('notifications', { kind, level: p.level || null, title: String(p.title || '').slice(0, 200), body: String(p.text || p.body || '').slice(0, 400), route: p.route || (p.conversationId ? `/messages/${p.conversationId}` : null), read: false, at: new Date().toISOString(), ...(p.forUser ? { forUser: String(p.forUser) } : {}) });
     const all = ctx.store.all('notifications'); if (all.length > 400) for (const x of all.slice(0, all.length - 400)) ctx.store.remove('notifications', x.id);
     setImmediate(() => require('../core/events').publish('notification', { id: n.id }, { coalesceKey: 'notification' }));
     // ring: the window keeps chiming (and the desktop app shows a system notification) until someone clicks it.
@@ -58,11 +59,13 @@ function decorate(type, p) {
   } catch { return p; }
 }
 
-function list({ limit = 200 } = {}) {
-  const all = ctx.store.all('notifications').slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+// One meant for one founder (a Team message, their reminder) shows only in that founder's list.
+const mineOnly = (user) => (n) => !n.forUser || !user || n.forUser === user;
+function list({ limit = 200, user = null } = {}) {
+  const all = ctx.store.all('notifications').filter(mineOnly(user)).sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   return { items: all.slice(0, limit), unread: all.filter((x) => !x.read).length, kinds: KINDS, prefs: prefs() };
 }
-function markRead(ids) { for (const x of ctx.store.all('notifications', (n) => !n.read && (!ids || ids.includes(n.id)))) ctx.store.update('notifications', x.id, { read: true }); return { ok: true }; }
+function markRead(ids, user = null) { for (const x of ctx.store.all('notifications', (n) => !n.read && mineOnly(user)(n) && (!ids || ids.includes(n.id)))) ctx.store.update('notifications', x.id, { read: true }); return { ok: true }; }
 function clear() { for (const x of ctx.store.all('notifications')) ctx.store.remove('notifications', x.id); return { ok: true }; }
 function setPref({ kind, sound, popup, ring, muted }) {
   if (typeof muted === 'boolean') ctx.store.setSettings({ notify: { muted } });

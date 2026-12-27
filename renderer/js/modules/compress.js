@@ -14,7 +14,10 @@ const HEIGHTS = [{ value: 0, label: 'Original size' }, { value: 1080, label: '10
 export function FormatFields({ value: v, onChange, formats, compact }) {
   const list = formats || [];
   const f = list.find((x) => x.id === v.format);
-  const custom = !SIZES.some((s) => s.value === v.targetMB && s.value !== -1);
+  // "Other…" opens a box for any size. It's remembered here, because picking it while a preset (say 20 MB) was on
+  // kept the same number, which matched the preset again, so the menu jumped back and the box never showed.
+  const [other, setOther] = useState(false);
+  const custom = other || !SIZES.some((s) => s.value === v.targetMB && s.value !== -1);
   const set = (patch) => onChange({ ...v, ...patch });
   return html`<div class="col" style="gap:12px">
     <${Field} label="Format" hint=${f?.about || ''} id="cv-format">
@@ -26,7 +29,7 @@ export function FormatFields({ value: v, onChange, formats, compact }) {
     <${Field} label="Quality" id="cv-q"><${Seg} value=${v.quality} onChange=${(q) => set({ quality: q })} options=${[{ value: 'high', label: 'Best' }, { value: 'balanced', label: 'Balanced' }, { value: 'small', label: 'Smallest' }]} /></${Field}>
     <${Field} label="File size" hint=${v.targetMB ? `The picture size and bitrate are worked out so the file lands under ${v.targetMB} MB. Very long videos may need cutting first.` : 'Keeps the quality you picked, whatever size that gives.'} id="cv-size">
       <div class="row" style="gap:8px;flex-wrap:wrap">
-        <select id="cv-size" class="input" style="width:auto" value=${custom ? -1 : v.targetMB} onChange=${(e) => { const n = Number(e.target.value); set({ targetMB: n === -1 ? (v.targetMB || 25) : n }); }}>${SIZES.map((s) => html`<option value=${s.value}>${s.label}</option>`)}</select>
+        <select id="cv-size" class="input" style="width:auto" value=${custom ? -1 : v.targetMB} onChange=${(e) => { const n = Number(e.target.value); setOther(n === -1); set({ targetMB: n === -1 ? (v.targetMB || 25) : n }); }}>${SIZES.map((s) => html`<option value=${s.value}>${s.label}</option>`)}</select>
         ${custom ? html`<input class="input" type="number" min="1" max="4000" style="width:110px" value=${v.targetMB} onInput=${(e) => set({ targetMB: Math.max(1, Number(e.target.value) || 1) })} /><span class="faint">MB</span>` : null}
       </div>
     </${Field}>

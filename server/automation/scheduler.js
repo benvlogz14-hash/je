@@ -125,6 +125,7 @@ function tick() {
   if (!held) try { require('../hal/watch').tick(); } catch { /* HAL's watch is best-effort */ }
   try { require('../hal/memory').sweep(); } catch { /* the notebook is best-effort */ }
   if (!held) try { require('../bots').routinesTick(); } catch { /* bot routines are best-effort */ }
+  if (!held) try { require('../claude/command').tick().catch(() => {}); } catch { /* the Command center's standing orders are best-effort */ }
   if (!held) try { require('./inbox').tick(); } catch { /* the Drive inbox is best-effort */ }
   if (!held) try { require('./reports').tick(); } catch (e) { audit.log('system', 'report.error', { error: e.message }, 'warn'); }
   if (!held && every('comms', 10 * 60000)) try { require('../manage/comms').tick(); } catch (e) { audit.log('system', 'comms.error', { error: e.message }, 'warn'); } // client messages (drafts first)

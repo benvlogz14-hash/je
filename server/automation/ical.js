@@ -11,7 +11,13 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 // Windows zone names some calendars use, to IANA.
-const WIN = { 'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'GMT Standard Time': 'Europe/London', 'UTC': 'UTC' };
+const WIN = { 'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'GMT Standard Time': 'Europe/London', 'UTC': 'UTC',
+  'US Eastern Standard Time': 'America/Indiana/Indianapolis', 'Atlantic Standard Time': 'America/Halifax', 'Alaskan Standard Time': 'America/Anchorage', 'Hawaiian Standard Time': 'Pacific/Honolulu', 'US Mountain Standard Time': 'America/Phoenix',
+  'Canada Central Standard Time': 'America/Regina', 'SA Pacific Standard Time': 'America/Bogota', 'Greenwich Standard Time': 'Atlantic/Reykjavik', 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest',
+  'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'GTB Standard Time': 'Europe/Bucharest', 'E. Europe Standard Time': 'Europe/Chisinau', 'Israel Standard Time': 'Asia/Jerusalem',
+  'India Standard Time': 'Asia/Kolkata', 'China Standard Time': 'Asia/Shanghai', 'Tokyo Standard Time': 'Asia/Tokyo', 'AUS Eastern Standard Time': 'Australia/Sydney' };
+/** Outlook also writes zones as "(UTC-05:00) Eastern Time (US & Canada)". */
+const LONG = [[/eastern time/i, 'America/New_York'], [/central time/i, 'America/Chicago'], [/mountain time/i, 'America/Denver'], [/pacific time/i, 'America/Los_Angeles'], [/\(UTC\)|coordinated universal/i, 'UTC']];
 const offsetCache = new Map();
 function tzOffset(tz, t) { // ms to add to UTC to get the wall time in tz
   let f = offsetCache.get(tz);
@@ -21,7 +27,7 @@ function tzOffset(tz, t) { // ms to add to UTC to get the wall time in tz
 }
 /** A wall time in a zone → the moment (Date). Unknown zones are read as this PC's own time. */
 function zoned(y, mo, d, h, mi, s, tz) {
-  const zone = WIN[tz] || tz;
+  const zone = WIN[tz] || (LONG.find(([re]) => re.test(tz || '')) || [])[1] || tz;
   try {
     if (!zone) throw new Error('local');
     const guess = Date.UTC(y, mo - 1, d, h, mi, s); let t = guess - tzOffset(zone, guess); t = guess - tzOffset(zone, t); return new Date(t);
@@ -47,9 +53,11 @@ function blocks(text) {
     if (line === 'BEGIN:VEVENT') { cur = {}; continue; }
     if (line === 'END:VEVENT') { if (cur) out.push(cur); cur = null; continue; }
     if (!cur) continue;
-    const c = line.indexOf(':'); if (c < 0) continue;
-    const [name, ...ps] = line.slice(0, c).split(';'); const params = {};
-    for (const p of ps) { const [k, v] = p.split('='); params[String(k).toUpperCase()] = v; }
+    // The first ':' outside quotes ends the name and its settings (TZID="(UTC-05:00) Eastern Time" has one inside).
+    let c = -1, q = false; for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"') q = !q; else if (ch === ':' && !q) { c = i; break; } }
+    if (c < 0) continue;
+    const [name, ...ps] = line.slice(0, c).split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/); const params = {};
+    for (const p of ps) { const eq = p.indexOf('='); if (eq < 0) continue; params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1).replace(/^"|"$/g, ''); }
     (cur[name.toUpperCase()] = cur[name.toUpperCase()] || []).push({ value: line.slice(c + 1), params });
   }
   return out;
@@ -66,7 +74,8 @@ function occurrences(start, rule, from, to, exdates, allDay) {
   const out = []; let n = 0; const keep = (d) => { if (until && d > until) return false; n++; if (n > count) return false; if (d >= from && d <= to && !exdates.has(+d)) out.push(d); return true; };
   const at = (y, mo, d) => new Date(y, mo, d, start.getHours(), start.getMinutes(), start.getSeconds());
   const stop = (d) => d > to || n >= count || (until && d > until);
-  if (freq === 'DAILY') { for (let i = 0; i < 4000; i++) { const d = at(start.getFullYear(), start.getMonth(), start.getDate() + i * iv); if (stop(d) || !keep(d)) break; } }
+  // Up to ~68 years of days, so a daily repeat set up long ago still reaches today.
+  if (freq === 'DAILY') { for (let i = 0; i < 25000; i++) { const d = at(start.getFullYear(), start.getMonth(), start.getDate() + i * iv); if (stop(d) || !keep(d)) break; } }
   else if (freq === 'WEEKLY') {
     const days = (byday || [DAYS[start.getDay()]]).map((x) => DAYS.indexOf(x.slice(-2))).filter((x) => x >= 0).sort();
     const week0 = at(start.getFullYear(), start.getMonth(), start.getDate() - start.getDay());

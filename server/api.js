@@ -73,6 +73,16 @@ r.get('/api/settings', () => publicSettings(), { roles: OWNER });
 r.patch('/api/settings', (req, body) => {
   const clean = { ...body }; for (const k of Object.keys(clean)) if (k.startsWith('_')) delete clean[k];
   if (clean.environment && !['test', 'production'].includes(clean.environment)) throw new HttpError(400, 'Invalid environment');
+  // Values that would stop the engine (a time zone it can't read, a port it can't open) are refused with the fix.
+  if (clean.agency?.timezone !== undefined) { const tz = String(clean.agency.timezone || '').trim(); try { if (!tz) throw new Error(); new Intl.DateTimeFormat('en-US', { timeZone: tz }); clean.agency = { ...clean.agency, timezone: tz }; } catch { throw new HttpError(400, `"${tz || 'empty'}" isn't a time zone this computer knows. Pick one from the list, like America/New_York.`); } }
+  if (clean.messaging) { // 0 seconds checked the mailbox and Twilio non-stop; keep the numbers sensible
+    const m = clean.messaging = { ...clean.messaging }; const num = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+    if (m.smsPollSeconds !== undefined) m.smsPollSeconds = num(m.smsPollSeconds, 10, 3600, 20);
+    if (m.emailPollSeconds !== undefined) m.emailPollSeconds = num(m.emailPollSeconds, 20, 3600, 60);
+    if (m.maxOutboundPerHour !== undefined) m.maxOutboundPerHour = num(m.maxOutboundPerHour, 0, 1000, 40);
+    if (m.quietHours) m.quietHours = { ...m.quietHours, ...(m.quietHours.start !== undefined ? { start: num(m.quietHours.start, 0, 23, 21) } : {}), ...(m.quietHours.end !== undefined ? { end: num(m.quietHours.end, 0, 23, 8) } : {}) };
+  }
+  if (clean.server?.port !== undefined) { const port = Number(clean.server.port); if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new HttpError(400, 'The port has to be a whole number from 1024 to 65535 (the usual one is 4870).'); }
   ctx.store.setSettings(clean);
   if (clean.outreach) require('./outreach/autopilot').noteSettings(clean);
   if (clean.resources?.mode) resources.setMode(clean.resources.mode, actorOf(req));
@@ -116,6 +126,10 @@ r.post('/api/users', (req, b) => {
 r.del('/api/users/:id', (req, b, p) => {
   const u = must(ctx.store.get('users', p.id));
   if (u.role === 'owner' && ctx.store.all('users', (x) => x.role === 'owner').length <= 1) throw new HttpError(400, 'Keep at least one owner');
+  // The desktop app and Claude's connector sign in as this account, and revoking your own pass
+  // signs you out on the spot with no way back in from this window.
+  if (u.id === 'ryan') throw new HttpError(400, "This is the desktop app's own account (it and Claude's connector sign in with it), so it can't be revoked.");
+  if (u.id === req.user?.id) throw new HttpError(400, "That's the account you're signed in with. Revoke it from another owner's login.");
   ctx.store.remove('users', p.id); audit.log(actorOf(req), 'user.revoked', { userId: p.id });
   return { ok: true };
 }, { roles: OWNER });
@@ -155,7 +169,8 @@ r.post('/api/hal/chat', async (req, b) => {
   const history = ctx.store.all('halMessages').slice(-10);
   ctx.store.insert('halMessages', fromClaude ? { who: 'claude', text, by: 'Claude (the Claude app)' } : { who: 'you', text, by: actorOf(req), context: b.context || null });
   claude.learnFromChat(text, fromClaude ? 'Claude' : (actorOf(req)[0] || 'R').toUpperCase() + actorOf(req).slice(1)).catch(() => {}); // HAL keeps what's worth keeping
-  const res = await require('./hal').handle(text, { history, context: b.context || {}, actor: actorOf(req) });
+  // who is talking is set here, never taken from the page: HAL's instant commands only let a founder press buttons or change money
+  const res = await require('./hal').handle(text, { history, context: { ...(b.context || {}), role: req.user?.role || null, fromClaude }, actor: actorOf(req) });
   const saved = ctx.store.insert('halMessages', { who: 'hal', text: res.text || '', by: res.by || (res.quick ? 'instant' : null), draft: res.draft || null, gmail: res.gmail || null, confirm: res.confirm || null, navigate: res.navigate || null, voice: !!b.context?.voice });
   const all = ctx.store.all('halMessages'); for (const m of all.slice(0, Math.max(0, all.length - HAL_KEEP))) ctx.store.remove('halMessages', m.id);
   events.publish('hal', { id: saved.id });
@@ -301,8 +316,10 @@ r.post('/api/conversations/:id/ai-draft', async (req, b, p) => {
   const res = await ai.ask({ role: 'writing', clientId: contact.clientId, json: true, system: 'You draft replies for Euclidean Media founders: plain, warm, direct, short. Never invent prices, dates or promises.', prompt: `Thread with ${contact.name} (${contact.role}). ${b.instruction ? `Instruction: ${b.instruction}` : 'Write the best next reply.'}\n\n${history}\n\nReturn {"body":"..."}` });
   return { body: res.json.body, agent: `${res.provider}:${res.model}` };
 });
-r.post('/api/messages/:id/approve', (req, b, p) => { messaging.approveMessage(p.id, actorOf(req), b.body); return ctx.store.get('messages', p.id); }, { roles: OWNER });
-r.post('/api/messages/:id/discard', (req, b, p) => { messaging.rejectMessage(p.id, actorOf(req)); return ctx.store.get('messages', p.id); });
+r.post('/api/messages/:id/approve', (req, b, p) => { try { messaging.approveMessage(p.id, actorOf(req), b.body); } catch (e) { throw new HttpError(400, e.message); } return ctx.store.get('messages', p.id); }, { roles: OWNER });
+r.post('/api/messages/:id/discard', (req, b, p) => { try { messaging.rejectMessage(p.id, actorOf(req)); } catch (e) { throw new HttpError(400, e.message); } return ctx.store.get('messages', p.id); });
+// Try a message that wasn't delivered again (Try again in the thread); every safeguard is checked again at send time.
+r.post('/api/messages/:id/retry', (req, b, p) => { try { return messaging.retryMessage(p.id, actorOf(req)); } catch (e) { throw new HttpError(400, e.message); } }, { roles: OWNER });
 r.get('/api/search', (req) => {
   const q = String(req.query.q || '').toLowerCase().trim(); if (q.length < 2) return [];
   return ctx.store.all('messages', (m) => (m.body || '').toLowerCase().includes(q) || (m.subject || '').toLowerCase().includes(q)).slice(-40).reverse()
@@ -332,6 +349,21 @@ r.patch('/api/contacts/:id', (req, b, p) => {
   events.publish('contacts', c);
   return c;
 });
+// Open (or make) the message thread with a contact, bringing an archived one back (client page → Messages, Contacts).
+r.post('/api/contacts/:id/conversation', (req, b, p) => {
+  const c = must(ctx.store.get('contacts', p.id)); let conv = messaging.ensureConversation(c);
+  if (conv.archived || (c.clientId && conv.clientId !== c.clientId)) conv = ctx.store.update('conversations', conv.id, { archived: false, clientId: c.clientId || null });
+  events.publish('conversation', conv); return conv;
+});
+// Remove a contact (client page → Contacts). Their message history is kept: the thread is archived, not deleted.
+r.del('/api/contacts/:id', (req, b, p) => {
+  const c = must(ctx.store.get('contacts', p.id));
+  for (const cv of ctx.store.all('conversations', (x) => x.contactId === c.id)) ctx.store.update('conversations', cv.id, { archived: true });
+  if (c.clientId) ctx.store.update('clients', c.clientId, (cl) => { const ids = (cl.contactIds || []).filter((x) => x !== c.id); const left = ctx.store.all('contacts', (x) => x.clientId === c.clientId && x.id !== c.id); return { contactIds: ids, primaryContactId: cl.primaryContactId === c.id ? (left[0]?.id || null) : cl.primaryContactId }; });
+  ctx.store.remove('contacts', c.id); audit.log(actorOf(req), 'contact.removed', { clientId: c.clientId || null, name: c.name });
+  events.publish('contacts', { id: c.id, removed: true }); if (c.clientId) events.publish('clients', { id: c.clientId });
+  return { ok: true };
+}, { roles: OWNER });
 
 // ------------------------------------------------------------ clients
 function clientView(c, full = false) {
@@ -344,15 +376,19 @@ r.get('/api/clients', () => ctx.store.all('clients').map((c) => clientView(c)));
 // clips, posts, approvals, contacts, memory). Files on disk stay in the client's folder either way.
 r.del('/api/clients/:id', (req, b, p) => {
   const c = must(ctx.store.get('clients', p.id));
-  if (req.query.mode !== 'delete') { audit.log(actorOf(req), 'client.archived', { clientId: c.id }); return ctx.store.update('clients', c.id, { status: 'archived', archivedAt: now() }); }
+  if (req.query.mode !== 'delete') { const out = ctx.store.update('clients', c.id, { status: 'archived', archivedAt: now() }); audit.log(actorOf(req), 'client.archived', { clientId: c.id }); events.publish('clients', { id: c.id }); return out; }
   for (const j of ctx.store.all('jobs', (x) => x.clientId === c.id && ['queued', 'running'].includes(x.status))) { try { queue.cancel(j.id); } catch { /* finished */ } }
   const clipIds = new Set(ctx.store.all('clips', (x) => x.clientId === c.id).map((x) => x.id));
-  for (const col of ['assets', 'clips', 'posts', 'contacts', 'portalComments']) for (const x of ctx.store.all(col, (y) => y.clientId === c.id)) ctx.store.remove(col, x.id);
+  // Their message threads are kept (archived) so the history isn't lost with the contacts.
+  const contactIds = new Set(ctx.store.all('contacts', (y) => y.clientId === c.id).map((y) => y.id));
+  for (const cv of ctx.store.all('conversations', (x) => x.clientId === c.id || contactIds.has(x.contactId))) ctx.store.update('conversations', cv.id, { archived: true, clientId: null });
+  for (const col of ['assets', 'clips', 'posts', 'contacts', 'portalComments', 'clientLog']) for (const x of ctx.store.all(col, (y) => y.clientId === c.id)) ctx.store.remove(col, x.id);
   for (const a of ctx.store.all('approvals', (y) => y.clientId === c.id || clipIds.has(y.refId))) ctx.store.remove('approvals', a.id);
   ctx.store.remove('clients', c.id); audit.log(actorOf(req), 'client.deleted', { clientId: c.id, name: c.name });
+  events.publish('clients', { id: c.id, removed: true });
   return { ok: true, deleted: c.name };
 }, { roles: OWNER });
-r.post('/api/clients', (req, b) => { if (!b.name) throw new HttpError(400, 'Name is required'); return clientView(pipeline.createClient(b, actorOf(req))); }, { roles: OWNER });
+r.post('/api/clients', (req, b) => { const name = String(b.name || '').trim(); if (!name) throw new HttpError(400, 'Type the client\'s name.'); return clientView(pipeline.createClient({ ...b, name }, actorOf(req))); }, { roles: OWNER });
 r.get('/api/clients/:id', (req, b, p) => {
   const c = must(ctx.store.get('clients', p.id));
   return { ...clientView(c, true), contacts: ctx.store.all('contacts', (x) => x.clientId === c.id), assets: ctx.store.all('assets', (a) => a.clientId === c.id).slice(-40).reverse(), upcomingSlots: pipeline.upcomingSlots(c, 2) };
@@ -375,8 +411,12 @@ r.patch('/api/clients/:id', (req, b, p) => {
   if (b.style) patch.style = { ...(c.style || {}), ...pipeline.sanitizeStyle(b.style) };
   if (b.graphics) patch.graphics = captions.resolveGraphics({ ...(c.graphics || {}), ...b.graphics });
   if (b.sources) patch.sources = b.sources;
+  if (patch.name !== undefined) { patch.name = String(patch.name).trim(); if (!patch.name) throw new HttpError(400, 'A client needs a name.'); }
   if (patch.status === 'churned' && c.status !== 'churned') patch.churnedAt = now();
+  if (patch.status === 'archived' && c.status !== 'archived') patch.archivedAt = now();
   const u = ctx.store.update('clients', c.id, patch);
+  // What they pay changed by hand: a plan step that already started follows it (else the forecast keeps the old amount).
+  if (b.retainer && b.retainer.amount !== undefined) { try { require('./manage/plans').followPay(c.id, b.retainer.amount); } catch { /* plans optional */ } }
   // Dual video switched: clips still waiting to render follow it too (rendered ones keep "Also make full-frame" in their player).
   if (b.production && b.production.wide !== undefined) for (const x of ctx.store.all('clips', (k) => k.clientId === c.id && !k.kind && !(k.versions || []).length && ['queued', 'rendering'].includes(k.status))) ctx.store.update('clips', x.id, { wide: !!b.production.wide });
   pipeline.enforceApprovalPolicy(u);
@@ -743,7 +783,8 @@ r.get('/api/approvals', (req) => {
   const status = req.query.status || 'pending';
   return ctx.store.all('approvals', (a) => status === 'all' || a.status === status).reverse().map((a) => {
     const ref = a.kind === 'clip' ? ctx.store.get('clips', a.refId) : a.kind === 'message' ? ctx.store.get('messages', a.refId) : null;
-    const extra = a.kind === 'message' && ref ? { contact: ctx.store.get('contacts', ref.contactId)?.name, channel: ref.channel, body: ref.body, subject: ref.subject } : {};
+    const who = a.kind === 'message' && ref ? ctx.store.get('contacts', ref.contactId) : null;
+    const extra = a.kind === 'message' && ref ? { contact: who?.name, contactRole: who?.role || null, channel: ref.channel, body: ref.body, subject: ref.subject } : {};
     return { ...a, client: a.clientId ? ctx.store.get('clients', a.clientId)?.name : null, ref: ref ? (a.kind === 'clip' ? clipView(ref) : ref) : null, ...extra };
   }).filter((a) => a.ref);
 });
@@ -752,9 +793,12 @@ r.get('/api/approvals', (req) => {
 r.get('/api/posts', (req) => ctx.store.all('posts', (p) => (!req.query.clientId || p.clientId === req.query.clientId) && (!req.query.status || req.query.status.split(',').includes(p.status))).map((p) => ({ ...p, client: ctx.store.get('clients', p.clientId)?.name, ref: ctx.store.get('clips', p.clipId)?.ref })));
 r.post('/api/posts/:id/unschedule', (req, b, p) => { pipeline.unschedule(p.id, actorOf(req)); return { ok: true }; });
 r.post('/api/posts/:id/reschedule', (req, b, p) => {
-  const post = must(ctx.store.get('posts', p.id)); if (post.status !== 'scheduled') throw new HttpError(400, 'Only scheduled posts can move');
-  const at = new Date(b.at); if (isNaN(at) || at < new Date()) throw new HttpError(400, 'Pick a future time');
+  const post = must(ctx.store.get('posts', p.id)); if (!['scheduled', 'held'].includes(post.status)) throw new HttpError(400, `This post is ${post.status}, so it can't be moved.`);
+  const at = new Date(b.at); if (isNaN(at) || at < new Date()) throw new HttpError(400, 'Pick a time that is still to come.');
   ctx.store.update('posts', post.id, { scheduledAt: at.toISOString(), platforms: b.platforms || post.platforms });
+  // A post on hold (the Calendar lets you drag those too): with the hold still on it stays on hold at its new time;
+  // with the hold off it goes back on the schedule.
+  if (post.status === 'held') { const Y = require('./automation/youtube-posts'); if (!Y.onHold()) Y.schedule(ctx.store.update('posts', post.id, { status: 'scheduled', note: null })); }
   const job = ctx.store.find('jobs', (j) => j.dedupeKey === `publish:${post.id}` && j.status === 'queued');
   if (job) ctx.store.update('jobs', job.id, { runAt: new Date(at.getTime() - 15 * 60000).toISOString() });
   audit.log(actorOf(req), 'post.rescheduled', { postId: post.id, clientId: post.clientId, at: at.toISOString() });
@@ -1256,13 +1300,13 @@ r.post('/api/prospects/:id/convert', (req, b, p) => {
 r.get('/api/finance', (req) => finance.summary(req.query.month || monthKey()), { roles: OWNER });
 r.get('/api/invoices', () => ctx.store.all('invoices').reverse().map((i) => ({ ...i, client: ctx.store.get('clients', i.clientId)?.name })), { roles: OWNER });
 r.post('/api/invoices/draft', (req) => finance.draftInvoices(actorOf(req)), { roles: OWNER });
-r.post('/api/invoices', (req, b) => { const c = must(ctx.store.get('clients', b.clientId), 'Pick a client'); const seq = (ctx.store.settings._invoiceSeq || 1000) + 1; ctx.store.settings._invoiceSeq = seq; const month = (b.period || now().slice(0, 7)); return ctx.store.insert('invoices', { clientId: c.id, number: `EM-${seq}`, amount: Number(b.amount) || 0, period: month, issuedAt: b.issuedAt || now().slice(0, 10), dueDate: b.dueDate || null, status: ['draft', 'sent', 'paid', 'void'].includes(b.status) ? b.status : 'draft', ...(b.status === 'paid' ? { paidAt: String(b.paidAt || now()).slice(0, 10) } : {}), notes: b.notes || '', createdBy: actorOf(req) }); }, { roles: OWNER });
-r.del('/api/invoices/:id', (req, b, p) => { const inv = ctx.store.get('invoices', p.id); audit.log(actorOf(req), 'invoice.deleted', { invoiceId: p.id, clientId: inv?.clientId || null, number: inv?.number }); return { ok: ctx.store.remove('invoices', p.id) }; }, { roles: OWNER });
-r.patch('/api/invoices/:id', (req, b, p) => { must(ctx.store.get('invoices', p.id)); const patch = {}; for (const k of ['status', 'amount', 'dueDate', 'notes', 'number', 'period', 'issuedAt', 'clientId']) if (b[k] !== undefined) patch[k] = k === 'amount' ? Number(b[k]) || 0 : b[k]; if (patch.status === 'paid') patch.paidAt = now().slice(0, 10); if (b.paidAt) patch.paidAt = String(b.paidAt).slice(0, 10); const inv0 = ctx.store.get('invoices', p.id); const out = ctx.store.update('invoices', p.id, patch); audit.log(actorOf(req), 'invoice.updated', { invoiceId: p.id, clientId: out.clientId || inv0.clientId, ...patch }); if (patch.status === 'paid' && inv0.status !== 'paid') events.publish('notify', { title: `${ctx.store.get('clients', out.clientId)?.name || 'A client'} paid ${out.number}`, body: `$${Number(out.amount || 0).toLocaleString()} marked paid.`, kind: 'money', route: '/finance' }); events.publish('invoices', { id: p.id }); return out; }, { roles: OWNER });
+r.post('/api/invoices', (req, b) => { const c = must(ctx.store.get('clients', b.clientId), 'Pick a client'); const seq = (ctx.store.settings._invoiceSeq || 1000) + 1; ctx.store.settings._invoiceSeq = seq; const month = (b.period || now().slice(0, 7)); if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Pick the month this invoice is for.'); const out = ctx.store.insert('invoices', { clientId: c.id, number: `EM-${seq}`, amount: Number(b.amount) || 0, period: month, issuedAt: b.issuedAt || now().slice(0, 10), dueDate: b.dueDate || null, status: ['draft', 'sent', 'paid', 'void'].includes(b.status) ? b.status : 'draft', ...(b.status === 'paid' ? { paidAt: String(b.paidAt || now()).slice(0, 10) } : {}), notes: b.notes || '', createdBy: actorOf(req) }); events.publish('invoices', { id: out.id }); return out; }, { roles: OWNER });
+r.del('/api/invoices/:id', (req, b, p) => { const inv = ctx.store.get('invoices', p.id); audit.log(actorOf(req), 'invoice.deleted', { invoiceId: p.id, clientId: inv?.clientId || null, number: inv?.number }); const ok = ctx.store.remove('invoices', p.id); events.publish('invoices', { id: p.id }); return { ok }; }, { roles: OWNER });
+r.patch('/api/invoices/:id', (req, b, p) => { must(ctx.store.get('invoices', p.id)); const patch = {}; for (const k of ['status', 'amount', 'dueDate', 'notes', 'number', 'period', 'issuedAt', 'clientId']) if (b[k] !== undefined) patch[k] = k === 'amount' ? Number(b[k]) || 0 : b[k]; const was = ctx.store.get('invoices', p.id); if (patch.status === 'paid' && (was.status !== 'paid' || !was.paidAt)) patch.paidAt = now().slice(0, 10); if (patch.status && patch.status !== 'paid' && was.paidAt) patch.paidAt = null; if (b.paidAt) patch.paidAt = String(b.paidAt).slice(0, 10); if (patch.status && !['draft', 'sent', 'paid', 'void'].includes(patch.status)) throw new HttpError(400, 'Pick draft, sent, paid or cancelled.'); const inv0 = { ...ctx.store.get('invoices', p.id) }; const out = ctx.store.update('invoices', p.id, patch); audit.log(actorOf(req), 'invoice.updated', { invoiceId: p.id, clientId: out.clientId || inv0.clientId, ...patch }); if (patch.status === 'paid' && inv0.status !== 'paid') events.publish('notify', { title: `${ctx.store.get('clients', out.clientId)?.name || 'A client'} paid ${out.number}`, body: `$${Number(out.amount || 0).toLocaleString()} marked paid.`, kind: 'money', route: '/finance' }); events.publish('invoices', { id: p.id }); return out; }, { roles: OWNER });
 r.get('/api/expenses', () => ctx.store.all('expenses').reverse(), { roles: OWNER });
-r.post('/api/expenses', (req, b) => ctx.store.insert('expenses', { label: b.label, amount: Number(b.amount) || 0, category: b.category || 'other', date: b.date || now().slice(0, 10), recurring: !!b.recurring, clientId: b.clientId || null }), { roles: OWNER });
-r.del('/api/expenses/:id', (req, b, p) => ({ ok: ctx.store.remove('expenses', p.id) }), { roles: OWNER });
-r.patch('/api/expenses/:id', (req, b, p) => { must(ctx.store.get('expenses', p.id)); const patch = {}; for (const k of ['label', 'category', 'date', 'clientId']) if (b[k] !== undefined) patch[k] = b[k]; if (b.amount !== undefined) patch.amount = Number(b.amount) || 0; if (b.recurring !== undefined) patch.recurring = !!b.recurring; return ctx.store.update('expenses', p.id, patch); }, { roles: OWNER });
+r.post('/api/expenses', (req, b) => { if (!String(b.label || '').trim()) throw new HttpError(400, 'Say what the expense was for.'); const out = ctx.store.insert('expenses', { label: String(b.label).trim(), amount: Number(b.amount) || 0, category: b.category || 'other', date: b.date || now().slice(0, 10), recurring: !!b.recurring, clientId: b.clientId || null }); events.publish('finance', { expense: out.id }); return out; }, { roles: OWNER });
+r.del('/api/expenses/:id', (req, b, p) => { const ok = ctx.store.remove('expenses', p.id); events.publish('finance', { expense: p.id }); return { ok }; }, { roles: OWNER });
+r.patch('/api/expenses/:id', (req, b, p) => { must(ctx.store.get('expenses', p.id)); const patch = {}; for (const k of ['label', 'category', 'date', 'clientId']) if (b[k] !== undefined) patch[k] = b[k]; if (b.amount !== undefined) patch.amount = Number(b.amount) || 0; if (b.recurring !== undefined) patch.recurring = !!b.recurring; const out = ctx.store.update('expenses', p.id, patch); events.publish('finance', { expense: p.id }); return out; }, { roles: OWNER });
 r.get('/api/timelogs', (req) => ctx.store.all('timelogs', (t) => !req.query.month || String(t.date || '').startsWith(req.query.month)).slice(-200).reverse(), { roles: OWNER });
 r.patch('/api/timelogs/:id', (req, b, p) => { must(ctx.store.get('timelogs', p.id)); const patch = {}; if (b.minutes !== undefined) patch.minutes = Number(b.minutes) || 0; for (const k of ['note', 'date', 'clientId']) if (b[k] !== undefined) patch[k] = b[k]; return ctx.store.update('timelogs', p.id, patch); }, { roles: OWNER });
 r.del('/api/timelogs/:id', (req, b, p) => ({ ok: ctx.store.remove('timelogs', p.id) }), { roles: OWNER });
@@ -1377,9 +1421,11 @@ r.get('/api/analytics', () => {
     const s = sum(p); const c = ctx.store.get('clients', p.clientId)?.name || 'Unknown';
     byClient[c] = byClient[c] || { posts: 0, views: 0, likes: 0 }; byClient[c].posts++; byClient[c].views += s.views; byClient[c].likes += s.likes;
     for (const [plat, st] of Object.entries(p.stats || {})) { byPlatform[plat] = byPlatform[plat] || { views: 0, likes: 0, posts: 0 }; byPlatform[plat].views += st.views || 0; byPlatform[plat].likes += st.likes || 0; byPlatform[plat].posts++; }
-    const d = (p.publishedAt || '').slice(0, 10); byDay[d] = byDay[d] || { posts: 0, views: 0 }; byDay[d].posts++; byDay[d].views += s.views;
+    const d = (p.publishedAt || '').slice(0, 10); if (d) { byDay[d] = byDay[d] || { posts: 0, views: 0 }; byDay[d].posts++; byDay[d].views += s.views; }
   }
-  const top = posts.map((p) => ({ id: p.id, title: p.title, client: ctx.store.get('clients', p.clientId)?.name, publishedAt: p.publishedAt, ...sum(p), clipId: p.clipId })).sort((a, b) => b.views - a.views).slice(0, 12);
+  // Each short's public link (for the Top shorts table), however it was found.
+  const linkOf = (p) => { const k = require('./automation/publicstats').knownLinks(p); return Object.values(p.stats || {}).find((x) => x?.url)?.url || k.youtube || Object.values(k)[0] || null; };
+  const top = posts.map((p) => ({ id: p.id, title: p.yt?.title || p.title, client: ctx.store.get('clients', p.clientId)?.name, publishedAt: p.publishedAt, ...sum(p), clipId: p.clipId, platforms: p.platforms || [], url: linkOf(p), hasStats: !!p.stats })).sort((a, b) => b.views - a.views).slice(0, 12);
   return { total: posts.length, tracked: posts.filter((p) => p.stats).length, byClient, byPlatform, byDay, top, lastSync: posts.map((p) => p.statsAt).filter(Boolean).sort().pop() || null };
 });
 
@@ -1896,12 +1942,12 @@ r.post('/api/prospects/:id/videos', (req, b, p) => { const pr = must(ctx.store.g
 // The same for several politicians by name or id; a name not on the board is added as a political lead first.
 r.post('/api/political/videos', botErr((req, b) => require('./political/batch').start({ ids: Array.isArray(b.ids) ? b.ids : [], names: Array.isArray(b.names) ? b.names.map(String) : [], actor: actorOf(req), ...batchOpts(b) })));
 // Notifications: everything that chimed, and which kinds make a sound / show a pop-up.
-r.get('/api/notifications', () => require('./automation/notices').list());
-r.post('/api/notifications/read', (req, b) => { const x = require('./automation/notices').markRead(Array.isArray(b.ids) ? b.ids : null); events.publish('notification', {}); return x; });
+r.get('/api/notifications', (req) => require('./automation/notices').list({ user: req.user?.id || null }));
+r.post('/api/notifications/read', (req, b) => { const x = require('./automation/notices').markRead(Array.isArray(b.ids) ? b.ids : null, req.user?.id || null); events.publish('notification', {}); return x; });
 r.del('/api/notifications', () => { const x = require('./automation/notices').clear(); events.publish('notification', {}); return x; });
 r.post('/api/notifications/prefs', (req, b) => { const x = require('./automation/notices').setPref(b || {}); events.publish('settings', {}); return x; });
 // Weekly client reports (drafts into Approvals, never sent without Approve): all clients now, one client, or a preview.
-r.post('/api/reports/run', (req) => ({ results: require('./automation/reports').runAll(actorOf(req)) }));
+r.post('/api/reports/run', (req) => { const rep = require('./automation/reports'); const results = rep.runAll(actorOf(req)); events.publish('settings', {}); return { results, message: rep.summary(results) }; });
 r.get('/api/clients/:id/report', (req, b, p) => must(require('./automation/reports').preview(p.id)));
 r.post('/api/clients/:id/report', (req, b, p) => require('./automation/reports').draft(p.id, actorOf(req)));
 // System → Automations: everything that runs by itself, with switches for the ones that stay inside the app.
@@ -1953,16 +1999,21 @@ r.post('/api/claude/chats/:id/stop', (req, b, p) => claudeTab().stop(p.id), { ro
 r.post('/api/claude/chats/:id/terminal', (req, b, p) => claudeTab().openTerminal(p.id), { roles: OWNER });
 r.post('/api/claude/terminal', () => claudeTab().openTerminal(null), { roles: OWNER });
 r.del('/api/claude/messages/:id', (req, b, p) => claudeTab().unqueue(p.id), { roles: OWNER });
+r.post('/api/claude/messages/:id/resend', (req, b, p) => { notFromClaude(req); return claudeTab().resend(p.id); }, { roles: OWNER });
 // A file path in Claude's answer: show it in its folder (desktop app).
 r.post('/api/claude/reveal', (req, b) => {
-  const f = path.resolve(String(b.path || '')); if (!fs.existsSync(f)) throw new HttpError(404, "That file isn't there (it may have been moved or not made yet).");
+  const f = path.resolve(String(b.path || '').trim().replace(/^~(?=$|[\\/])/, require('os').homedir())); if (!b.path || !fs.existsSync(f)) throw new HttpError(404, "That file isn't there (it may have been moved or not made yet).");
   if (!ctx.revealFile) throw new HttpError(400, `Showing files works in the desktop app. It's at ${f}`);
   ctx.revealFile(f); return { ok: true };
 }, { roles: OWNER });
 r.post('/api/claude/settings', async (req, b) => {
   const patch = {};
   if (b.pickFolder) { if (!ctx.pickFolder) throw new HttpError(400, 'Choosing a folder works in the desktop app.'); const f = await ctx.pickFolder({ title: 'Folder Claude works in' }); if (f) patch.folder = Array.isArray(f) ? f[0] : f; }
-  if (b.folder) patch.folder = path.resolve(String(b.folder));
+  if (b.folder) {
+    const f = path.resolve(String(b.folder).trim().replace(/^["']|["']$/g, '').replace(/^~(?=$|[\\/])/, require('os').homedir()));
+    try { claudeTab().makeDir(f); } catch { throw new HttpError(400, `Claude can't work in that folder (${f}). Pick one you can save files in.`); }
+    patch.folder = f;
+  }
   if (b.model !== undefined) patch.model = ['', 'opus', 'sonnet', 'haiku'].includes(b.model) ? b.model : '';
   if (Object.keys(patch).length) ctx.store.setSettings({ claude: patch });
   return claudeTab().status();

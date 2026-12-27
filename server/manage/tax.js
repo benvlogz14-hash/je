@@ -100,23 +100,28 @@ const marginal = (p, share, o) => (personTax(p, share + 1000, o).total - personT
 
 /** The year's profit by month: actual for months gone by, projected (recurring revenue minus the usual costs) ahead. */
 function yearProfit(year) {
-  const cur = new Date().toISOString().slice(0, 7);
+  const cur = finance.curMonth();
   const months = []; for (let m = 1; m <= 12; m++) months.push(`${year}-${String(m).padStart(2, '0')}`);
   const past = months.filter((m) => m <= cur);
   const actual = Object.fromEntries(past.map((m) => { const s = finance.summary(m, { noTax: true }); return [m, { revenue: s.revenue, costs: s.aiCost + s.expenses, profit: s.profit }]; }));
   // usual monthly costs: the average of the last three months with any
-  const recent = []; for (let i = 0; i < 3; i++) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const m = d.toISOString().slice(0, 7); const s = actual[m] || (() => { const x = finance.summary(m, { noTax: true }); return { costs: x.aiCost + x.expenses }; })(); recent.push(s.costs); }
+  const recent = []; for (let i = 0; i < 3; i++) { const d = new Date(); const x0 = new Date(d.getFullYear(), d.getMonth() - i, 1); const m = `${x0.getFullYear()}-${String(x0.getMonth() + 1).padStart(2, '0')}`; const s = actual[m] || (() => { const x = finance.summary(m, { noTax: true }); return { costs: x.aiCost + x.expenses }; })(); recent.push(s.costs); }
   const avgCost = recent.reduce((t, v) => t + v, 0) / recent.length;
-  const active = ctx.store.all('clients', (c) => c.status === 'active');
+  const clients = ctx.store.all('clients');
   return months.map((m) => {
     if (actual[m]) return { month: m, ...actual[m], projected: false };
-    const revenue = active.reduce((t, c) => t + finance.monthly(c.retainer, m), 0);
+    const revenue = clients.reduce((t, c) => t + finance.clientRevenue(c, m, null, cur).rev, 0);
     return { month: m, revenue: r0(revenue), costs: r0(avgCost), profit: r0(revenue - avgCost), projected: true };
   });
 }
 
 let memo = { at: 0, key: '', v: null };
+// A payment, invoice, expense or client change makes the estimate stale at once (it used to wait up to 20 s).
+let watching = false;
+const MONEY = new Set(['invoices', 'expenses', 'clients', 'usage', 'settings', '*']);
+function watch() { if (watching || !ctx.store?.onChange) return; watching = true; ctx.store.onChange((col) => { if (MONEY.has(col)) memo = { at: 0, key: '', v: null }; }); }
 function estimate(year = new Date().getFullYear()) {
+  watch();
   const cfg = settings();
   const key = `${year}|${JSON.stringify(cfg)}`;
   if (memo.v && memo.key === key && Date.now() - memo.at < 20000) return memo.v;
@@ -137,7 +142,8 @@ function estimate(year = new Date().getFullYear()) {
     const sepRoom = Math.max(0, t.retireCap - t.retirement);
     if (sepRoom > 500) { const withSep = personTax({ ...p, retirement: t.retireCap }, share, o); ways.push({ id: 'sep', title: 'Put money in a SEP-IRA or Solo 401(k)', saves: r0(t.total - withSep.total), detail: `You can put up to ${money(t.retireCap)} of this year's business income in a SEP-IRA (20% of what you earn after half the SE tax; a Solo 401(k) allows ${money(Y.k401)} more). It's still your money, taxed when you take it out in retirement.`, field: 'retirement', value: t.retireCap }); }
     if (scorpSaves > 1000) ways.push({ id: 'scorp', title: 'Elect S-corp taxes for the LLC', saves: scorpSaves, detail: `Paid a ${money(salary)} salary with the rest as distributions, payroll tax is only on the salary. After about ${money(scorpCost)} a year for payroll and the extra return. Needs Form 2553 and a real payroll; NYC doesn't recognise S-corps (it charges its own corporate tax), so ask your accountant first.` });
-    if (!Number(p.health)) ways.push({ id: 'health', title: 'Deduct your health insurance', saves: r0(mr * 6000 * 0.75), detail: 'If you pay for your own health, dental or vision insurance (and aren\'t covered by a job or spouse\'s plan), the premiums come off your income. Type what you pay a year in your settings. The saving shown is for about $6,000 a year.', field: 'health' });
+    // Health insurance comes off income tax only (not the self-employment tax), so work it out instead of using the combined rate.
+    if (!Number(p.health)) ways.push({ id: 'health', title: 'Deduct your health insurance', saves: r0(t.total - personTax({ ...p, health: 6000 }, share, o).total), detail: 'If you pay for your own health, dental or vision insurance (and aren\'t covered by a job or spouse\'s plan), the premiums come off your income. Type what you pay a year in your settings. The saving shown is for about $6,000 a year.', field: 'health' });
     if (!Number(p.homeOffice)) ways.push({ id: 'office', title: 'Claim a home office', saves: r0(mr * 1500), detail: 'A room used only for the business: $5 a square foot up to 300 sq ft ($1,500), or a share of rent and utilities. The saving shown is for the $1,500 simple way.', field: 'homeOffice', value: 1500 });
     ways.push({ id: 'expenses', title: 'Log every business cost', saves: r0(mr * 1000), detail: `Cameras, computers, software, phone, mileage (72.5¢ a mile in 2026), travel to shoots: each $1,000 of real business costs saves about ${money(mr * 1000)} (${Math.round(mr * 100)}% combined rate). Equipment can be written off the year you buy it (Section 179).` });
     const owed = Math.max(0, t.total - Number(p.paid || 0));

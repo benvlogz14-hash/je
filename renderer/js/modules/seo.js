@@ -42,7 +42,7 @@ function Library({ data, reload }) {
     </div>
     ${paste ? html`<div class="col" style="gap:6px">
       <input class="input" placeholder="Name (e.g. Title rules)" value=${paste.name} onInput=${(e) => setPaste({ ...paste, name: e.target.value })} />
-      <textarea class="input" rows="8" placeholder="Paste your notes or a table copied from a spreadsheet" value=${paste.text} onInput=${(e) => setPaste({ ...paste, text: e.target.value })} />
+      <textarea class="textarea" rows="8" placeholder="Paste your notes or a table copied from a spreadsheet" value=${paste.text} onInput=${(e) => setPaste({ ...paste, text: e.target.value })} />
       <div class="row" style="gap:8px"><${Button} size="sm" kind="primary" disabled=${!paste.text.trim()} onClick=${async () => { await add([{ name: paste.name.trim() || 'Pasted notes', text: paste.text }]); setPaste(null); }}>Save</${Button}><${Button} size="sm" kind="ghost" onClick=${() => setPaste(null)}>Cancel</${Button}></div></div>` : null}
     ${view ? html`<div class="col" style="gap:6px"><div class="row"><b class="grow">${view.name}</b><${Button} size="sm" kind="ghost" onClick=${() => setView(null)}>Close</${Button}></div>
       <div class="selectable panel pad" style="white-space:pre-wrap;font-size:var(--fs-sm);max-height:320px;overflow:auto">${view.text.slice(0, 40000)}${view.text.length > 40000 ? '\n…' : ''}</div></div>` : null}
@@ -105,7 +105,7 @@ export function Seo() {
         <div class="panel pad col" style="gap:10px"><b>Write titles and a description</b>
           <${Seg} value=${platform} onChange=${setPlatform} options=${PLATFORMS} />
           <select class="input" value=${clipId} onChange=${(e) => setClipId(e.target.value)}><option value="">For a topic (type it below)</option>${clips.map((c) => html`<option value=${c.id}>Clip: ${c.title || c.id}${c.client ? ` (${c.client})` : ''}</option>`)}</select>
-          <textarea class="input" rows="3" placeholder=${clipId ? 'Anything to add about this clip (optional)' : 'What is the video about? e.g. Exploring an abandoned hospital in Connecticut, found patient files'} value=${topic} onInput=${(e) => setTopic(e.target.value)} />
+          <textarea class="textarea" rows="3" placeholder=${clipId ? 'Anything to add about this clip (optional)' : 'What is the video about? e.g. Exploring an abandoned hospital in Connecticut, found patient files'} value=${topic} onInput=${(e) => setTopic(e.target.value)} />
           <input class="input" placeholder="Notes for this one (optional): keyword to target, angle, words to avoid" value=${notes} onInput=${(e) => setNotes(e.target.value)} />
           <${Button} kind="primary" icon="sparkle" busy=${busy} disabled=${busy || (!topic.trim() && !clipId)} onClick=${go}>${busy ? 'Writing…' : 'Write them'}</${Button}>
         </div>

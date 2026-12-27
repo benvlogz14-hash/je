@@ -48,7 +48,7 @@ export function Stacked({ cols, series, height = 220, fmt = k, line = null, line
       ${cols.map((c, i) => html`<div class=${'ch-col' + (c.future ? ' fut' : '') + (hov === i ? ' on' : '')} onMouseEnter=${() => setHov(i)}>
         <div class="ch-stack" style=${{ height: `${(tot(c) / max) * 100}%` }}>${c.parts.filter((p) => p.value > 0).map((p) => html`<i style=${{ flex: p.value, background: col[p.key]?.color || 'var(--slate)' }} />`)}</div>
         ${line ? html`<b class="ch-dot" style=${{ bottom: `${(line[i].value / max) * 100}%` }} />` : null}
-        <span>${c.label}</span></div>`)}
+        <span class=${cols.length > 13 && i % 2 ? 'alt' : ''}>${c.label}</span></div>`)}
     </div>
     ${hov != null ? html`<div class="ch-tip" style=${{ left: `${((hov + 0.5) / cols.length) * 100}%` }}><b>${cols[hov].label}${cols[hov].future ? ' (planned)' : ''} · ${fmt(tot(cols[hov]))}</b>${cols[hov].parts.filter((p) => p.value > 0).sort((a, b) => b.value - a.value).slice(0, 8).map((p) => html`<span><i class="ch-key" style=${{ background: col[p.key]?.color }} />${col[p.key]?.name || p.key}: ${fmt(p.value)}</span>`)}${line ? html`<span class="faint">${lineName}: ${fmt(line[hov].value)}</span>` : null}</div>` : null}
   </div>`;

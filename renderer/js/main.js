@@ -283,6 +283,8 @@ function App() {
   useEvent('alert', (a) => { if (a.sound !== false) play(a.level === 'error' ? 'error' : 'receive'); if (a.popup !== false) toast(a.text, { kind: a.level === 'error' ? 'error' : a.level === 'warn' ? 'warn' : 'info', title: a.title, ms: 7000 }); });
   useEvent('notify', (n) => {
     if (n.forUser && n.forUser !== boot?.user?.id) return; // meant for the other founder's window
+    // A Team chat message while the Team chat is open on screen: just the soft chime, no ringing pop-up over the chat.
+    if (n.kind === 'team' && !document.hidden && document.hasFocus() && String(store.get().route?.path || '').startsWith('/team')) { if (n.sound !== false) play('receive'); return; }
     // A ringing one (reminders, Team chat, by Notifications → What makes a sound) keeps chiming until it's clicked, and the desktop app shows a system notification too.
     if (n.ring) { startRing(); if (window.euclidean?.notify) window.euclidean.notify(n.title, n.body); toast(n.body || '', { title: n.title, kind: 'ring', sticky: true, route: n.route || null, onClose: stopRing }); return; }
     if (n.sound !== false) play('receive'); if (n.popup === false) return; if (window.euclidean?.notify && document.hidden) window.euclidean.notify(n.title, n.body); else toast(n.body || '', { title: n.title, kind: 'info', ms: 6000, route: n.route || null }); });

@@ -20,16 +20,68 @@ function amountAt(r, month) {
 }
 const monthly = (r, month = null) => { const a = amountAt(r, month); return { weekly: a * 52 / 12, monthly: a, quarterly: a / 3, annual: a / 12 }[r?.interval || 'monthly'] ?? a; };
 
+/**
+ * One rule for "what came in that month", used by Finance, the 12-month chart, the money board, the forecast and the
+ * taxes so they all agree. Per client, per month (the month an invoice is FOR, `period`, not the day it was paid):
+ *   - months gone by and this month: their paid invoices for that month; a client with no invoice for that month
+ *     counts what they paid then (their retainer, plan included) if they were a paying client that month;
+ *   - months ahead: what the retainer and plan say (or more, if they already paid ahead).
+ * "Paying client that month": active from their start (retainer.startDate, else when they were added); churned ones
+ * until the month they left; paused, leads and archived ones count only what they actually paid.
+ */
+const pad2 = (n) => String(n).padStart(2, '0');
+const curMonth = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; };
+const startMonth = (c) => String(c?.retainer?.startDate || c?.createdAt || '').slice(0, 7);
+function onRetainer(c, m) {
+  if (!c) return false;
+  const st = startMonth(c); if (st && m < st) return false;
+  if (c.status === 'active') return true;
+  if (c.status === 'churned') { const end = String(c.churnedAt || '').slice(0, 7); return !!end && m < end; }
+  return false;
+}
+/** What the client was (or will be) paying a month on their retainer, or 0 when they weren't a paying client then. */
+const expected = (c, m) => (onRetainer(c, m) ? monthly(c.retainer, m) : 0);
+const invMonth = (i) => String(i.period || i.issuedAt || '').slice(0, 7);
+/** One client's revenue for a month (invoices: all of theirs, or leave it out to read the store). */
+function clientRevenue(c, m, invoices = null, cur = curMonth()) {
+  const inv = (invoices || ctx.store.all('invoices', (i) => i.clientId === c.id)).filter((i) => i.clientId === c.id && i.status !== 'void' && invMonth(i) === m);
+  const paid = inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0);
+  const exp = expected(c, m);
+  if (m > cur) return { rev: Math.max(paid, exp), paid, expected: exp, source: paid ? 'invoices' : exp ? 'plan' : 'none', invoiced: inv.length > 0 };
+  if (inv.length) return { rev: paid, paid, expected: exp, source: 'invoices', invoiced: true };
+  return { rev: exp, paid: 0, expected: exp, source: exp ? 'retainer' : 'none', invoiced: false };
+}
+/** The whole agency's revenue for a month by that rule, with where it came from (and paid invoices of clients since deleted). */
+function revenueMonth(m, { clientId = null } = {}) {
+  const s = ctx.store; const cur = curMonth();
+  const invoices = s.all('invoices', (i) => !clientId || i.clientId === clientId);
+  const clients = s.all('clients', (c) => !clientId || c.id === clientId);
+  const known = new Set(clients.map((c) => c.id));
+  let revenue = 0, fromInvoices = 0, fromRetainers = 0; const per = {};
+  for (const c of clients) {
+    const r = clientRevenue(c, m, invoices, cur);
+    if (!r.rev && !r.invoiced) continue;
+    per[c.id] = r; revenue += r.rev;
+    if (r.source === 'invoices') fromInvoices += r.rev; else fromRetainers += r.rev;
+  }
+  if (!clientId) for (const i of invoices) if (!known.has(i.clientId) && i.status === 'paid' && invMonth(i) === m) { revenue += Number(i.amount || 0); fromInvoices += Number(i.amount || 0); }
+  const invoicedAny = invoices.some((i) => i.status !== 'void' && invMonth(i) === m);
+  const invoiced = invoices.filter((i) => i.status !== 'void' && invMonth(i) === m).reduce((t, i) => t + Number(i.amount || 0), 0);
+  const source = !revenue && !invoicedAny ? 'none' : m > cur ? 'plan' : fromRetainers && (fromInvoices || invoicedAny) ? 'mixed' : fromRetainers ? 'retainers' : 'invoices';
+  return { revenue: round(revenue), fromInvoices: round(fromInvoices), fromRetainers: round(fromRetainers), invoiced: round(invoiced), source, perClient: per };
+}
+const SOURCE_TEXT = { invoices: 'paid invoices', retainers: 'retainers (no invoices for this month)', mixed: 'paid invoices, plus the retainer of clients with no invoice for this month', plan: 'the retainers and plans (a month ahead)', none: 'nothing yet' };
+
 function summary(month = monthKey(), opts = {}) {
   const s = ctx.store; const agency = ctx.setting('agency', {});
   const clients = s.all('clients');
   const active = clients.filter((c) => c.status === 'active');
   const mrr = active.reduce((t, c) => t + monthly(c.retainer), 0);
   const invoices = s.all('invoices');
-  const paidThisMonth = invoices.filter((i) => i.status === 'paid' && (i.paidAt || '').startsWith(month)).reduce((t, i) => t + Number(i.amount || 0), 0);
   // Numbers typed in on the Finance page for a month win over the calculated ones (empty = calculated again).
   const ov = (ctx.setting('financeOverrides', {}) || {})[month] || {};
-  const autoRevenue = invoices.some((i) => (i.period || i.issuedAt || '').startsWith(month)) ? paidThisMonth : mrr;
+  const rm = revenueMonth(month);
+  const autoRevenue = rm.revenue;
   const revenue = ov.revenue != null ? Number(ov.revenue) : autoRevenue;
   const usage = s.all('usage', (u) => u.month === month);
   const autoAi = usage.reduce((t, u) => t + (u.costUsd || 0), 0);
@@ -47,7 +99,7 @@ function summary(month = monthKey(), opts = {}) {
   const founders = (agency.founders || []).map((f) => ({ ...f, distribution: Math.round(distributable * (f.distributionPct || 0)) / 100 }));
   const minutes = s.all('timelogs', (t) => (t.date || t.createdAt || '').startsWith(month));
   const perClient = clients.filter((c) => c.status !== 'lead').map((c) => {
-    const rev = monthly(c.retainer) * (c.status === 'active' ? 1 : 0);
+    const rev = c.status === 'active' ? monthly(c.retainer, month) : 0;
     const ai = usage.filter((u) => u.clientId === c.id).reduce((t, u) => t + (u.costUsd || 0), 0);
     const exp = expenses.filter((e) => e.clientId === c.id).reduce((t, e) => t + Number(e.amount || 0), 0);
     const hours = minutes.filter((t) => t.clientId === c.id).reduce((t, m) => t + (m.minutes || 0), 0) / 60;
@@ -70,7 +122,7 @@ function summary(month = monthKey(), opts = {}) {
   for (const u of usage) aiByProvider[u.provider] = round((aiByProvider[u.provider] || 0) + (u.costUsd || 0));
   const totalHours = perClient.reduce((t, c) => t + c.hours, 0);
   return {
-    month, mrr: round(mrr), arr: round(mrr * 12), revenue: round(revenue), revenueSource: ov.revenue != null ? 'the number you entered' : revenue === mrr ? 'retainers (no invoices this month)' : 'paid invoices',
+    month, mrr: round(mrr), arr: round(mrr * 12), revenue: round(revenue), revenueSource: ov.revenue != null ? 'the number you entered' : SOURCE_TEXT[rm.source] || 'paid invoices', revenueFrom: rm.source, revenueParts: { invoices: rm.fromInvoices, retainers: rm.fromRetainers },
     overrides: { revenue: ov.revenue != null, aiCost: ov.aiCost != null }, autoRevenue: round(autoRevenue), autoAiCost: round(autoAi),
     aiCost: round(aiCost), aiByProvider, expenses: round(expenseTotal), expenseItems: expenses, profit: round(profit), margin: revenue ? Math.round((profit / revenue) * 100) : null,
     taxReserve: round(tax), taxRate: Math.round(taxRate * 1000) / 10, taxEstimated: est != null, retained: round(retained), distributable: round(distributable), founders,
@@ -96,4 +148,4 @@ function draftInvoices(actor = 'user') {
   return out;
 }
 
-module.exports = { summary, draftInvoices, monthly, amountAt };
+module.exports = { summary, draftInvoices, monthly, amountAt, revenueMonth, clientRevenue, expected, onRetainer, startMonth, curMonth };

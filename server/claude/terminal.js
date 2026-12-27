@@ -28,13 +28,25 @@ const { now } = require('../core/util');
 const CHATS = 'claudeChats';
 const MSGS = 'claudeMsgs';
 const LOGIN = /not (logged|signed) in|login required|please (log|sign) ?in|run \/login|invalid api key|oauth token|authenticat/i;
-const running = new Map(); // chatId -> { child, live, startedAt }
+const running = new Map(); // chatId -> { child, live, startedAt, msgId }
+const waiters = new Map(); // message id -> [resolve]: ask() waits for the answer to its own message, however fast it comes
+function settle(msgId, text = '') { const list = waiters.get(msgId); if (!list) return; waiters.delete(msgId); for (const w of list) { try { w(text); } catch { /* fine */ } } }
 let loginNeededAt = 0;
 
 function bin() { return tools.findExecutable(['claude'], { preferred: ctx.setting('claude.bin', '') || undefined }); }
+/** Make a folder and any missing parents one level at a time (Node's own recursive mkdir can spin forever on some
+ *  special folders, which froze the whole engine). Throws when it can't be made or written to. */
+function makeDir(f) {
+  const missing = []; let d = path.resolve(f);
+  while (!fs.existsSync(d)) { missing.unshift(d); const up = path.dirname(d); if (up === d) break; d = up; }
+  for (const m of missing) { try { fs.mkdirSync(m); } catch (e) { if (e.code !== 'EEXIST') throw e; } }
+  if (!fs.statSync(f).isDirectory()) throw new Error('That is a file, not a folder.');
+  fs.accessSync(f, fs.constants.W_OK);
+  return f;
+}
 function folder() {
   const f = ctx.setting('claude.folder', '') || path.join(os.homedir(), 'Videos', 'Euclidean');
-  try { fs.mkdirSync(f, { recursive: true }); } catch { /* shown as a problem when it runs */ }
+  try { makeDir(f); } catch { /* shown as a problem when it runs */ }
   return f;
 }
 function workDir() { const d = path.join(paths.root, 'claude'); fs.mkdirSync(d, { recursive: true }); return d; }
@@ -91,7 +103,15 @@ function systemNote(mode, fromHal = false) {
 const chatView = (c) => ({ ...c, busy: running.has(c.id), queued: ctx.store.all(MSGS, (m) => m.chatId === c.id && m.queued).length });
 function chats() { return ctx.store.all(CHATS).slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).map(chatView); }
 function chat(id) { const c = ctx.store.get(CHATS, id); if (!c) throw Object.assign(new Error('That chat is gone.'), { status: 404 }); return c; }
-function messages(id) { return ctx.store.all(MSGS, (m) => m.chatId === id); }
+// In the order things happened: a message that waited its turn sits where Claude started on it, not where it was typed.
+const order = (m) => String(m.sortAt || m.at || m.createdAt || '');
+// A time just after everything already in the chat (Claude's answer and the waiting message's start can share a millisecond).
+function after(id) {
+  const last = ctx.store.all(MSGS, (m) => m.chatId === id && !m.queued).reduce((mx, m) => (order(m) > mx ? order(m) : mx), '');
+  const t = now(); if (!last || t > last) return t;
+  const ms = Date.parse(last); return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : t;
+}
+function messages(id) { return ctx.store.all(MSGS, (m) => m.chatId === id).map((m, i) => [m, i]).sort((a, b) => order(a[0]).localeCompare(order(b[0])) || a[1] - b[1]).map((x) => x[0]); }
 function create({ title, mode } = {}) {
   // "New chat" twice doesn't pile up empty chats: an untouched one is reused.
   const empty = !title && ctx.store.find(CHATS, (c) => c.title === 'New chat' && !ctx.store.find(MSGS, (m) => m.chatId === c.id));
@@ -108,12 +128,13 @@ function update(id, b = {}) {
   return chatView(u);
 }
 function remove(id) {
-  stop(id);
-  for (const m of messages(id)) ctx.store.remove(MSGS, m.id);
+  chat(id); stop(id);
+  for (const m of messages(id)) { settle(m.id, ''); ctx.store.remove(MSGS, m.id); }
   ctx.store.remove(CHATS, id); events.publish('claude', { chatId: id, kind: 'chats' });
   return { ok: true };
 }
 function addMsg(chatId, m) {
+  if (!ctx.store.get(CHATS, chatId)) return null; // the chat was deleted while Claude was still answering
   const x = ctx.store.insert(MSGS, { chatId, at: now(), ...m });
   const all = messages(chatId); if (all.length > 800) for (const o of all.slice(0, all.length - 800)) ctx.store.remove(MSGS, o.id);
   ctx.store.update(CHATS, chatId, { updatedAt: now() });
@@ -136,7 +157,7 @@ function label(name, input = {}) {
   const s = (x, n = 140) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, n);
   if (name.startsWith('mcp__euclidean__')) {
     const t = name.slice(16).replace(/_/g, ' ');
-    const hint = input.path || input.name || input.lead || input.search || input.query || input.text || input.id || input.page || '';
+    const hint = input.bot ? `${input.bot}${input.message ? `: ${input.message}` : ''}` : input.path || input.name || input.client || input.lead || input.search || input.query || input.q || input.text || input.message || input.id || input.page || '';
     return `Euclidean: ${t}${hint ? ` (${s(hint, 80)})` : ''}`;
   }
   if (name.startsWith('mcp__')) return `${name.split('__')[1]}: ${name.split('__').slice(2).join(' ').replace(/_/g, ' ')}`;
@@ -153,32 +174,37 @@ const short = (v, n) => { const t = typeof v === 'string' ? v : Array.isArray(v)
  * Send a message. While Claude is still working on this chat, it waits and goes next (queued).
  * files: paths on this PC to show Claude.
  */
-function send(chatId, { text, files = [], by = 'you' } = {}) {
+function send(chatId, { text, files = [], by = 'you', context = '' } = {}) {
   const c = chat(chatId);
   const body = String(text || '').trim(); const list = [].concat(files || []).map(String).filter(Boolean).slice(0, 20);
   if (!body && !list.length) throw Object.assign(new Error('Write a message.'), { status: 400 });
   if (!bin()) throw Object.assign(new Error('Claude Code is not installed on this PC yet. Click "Install Claude Code" first.'), { status: 400 });
   if (c.title === 'New chat' && body) ctx.store.update(CHATS, c.id, { title: body.replace(/\s+/g, ' ').slice(0, 60) });
-  const m = addMsg(c.id, { role: 'you', text: body, files: list, by, queued: running.has(c.id) });
+  // context: extra words only Claude sees (HAL's recent chat), so the bubble shows just what was asked.
+  const m = addMsg(c.id, { role: 'you', text: body, files: list, by, queued: running.has(c.id), ...(context ? { context: String(context).slice(0, 20000) } : {}) });
   if (!running.has(c.id)) start(c.id, m);
+  else events.publish('claude', { chatId: c.id, kind: 'chats' }); // the list shows how many wait
   return { id: m.id, queued: !!m.queued };
 }
 
 function start(chatId, msg) {
   const c = chat(chatId);
-  const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}`;
+  const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}${msg.context ? `\n\n${msg.context}` : ''}`;
   const allowed = allowList(c.mode);
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcpConfig(),
-    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, c.title === HAL_CHAT) + (c.command ? `\n\n${require('./command').teamNoteSync()}` : ''), '--allowedTools', allowed.join(',')];
-  if (c.mode === 'full') args.push('--permission-mode', 'acceptEdits', '--add-dir', folder());
+    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, !!c.hal || c.title === HAL_CHAT) + (c.command ? `\n\n${require('./command').teamNoteSync()}` : ''), '--allowedTools', allowed.join(',')];
+  // The work folder; if it can't be used (a drive that's gone, no permission) Claude still answers, from Euclidean's own folder.
+  let cwd; try { cwd = makeDir(folder()); } catch { cwd = workDir(); }
+  if (c.mode === 'full') args.push('--permission-mode', 'acceptEdits', '--add-dir', cwd);
   const model = ctx.setting('claude.model', ''); if (model) args.push('--model', model);
   if (c.sessionId) args.push('--resume', c.sessionId);
   const spec = tools.launchSpec(bin(), args);
   let child;
   try {
-    child = spawn(spec.cmd, spec.args, { cwd: folder(), windowsHide: true, windowsVerbatimArguments: !!spec.verbatim, env: cleanEnv(spec.env) });
-  } catch (e) { addMsg(chatId, { role: 'error', text: `Claude Code couldn't start: ${e.message}` }); return; }
-  const st = { child, live: '', liveAt: 0, tools: {}, got: false, text: '', startedAt: Date.now(), stopped: false, err: '' };
+    // Its own process group on Mac/Linux, so Stop also ends whatever it started (a long FFmpeg command, its helpers).
+    child = spawn(spec.cmd, spec.args, { cwd, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim, env: cleanEnv(spec.env), detached: process.platform !== 'win32' });
+  } catch (e) { addMsg(chatId, { role: 'error', text: `Claude Code couldn't start: ${e.message}` }); settle(msg.id, ''); return; }
+  const st = { child, live: '', liveAt: 0, tools: {}, got: false, text: '', startedAt: Date.now(), stopped: false, err: '', msgId: msg.id };
   running.set(chatId, st);
   events.publish('claude', { chatId, kind: 'busy', busy: true });
   ctx.store.update(CHATS, chatId, { updatedAt: now() });
@@ -189,7 +215,8 @@ function start(chatId, msg) {
   };
   const onLine = (line) => {
     let e; try { e = JSON.parse(line); } catch { return; }
-    if (e.session_id && e.session_id !== chat(chatId).sessionId) ctx.store.update(CHATS, chatId, { sessionId: e.session_id });
+    const c0 = ctx.store.get(CHATS, chatId); if (!c0) return; // deleted while it ran
+    if (e.session_id && e.session_id !== c0.sessionId) ctx.store.update(CHATS, chatId, { sessionId: e.session_id });
     if (e.type === 'stream_event') {
       const ev = e.event || {};
       if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && !e.parent_tool_use_id) { st.live += ev.delta.text; flushLive(); }
@@ -200,7 +227,7 @@ function start(chatId, msg) {
         if (b.type === 'text' && b.text.trim()) { st.got = true; st.text = b.text; addMsg(chatId, { role: 'claude', text: b.text }); st.live = ''; flushLive(true); }
         if (b.type === 'tool_use' && b.name !== 'ToolSearch') {
           const t = addMsg(chatId, { role: 'tool', name: b.name, label: label(b.name, b.input), input: short(b.input, 1500), status: 'running', toolId: b.id });
-          st.tools[b.id] = t.id;
+          if (t) st.tools[b.id] = t.id;
         }
       }
       return;
@@ -209,65 +236,107 @@ function start(chatId, msg) {
       for (const b of e.message?.content || []) {
         if (b.type !== 'tool_result' || !st.tools[b.tool_use_id]) continue;
         const u = ctx.store.update(MSGS, st.tools[b.tool_use_id], { status: b.is_error ? 'error' : 'done', result: short(b.content, 3000) });
-        events.publish('claude', { chatId, kind: 'message', message: u });
+        if (u) events.publish('claude', { chatId, kind: 'message', message: u });
       }
       return;
     }
     if (e.type === 'result' || (e.total_cost_usd != null && e.duration_ms != null)) {
       const text = String(e.result || '');
+      // Words it was still writing go first, so an error lands after them, not before.
+      if (st.live.trim() && !st.got && (e.is_error || !text.trim())) { addMsg(chatId, { role: 'claude', text: st.live }); st.got = true; }
+      st.live = '';
       if (e.is_error || (LOGIN.test(text.slice(0, 300)) && text.length < 400)) {
-        if (LOGIN.test(text)) { loginNeededAt = Date.now(); addMsg(chatId, { role: 'error', login: true, text: 'Claude Code needs you to sign in with your Claude account once. Click "Sign in to Claude Code" above, then send your message again.' }); }
+        if (LOGIN.test(text)) { loginNeededAt = Date.now(); addMsg(chatId, { role: 'error', login: true, text: 'Claude Code needs you to sign in with your Claude account once. Click "Sign in to Claude Code", sign in in the window that opens, then send your message again.' }); }
         else addMsg(chatId, { role: 'error', text: text || `Claude stopped (${e.subtype || 'error'}).` });
       } else if (!st.got && text.trim()) { st.got = true; addMsg(chatId, { role: 'claude', text }); }
       if (!e.is_error) loginNeededAt = 0;
-      ctx.store.update(CHATS, chatId, { cost: Math.round(((chat(chatId).cost || 0) + Number(e.total_cost_usd || 0)) * 10000) / 10000, lastTurnMs: e.duration_ms || null });
+      ctx.store.update(CHATS, chatId, { cost: Math.round(((c0.cost || 0) + Number(e.total_cost_usd || 0)) * 10000) / 10000, lastTurnMs: e.duration_ms || null });
       st.done = true;
     }
   };
   let buf = '';
-  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) onLine(l); } });
+  child.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (l) { try { onLine(l); } catch (err) { st.err += `\n${err.message}`; } } } });
   child.stderr.on('data', (d) => { st.err = (st.err + d).slice(-4000); });
   child.on('error', (e) => { st.err += e.message; });
   child.stdin.on('error', () => {}); child.stdin.end(prompt);
   child.on('close', (code) => {
-    if (buf.trim()) onLine(buf.trim());
+    clearTimeout(st.killTimer);
+    try { if (buf.trim()) onLine(buf.trim()); } catch { /* a broken last line */ }
     running.delete(chatId);
-    if (st.live.trim() && !st.got) addMsg(chatId, { role: 'claude', text: st.live });
-    if (st.stopped) addMsg(chatId, { role: 'note', text: 'Stopped.' });
+    // Steps that never got a result (stopped, or it ended early) don't stay "working" forever.
+    for (const id of Object.values(st.tools)) {
+      const t = ctx.store.get(MSGS, id); if (!t || t.status !== 'running') continue;
+      const u = ctx.store.update(MSGS, id, { status: 'stopped', result: t.result || (st.stopped ? 'Stopped before this step finished.' : 'This step never finished.') });
+      if (u) events.publish('claude', { chatId, kind: 'message', message: u });
+    }
+    if (st.live.trim() && !st.got) addMsg(chatId, { role: 'claude', text: st.stopped ? `${st.live.trim()} …` : st.live });
+    if (st.stopped) {
+      addMsg(chatId, { role: 'note', text: 'Stopped.' });
+      // The messages that didn't go sit under "Stopped.", where their Send again button makes sense.
+      for (const id of st.dropped || []) { const u = ctx.store.get(MSGS, id) && ctx.store.update(MSGS, id, { sortAt: after(chatId) }); if (u) events.publish('claude', { chatId, kind: 'message', message: u }); }
+    }
     else if (!st.done) {
       const why = st.err.replace(/\x1b\[[0-9;]*m/g, '').trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ');
-      if (LOGIN.test(why)) { loginNeededAt = Date.now(); addMsg(chatId, { role: 'error', login: true, text: 'Claude Code needs you to sign in with your Claude account once. Click "Sign in to Claude Code" above.' }); }
-      else addMsg(chatId, { role: 'error', text: `Claude Code stopped${why ? `: ${why.slice(0, 400)}` : ` (code ${code})`}.` });
+      if (LOGIN.test(why)) { loginNeededAt = Date.now(); addMsg(chatId, { role: 'error', login: true, text: 'Claude Code needs you to sign in with your Claude account once. Click "Sign in to Claude Code", sign in in the window that opens, then send your message again.' }); }
+      else if (/ENOENT|EACCES/.test(why)) addMsg(chatId, { role: 'error', text: "Claude Code couldn't be started on this PC (it may have been moved or removed). Install it again from the Claude tab, then send your message again." });
+      else addMsg(chatId, { role: 'error', text: `Claude Code stopped${why ? `: ${why.slice(0, 400)}` : ` before answering (code ${code})`}. Send your message again; if it keeps happening, try "Terminal" to see what Claude Code says.` });
     }
     events.publish('claude', { chatId, kind: 'busy', busy: false });
-    for (const w of st.waiters || []) w(st.text);
+    settle(st.msgId, st.text);
     // The next message that waited its turn.
     const next = ctx.store.all(MSGS, (m) => m.chatId === chatId && m.queued)[0];
-    if (next && ctx.store.get(CHATS, chatId)) { ctx.store.update(MSGS, next.id, { queued: false }); events.publish('claude', { chatId, kind: 'message', message: { ...next, queued: false } }); start(chatId, next); }
+    if (next && ctx.store.get(CHATS, chatId)) { const u = ctx.store.update(MSGS, next.id, { queued: false, sortAt: after(chatId) }); events.publish('claude', { chatId, kind: 'message', message: u }); start(chatId, u); }
   });
   audit.log('claude-tab', 'claude.chat', { chatId, mode: c.mode });
 }
 
 function stop(chatId) {
   const st = running.get(chatId); if (!st) return { ok: true };
+  if (st.stopped) return { ok: true };
   st.stopped = true;
-  for (const m of ctx.store.all(MSGS, (x) => x.chatId === chatId && x.queued)) ctx.store.update(MSGS, m.id, { queued: false, dropped: true });
-  try { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(st.child.pid), '/T', '/F'], { windowsHide: true }); else st.child.kill('SIGTERM'); } catch { /* gone */ }
+  // Messages that were waiting their turn aren't sent: they show "Not sent" with a Send again button.
+  for (const m of ctx.store.all(MSGS, (x) => x.chatId === chatId && x.queued)) {
+    const u = ctx.store.update(MSGS, m.id, { queued: false, dropped: true }); (st.dropped = st.dropped || []).push(m.id);
+    events.publish('claude', { chatId, kind: 'message', message: u }); settle(m.id, '');
+  }
+  const pid = st.child.pid;
+  try {
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
+    else { try { process.kill(-pid, 'SIGTERM'); } catch { st.child.kill('SIGTERM'); } }
+  } catch { /* gone */ }
+  // Still there after 4 s: end it for good.
+  st.killTimer = setTimeout(() => { if (running.get(chatId) !== st) return; try { if (process.platform === 'win32') st.child.kill(); else { try { process.kill(-pid, 'SIGKILL'); } catch { st.child.kill('SIGKILL'); } } } catch { /* gone */ } }, 4000);
   return { ok: true };
 }
-function unqueue(msgId) { const m = ctx.store.get(MSGS, msgId); if (m?.queued) ctx.store.remove(MSGS, m.id); events.publish('claude', { chatId: m?.chatId, kind: 'chats' }); return { ok: true }; }
+function unqueue(msgId) {
+  const m = ctx.store.get(MSGS, msgId);
+  if (m && (m.queued || m.dropped)) { ctx.store.remove(MSGS, m.id); settle(m.id, ''); }
+  if (m) events.publish('claude', { chatId: m.chatId, kind: 'chats' });
+  return { ok: true };
+}
+/** A message that didn't go (Stop pressed while it waited): send it again, as a new message. */
+function resend(msgId) {
+  const m = ctx.store.get(MSGS, msgId); if (!m || m.role !== 'you') throw Object.assign(new Error('That message is gone.'), { status: 404 });
+  const { chatId, text, files, by, context } = m;
+  if (m.dropped) { ctx.store.remove(MSGS, m.id); events.publish('claude', { chatId, kind: 'chats' }); }
+  return send(chatId, { text, files, by, context });
+}
 
 /** Ask and wait for Claude's answer (HAL's "@claude ..."): goes into the "From HAL's chat" chat in the Claude tab. */
 const HAL_CHAT = "From HAL's chat";
-function ask(text, { title = HAL_CHAT, by = 'HAL' } = {}) {
-  let c = ctx.store.find(CHATS, (x) => x.title === title) || create({ title });
-  c = chat(c.id);
-  return new Promise((resolve) => {
-    const r = send(c.id, { text, by });
-    const hook = () => { const st = running.get(c.id); if (st) (st.waiters = st.waiters || []).push(resolve); else setTimeout(hook, 500); };
-    if (r.queued) {
-      const wait = setInterval(() => { const m = ctx.store.get(MSGS, r.id); if (!m || !m.queued) { clearInterval(wait); hook(); } }, 500);
-    } else hook();
+// Resolves with Claude's answer to this one message ('' when it failed, was stopped or the chat was deleted).
+function ask(text, { title = HAL_CHAT, by = 'HAL', context = '' } = {}) {
+  // HAL's chat is found by its mark, so renaming it in the Claude tab doesn't start a new one.
+  let c = ctx.store.find(CHATS, (x) => (title === HAL_CHAT ? x.hal || x.title === title : x.title === title)) || create({ title });
+  if (title === HAL_CHAT && !c.hal) c = ctx.store.update(CHATS, c.id, { hal: true });
+  return new Promise((resolve, reject) => {
+    let r;
+    try { r = send(c.id, { text, by, context }); } catch (e) { return reject(e); }
+    const m = ctx.store.get(MSGS, r.id);
+    // Already answered (a run can finish before this line in theory) or failed to start: nothing to wait for.
+    const st = running.get(c.id);
+    if (!m || (!m.queued && (!st || st.msgId !== r.id))) return resolve('');
+    (waiters.get(r.id) || waiters.set(r.id, []).get(r.id)).push(resolve);
   });
 }
 
@@ -297,4 +366,4 @@ function openTerminal(chatId) {
 /** Stop everything at shutdown; a chat left "busy" isn't possible since state is in memory. */
 function shutdown() { for (const id of running.keys()) stop(id); }
 
-module.exports = { status, signedIn, chats, chat, messages, create, update, remove, send, stop, unqueue, ask, openTerminal, folder, label, shutdown, CHATS, MSGS };
+module.exports = { status, signedIn, chats, chat, messages, create, update, remove, send, stop, unqueue, resend, ask, openTerminal, folder, makeDir, label, shutdown, CHATS, MSGS };

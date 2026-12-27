@@ -96,7 +96,9 @@ function clean(b, base = {}) {
   if (b.kind !== undefined) e.kind = b.kind === 'reminder' ? 'reminder' : 'event';
   if (b.for !== undefined) e.for = Array.isArray(b.for) && b.for.length ? b.for.map(String).slice(0, 8) : 'all';
   if (b.done !== undefined) e.done = !!b.done;
-  if (b.remind !== undefined || b.date !== undefined || b.time !== undefined) { e.remindedAt = null; e.snoozedUntil = null; }
+  // A new ring time rings again; saving the window with only the notes or title changed must not (it rang twice).
+  const was = (k) => (base[k] === undefined ? null : base[k]);
+  if ((e.remind !== undefined && e.remind !== was('remind')) || (e.date !== undefined && e.date !== base.date) || (e.time !== undefined && e.time !== normTime(base.time))) { e.remindedAt = null; e.snoozedUntil = null; }
   if (b.clientId !== undefined) e.clientId = b.clientId || null;
   const date = e.date || base.date; const endDate = e.endDate || base.endDate || date;
   if (endDate < date) e.endDate = date;
@@ -138,22 +140,75 @@ async function remove(id, actor = 'user') {
   ctx.store.remove('opsEvents', id);
   audit.log(actor, 'calendar.removed', { title: cur.title, date: cur.date });
   events.publish('calendar', { id });
-  return { ok: true, event: { title: cur.title, date: cur.date, time: cur.time, end: cur.end, endDate: cur.endDate, notes: cur.notes, location: cur.location, color: cur.color } };
+  // Everything Undo needs to put it back as it was (a reminder stays a reminder, keeps its ring, who it's for and its client).
+  return { ok: true, event: { title: cur.title, date: cur.date, time: cur.time, end: cur.end, endDate: cur.endDate, notes: cur.notes, location: cur.location, color: cur.color,
+    kind: cur.kind === 'reminder' ? 'reminder' : 'event', remind: cur.remind === undefined ? null : cur.remind, for: cur.for || 'all', done: !!cur.done, clientId: cur.clientId || null } };
 }
 
 // ------------------------------------------------------------ typed events ("lunch with Ben friday 1pm for 30 min")
-function quick(text, actor = 'user', extra = {}) {
-  const hal = require('../hal/index'); let low = String(text || '').toLowerCase();
+const DATE_WORDS = /\b(?:today|tonight|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/i;
+/** The calendar's own reading on top of HAL's (hal.calendarParse): "Dec 30th", "noon", "10am-11:30am" / "from 2 to
+ *  4pm", "in 20 minutes", a 24-hour "15:00". Returns the text with those taken out plus what it found. */
+function prep(text) {
+  let t = String(text || ''); const out = {};
+  t = t.replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, '$1').replace(/\b(?:noon|midday)\b/gi, '12pm');
+  // "in 20 minutes" / "in an hour" / "in half an hour": from right now.
+  const rel = /\bin\s+(\d+(?:\.\d+)?|an?|half an)\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(t);
+  if (rel) { const n = /^half/i.test(rel[1]) ? 0.5 : /^an?$/i.test(rel[1]) ? 1 : Number(rel[1]); const at = new Date(Date.now() + n * (/^h/i.test(rel[2]) ? 3600e3 : 60e3)); out.date = ymd(at); out.time = hm(at); out.dated = true; t = t.replace(rel[0], ' '); }
+  // A run of days: "Dec 3-5", "Jan 30 to Feb 2" (an all-day event over those days; a date gone by means next year).
+  const MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+  const dr = new RegExp(`\\b${mon}\\s+(\\d{1,2})\\s*(?:-|–|to|through|thru|until|till)\\s*(?:${mon}\\s+)?(\\d{1,2})\\b`, 'i').exec(t);
+  if (dr) {
+    const m1 = MO[dr[1].toLowerCase()], m2 = dr[3] ? MO[dr[3].toLowerCase()] : m1; const now = new Date(); now.setHours(0, 0, 0, 0);
+    let y = now.getFullYear(); if (new Date(m2 < m1 ? y + 1 : y, m2 - 1, Number(dr[4])) < now) y++; // the whole run is over: next year
+    const a = new Date(y, m1 - 1, Number(dr[2])); const b = new Date(m2 < m1 ? y + 1 : y, m2 - 1, Number(dr[4]));
+    if (a.getDate() === Number(dr[2]) && b.getDate() === Number(dr[4]) && b >= a) { out.date = ymd(a); out.endDate = ymd(b); out.dated = true; out.days = true; t = t.replace(dr[0], ' '); }
+  }
+  // A time range: "10am-11:30am", "2-3pm", "from 2 to 4pm", "1pm until 2:30".
+  const rg = /\b(from\s+|at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to|until|till)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/i.exec(t);
+  if (rg && (rg[1] || rg[4] || rg[7] || rg[3] || rg[6]) && Number(rg[2]) <= 23 && Number(rg[5]) <= 23) {
+    const endAp = (rg[7] || rg[4] || '').toLowerCase(); let startAp = (rg[4] || '').toLowerCase();
+    if (!startAp && endAp) startAp = endAp === 'pm' && Number(rg[2]) % 12 > Number(rg[5]) % 12 ? 'am' : endAp; // "11-1pm" starts in the morning
+    const a = normTime(`${rg[2]}${rg[3] ? ':' + rg[3] : ''}${startAp}`); const b = normTime(`${rg[5]}${rg[6] ? ':' + rg[6] : ''}${endAp}`);
+    if (a && b) { out.time = a; out.end = minutes(b) > minutes(a) ? b : fromMinutes(Math.min(24 * 60 - 1, minutes(a) + 60)); t = t.replace(rg[0], ' '); }
+  }
+  // A 24-hour time with no "at" ("Review 15:00 tomorrow").
+  if (!out.time) { const h24 = /(?<![\d:/])([01]?\d|2[0-3]):([0-5]\d)(?!\s*(?:am|pm))\b/i.exec(t); if (h24 && !/\bat\s*$/i.test(t.slice(0, h24.index))) { out.time = `${pad(Number(h24[1]))}:${h24[2]}`; t = t.replace(h24[0], ' '); } }
+  if (DATE_WORDS.test(t)) out.dated = true;
+  return { text: t.replace(/\s+/g, ' ').trim(), ...out };
+}
+
+async function quick(text, actor = 'user', extra = {}) {
+  const hal = require('../hal/index');
+  const said = String(text || '').trim();
+  if (!said) throw Object.assign(new Error('Type what to add, for example "Lunch with Ben Friday 1pm".'), { status: 400 });
   // "remind me tomorrow at 9 to call Stringer" / "reminder: invoice Stringer friday" → a reminder that rings at that time.
-  const rm = /^\s*(?:\/?remind(?:er)?\s*(?:me)?\s*:?\s*(?:to\s+)?)/i.exec(String(text || ''));
-  if (rm) { text = String(text).slice(rm[0].length); low = text.toLowerCase(); extra = { kind: 'reminder', remind: 0, ...extra }; }
-  const p = hal.calendarParse(text);
+  const rm = /^\s*(?:\/?remind(?:er)?\s*(?:me)?\s*:?\s*(?:to\s+)?)/i.exec(said);
+  if (rm) { text = said.slice(rm[0].length); extra = { kind: 'reminder', remind: 0, ...extra }; } else text = said;
+  const pre = prep(text); const low = pre.text.toLowerCase();
+  const p = hal.calendarParse(pre.text);
   let durMin = 60; const m = /\bfor\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/.exec(low) || /\b(half an hour|an hour)\b/.exec(low);
   if (m) durMin = m[1] === 'half an hour' ? 30 : m[1] === 'an hour' ? 60 : Math.round(Number(m[1]) * (/^h/.test(m[2]) ? 60 : 1));
-  const time = normTime(p.time);
-  const title = String(p.title || '').replace(/\bfor\s+\d+(?:\.\d+)?\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/i, '').replace(/\bfor (half an hour|an hour)\b/i, '').replace(/\s+/g, ' ').trim().replace(/^(?:a|an|the)\s+(?=\S)/i, '') || 'New event';
+  const time = pre.time || normTime(p.time);
+  let date = pre.date || p.date;
+  const title = String(p.title || '').replace(/\bfor\s+\d+(?:\.\d+)?\s*(m|min|mins|minutes|h|hr|hrs|hour|hours)\b/i, '').replace(/\bfor (half an hour|an hour)\b/i, '')
+    .replace(/\s+/g, ' ').trim().replace(/^(?:a|an|the)\s+(?=\S)/i, '').replace(/[\s,]+(?:on|at|from|in|for|by|and)$/i, '').trim();
   const t2 = extra.kind === 'reminder' ? (title.replace(/^(?:to|about)\s+(?=\S)/i, '') || title) : title; // "remind me friday to call X" → "Call X"
-  return create({ title: t2[0].toUpperCase() + t2.slice(1), date: p.date, time, end: time ? fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin))) : '', ...extra, ...(extra.kind === 'reminder' && !time ? { time: ctx.setting('reminders.dayAt', '09:00') } : {}) }, actor);
+  if (!t2 && extra.kind === 'reminder') throw Object.assign(new Error('Say what to be reminded about, for example "remind me tomorrow at 9 to invoice Stringer".'), { status: 400 });
+  // HAL's reader drops words like "meeting" from titles; when that leaves nothing, the word itself is the title.
+  // "Meeting at 9 to discuss the budget" keeps the word too ("Meeting to discuss the budget", not "To discuss the budget").
+  const kw = /\b(meeting|appointment|call|event|reminder)\b/i.exec(pre.text)?.[1];
+  // "Team meeting tomorrow 3pm" stays "Team meeting" (not "Team").
+  const lost = t2 && kw && extra.kind !== 'reminder' && !new RegExp(`\\b${kw}\\b`, 'i').test(t2);
+  const name = (lost && /^to\s/i.test(t2) ? `${kw} ${t2}` : lost && pre.text.toLowerCase().includes(`${t2} ${kw}`.toLowerCase()) ? `${t2} ${kw.toLowerCase()}` : t2) || kw || 'New event';
+  if (pre.days) return create({ title: name[0].toUpperCase() + name.slice(1), date, endDate: pre.endDate, allDay: true, ...extra }, actor); // a run of days is all day
+  let at = time || (extra.kind === 'reminder' ? ctx.setting('reminders.dayAt', '09:00') : '');
+  // A reminder with no day whose time has already gone by today ("remind me at 9 to ..." said at noon) is for tomorrow,
+  // or it would never ring.
+  if (extra.kind === 'reminder' && !pre.dated && date === ymd(new Date()) && at && new Date(`${date}T${at}:00`).getTime() < Date.now() - 60000) date = addDays(date, 1);
+  const end = time ? (pre.end || fromMinutes(Math.min(24 * 60 - 1, minutes(time) + Math.max(5, durMin)))) : '';
+  return create({ title: name[0].toUpperCase() + name.slice(1), date, time: at, end, ...extra }, actor);
 }
 
 // ------------------------------------------------------------ Google Calendar
@@ -273,12 +328,15 @@ function setGoogle(b = {}) {
 let feedEvents = []; const feedErr = {}; let feedAt = 0;
 async function addFeed(url, name) {
   url = String(url || '').trim().replace(/^webcal:/i, 'https:');
-  if (!/^https:\/\//i.test(url)) throw Object.assign(new Error('Paste the calendar\'s iCal address (it starts with https:// and usually ends in .ics).'), { status: 400 });
+  if (!/^https?:\/\/\S+$/i.test(url)) throw Object.assign(new Error('Paste the calendar\'s iCal address (it starts with https:// and usually ends in .ics).'), { status: 400 });
   const feeds = [...(settings().feeds || [])]; if (feeds.some((f) => f.url === url)) return status();
   feeds.push({ url, name: String(name || '').trim().slice(0, 60) || 'Calendar link' }); ctx.store.setSettings({ calendar: { feeds } });
   await readFeeds(true); return status();
 }
-async function removeFeed(i) { const feeds = [...(settings().feeds || [])]; feeds.splice(Number(i), 1); ctx.store.setSettings({ calendar: { feeds } }); await readFeeds(true); return status(); }
+async function removeFeed(i) {
+  const feeds = [...(settings().feeds || [])]; const n = Number(i);
+  if (!Number.isInteger(n) || n < 0 || n >= feeds.length) throw Object.assign(new Error('That calendar link is already gone.'), { status: 404 }); // NaN used to remove the first one
+  feeds.splice(n, 1); ctx.store.setSettings({ calendar: { feeds } }); await readFeeds(true); return status(); }
 async function readFeeds(force = false) {
   if (!force && Date.now() - feedAt < 15 * 60000) return;
   feedAt = Date.now(); const out = []; const feeds = settings().feeds || [];

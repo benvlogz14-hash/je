@@ -13,10 +13,14 @@ export function Messages() {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [hits, setHits] = useState(null);
-  const [side, setSide] = useState(true);
+  const narrow = () => window.innerWidth <= 900;
+  const [side, setSide] = useState(() => window.innerWidth > 1180);
   const [newOpen, setNewOpen] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const { data: archived, reload: reloadArchived } = useApi(showArchived ? '/api/conversations?archived=1' : null, ['conversation']);
 
-  useEffect(() => { if (!convId && convs?.length) navigate(`/messages/${convs.find((c) => c.kind === 'command')?.id || convs[0].id}`); }, [convId, !!convs]);
+  // On a wide screen the first conversation opens by itself; on a phone the list stays in view so you can pick one.
+  useEffect(() => { if (!convId && convs?.length && !narrow()) navigate(`/messages/${convs.find((c) => c.kind === 'command')?.id || convs[0].id}`); }, [convId, !!convs]);
   useEffect(() => {
     if (q.trim().length < 2) { setHits(null); return; }
     const t = setTimeout(() => api.get(`/api/search?q=${encodeURIComponent(q)}`).then(setHits).catch(() => {}), 220);
@@ -27,10 +31,11 @@ export function Messages() {
     if (filter === 'clients' && c.contact?.role !== 'client') return false;
     if (filter === 'prospects' && c.contact?.role !== 'prospect') return false;
     if (filter === 'unread' && !c.unread && !c.pendingApprovals) return false;
-    if (q && !hits && !(c.title || '').toLowerCase().includes(q.toLowerCase())) return false;
+    if (q.trim()) { const t = q.trim().toLowerCase(); const ct = c.contact || {}; if (![c.title, ...(ct.emails || []), ...(ct.phones || [])].some((x) => String(x || '').toLowerCase().includes(t))) return false; }
     return true;
-  }), [convs, filter, q, hits]);
-  const conv = convs?.find((c) => c.id === convId);
+  }), [convs, filter, q]);
+  const archivedList = (archived || []).filter((c) => c.archived);
+  const conv = convs?.find((c) => c.id === convId) || archivedList.find((c) => c.id === convId);
 
   return html`<div class=${'msg-layout' + (convId ? ' has-thread' : '')}>
     <section class="conv-list" aria-label="Conversations">
@@ -40,39 +45,43 @@ export function Messages() {
         <${Seg} value=${filter} onChange=${setFilter} options=${[{ value: 'all', label: 'All' }, { value: 'clients', label: 'Clients' }, { value: 'prospects', label: 'Prospects' }, { value: 'unread', label: 'Needs you' }]} />
       </div>
       <div class="conv-scroll">
-        ${loading ? html`<${Loading} rows=${6} />` : hits ? html`
-          <div class="eyebrow" style="padding:6px 10px">${hits.length} message${hits.length === 1 ? '' : 's'} found</div>
-          ${hits.map((m) => html`<div class="conv" onClick=${() => { navigate(`/messages/${m.conversationId}?m=${m.id}`); setQ(''); }}><${Avatar} name=${m.title} /><div class="meta"><div class="top"><span class="name">${m.title}</span><span class="time">${ago(m.at)}</span></div><div class="preview">${m.body}</div></div></div>`)}`
-        : list.map((c) => html`<${ConvRow} key=${c.id} c=${c} on=${c.id === convId} />`)}
-        ${!loading && !list.length && !hits ? html`<${Empty} icon="messages" title="No conversations">${filter === 'all' ? 'Connect SMS or email in Settings, or start a conversation with the + button.' : 'Nothing matches this filter.'}</${Empty}>` : null}
+        ${loading ? html`<${Loading} rows=${6} />` : list.map((c) => html`<${ConvRow} key=${c.id} c=${c} on=${c.id === convId} />`)}
+        ${hits ? html`
+          <div class="eyebrow" style="padding:10px 10px 6px">${hits.length ? `${hits.length} message${hits.length === 1 ? ' mentions' : 's mention'} "${q.trim()}"` : `No messages mention "${q.trim()}"`}</div>
+          ${hits.map((m) => html`<div class="conv" key=${'h' + m.id} onClick=${() => { navigate(`/messages/${m.conversationId}?m=${m.id}`); setQ(''); }}><${Avatar} name=${m.title || '?'} /><div class="meta"><div class="top"><span class="name">${m.title || 'Conversation'}</span><span class="time">${ago(m.at)}</span></div><div class="preview">${m.body}</div></div></div>`)}` : null}
+        ${!loading && !list.length && !hits ? html`<${Empty} icon="messages" title=${q.trim() ? 'No one by that name' : 'No conversations'}>${q.trim() ? 'Try part of their name, email or number.' : filter === 'all' ? 'Start a conversation with the + button. Texts need Twilio and email needs your mailbox connected in Settings → Connections.' : filter === 'unread' ? 'Nothing needs you right now.' : 'Nothing matches this filter.'}</${Empty}>` : null}
+        ${!loading && !q.trim() ? html`<div style="padding:10px;text-align:center"><button class="link-btn faint" style="background:none;border:0;cursor:pointer;font-size:var(--fs-xs);color:var(--ink-3)" onClick=${() => setShowArchived(!showArchived)}>${showArchived ? 'Hide archived conversations' : 'Show archived conversations'}</button></div>
+          ${showArchived ? (archivedList.length ? archivedList.map((c) => html`<${ConvRow} key=${c.id} c=${c} on=${c.id === convId} onChanged=${() => { reload(); reloadArchived(); }} />`) : html`<div class="faint" style="padding:0 12px 12px;font-size:var(--fs-sm);text-align:center">No archived conversations.</div>`) : null}` : null}
       </div>
     </section>
-    ${conv ? html`<${Thread} key=${conv.id} conv=${conv} side=${side} toggleSide=${() => setSide(!side)} />` : html`<section class="thread"><${Empty} icon="messages" title="Select a conversation" /></section>`}
-    ${conv && conv.kind === 'contact' ? html`<${SidePanel} conv=${conv} open=${side} />` : html`<div />`}
+    ${conv ? html`<${Thread} key=${conv.id} conv=${conv} side=${side} toggleSide=${() => setSide(!side)} onBack=${() => navigate('/messages')} />` : html`<section class="thread">${convId && convs ? html`<${Empty} icon="messages" title="That conversation is gone">It may have been archived or removed. <a href="#/messages">Back to Messages</a></${Empty}>` : html`<${Empty} icon="messages" title="Select a conversation" />`}</section>`}
+    ${conv && conv.kind === 'contact' ? html`<${SidePanel} conv=${conv} open=${side} onClose=${() => setSide(false)} />` : html`<div />`}
     ${newOpen ? html`<${NewConversation} onClose=${() => setNewOpen(false)} onCreated=${(id) => { setNewOpen(false); reload(); navigate(`/messages/${id}`); }} />` : null}
   </div>`;
 }
 
-function ConvRow({ c, on }) {
+function ConvRow({ c, on, onChanged }) {
   const isCmd = c.kind === 'command';
   return html`<div class=${'conv' + (on ? ' on' : '') + (c.unread ? ' unread' : '')} onClick=${() => { play('tap'); navigate(`/messages/${c.id}`); }}
     onContextMenu=${(e) => !isCmd && openMenu(e, [
       { label: c.pinned ? 'Unpin' : 'Pin to top', icon: 'pin', onClick: () => act(() => api.patch(`/api/conversations/${c.id}`, { pinned: !c.pinned }), { sound: 'tap' }) },
       { label: 'Mark as read', icon: 'check', onClick: () => api.post(`/api/conversations/${c.id}/read`) },
-      'sep', { label: 'Archive', icon: 'archive', onClick: () => act(() => api.patch(`/api/conversations/${c.id}`, { archived: true }), { ok: 'Archived', sound: 'tap' }) },
+      'sep', c.archived
+        ? { label: 'Move back to the list', icon: 'archive', onClick: () => act(() => api.patch(`/api/conversations/${c.id}`, { archived: false }), { ok: 'Back in your list', sound: 'tap' }).then(() => onChanged?.()).catch(() => {}) }
+        : { label: 'Archive', icon: 'archive', onClick: () => act(() => api.patch(`/api/conversations/${c.id}`, { archived: true }), { ok: 'Archived. Find it under Show archived conversations.', sound: 'tap' }).then(() => { onChanged?.(); if (on) navigate('/messages'); }).catch(() => {}) },
     ])}>
     ${isCmd ? html`<div class="avatar" style="background:var(--teal-soft)"><${BrandMark} size=${24} /></div>` : html`<${Avatar} name=${c.title} />`}
     <div class="meta">
       <div class="top"><span class="name">${c.title}</span>${c.pinned && !isCmd ? html`<${Icon} name="pin" size=${12} style="color:var(--ink-3)" />` : null}<span class="time">${isCmd ? '' : ago(c.lastMessageAt)}</span></div>
       <div class="preview">${c.preview || (isCmd ? 'Type / to run a command, or ask in plain words' : '')}</div>
-      ${!isCmd && (c.contact?.role || c.pendingApprovals) ? html`<div class="tags">
+      ${!isCmd && (c.contact?.role || c.pendingApprovals || c.archived) ? html`<div class="tags">${c.archived ? html`<span class="badge">Archived</span>` : null}
         ${c.contact?.role === 'client' ? html`<span class="badge teal">Client</span>` : c.contact?.role === 'prospect' ? html`<span class="badge slate">Prospect</span>` : c.contact?.role === 'unknown' ? html`<span class="badge">New contact</span>` : null}
         ${c.pendingApprovals ? html`<span class="badge gold">${c.pendingApprovals} to approve</span>` : null}
         ${c.contact?.optedOut?.sms ? html`<span class="badge coral">Opted out</span>` : null}</div>` : null}
     </div></div>`;
 }
 
-export function Thread({ conv, side, toggleSide }) {
+export function Thread({ conv, side, toggleSide, onBack }) {
   const { data: msgs, setData } = useApi(`/api/conversations/${conv.id}/messages`, []);
   const scroller = useRef(null);
   const [typing, setTyping] = useState(false);
@@ -85,7 +94,14 @@ export function Thread({ conv, side, toggleSide }) {
     setData((prev) => { const list = prev || []; const i = list.findIndex((x) => x.id === m.id); if (i >= 0) { const c = list.slice(); c[i] = m; return c; } if (m.direction === 'in') play('receive'); return [...list, m]; });
   }, [conv.id]);
   useEvent('typing', (t) => { if (t.conversationId === conv.id) setTyping(t.on); }, [conv.id]);
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs?.length, typing]);
+  // Opened from a search hit (?m=<id>): scroll to that message and flash it; otherwise stay at the newest.
+  const jumpTo = (useRoute().query?.m) || null;
+  const jumped = useRef(null); // the hit is shown once; new messages after that scroll to the newest as usual
+  useEffect(() => {
+    const el = scroller.current; if (!el) return;
+    const hit = jumpTo && jumped.current !== jumpTo && el.querySelector(`#m-${CSS.escape(jumpTo)}`);
+    if (hit) { jumped.current = jumpTo; hit.scrollIntoView({ block: 'center' }); hit.classList.add('flash'); setTimeout(() => hit.classList.remove('flash'), 1600); } else el.scrollTop = el.scrollHeight;
+  }, [msgs?.length, typing, jumpTo]);
 
   const runCommand = async (text) => {
     play('send');
@@ -100,6 +116,7 @@ export function Thread({ conv, side, toggleSide }) {
   let lastDay = null; let lastWho = null;
   return html`<section class="thread">
     <header class="thread-head">
+      ${onBack ? html`<${Button} kind="ghost" size="sm" icon="chevronLeft" class="thread-back" title="Back to all conversations" onClick=${onBack} />` : null}
       ${isCmd ? html`<div class="avatar" style="background:var(--teal-soft)"><${BrandMark} size=${24} /></div>` : html`<${Avatar} name=${conv.title} />`}
       <div class="grow" style="min-width:0"><h3 class="ellipsis">${conv.title}</h3>
         <div class="muted ellipsis" style="font-size:var(--fs-sm)">${isCmd ? 'Operations assistant · runs commands and routes work to Claude, GPT, Grok and Astra' : [conv.contact?.phones?.[0], conv.contact?.emails?.[0]].filter(Boolean).join(' · ') || 'No phone or email yet'}</div></div>
@@ -128,7 +145,7 @@ function Welcome({ onRun }) {
 function Bubble({ m, conv, isCmd, showWho, onCommand }) {
   if (m.direction === 'internal') return html`<div class="bubble-row internal"><div class="bubble-note">${m.aiGenerated ? html`<${Icon} name="sparkle" size=${12} /> ` : html`<${Icon} name="edit" size=${12} /> `}${m.body}</div></div>`;
   const out = m.direction === 'out';
-  const who = isCmd ? (out ? null : 'Euclidean') : out ? (m.aiGenerated ? `Drafted by ${providerLabel(m.agent)}` : actorName(m.createdBy)) : conv.title;
+  const who = isCmd ? (out ? null : 'Euclidean') : out ? (m.aiGenerated ? `Drafted by ${providerLabel(m.agent) || (m.category?.startsWith('comms:') ? 'Client messages' : 'Euclidean')}` : actorName(m.createdBy)) : conv.title;
   const cls = ['bubble', m.aiGenerated ? 'ai' : '', m.error ? 'err' : '', m.status === 'pending_approval' ? 'pending' : '', isCmd && out && String(m.body).startsWith('/') ? 'cmd ' + gcls(cmdGroup(m.body)) : ''].join(' ');
   return html`<div class=${'bubble-row ' + (out ? 'out' : 'in')} id=${'m-' + m.id}>
     ${showWho && who ? html`<div class="bubble-who">${m.aiGenerated ? html`<span class="badge lav"><${Icon} name="sparkle" size=${11} />AI</span>` : null}${who}${!isCmd && m.channel ? html`<span class="badge outline">${m.channel === 'sms' ? 'SMS' : m.channel === 'email' ? 'Email' : m.channel}</span>` : null}</div>` : null}
@@ -138,7 +155,7 @@ function Bubble({ m, conv, isCmd, showWho, onCommand }) {
       ${m.navigate ? html`<div style="margin-top:8px"><${Button} size="sm" kind="soft" iconRight="chevronRight" onClick=${() => navigate(m.navigate)}>Open</${Button}></div>` : null}
     </div>
     ${m.status === 'pending_approval' ? html`<${ApprovalActions} m=${m} conv=${conv} />` : null}
-    ${out && !isCmd ? html`<div class="bubble-status">${statusLine(m)}</div>` : null}
+    ${out && !isCmd ? html`<div class="bubble-status">${statusLine(m)}${m.status === 'failed' ? html` <${Button} kind="ghost" size="sm" icon="refresh" title="Try sending it again" onClick=${() => act(() => api.post(`/api/messages/${m.id}/retry`), { ok: 'Trying again', sound: 'send' })}>Try again</${Button}>` : null}</div>` : null}
     ${m.triage ? html`<div class="bubble-status"><${Icon} name="sparkle" size=${11} />${providerLabel(m.triage.agent)}: ${m.triage.intent.replace(/_/g, ' ')}${m.triage.urgency === 'high' ? ' · urgent' : ''} · ${m.triage.summary}</div>` : null}
   </div>`;
 }
@@ -147,7 +164,7 @@ function statusLine(m) {
   const t = time(m.sentAt || m.createdAt);
   switch (m.status) {
     case 'sent': return html`<${Icon} name="check" size=${12} />${m.testRedirect ? 'Sent to sandbox' : 'Sent'} ${t}`;
-    case 'queued': return html`<span class="spinner" style="width:10px;height:10px" />Sending`;
+    case 'queued': return m.error ? html`<span class="spinner" style="width:10px;height:10px" />${m.error}` : html`<span class="spinner" style="width:10px;height:10px" />Sending`;
     case 'scheduled': return html`<${Icon} name="clock" size=${12} />Scheduled for ${dateTime(m.sendAt)}`;
     case 'pending_approval': return html`<${Icon} name="hand" size=${12} />Waiting for approval`;
     case 'failed': return html`<span style="color:var(--coral-ink)"><${Icon} name="alert" size=${12} /> Not delivered${m.error ? `: ${m.error}` : ''}</span>`;
@@ -164,15 +181,17 @@ function ApprovalActions({ m, conv }) {
       ? html`<${HoldButton} kind="moss" size="sm" icon="send" title="Hold to approve outreach" onConfirm=${() => act(() => api.post(`/api/messages/${m.id}/approve`), { ok: 'Outreach approved', sound: 'send' })}>Hold to send</${HoldButton}>`
       : html`<${Button} kind="moss" size="sm" icon="check" sound="send" onClick=${() => act(() => api.post(`/api/messages/${m.id}/approve`), { ok: 'Approved and sending', sound: null })}>Approve and send</${Button}>`}
     <${Button} kind="ghost" size="sm" icon="edit" onClick=${edit}>Edit</${Button}>
-    <${Button} kind="ghost" size="sm" icon="trash" onClick=${() => act(() => api.post(`/api/messages/${m.id}/discard`), { sound: 'tap' })}>Discard</${Button}>
+    <${Button} kind="ghost" size="sm" icon="trash" onClick=${() => act(() => api.post(`/api/messages/${m.id}/discard`), { ok: 'Discarded. It was not sent.', sound: 'tap' })}>Discard</${Button}>
   </div>`;
 }
 
 function Composer({ conv, isCmd, commands, onCommand }) {
   const [text, setText] = useState('');
   const [subject, setSubject] = useState('');
-  const [channel, setChannel] = useState(conv.lastChannel === 'email' || (!conv.contact?.phones?.length && conv.contact?.emails?.length) ? 'email' : 'sms');
-  const [note, setNote] = useState(false);
+  const hasPhone = !!conv.contact?.phones?.length, hasEmail = !!conv.contact?.emails?.length;
+  const [channel, setChannel] = useState((conv.lastChannel === 'email' && hasEmail) || (!hasPhone && hasEmail) ? 'email' : 'sms');
+  // No phone and no email: the composer starts on an internal note (there is nowhere to send a text or email).
+  const [note, setNote] = useState(!isCmd && !hasPhone && !hasEmail);
   const [sel, setSel] = useState(0);
   const [drafting, setDrafting] = useState(false);
   const ta = useRef(null);
@@ -183,7 +202,10 @@ function Composer({ conv, isCmd, commands, onCommand }) {
 
   const slash = text.startsWith('/') && !text.includes('\n') ? text.slice(1).split(' ')[0].toLowerCase() : null;
   const showPop = slash !== null && !text.includes(' ');
-  const matches = showPop ? commands.filter((c) => c.name.startsWith(slash) || (slash.length > 1 && c.description.toLowerCase().includes(slash))) : [];
+  // Exact name first, then names that start with what you typed, then ones whose description mentions it, so Enter on a
+  // fully typed command ("/queue") runs that command and not another one that only mentions it.
+  const rank = (c) => (c.name === slash ? 0 : c.name.startsWith(slash) ? 1 : 2);
+  const matches = showPop ? commands.filter((c) => c.name.startsWith(slash) || (slash.length > 1 && c.description.toLowerCase().includes(slash))).sort((a, b) => rank(a) - rank(b)) : [];
   useEffect(() => setSel(0), [slash]);
 
   const send = async () => {
@@ -211,7 +233,7 @@ function Composer({ conv, isCmd, commands, onCommand }) {
   };
   const groups = [...new Set(matches.map((m) => m.group))];
   const placeholder = isCmd ? 'Type / for commands, or tell Euclidean what you need' : note ? 'Internal note (never sent to the contact)' : channel === 'sms' ? `Text ${conv.title}` : `Email ${conv.title}`;
-  return html`<div class="composer-wrap">
+  return html`<div class="composer-wrap" data-hal-avoid>
     ${showPop && matches.length ? html`<div class="slash-pop" role="listbox">${groups.map((g) => html`<div class=${'slash-group eyebrow ' + gcls(g)}>${g}</div>${matches.filter((m) => m.group === g).map((m) => {
       const i = matches.indexOf(m);
       return html`<div class=${'slash-item ' + gcls(g) + (i === sel ? ' on' : '')} role="option" onMouseEnter=${() => setSel(i)} onClick=${() => { play('tap'); setText(`/${m.name} `); ta.current?.focus(); }}><span><span class="cmd-chip">${m.usage}</span></span><span class="d">${m.description}</span>${m.needsAI ? html`<span class="badge lav">AI</span>` : html`<span />`}</div>`;
@@ -226,21 +248,22 @@ function Composer({ conv, isCmd, commands, onCommand }) {
             ...(conv.contact?.emails?.length ? [{ value: 'email', label: 'Email', icon: 'mail' }] : []),
             { value: 'note', label: 'Note', icon: 'edit' }]} />
           <${Button} kind="ghost" size="sm" icon="sparkle" busy=${drafting} title="Draft a reply with AI (uses any text you typed as the instruction)" onClick=${aiDraft}>Draft</${Button}>` : html`<${Button} kind="ghost" size="sm" icon="slash" title="Commands" onClick=${() => { setText('/'); ta.current?.focus(); }}>Commands</${Button}>`}
-        <div class="spacer" /><span class="faint" style="font-size:var(--fs-xs);margin-right:6px">${text.startsWith('/') ? 'Enter to run' : 'Enter to send · Shift+Enter for a new line'}</span>
+        <div class="spacer" /><span class="faint composer-hint" style="font-size:var(--fs-xs);margin-right:6px">${text.startsWith('/') ? 'Enter to run' : 'Enter to send · Shift+Enter for a new line'}</span>
         <button class="send-btn" disabled=${!text.trim()} onClick=${send} aria-label="Send"><${Icon} name="send" size=${17} stroke=${2.2} /></button>
       </div>
     </div></div>`;
 }
 
-function SidePanel({ conv, open }) {
+function SidePanel({ conv, open, onClose }) {
   const contact = conv.contact;
   const { data: client } = useApi(contact?.clientId ? `/api/clients/${contact.clientId}` : null, ['clients', 'clips', 'posts']);
   const { data: clients } = useApi('/api/clients', []);
   const [editing, setEditing] = useState(false);
   if (!contact) return html`<aside class=${'side' + (open ? '' : ' closed')} />`;
   return html`<aside class=${'side' + (open ? '' : ' closed')} aria-label="Contact details">
+    <div class="side-close"><${Button} kind="ghost" size="sm" icon="x" title="Close details" onClick=${onClose} /></div>
     <div class="col" style="align-items:center;text-align:center;gap:6px;padding-top:4px"><${Avatar} name=${contact.name} size="lg" /><h3>${contact.name}</h3>
-      <div class="row" style="justify-content:center">${contact.role === 'client' ? html`<span class="badge teal">Client</span>` : contact.role === 'prospect' ? html`<span class="badge slate">Prospect</span>` : html`<span class="badge">${contact.role}</span>`}</div></div>
+      <div class="row" style="justify-content:center">${contact.role === 'client' ? html`<span class="badge teal">Client</span>` : contact.role === 'prospect' ? html`<span class="badge slate">Prospect</span>` : html`<span class="badge">${contact.role === 'unknown' ? 'New contact' : contact.role === 'other' ? 'Other' : contact.role}</span>`}</div></div>
     <div class="side-sec"><div class="row"><span class="eyebrow grow">Contact</span><${Button} kind="ghost" size="sm" icon="edit" title="Edit contact" onClick=${() => setEditing(true)} /></div>
       <dl class="kv"><dt>Phone</dt><dd class="selectable">${contact.phones?.join(', ') || '—'}</dd><dt>Email</dt><dd class="selectable">${contact.emails?.join(', ') || '—'}</dd>
         <dt>Texts</dt><dd>${contact.optedOut?.sms ? html`<span class="badge coral">Opted out</span>` : 'Allowed'}</dd></dl></div>
@@ -265,12 +288,12 @@ function ContactEditor({ contact, clients, onClose, onCreated }) {
   const save = async () => {
     const body = { name: f.name, phones: f.phone ? [f.phone] : [], emails: f.email ? [f.email] : [], role: f.role, clientId: f.clientId || null };
     if (contact) { await act(() => api.patch(`/api/contacts/${contact.id}`, body), { ok: 'Contact saved' }); onClose(); }
-    else { const c = await act(() => api.post('/api/contacts', body), { ok: 'Contact created' }); const convs = await api.get('/api/conversations'); onCreated?.(convs.find((x) => x.contactId === c.id)?.id); }
+    else { const c = await act(() => api.post('/api/contacts', body), { ok: 'Contact created' }); const convs = await api.get('/api/conversations'); const id = convs.find((x) => x.contactId === c.id)?.id; if (id) onCreated?.(id); else onClose(); }
   };
   return html`<${Modal} title=${contact ? 'Edit contact' : 'New conversation'} icon="user" onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" disabled=${!f.name || (!f.phone && !f.email)} onClick=${save}>${contact ? 'Save' : 'Create'}</${Button}>`}>
     <div class="form-grid">
       <${Field} label="Name" id="c-name"><input id="c-name" class="input" value=${f.name} onInput=${set('name')} autofocus /></${Field}>
-      <${Field} label="Role" id="c-role"><select id="c-role" class="select" value=${f.role} onChange=${set('role')}><option value="client">Client</option><option value="prospect">Prospect</option><option value="other">Other</option></select></${Field}>
+      <${Field} label="Role" id="c-role"><select id="c-role" class="select" value=${f.role} onChange=${set('role')}><option value="client">Client</option><option value="prospect">Prospect</option><option value="other">Other</option>${f.role === 'unknown' ? html`<option value="unknown">Not sure yet</option>` : null}</select></${Field}>
       <${Field} label="Mobile number" id="c-phone"><input id="c-phone" class="input" value=${f.phone} onInput=${set('phone')} placeholder="(203) 555-0142" /></${Field}>
       <${Field} label="Email" id="c-email"><input id="c-email" class="input" value=${f.email} onInput=${set('email')} placeholder="name@example.com" /></${Field}>
       <${Field} label="Client workspace" id="c-client"><select id="c-client" class="select" value=${f.clientId} onChange=${set('clientId')}><option value="">None</option>${clients.map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select></${Field}>

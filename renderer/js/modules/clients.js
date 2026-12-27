@@ -6,7 +6,7 @@ import { money, dateTime, ago, dur, PLATFORM_LABEL } from '../lib/format.js';
 import { QuotaBar } from './cards.js';
 import { ClientOverview, ClientMoney, ClientMessages, ClientNotes, ClientLog } from './clientpage.js';
 import { QuickClient } from './quickclient.js';
-import { ClientEdit } from './clientedit.js';
+import { ClientEdit, AddContact } from './clientedit.js';
 import { Editable } from '../lib/editable.js';
 
 export function Clients() {
@@ -15,31 +15,42 @@ export function Clients() {
   return id ? html`<${ClientWorkspace} key=${id} id=${id} />` : html`<${ClientList} />`;
 }
 
+const TYPE_LABEL = { political: 'Political', business: 'Business', creator: 'Creator' };
+const typeLabel = (t) => TYPE_LABEL[t] || 'Creator';
+
 function ClientList() {
-  const { data, loading } = useApi('/api/clients', ['clients', 'clips', 'posts']);
+  const { data, loading, error, reload } = useApi('/api/clients', ['clients', 'clips', 'posts']);
   const { data: hl } = useApi('/api/home/clients', ['clients', 'posts', 'invoices', 'message', 'assets']);
   const health = Object.fromEntries((hl || []).map((x) => [x.id, x]));
   const [creating, setCreating] = useState(false); const [removing, setRemoving] = useState(null); const [editing, setEditing] = useState(null);
-  const [filter, setFilter] = useState('active');
-  const list = (data || []).filter((c) => filter === 'all' || (filter === 'active' ? c.status === 'active' : c.status !== 'active'));
-  const mrr = (data || []).filter((c) => c.status === 'active').reduce((t, c) => t + (c.monthly || 0), 0);
+  const [filter, setFilter] = useState('active'); const [q, setQ] = useState('');
+  const all = data || [];
+  const inFilter = (c) => filter === 'all' || (filter === 'active' ? c.status === 'active' : c.status !== 'active');
+  const words = q.trim().toLowerCase();
+  const matches = (c) => !words || [c.name, c.package, typeLabel(c.type), c.status, c.notes].filter(Boolean).join(' ').toLowerCase().includes(words);
+  const list = all.filter((c) => inFilter(c) && matches(c)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const active = all.filter((c) => c.status === 'active');
+  const mrr = active.reduce((t, c) => t + (c.monthly || 0), 0);
   const isOwner = useStore((s) => s.boot?.user?.role === 'owner');
+  const overdue = (hl || []).reduce((t, x) => t + (x.overdue ? x.outstanding : 0), 0);
+  const emptyText = words ? `No client matches "${q.trim()}".` : filter === 'active' ? 'No active clients yet.' : filter === 'other' ? 'No leads, paused or past clients. Clients you archive show up here.' : 'No clients yet.';
   return html`<div class="page">
-    <div class="page-head"><div class="grow"><h1>Clients</h1><div class="sub">${(data || []).filter((c) => c.status === 'active').length} active · ${money(mrr)} monthly recurring${(hl || []).some((x) => x.overdue) ? ` · ${money((hl || []).reduce((t, x) => t + (x.overdue ? x.outstanding : 0), 0))} overdue` : ''} · click a client to change their details, their name to open their page, or any value to change it in place</div></div>
-      <${Seg} value=${filter} onChange=${setFilter} options=${[{ value: 'active', label: 'Active' }, { value: 'other', label: 'Leads & past' }, { value: 'all', label: 'All' }]} />
+    <div class="page-head cl-head"><div class="grow cl-head-text"><h1>Clients</h1><div class="sub">${active.length} active · ${money(mrr)} a month${overdue ? ` · ${money(overdue)} overdue` : ''}</div><div class="faint cl-hint">Click a client to change their details, their name to open their page, or any value to change it right there.</div></div>
+      <${Seg} value=${filter} onChange=${setFilter} options=${[{ value: 'active', label: `Active (${active.length})` }, { value: 'other', label: `Leads & past (${all.length - active.length})` }, { value: 'all', label: 'All' }]} />
       ${isOwner ? html`<${Button} kind="primary" icon="plus" onClick=${() => setCreating(true)}>New client</${Button}>` : null}</div>
-    ${loading ? html`<${Loading} />` : !list.length ? html`<div class="panel"><${Empty} icon="clients" title="No clients here" action=${isOwner ? html`<${Button} kind="soft" icon="plus" onClick=${() => setCreating(true)}>Add your first client</${Button}>` : null}>Each client gets an isolated workspace: their own footage, style, memory, schedule and portal link.</${Empty}></div>` : html`
-      <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th>Needs</th><th class="num">Pays</th><th class="num">Owes</th><th class="num">Posts 7d</th><th class="num">Views 7d</th><th>Last post</th><th>Last heard from</th><th>Status</th>${isOwner ? html`<th></th>` : null}</tr></thead><tbody>
-        ${list.map((c) => { const h = health[c.id]; const save = (body, ok = 'Saved') => act(() => api.patch(`/api/clients/${c.id}`, body), { ok }); return html`<tr class="click" title=${isOwner ? `Click to change ${c.name}'s details` : ''} onClick=${() => (isOwner ? setEditing(c.id) : navigate(`/clients/${c.id}`))}>
-          <td><div class="row"><${Avatar} name=${c.name} size="sm" /><div class="col" style="gap:1px"><button type="button" class="linkish" style="text-align:left;align-self:flex-start;text-decoration:none" title=${`Open ${c.name}'s page`} onClick=${(e) => { e.stopPropagation(); navigate(`/clients/${c.id}`); }}><b>${c.name}</b></button><span class="faint" style="font-size:var(--fs-xs)">${c.type === 'political' ? 'Political' : c.type === 'business' ? 'Business' : 'Creator'}${c.package ? ` · ${c.package}` : ''}</span></div></div></td>
-          <td>${h ? (h.flags.length ? h.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone} style="margin:0 4px 2px 0">${f.text}</span>`) : html`<span class="badge moss">All good</span>`) : html`<span class="faint">—</span>`}</td>
+    ${all.length > 5 || words ? html`<div class="row cl-search"><input class="input" type="search" placeholder="Find a client by name, package or kind" aria-label="Find a client" value=${q} onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Escape') setQ(''); if (e.key === 'Enter' && list.length === 1) navigate(`/clients/${list[0].id}`); }} /></div>` : null}
+    ${loading && !data ? html`<${Loading} />` : error && !data ? html`<div class="panel"><${Empty} icon="clients" title="Couldn't load your clients" action=${html`<${Button} kind="soft" onClick=${reload}>Try again</${Button}>`}>${error.message || 'The engine did not answer.'}</${Empty}></div>` : !list.length ? html`<div class="panel"><${Empty} icon="clients" title=${emptyText} action=${words ? html`<${Button} kind="soft" onClick=${() => setQ('')}>Show all</${Button}>` : isOwner && filter !== 'other' ? html`<${Button} kind="soft" icon="plus" onClick=${() => setCreating(true)}>Add ${all.length ? 'a' : 'your first'} client</${Button}>` : null}>${words ? 'Try part of their name.' : 'Each client gets their own page: money, messages, notes, a log of everything, contacts, posting and video.'}</${Empty}></div>` : html`
+      <div class="panel"><div class="table-wrap"><table class="table cl-table"><thead><tr><th>Client</th><th>Needs</th><th class="num">Pays</th><th class="num">Owes</th><th class="num">Posts 7d</th><th class="num">Views 7d</th><th>Last post</th><th>Last heard from</th><th>Status</th>${isOwner ? html`<th></th>` : null}</tr></thead><tbody>
+        ${list.map((c) => { const h = health[c.id]; const save = (body, ok = 'Saved') => act(() => api.patch(`/api/clients/${c.id}`, body), { ok }); return html`<tr class="click" key=${c.id} title=${isOwner ? `Click to change ${c.name}'s details` : `Open ${c.name}'s page`} onClick=${(e) => { if (e.target.closest('.editv, .editv-box, input, select, button')) return; isOwner ? setEditing(c.id) : navigate(`/clients/${c.id}`); }}>
+          <td><div class="row"><${Avatar} name=${c.name} size="sm" /><div class="col" style="gap:1px;min-width:0"><button type="button" class="linkish" style="text-align:left;align-self:flex-start;text-decoration:none" title=${`Open ${c.name}'s page`} onClick=${(e) => { e.stopPropagation(); navigate(`/clients/${c.id}`); }}><b>${c.name}</b></button><span class="faint" style="font-size:var(--fs-xs)">${typeLabel(c.type)}${c.package ? ` · ${c.package}` : ''}</span></div></div></td>
+          <td>${h ? (h.flags.length ? h.flags.slice(0, 3).map((f) => html`<span class=${'badge ' + f.tone} style="margin:0 4px 2px 0">${f.text}</span>`) : html`<span class="badge moss">All good</span>`) : c.status === 'active' ? html`<span class="faint">—</span>` : html`<span class="faint">Not active</span>`}</td>
           <td class="num tnum">${isOwner ? html`<${Editable} type="money" value=${c.retainer?.amount ?? 0} display=${money(c.monthly)} title="Click to change what they pay" onSave=${(v) => save({ retainer: { ...(c.retainer || {}), amount: v || 0, interval: c.retainer?.interval || 'monthly' } }, `${c.name} now pays ${money(v || 0)}`)} />` : money(c.monthly)}${c.plan?.endsAt ? html`<div class="faint" style="font-size:var(--fs-xs)">→ ${money(c.plan.endsAt.amount)} by ${c.plan.endsAt.label}</div>` : null}</td>
           <td class=${'num tnum' + (h?.overdue ? ' hm-bad' : '')}>${h?.outstanding ? money(h.outstanding) : '—'}</td>
           <td class="num tnum">${h ? h.publishedWeek : '—'}</td>
           <td class="num tnum">${h?.weekViews ? h.weekViews.toLocaleString() : '—'}</td>
           <td class="faint">${h?.lastPost ? ago(h.lastPost) : '—'}</td>
           <td class="faint">${h?.lastReply ? ago(h.lastReply) : h?.lastMessage ? `wrote ${ago(h.lastMessage)}` : '—'}</td>
-          <td>${isOwner ? html`<${Editable} type="select" value=${c.status} display=${html`<${StatusBadge} status=${c.status} />`} options=${['active', 'lead', 'proposal', 'paused', 'churned', 'archived'].map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) }))} title="Click to change their status" onSave=${(v) => save({ status: v }, `${c.name}: ${v}`)} />` : html`<${StatusBadge} status=${c.status} />`}</td>
+          <td>${isOwner ? html`<${Editable} type="select" value=${c.status} display=${html`<${StatusBadge} status=${c.status} />`} options=${STATUS_OPTIONS} title="Click to change their status" onSave=${(v) => save({ status: v }, `${c.name}: ${STATUS_WORD[v] || v}`)} />` : html`<${StatusBadge} status=${c.status} />`}</td>
           ${isOwner ? html`<td class="num" style="white-space:nowrap" onClick=${(e) => e.stopPropagation()}><${Button} size="sm" kind="ghost" icon="edit" title=${`Change ${c.name}'s details`} onClick=${() => setEditing(c.id)} /><${Button} size="sm" kind="ghost" icon="chevronRight" title=${`Open ${c.name}'s page`} onClick=${() => navigate(`/clients/${c.id}`)} /><${Button} size="sm" kind="ghost" icon="trash" title=${`Remove ${c.name}`} onClick=${() => setRemoving(c)} /></td>` : null}</tr>`; })}
       </tbody></table></div></div>`}
     ${creating ? html`<${QuickClient} onClose=${(c) => { setCreating(false); if (c?.id) navigate(`/clients/${c.id}`); }} />` : null}
@@ -48,62 +59,55 @@ function ClientList() {
   </div>`;
 }
 
+const STATUS_WORD = { active: 'Active', lead: 'Lead', proposal: 'Proposal', paused: 'Paused', churned: 'Churned', archived: 'Archived' };
+const STATUS_OPTIONS = Object.entries(STATUS_WORD).map(([value, label]) => ({ value, label }));
+
 /** Remove a client: archive (hidden from Active, everything kept, can be brought back) or delete for good. */
 function RemoveClient({ c, onClose, after }) {
-  const archive = () => act(() => api.del(`/api/clients/${c.id}?mode=archive`), { ok: `${c.name} archived. Find it under "Leads & past".` }).then(() => { onClose(); after?.(); });
+  const archived = c.status === 'archived';
+  const archive = () => act(() => api.del(`/api/clients/${c.id}?mode=archive`), { ok: `${c.name} archived. Find them under "Leads & past".` }).then(() => { onClose(); after?.(); }).catch(() => {});
+  const restore = () => act(() => api.patch(`/api/clients/${c.id}`, { status: 'active' }), { ok: `${c.name} is active again` }).then(() => { onClose(); after?.(); }).catch(() => {});
   const del = async () => {
-    if (!(await confirmDialog({ title: `Delete ${c.name} for good?`, text: 'The client, its footage list, clips, posts, approvals and contacts are removed from Euclidean. Video files stay on your PC. This cannot be undone.', confirm: 'Delete for good' }))) return;
-    act(() => api.del(`/api/clients/${c.id}?mode=delete`), { ok: `${c.name} deleted` }).then(() => { onClose(); after?.(); navigate('/clients'); });
+    if (!(await confirmDialog({ title: `Delete ${c.name} for good?`, text: 'The client, their footage list, clips, posts, approvals, contacts and log are removed from Euclidean. Their message threads are kept (archived) and video files stay on your PC. This cannot be undone.', confirm: 'Delete for good' }))) return;
+    try { await act(() => api.del(`/api/clients/${c.id}?mode=delete`), { ok: `${c.name} deleted` }); onClose(); navigate('/clients'); } catch { /* the toast says why */ }
   };
-  return html`<${Modal} title=${`Remove ${c.name}`} icon="clients" onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="soft" onClick=${archive}>Archive</${Button}><${Button} kind="coral" icon="trash" onClick=${del}>Delete for good</${Button}>`}>
-    <div class="col" style="gap:8px"><div><b>Archive</b> hides them from your active clients and stops their production and posting. Everything is kept, and you can make them active again any time.</div>
-    <div><b>Delete for good</b> removes the client and all of its records from Euclidean.</div></div></${Modal}>`;
-}
-
-function NewClient({ onClose }) {
-  const [f, setF] = useState({ name: '', type: 'creator', amount: '', perDay: 3, contactName: '', phone: '', email: '' });
-  const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e });
-  const create = async () => {
-    const slots = { 1: ['12:00'], 2: ['11:00', '18:00'], 3: ['10:00', '14:00', '19:00'], 4: ['09:00', '12:30', '16:00', '19:30'], 5: ['08:30', '11:30', '14:30', '17:30', '20:30'], 6: ['08:00', '10:30', '13:15', '15:45', '18:30', '21:00'] }[f.perDay] || ['10:00', '14:00', '19:00'];
-    const c = await act(() => api.post('/api/clients', { name: f.name, type: f.type, retainer: { amount: Number(f.amount) || 0, interval: 'monthly', billingDay: 1 }, schedule: { shortsPerDay: Number(f.perDay), slots, autopilot: false } }), { ok: 'Client created' });
-    if (f.contactName && (f.phone || f.email)) await api.post('/api/contacts', { name: f.contactName, phone: f.phone, email: f.email, role: 'client', clientId: c.id });
-    navigate(`/clients/${c.id}`);
-  };
-  return html`<${Modal} title="New client" icon="clients" onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" disabled=${!f.name} onClick=${create}>Create workspace</${Button}>`}>
-    <div class="col" style="gap:14px">
-      <div class="form-grid"><${Field} label="Name" id="nc-name"><input id="nc-name" class="input" value=${f.name} onInput=${set('name')} placeholder="Stringer Media" autofocus /></${Field}>
-        <${Field} label="Monthly retainer (USD)" id="nc-amt"><input id="nc-amt" class="input tnum" type="number" value=${f.amount} onInput=${set('amount')} placeholder="949" /></${Field}></div>
-      <div class="field"><span class="label">Type</span><${Seg} value=${f.type} onChange=${set('type')} options=${[{ value: 'creator', label: 'Creator' }, { value: 'political', label: 'Political' }]} />
-        <div class="hint">${f.type === 'political' ? 'Political content always gets founder and client approval before anything is published.' : 'Creators can later be switched to auto-approve after technical QC.'}</div></div>
-      <div class="field"><span class="label">Shorts per day</span><div class="chips">${[1, 2, 3, 4, 5, 6].map((n) => html`<button class=${'chip' + (Number(f.perDay) === n ? ' on' : '')} onClick=${() => setF({ ...f, perDay: n })}>${n}</button>`)}</div></div>
-      <div class="divider" /><div class="eyebrow">Main contact</div>
-      <div class="form-grid"><${Field} label="Name" id="nc-cn"><input id="nc-cn" class="input" value=${f.contactName} onInput=${set('contactName')} /></${Field}>
-        <${Field} label="Mobile" id="nc-ph"><input id="nc-ph" class="input" value=${f.phone} onInput=${set('phone')} /></${Field}>
-        <${Field} label="Email" id="nc-em"><input id="nc-em" class="input" value=${f.email} onInput=${set('email')} /></${Field}></div>
-    </div></${Modal}>`;
+  return html`<${Modal} title=${`Remove ${c.name}`} icon="clients" onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}>${archived ? html`<${Button} kind="soft" onClick=${restore}>Make active again</${Button}>` : html`<${Button} kind="soft" onClick=${archive}>Archive</${Button}>`}<${Button} kind="coral" icon="trash" onClick=${del}>Delete for good</${Button}>`}>
+    <div class="col" style="gap:8px">${archived ? html`<div>${c.name} is archived already. <b>Make active again</b> brings them back to your active clients.</div>` : html`<div><b>Archive</b> hides them from your active clients and stops their production and posting. Everything is kept, and you can make them active again any time.</div>`}
+    <div><b>Delete for good</b> removes the client and all of their records from Euclidean.</div></div></${Modal}>`;
 }
 
 function ClientWorkspace({ id }) {
   const qtab = useRoute()?.query?.tab;
-  const { data: c, reload } = useApi(`/api/clients/${id}`, ['clients', 'assets', 'clips', 'posts', 'contacts']);
+  const { data: c, error, reload } = useApi(`/api/clients/${id}`, ['clients', 'assets', 'clips', 'posts', 'contacts']);
   const [tab, setTab] = useState(() => qtab || 'overview'); const [removing, setRemoving] = useState(false); const [editing, setEditing] = useState(false);
   const isOwner = useStore((s) => s.boot?.user?.role === 'owner');
+  useEffect(() => { if (qtab) setTab(qtab); }, [qtab]);
+  if (error?.status === 404) return html`<div class="page"><div class="panel"><${Empty} icon="clients" title="This client isn't in Euclidean any more" action=${html`<${Button} kind="soft" icon="chevronLeft" onClick=${() => navigate('/clients')}>All clients</${Button}>`}>They may have been deleted, or the link is old. Archived clients are under Clients → Leads & past.</${Empty}></div></div>`;
+  if (!c && error) return html`<div class="page"><div class="panel"><${Empty} icon="clients" title="Couldn't open this client" action=${html`<${Button} kind="soft" onClick=${reload}>Try again</${Button}>`}>${error.message || 'The engine did not answer.'}</${Empty}></div></div>`;
   if (!c) return html`<div class="page"><${Loading} /></div>`;
   const patch = (body, ok = 'Saved') => act(() => api.patch(`/api/clients/${id}`, body), { ok }).then(reload);
   return html`<div class="page">
     <div class="page-head"><${Button} kind="ghost" size="sm" icon="chevronLeft" title="All clients" onClick=${() => navigate('/clients')} /><${Avatar} name=${c.name} size="lg" />
-      <div class="grow"><h1>${isOwner ? html`<${Editable} value=${c.name} class="editv-h1" title="Click to rename" onSave=${(v) => v && patch({ name: v }, 'Renamed')} />` : c.name}</h1><div class="row" style="margin-top:4px"><span class=${'badge ' + (c.type === 'political' ? 'slate' : 'teal')}>${c.type === 'political' ? 'Political' : 'Creator'}</span>${isOwner ? html`<select class="select sm" style="width:auto;height:26px" value=${c.status} title="Change status" aria-label="Client status" onChange=${(e) => patch({ status: e.target.value }, `Status: ${e.target.value}`)}>${['active', 'lead', 'paused', 'churned', 'archived'].map((x) => html`<option value=${x}>${x[0].toUpperCase() + x.slice(1)}</option>`)}</select>` : html`<${StatusBadge} status=${c.status} />`}${c.schedule?.autopilot ? html`<span class="badge moss"><${Icon} name="bolt" size=${11} />Autopilot · ${c.schedule.shortsPerDay}/day</span>` : null}</div></div>
-      ${isOwner ? html`<${Button} kind="soft" icon="finance" title="How much this client pays you" onClick=${async () => { const v = await promptDialog({ title: `How much does ${c.name} pay you?`, label: `US dollars per ${c.retainer?.interval === 'weekly' ? 'week' : 'month'}`, value: String(c.retainer?.amount || ''), confirm: 'Save' }); if (v != null && v !== '') patch({ retainer: { ...(c.retainer || {}), amount: Number(String(v).replace(/[^\d.]/g, '')) || 0, interval: c.retainer?.interval || 'monthly' } }, 'Saved'); }}>${c.retainer?.amount ? `${money(c.retainer.amount)} / ${c.retainer.interval === 'weekly' ? 'week' : 'month'}` : 'Add monthly revenue'}</${Button}>` : null}
+      <div class="grow" style="min-width:min(100%,260px)"><h1>${isOwner ? html`<${Editable} value=${c.name} class="editv-h1" title="Click to rename" onSave=${(v) => (v ? patch({ name: v }, 'Renamed') : Promise.reject(new Error('A client needs a name.')))} />` : c.name}</h1><div class="row wrap" style="margin-top:4px;gap:6px"><span class=${'badge ' + (c.type === 'political' ? 'slate' : c.type === 'business' ? 'gold' : 'teal')}>${typeLabel(c.type)}</span>${c.package ? html`<span class="faint" style="font-size:var(--fs-sm)">${c.package}</span>` : null}${isOwner ? html`<select class="select sm" style="width:auto;height:26px" value=${c.status} title="Change status" aria-label="Client status" onChange=${(e) => patch({ status: e.target.value }, `Status: ${STATUS_WORD[e.target.value] || e.target.value}`).catch(() => {})}>${STATUS_OPTIONS.map((o) => html`<option value=${o.value}>${o.label}</option>`)}</select>` : html`<${StatusBadge} status=${c.status} />`}${c.schedule?.autopilot ? html`<span class="badge moss"><${Icon} name="bolt" size=${11} />Autopilot · ${c.schedule.shortsPerDay}/day</span>` : null}</div></div>
+      ${isOwner ? html`<${Button} kind="soft" icon="finance" title="How much this client pays you" onClick=${async () => { const v = await promptDialog({ title: `How much does ${c.name} pay you?`, label: `US dollars per ${c.retainer?.interval === 'weekly' ? 'week' : 'month'}`, value: String(c.retainer?.amount || ''), confirm: 'Save' }); if (v != null && v !== '') patch({ retainer: { ...(c.retainer || {}), amount: Number(String(v).replace(/[^\d.]/g, '')) || 0, interval: c.retainer?.interval || 'monthly' } }, 'Saved').catch(() => {}); }}>${c.retainer?.amount ? `${money(c.retainer.amount)} / ${c.retainer.interval === 'weekly' ? 'week' : 'month'}` : 'Add monthly revenue'}</${Button}>` : null}
       ${isOwner ? html`<${Button} kind="primary" icon="edit" title="Change their name, status, pay, billing, renewal, contact and notes" onClick=${() => setEditing(true)}>Edit details</${Button}>` : null}
       <${Button} kind="ghost" icon="production" onClick=${() => { try { localStorage.setItem('eu.prodClient', c.id); } catch { /* ignore */ } navigate('/production'); }}>Production</${Button}>
       ${isOwner ? html`<${Button} kind="ghost" icon="trash" title="Archive or delete this client" onClick=${() => setRemoving(true)}>Remove</${Button}>` : null}
       <${Button} kind="soft" icon="link" onClick=${() => { navigator.clipboard?.writeText(c.portalUrl).then(() => toast('Portal link copied', { kind: 'ok' })).catch(() => promptDialog({ title: 'Client portal link', value: c.portalUrl, confirm: 'Done' })); }}>Copy portal link</${Button}>
     </div>
     <${Tabs} value=${tab} onChange=${setTab} tabs=${[{ value: 'overview', label: 'Overview' }, ...(isOwner ? [{ value: 'money', label: 'Money' }] : []), { value: 'messages', label: 'Messages' }, { value: 'notes', label: 'Notes' }, { value: 'log', label: 'Log' }, { value: 'contacts', label: 'Contacts' }, { value: 'schedule', label: 'Posting & platforms' }, { value: 'video', label: 'Video' }, ...(isOwner ? [{ value: 'contract', label: 'Contract & accounts' }] : [])]} />
-    ${tab === 'overview' ? html`<${ClientOverview} c=${c} reload=${reload} go=${setTab} />` : tab === 'money' ? html`<${ClientMoney} c=${c} reload=${reload} />` : tab === 'messages' ? html`<${ClientMessages} c=${c} reload=${reload} />` : tab === 'notes' ? html`<${ClientNotes} c=${c} />` : tab === 'log' ? html`<${ClientLog} c=${c} />` : tab === 'schedule' ? html`<${Schedule} c=${c} patch=${patch} />` : tab === 'video' ? html`<${VideoTab} c=${c} patch=${patch} reload=${reload} />` : tab === 'contacts' ? html`<${Contacts} c=${c} reload=${reload} />` : html`<${Billing} c=${c} patch=${patch} reload=${reload} />`}
+    ${archivedNote(c, isOwner, patch)}
+    ${tab === 'overview' ? html`<${ClientOverview} c=${c} reload=${reload} go=${setTab} />` : tab === 'money' ? html`<${ClientMoney} c=${c} reload=${reload} />` : tab === 'messages' ? html`<${ClientMessages} c=${c} reload=${reload} />` : tab === 'notes' ? html`<${ClientNotes} c=${c} />` : tab === 'log' ? html`<${ClientLog} c=${c} />` : tab === 'schedule' ? html`<${Schedule} c=${c} patch=${patch} />` : tab === 'video' ? html`<${VideoTab} c=${c} patch=${patch} reload=${reload} />` : tab === 'contacts' ? html`<${Contacts} c=${c} reload=${reload} isOwner=${isOwner} />` : isOwner ? html`<${Billing} key=${c.updatedAt} c=${c} patch=${patch} reload=${reload} />` : null}
     ${removing ? html`<${RemoveClient} c=${c} onClose=${() => setRemoving(false)} after=${reload} />` : null}
     ${editing ? html`<${ClientEdit} id=${c.id} onClose=${(saved) => { setEditing(false); if (saved) reload(); }} />` : null}
   </div>`;
+}
+
+/** A strip on an archived or paused client's page saying so, with the way back. */
+function archivedNote(c, isOwner, patch) {
+  if (!['archived', 'paused', 'churned'].includes(c.status)) return null;
+  const text = c.status === 'archived' ? `${c.name} is archived: hidden from your active clients, nothing is made or posted for them.` : c.status === 'paused' ? `${c.name} is paused: no clips are made or posted until they're active again.` : `${c.name} has left (churned). Their history stays here.`;
+  return html`<div class="notice gold row" style="gap:10px;margin-bottom:12px"><span class="grow">${text}</span>${isOwner ? html`<${Button} size="sm" kind="soft" onClick=${() => patch({ status: 'active' }, `${c.name} is active again`).catch(() => {})}>Make active again</${Button}>` : null}</div>`;
 }
 
 /** The video side of a client, folded under one tab: look, profile and memory, footage and sources. */
@@ -113,24 +117,16 @@ function VideoTab({ c, patch, reload }) {
     ${sub === 'style' ? html`<${StyleEditor} c=${c} patch=${patch} />` : sub === 'memory' ? html`<${Memory} c=${c} patch=${patch} reload=${reload} />` : html`<${Footage} c=${c} patch=${patch} />`}</div>`;
 }
 
-function Overview({ c }) {
-  const q = c.quota;
-  const { data: clips } = useApi(`/api/clips?clientId=${c.id}&limit=8`, ['clips']);
-  const { data: posts } = useApi(`/api/posts?clientId=${c.id}&status=scheduled`, ['posts']);
-  return html`<div class="col" style="gap:14px">
-    ${q ? html`<div class="grid c4">${[['Posted today', q.postedToday, `of ${c.schedule.shortsPerDay} planned`], ['Scheduled', q.scheduled, `of ${q.slotsAhead} slots in ${c.schedule.bufferDays || 2} days`], ['Waiting on review', q.inReview, q.inReview ? 'Open Approvals' : 'Nothing waiting'], ['Unused footage', q.unusedFootage, q.unusedFootage ? 'files ready for clips' : 'Ask for more footage']].map(([l, v, d]) => html`<div class="panel kpi"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`)}</div>` : null}
-    <div class="grid c2">
-      <div class="panel"><div class="panel-head"><h4 class="grow">Up next</h4><a href="#/calendar">Calendar</a></div><div class="list">${(posts || []).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).slice(0, 7).map((p) => html`<div class="list-row"><span class="tnum muted" style="width:130px">${dateTime(p.scheduledAt)}</span><span class="grow ellipsis">${p.title}</span><span class="faint" style="font-size:var(--fs-xs)">${p.platforms.length} platforms</span></div>`)}${!(posts || []).length ? html`<div class="list-row faint">Nothing scheduled</div>` : null}</div></div>
-      <div class="panel"><div class="panel-head"><h4 class="grow">Recent clips</h4><a href="#/production">Production</a></div><div class="list">${(clips || []).map((x) => html`<div class="list-row click" onClick=${() => navigate(`/production?clip=${x.id}`)}><span class="tnum faint" style="width:40px">#${x.ref}</span><span class="grow ellipsis">${x.title}</span><${StatusBadge} status=${x.status} /></div>`)}${!(clips || []).length ? html`<div class="list-row faint">No clips yet</div>` : null}</div></div>
-    </div></div>`;
-}
-
 const ALL_PLATFORMS = ['tiktok', 'instagram', 'youtube', 'facebook', 'twitter', 'threads', 'linkedin'];
 function Schedule({ c, patch }) {
-  const [s, setS] = useState(c.schedule);
-  const [ap, setAp] = useState(c.approval);
-  const [prod, setProd] = useState(c.production);
-  const dirty = JSON.stringify([s, ap, prod]) !== JSON.stringify([c.schedule, c.approval, c.production]);
+  // Older or hand-made clients can be missing parts: fill them so the page never breaks.
+  const s0 = { autopilot: false, shortsPerDay: 0, slots: [], platforms: [], bufferDays: 2, timezone: '', ...(c.schedule || {}) };
+  s0.slots = Array.isArray(s0.slots) ? s0.slots : []; s0.platforms = Array.isArray(s0.platforms) ? s0.platforms : [];
+  const ap0 = { mode: 'founder', clientChannel: 'sms', ...(c.approval || {}) }; const prod0 = { reframe: 'face', clipsPerFootage: 6, ...(c.production || {}) };
+  const [s, setS] = useState(s0);
+  const [ap, setAp] = useState(ap0);
+  const [prod, setProd] = useState(prod0);
+  const dirty = JSON.stringify([s, ap, prod]) !== JSON.stringify([s0, ap0, prod0]);
   const setSlot = (i, v) => { const slots = s.slots.slice(); slots[i] = v; setS({ ...s, slots }); };
   return html`<div class="col" style="gap:14px;max-width:920px">
     <div class="panel pad col" style="gap:14px">
@@ -159,7 +155,7 @@ function Schedule({ c, patch }) {
         <div class="row"><${Toggle} on=${prod.punchIns !== false} label="Punch-ins" onChange=${(v) => setProd({ ...prod, punchIns: v })} /><span>AI punch-in zooms</span></div>
       </div>
     </div>
-    <div class="row"><${Button} kind="primary" disabled=${!dirty} onClick=${() => patch({ schedule: s, approval: ap, production: prod })}>Save changes</${Button}>${dirty ? html`<${Button} kind="ghost" onClick=${() => { setS(c.schedule); setAp(c.approval); setProd(c.production); }}>Discard</${Button}>` : null}</div>
+    <div class="row"><${Button} kind="primary" disabled=${!dirty} onClick=${() => patch({ schedule: s, approval: ap, production: prod }, 'Posting settings saved').catch(() => {})}>Save changes</${Button}>${dirty ? html`<${Button} kind="ghost" onClick=${() => { setS(s0); setAp(ap0); setProd(prod0); }}>Discard</${Button}>` : null}</div>
   </div>`;
 }
 
@@ -263,39 +259,41 @@ function Footage({ c, patch }) {
   </div>`;
 }
 
-function Contacts({ c, reload }) {
-  const add = async () => {
-    const name = await promptDialog({ title: 'Add contact', label: 'Name', confirm: 'Next' }); if (!name) return;
-    const phone = await promptDialog({ title: `Mobile number for ${name}`, label: 'Leave blank if none', confirm: 'Next' });
-    const email = await promptDialog({ title: `Email for ${name}`, label: 'Leave blank if none', confirm: 'Add' });
-    if (!phone && !email) return toast('A phone number or email is needed', { kind: 'warn' });
-    act(() => api.post('/api/contacts', { name, phone, email, role: 'client', clientId: c.id }), { ok: 'Contact added' }).then(reload);
+function Contacts({ c, reload, isOwner }) {
+  const [adding, setAdding] = useState(false);
+  const message = async (p) => {
+    if (!(p.phones || []).length && !(p.emails || []).length) return toast(`Add a mobile or an email for ${p.name} first.`, { kind: 'warn' });
+    try { const cv = await api.post(`/api/contacts/${p.id}/conversation`, {}); navigate(`/messages/${cv.id}`); } catch (e) { toast(e.message || 'Could not open their messages', { kind: 'error' }); }
   };
-  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Contacts</h4><${Button} kind="soft" size="sm" icon="plus" onClick=${add}>Add contact</${Button}></div>
-    <div class="list">${(c.contacts || []).map((p) => html`<div class="list-row"><${Avatar} name=${p.name} size="sm" /><div class="grow"><b><${Editable} value=${p.name} title="Click to rename" onSave=${(v) => v && api.patch(`/api/contacts/${p.id}`, { name: v }).then(reload)} /></b>${c.primaryContactId === p.id ? html` <span class="badge teal">Primary</span>` : null}
+  const remove = async (p) => { if (await confirmDialog({ title: `Remove ${p.name}?`, text: `${p.name} is taken off ${c.name}'s contacts. Messages you've already exchanged are kept in Messages (archived).`, confirm: 'Remove' })) act(() => api.del(`/api/contacts/${p.id}`), { ok: `${p.name} removed`, sound: 'tap' }).then(reload).catch(() => {}); };
+  return html`<div class="panel"><div class="panel-head"><h4 class="grow">Contacts</h4><${Button} kind="soft" size="sm" icon="plus" onClick=${() => setAdding(true)}>Add contact</${Button}></div>
+    <div class="list">${(c.contacts || []).map((p) => html`<div class="list-row wrap" key=${p.id} style="row-gap:6px"><${Avatar} name=${p.name} size="sm" /><div class="grow" style="min-width:180px"><b><${Editable} value=${p.name} title="Click to rename" onSave=${(v) => (v ? api.patch(`/api/contacts/${p.id}`, { name: v }).then(reload) : Promise.reject(new Error('A contact needs a name.')))} /></b>${c.primaryContactId === p.id ? html` <span class="badge teal">Main contact</span>` : null}${p.title ? html` <span class="faint" style="font-size:var(--fs-xs)">· ${p.title}</span>` : null}
         <div class="muted row wrap" style="font-size:var(--fs-sm);gap:10px"><span>📱 <${Editable} value=${(p.phones || [])[0] || ''} placeholder="Add a mobile" title="Click to change the number" onSave=${(v) => api.patch(`/api/contacts/${p.id}`, { phones: v ? [v, ...(p.phones || []).slice(1)] : (p.phones || []).slice(1) }).then(reload)} /></span><span>✉ <${Editable} value=${(p.emails || [])[0] || ''} placeholder="Add an email" title="Click to change the email" onSave=${(v) => api.patch(`/api/contacts/${p.id}`, { emails: v ? [v, ...(p.emails || []).slice(1)] : (p.emails || []).slice(1) }).then(reload)} /></span></div></div>
-      ${c.primaryContactId !== p.id ? html`<${Button} size="sm" kind="ghost" onClick=${() => act(() => api.patch(`/api/clients/${c.id}`, { primaryContactId: p.id }), { ok: 'Primary contact set' }).then(reload)}>Make primary</${Button}>` : null}
-      <${Button} size="sm" kind="ghost" icon="messages" onClick=${async () => { const convs = await api.get('/api/conversations'); const cv = convs.find((x) => x.contactId === p.id); if (cv) navigate(`/messages/${cv.id}`); }}>Message</${Button}></div>`)}
-      ${!(c.contacts || []).length ? html`<div class="list-row faint">No contacts. Add one so review links and updates have somewhere to go.</div>` : null}</div></div>`;
+      <div class="row" style="gap:2px">${c.primaryContactId !== p.id && isOwner ? html`<${Button} size="sm" kind="ghost" onClick=${() => act(() => api.patch(`/api/clients/${c.id}`, { primaryContactId: p.id }), { ok: `${p.name} is the main contact now` }).then(reload).catch(() => {})}>Make main contact</${Button}>` : null}
+      <${Button} size="sm" kind="ghost" icon="messages" onClick=${() => message(p)}>Message</${Button}>
+      ${isOwner ? html`<${Button} size="sm" kind="ghost" icon="trash" title=${`Remove ${p.name}`} onClick=${() => remove(p)} />` : null}</div></div>`)}
+      ${!(c.contacts || []).length ? html`<div class="list-row faint">No contacts yet. Add one so review links, reports and updates have somewhere to go.</div>` : null}</div>
+    ${adding ? html`<${AddContact} c=${c} onClose=${(x) => { setAdding(false); if (x) reload(); }} />` : null}</div>`;
 }
 
 function Billing({ c, patch, reload }) {
-  const [r, setR] = useState(c.retainer);
+  const r0 = c.retainer || { amount: 0, interval: 'monthly', billingDay: 1 };
+  const [r, setR] = useState(r0);
   const [status, setStatus] = useState(c.status);
   const [pkg, setPkg] = useState(c.package || '');
   const [ayr, setAyr] = useState('');
-  const dirty = JSON.stringify([r, status, pkg]) !== JSON.stringify([c.retainer, c.status, c.package || '']);
+  const dirty = JSON.stringify([r, status, pkg]) !== JSON.stringify([r0, c.status, c.package || '']);
   return html`<div class="grid c2" style="align-items:start">
     <div class="panel pad col" style="gap:12px"><h3>Contract</h3>
       <div class="form-grid">
-        <${Field} label="Status" id="b-status"><select id="b-status" class="select" value=${status} onChange=${(e) => setStatus(e.target.value)}><option value="lead">Lead</option><option value="proposal">Proposal</option><option value="active">Active</option><option value="paused">Paused</option><option value="churned">Churned</option></select></${Field}>
+        <${Field} label="Status" id="b-status"><select id="b-status" class="select" value=${status} onChange=${(e) => setStatus(e.target.value)}>${STATUS_OPTIONS.map((o) => html`<option value=${o.value}>${o.label}</option>`)}</select></${Field}>
         <${Field} label="Package" id="b-pkg"><input id="b-pkg" class="input" value=${pkg} onInput=${(e) => setPkg(e.target.value)} placeholder="Shorts · 6/day" /></${Field}>
-        <${Field} label="Retainer (USD)" id="b-amt"><input id="b-amt" class="input tnum" type="number" value=${r.amount} onInput=${(e) => setR({ ...r, amount: Number(e.target.value) })} /></${Field}>
+        <${Field} label="Pays (USD)" id="b-amt"><input id="b-amt" class="input tnum" type="number" min="0" value=${r.amount} onInput=${(e) => setR({ ...r, amount: Number(e.target.value) || 0 })} /></${Field}>
         <${Field} label="Billed" id="b-int"><select id="b-int" class="select" value=${r.interval} onChange=${(e) => setR({ ...r, interval: e.target.value })}><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annually</option></select></${Field}>
-        <${Field} label="Billing day" id="b-day"><input id="b-day" class="input tnum" type="number" min="1" max="28" value=${r.billingDay} onInput=${(e) => setR({ ...r, billingDay: Number(e.target.value) })} /></${Field}>
+        <${Field} label="Billing day" id="b-day"><input id="b-day" class="input tnum" type="number" min="1" max="28" value=${r.billingDay} onInput=${(e) => setR({ ...r, billingDay: Math.min(28, Math.max(1, Number(e.target.value) || 1)) })} /></${Field}>
         <${Field} label="Renewal date" id="b-ren"><input id="b-ren" class="input" type="date" value=${r.renewalDate || ''} onInput=${(e) => setR({ ...r, renewalDate: e.target.value })} /></${Field}>
       </div>
-      <div><${Button} kind="primary" disabled=${!dirty} onClick=${() => patch({ retainer: r, status, package: pkg })}>Save contract</${Button}></div></div>
+      <div class="row"><${Button} kind="primary" disabled=${!dirty} onClick=${() => patch({ retainer: r, status, package: pkg }, 'Contract saved').catch(() => {})}>Save contract</${Button}>${dirty ? html`<${Button} kind="ghost" onClick=${() => { setR(r0); setStatus(c.status); setPkg(c.package || ''); }}>Discard</${Button}>` : null}</div></div>
     <div class="panel pad col" style="gap:14px"><h3>Publishing accounts</h3>
       <div class="col" style="gap:6px"><div class="row"><b class="grow">Ayrshare profile</b>${c.hasAyrshareProfile ? html`<span class="badge moss">Linked</span>` : html`<span class="badge">Not linked</span>`}</div>
         <div class="muted" style="font-size:var(--fs-sm)">The client links their TikTok, Instagram, YouTube, Facebook and X to an Ayrshare profile; paste the profile key here so posts go to their accounts.</div>

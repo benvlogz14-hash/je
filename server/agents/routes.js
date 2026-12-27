@@ -146,6 +146,7 @@ module.exports = function mount(r) {
   r.post('/api/agentnet/claude/code/login', async () => {
     const out = await claudeCli().login();
     require('./adapters').claudeCodeSignedIn(); registry.invalidate('claude');
+    if (out.ok) try { require('../claude/terminal').signedIn(); } catch { /* the Claude tab and HAL's @claude try again at once */ }
     return out.ok ? { ok: true, message: 'A window opened. Type /login, press Enter and sign in with your Claude account, then close the window.' } : out;
   }, { roles: OWNER });
   r.get('/api/agentnet/claude/inbox', (req) => ({ waiting: broker.waitingFor('claude'), answers: broker.answersFor('claude', { mark: req.query.mark === '1' }) }), { roles: STAFF });

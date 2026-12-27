@@ -17,6 +17,11 @@ function Rich({ text }) {
   return html`<span>${parts.map((p, i) => (i % 2 ? html`<a href=${p} target="_blank" rel="noreferrer" class="hal-link">${p.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}${p.length > 70 ? '…' : ''}</a>` : p))}</span>`;
 }
 
+/** "Good morning" / "Good afternoon" / "Good evening" by the PC's clock. */
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+// Things to try on an empty chat (the ones ending in ... are put in the box to finish).
+const TRY = ["What's today?", 'Who owes us?', 'Go to Finance', 'Remind me tomorrow at 9 to ...', 'Tell Ben ...', 'Note: ...', 'Sticky: ...', "Let's play pong"];
+
 /** Read a reply out loud (Windows' own voices), without the links. */
 function speak(text, who = 'hal') { sayAloud(text, { who }); }
 
@@ -60,6 +65,8 @@ export function HalDock() {
   const [rec, setRec] = useState(null);
   const [talk, setTalk] = useState(false);
   const [toClaude, setToClaude] = useState(() => PREF('eu.halToClaude', false));
+  // The voice card has the same HAL | Claude switch: keep the two in step.
+  useEffect(() => { const f = (e) => setToClaude(!!e.detail); window.addEventListener('eu:hal-claude', f); return () => window.removeEventListener('eu:hal-claude', f); }, []);
   const { data: history, reload, setData } = useApi('/api/hal/history', ['hal']);
   const { data: status, reload: reStatus } = useApi(open ? '/api/hal/status' : null, []);
   const { data: watch, reload: reWatch } = useApi(open ? '/api/hal/watch' : null, ['hal']);
@@ -67,6 +74,15 @@ export function HalDock() {
   const list = useRef(null); const input = useRef(null);
   const toggle = (v = !open) => { setOpen(v); SAVE('eu.halOpen', v); if (v) { play('open'); setTimeout(() => input.current?.focus(), 60); } };
   useEffect(() => { if (list.current) list.current.scrollTop = list.current.scrollHeight; }, [history?.length, open, busy]);
+  // The chat box changes size after it opens (the "brain isn't running" note, the clip line): stay on the newest
+  // message unless you've scrolled up to read.
+  useEffect(() => {
+    const el = list.current; if (!el || !window.ResizeObserver) return undefined;
+    let atEnd = true; const onScroll = () => { atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+    const ro = new ResizeObserver(() => { if (atEnd) el.scrollTop = el.scrollHeight; });
+    el.addEventListener('scroll', onScroll); ro.observe(el);
+    return () => { el.removeEventListener('scroll', onScroll); ro.disconnect(); };
+  }, [open]);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') { e.preventDefault(); toggle(); } if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.code === 'Space' || e.key === ' ')) { e.preventDefault(); setTalk((v) => !v); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open]);
   // Read Claude's answers out loud too when read-aloud is on (they arrive later than HAL's).
   const heardRef = useRef(null);
@@ -105,15 +121,17 @@ export function HalDock() {
         <button type="button" class="hal-ico" title=${`Play a game with HAL (he's ${moodWord(halMood())})`} onClick=${() => openArcade()}><${Icon} name="gamepad" size=${15} /></button>
         <button type="button" class=${'hal-ico watch' + (watch?.on ? ' on' : '')} title=${watch?.on ? `Watching the web for news and leads every ${watch.everyMin} min${watch.grok ? ', live through your Grok login (JEV link)' : ''}${watch.last?.at ? `. Last look ${new Date(watch.last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}. Click to stop.` : 'Not watching. Click and HAL reads the news and looks for leads through the day.'} onClick=${() => setWatch(!watch?.on)}><${Icon} name="globe" size=${15} /></button>
         <${Seg} value=${status?.brain || 'local'} onChange=${setBrain} options=${[{ value: 'local', label: 'Local' }, { value: 'grok', label: 'Grok' }]} />
-        <button type="button" class=${'hal-ico claude-mode' + (toClaude ? ' on' : '')} title=${toClaude ? 'Claude mode: everything you type or say goes to Claude. Click to talk to HAL again.' : 'Claude mode: send everything to Claude (it answers here)'} onClick=${() => { const v = !toClaude; setToClaude(v); SAVE('eu.halToClaude', v); }}><${Icon} name="sparkle" size=${15} /></button>
+        <button type="button" class=${'hal-ico claude-mode' + (toClaude ? ' on' : '')} title=${toClaude ? 'Claude mode: everything you type or say goes to Claude. Click to talk to HAL again.' : 'Claude mode: send everything to Claude (it answers here)'} onClick=${() => { const v = !toClaude; setToClaude(v); SAVE('eu.halToClaude', v); window.dispatchEvent(new CustomEvent('eu:hal-claude', { detail: v })); }}><${Icon} name="sparkle" size=${15} /></button>
         <button type="button" class=${'hal-ico' + (voice ? ' on' : '')} title=${voice ? 'Reading replies out loud' : 'Read replies out loud'} onClick=${() => { const v = !voice; setVoice(v); SAVE('eu.halSpeak', v); if (!v) shush(); }}><${Icon} name=${voice ? 'volume' : 'mute'} size=${15} /></button>
         <button type="button" class="hal-ico" title="Clear the conversation" onClick=${() => act(() => api.del('/api/hal/history'), { ok: 'Cleared', sound: 'tap' }).then(reload)}><${Icon} name="trash" size=${15} /></button>
         <button type="button" class="hal-ico" title="Close" onClick=${() => toggle(false)}><${Icon} name="x" size=${16} /></button></header>
-      ${offline ? html`<div class="hal-note">${status.brain === 'local' ? "My local brain (Llama) isn't running. Open Ollama, or switch me to Grok." : 'Grok needs your xAI key in Settings → Connections, or switch me to Local.'}${status.any ? ' Until then I use whatever AI is connected.' : ''}</div>` : null}
+      ${offline ? html`<div class="hal-note">${status.brain === 'local' ? "My local brain (Llama) isn't running. Open Ollama, or switch me to Grok." : 'Grok needs your xAI key in Settings → Connections, or switch me to Local.'}${status.any ? ' Until then I use whatever AI is connected.' : ' The instant things still work: pages, notes, reminders, Team messages and client money.'}</div>` : null}
       ${label ? html`<div class="hal-ctx"><${Icon} name="eye" size=${12} /> Looking at ${label}</div>` : null}
       ${notes ? html`<div class="hal-note" style="display:flex;gap:8px;align-items:center"><span class="grow">This is HAL's notebook, not the chat.</span><button type="button" class="btn sm" onClick=${() => setNotes(false)}>Back to chat</button></div><${Notebook} />` : null}
       <div class="hal-list" ref=${list} style=${notes ? { display: 'none' } : null}>
-        ${!(history || []).length ? html`<div class="hal-empty"><span class="hal-eye lg" /><p>Good evening. I read the web for you while the app is open and post new stories and leads here. I can research anyone, draft outreach by the guide (Ben sends it by hand), and drive the app: "re-edit this clip, start at the reveal", "email Siela Bynoe", "what's in the queue".</p></div>` : null}
+        ${!(history || []).length ? html`<div class="hal-empty"><span class="hal-eye lg" /><p>${greeting()}. Tell me what to do and I do it on the spot, or ask me anything. Some things I do instantly:</p>
+          <div class="hal-try">${TRY.map((q) => html`<button type="button" class="chip" onClick=${() => (/\.\.\.$/.test(q) ? (setText(q.replace(/\.\.\.$/, '')), input.current?.focus()) : send(q))}>${q}</button>`)}</div>
+          <p class="faint">I also read the web while the app is open, draft outreach (a person sends it), and hand jobs to the bots and Claude. Anything that sends, posts or approves waits for your Confirm.</p></div>` : null}
         ${(history || []).map((m) => html`<div key=${m.id} class=${'hal-msg ' + (m.who === 'hal' ? 'hal' : m.who === 'claude' ? 'hal claude' : m.who === 'bot' ? 'you bot' : 'you') + (m.watch ? ' watch' : '')}>
           ${m.who === 'bot' ? html`<div class="hal-who you">${m.bot} (bot)${m.toClaude ? ` · to Claude${m.answered ? '' : ' · waiting'}` : ''}</div>` : m.who === 'claude' ? html`<div class="hal-who">Claude${m.by === 'Claude (your login)' ? ' · your login' : ''}${m.forBot ? ` · to ${m.forBot}` : ''}${m.toHal ? ' · to HAL' : ''}</div>` : m.who === 'hal' && (m.forClaude || m.toClaudeDuo) ? html`<div class="hal-who">HAL · to Claude</div>` : m.toClaude ? html`<div class="hal-who you">to Claude${m.answered ? '' : ' · waiting'}</div>` : m.inClaudeApp ? html`<div class="hal-who you">You · in the Claude app</div>` : null}
           <div class="hal-bubble"><${Rich} text=${m.text} /></div>
@@ -123,7 +141,7 @@ export function HalDock() {
         </div>`)}
         ${busy ? html`<div class="hal-msg hal"><div class="hal-bubble hal-dots"><i /><i /><i /></div></div>` : null}
       </div>
-      <div class="hal-chips">${[["What did you find?", 'what did you find'], ["What's in the news?", "what's in the news today"], ['Best picks', 'who are our best picks'], ['Draft the batch', 'draft the batch for the new prospects'], ['Queue', '/queue']].map(([l, q]) => html`<button type="button" class="chip" onClick=${() => send(q)}>${l}</button>`)}<button type="button" class="chip" title="Start a message to Claude: it answers here" onClick=${() => { setText('@claude '); input.current?.focus(); }}>Ask Claude</button><button type="button" class="chip" title="HAL gives his take, Claude answers him, HAL closes" onClick=${() => { setText('Talk it over with Claude: '); input.current?.focus(); }}>HAL + Claude</button></div>
+      <div class="hal-chips">${[["What's today?", "what's today"], ['Who owes us?', 'who owes us'], ["What did you find?", 'what did you find'], ["What's in the news?", "what's in the news today"], ['Queue', '/queue']].map(([l, q]) => html`<button type="button" class="chip" onClick=${() => send(q)}>${l}</button>`)}<button type="button" class="chip" title="Start a message to Claude: it answers here" onClick=${() => { setText('@claude '); input.current?.focus(); }}>Ask Claude</button><button type="button" class="chip" title="HAL gives his take, Claude answers him, HAL closes" onClick=${() => { setText('Talk it over with Claude: '); input.current?.focus(); }}>HAL + Claude</button></div>
       <div class="hal-input">
         <textarea ref=${input} rows="1" placeholder=${toClaude ? 'Talking to Claude (sparkle button switches back to HAL)' : rec ? 'Listening… click the mic again when you are done' : label ? 'Tell HAL what to change in this clip, or ask anything' : 'Ask HAL anything, or tell him what to do'} value=${text} onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button type="button" class=${'hal-ico mic' + (rec ? ' rec' : '')} title="Talk out loud (Ctrl+Shift+Space): he answers out loud and listens again" onClick=${mic}><${Icon} name="mic" size=${17} /></button>

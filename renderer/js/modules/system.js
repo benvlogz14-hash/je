@@ -19,7 +19,7 @@ export function System() {
 }
 
 function Agents() {
-  const { data } = useApi('/api/agents', ['agents']);
+  const { data, reload } = useApi('/api/agents', ['agents', 'settings']);
   const boot = useStore((s) => s.boot);
   const [roles, setRoles] = useState(null);
   useEffect(() => { if (data && !roles) setRoles(JSON.parse(JSON.stringify(data.roles))); }, [data]);
@@ -29,16 +29,16 @@ function Agents() {
   return html`<div class="col" style="gap:14px">
     <div class="grid c4">${Object.entries(P).map(([k, p]) => html`<div class="panel pad col" style="gap:8px">
       <div class="row"><span class=${'led ' + (!p.connected ? '' : p.health && !p.health.ok ? 'err' : p.busy ? 'live' : 'ok')} /><b class="grow">${p.label}</b><span class="faint" style="font-size:var(--fs-xs)">${p.vendor}</span></div>
-      <div class="muted" style="font-size:var(--fs-sm)">${!p.connected ? 'Not connected' : p.health && !p.health.ok ? p.health.error : p.busy ? `${p.busy} call${p.busy > 1 ? 's' : ''} running` : 'Ready'}</div>
-      <div><div class="row" style="font-size:var(--fs-xs)"><span class="faint grow">This month</span><span class="tnum">${money(p.spendUsd, 2)} of ${money(p.budgetUsd)}</span></div><${Progress} value=${p.budgetUsd ? p.spendUsd / p.budgetUsd : 0} color=${p.overBudget ? 'var(--coral)' : 'var(--teal)'} /></div>
-      ${p.connected ? html`<${Button} size="sm" kind="ghost" icon="refresh" onClick=${() => act(() => api.post(`/api/agents/test/${k}`), { ok: (r) => (r.ok ? `${p.label} responded · ${r.models?.length || 0} models available` : r.error) })}>Test</${Button}>` : html`<${Button} size="sm" kind="soft" onClick=${() => navigate('/settings?tab=connections')}>Connect</${Button}>`}</div>`)}
+      <div class="muted" style="font-size:var(--fs-sm)">${!p.connected ? (p.local ? (p.health?.error ? `${p.health.error}. Free once it's open.` : 'Not running. Free once it is set up.') : p.bridge ? 'Not signed in. Uses your own Grok, Claude or ChatGPT login.' : 'Not connected') : p.health && !p.health.ok ? p.health.error : p.busy ? `${p.busy} call${p.busy > 1 ? 's' : ''} running` : 'Ready'}</div>
+      ${p.local || p.bridge ? html`<div class="faint" style="font-size:var(--fs-xs)">${p.local ? 'Free: runs on this PC, no budget needed' : 'No API cost: limited to a set number of messages an hour'}</div>` : html`<div><div class="row" style="font-size:var(--fs-xs)"><span class="faint grow">This month</span><span class="tnum">${money(p.spendUsd, 2)} of ${p.budgetUsd ? money(p.budgetUsd) : 'no limit'}</span></div><${Progress} value=${p.budgetUsd ? p.spendUsd / p.budgetUsd : 0} color=${p.overBudget ? 'var(--coral)' : 'var(--teal)'} /></div>`}
+      ${p.connected ? html`<${Button} size="sm" kind="ghost" icon="refresh" onClick=${() => act(() => api.post(`/api/agents/test/${k}`).then((r) => { if (!r.ok) throw new Error(r.error || `${p.label} didn't answer`); return r; }), { ok: (r) => `${p.label} responded · ${r.models?.length || 0} models available` }).catch(() => {})}>Test</${Button}>` : html`<${Button} size="sm" kind="soft" onClick=${() => navigate(p.bridge ? '/bridge' : p.local ? '/settings?tab=agents' : '/settings?tab=connections')}>${p.local ? 'Set it up' : p.bridge ? 'Sign in' : 'Connect'}</${Button}>`}</div>`)}
       <div class="panel pad col" style="gap:8px">
         <div class="row"><span class=${'led ' + (data.computerUse.online ? 'ok' : '')} /><b class="grow">Astra</b><span class="faint" style="font-size:var(--fs-xs)">Computer use</span></div>
         <div class="muted" style="font-size:var(--fs-sm)">${data.computerUse.online ? `Online · ${data.computerUse.agents.filter((a) => a.online).map((a) => a.name).join(', ')}` : 'Not checked in. Edits for Premiere wait in the queue.'}</div>
         <div class="faint" style="font-size:var(--fs-xs)">${data.computerUse.waiting} work order${data.computerUse.waiting === 1 ? '' : 's'} waiting</div>
         <${Button} size="sm" kind="ghost" onClick=${() => navigate('/settings?tab=team')}>Agent tokens</${Button}></div>
     </div>
-    <div class="panel"><div class="panel-head"><div class="grow"><h4>Roles</h4><div class="muted" style="font-size:var(--fs-sm)">Which model does which job. If one fails or hits its budget, the next provider in the fallback list takes over.</div></div>${dirty ? html`<${Button} kind="primary" size="sm" onClick=${() => act(() => api.patch('/api/settings', { ai: { roles } }), { ok: 'Agent roles saved' })}>Save roles</${Button}>` : null}</div>
+    <div class="panel"><div class="panel-head"><div class="grow"><h4>Roles</h4><div class="muted" style="font-size:var(--fs-sm)">Which model does which job. If one fails or hits its budget, the next provider in the fallback list takes over.</div></div>${dirty && boot.user?.role === 'owner' ? html`<div class="row" style="gap:6px"><${Button} kind="ghost" size="sm" onClick=${() => setRoles(JSON.parse(JSON.stringify(data.roles)))}>Undo changes</${Button}><${Button} kind="primary" size="sm" onClick=${() => act(() => api.patch('/api/settings', { ai: { roles } }), { ok: 'Agent roles saved' }).then(reload, () => {})}>Save roles</${Button}></div>` : null}</div>
       <div class="table-wrap"><table class="table"><thead><tr><th>Role</th><th>Primary</th><th>Model</th><th>Fallbacks</th></tr></thead><tbody>
         ${Object.entries(roles).map(([k, r]) => html`<tr><td><b style="text-transform:capitalize">${k}</b><div class="faint" style="font-size:var(--fs-xs)">${r.description}</div></td>
           <td><select class="select sm" style="width:120px" value=${r.provider} onChange=${(e) => setRoles({ ...roles, [k]: { ...r, provider: e.target.value } })} aria-label=${`${k} provider`}>${Object.entries(P).map(([pk, p]) => html`<option value=${pk}>${p.label}</option>`)}</select></td>
@@ -46,7 +46,7 @@ function Agents() {
           <td><div class="chips">${Object.entries(P).filter(([pk]) => pk !== r.provider).map(([pk, p]) => html`<button class=${'chip' + ((r.fallbacks || []).includes(pk) ? ' on' : '')} onClick=${() => setRoles({ ...roles, [k]: { ...r, fallbacks: (r.fallbacks || []).includes(pk) ? r.fallbacks.filter((x) => x !== pk) : [...(r.fallbacks || []), pk] } })}>${p.label}</button>`)}</div></td></tr>`)}
       </tbody></table></div></div>
     <div class="panel"><div class="panel-head"><h4 class="grow">Recent agent calls</h4><span class="faint" style="font-size:var(--fs-sm)">${data.usage.length} this month</span></div><div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Agent</th><th>Role</th><th>Model</th><th class="num">Tokens in / out</th><th class="num">Cost</th></tr></thead><tbody>
-      ${data.usage.slice(0, 25).map((u) => html`<tr><td class="faint">${ago(u.createdAt)}</td><td>${{ anthropic: 'Claude', openai: 'GPT', xai: 'Grok' }[u.provider]}</td><td class="muted">${u.role}</td><td class="mono muted">${u.model}</td><td class="num">${u.inTok.toLocaleString()} / ${u.outTok.toLocaleString()}</td><td class="num">${money(u.costUsd, 4)}</td></tr>`)}
+      ${data.usage.slice(0, 25).map((u) => html`<tr><td class="faint">${ago(u.createdAt)}</td><td>${P[u.provider]?.label || { anthropic: 'Claude', openai: 'GPT', xai: 'Grok', ollama: 'Llama (local)', bridge: 'Your AI account' }[u.provider] || u.provider}</td><td class="muted">${u.role}</td><td class="mono muted">${u.model}</td><td class="num">${Number(u.inTok || 0).toLocaleString()} / ${Number(u.outTok || 0).toLocaleString()}</td><td class="num">${money(u.costUsd, 4)}</td></tr>`)}
       ${!data.usage.length ? html`<tr><td colspan="6" class="faint">No agent calls yet this month.</td></tr>` : null}</tbody></table></div></div>
   </div>`;
 }
@@ -85,7 +85,7 @@ function Health() {
   if (!data) return html`<${Loading} />`;
   const order = { error: 0, warn: 1, setup: 2, ok: 3 };
   return html`<div class="col" style="gap:14px">
-    <div class="row"><span class="badge moss">${data.summary.ok} OK</span><span class="badge gold">${data.summary.warn} warnings</span><span class="badge coral">${data.summary.error} errors</span>${data.summary.setup ? html`<span class="badge slate" title="Optional services you can connect later">${data.summary.setup} optional, not set up</span>` : null}<span class="faint" style="font-size:var(--fs-sm)">Checked ${ago(data.at)} ago · every minute</span><div class="spacer" /><${Button} kind="ghost" size="sm" icon="refresh" onClick=${reload}>Check now</${Button}></div>
+    <div class="row wrap"><span class="badge moss">${data.summary.ok} OK</span><span class="badge gold">${data.summary.warn} warnings</span><span class="badge coral">${data.summary.error} errors</span>${data.summary.setup ? html`<span class="badge slate" title="Optional services you can connect later">${data.summary.setup} optional, not set up</span>` : null}<span class="faint" style="font-size:var(--fs-sm)">Checked ${agoText(data.at)} · every minute</span><div class="spacer" /><${Button} kind="ghost" size="sm" icon="refresh" onClick=${() => { reload(); toast('Checked again', { kind: 'ok' }); }}>Check now</${Button}></div>
     <div class="panel"><div class="list">${data.items.slice().sort((a, b) => order[a.level] - order[b.level]).map((i) => html`<div class="list-row" style="align-items:flex-start">
       <span class=${'led ' + (i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : i.level === 'setup' ? '' : 'ok')} style="margin-top:6px" /><div class="grow"><b>${i.label}</b><div class="muted" style="font-size:var(--fs-sm)">${i.text}</div>${i.level !== 'ok' && i.fix ? html`<div class="faint" style="font-size:var(--fs-xs);margin-top:2px">${i.level === 'setup' ? 'To set up' : 'Fix'}: ${i.fix}</div>` : null}</div></div>`)}</div></div></div>`;
 }
@@ -112,7 +112,7 @@ function Resources() {
       <div class="panel kpi"><div class="eyebrow">Euclidean itself</div><div class="v">${now.engineMb + (now.uiMb || 0)} MB</div><div class="d">Engine ${now.engineMb} MB${now.uiMb ? ` · window ${now.uiMb} MB` : ''}${now.disk ? ` · ${now.disk.freeGb} GB disk free` : ''}</div></div>
     </div>
     ${data?.gate && !data.gate.ok ? html`<div class="notice gold"><${Icon} name="clock" size=${16} />${data.gate.reason}</div>` : null}
-    <div class="panel pad col" style="gap:14px"><div class="row"><h3 class="grow">Limits</h3>${dirty ? html`<${Button} kind="primary" size="sm" onClick=${() => act(() => api.patch('/api/settings', { resources: r }), { ok: 'Limits saved' })}>Save limits</${Button}>` : null}</div>
+    <div class="panel pad col" style="gap:14px"><div class="row"><h3 class="grow">Limits</h3>${dirty && boot.user?.role === 'owner' ? html`<${Button} kind="primary" size="sm" onClick=${() => act(() => api.patch('/api/settings', { resources: r }), { ok: 'Limits saved' })}>Save limits</${Button}>` : null}</div>
       <${CpuShare} r=${r} setR=${setR} cores=${now.cores} />
       <div class="form-grid">
         <${Field} label=${`Keep free for editing · ${(r.reserveRamMb / 1024).toFixed(1)} GB`} hint="Renders wait if free RAM drops below this, so Premiere and Astra always have room." id="rs-ram"><input id="rs-ram" class="range" type="range" min="0" max=${Math.max(2048, now.ramTotalMb - 1024)} step="256" value=${r.reserveRamMb} onInput=${(e) => setR({ ...r, reserveRamMb: Number(e.target.value) })} /></${Field}>
@@ -123,15 +123,18 @@ function Resources() {
       </div>
       <div class="col" style="gap:4px">${[['pauseHeavyWhenPremiereOpen', 'Pause renders while Premiere Pro is open'], ['autoLiteWhenPremiereOpen', 'Switch to Lite mode automatically when Premiere opens'], ['runHeavyJobsLocally', 'Render on this computer (turn off to leave renders for the editing desktop worker)']].map(([k, l]) => html`<div class="check-row"><${Toggle} on=${!!r[k]} label=${l} onChange=${(v) => setR({ ...r, [k]: v })} /><span>${l}</span></div>`)}</div>
     </div>
-    <${Workers} />
+    ${boot.user?.role === 'owner' ? html`<${Workers} />` : null}
   </div>`;
 }
 
 function Workers() {
   const { data } = useApi('/api/workers', ['job']);
   return html`<div class="panel"><div class="panel-head"><div class="grow"><h4>Worker machines</h4><div class="muted" style="font-size:var(--fs-sm)">Old desktops that render for this engine. On the worker: <span class="mono">npm run worker -- --engine http://THIS-PC:4870 --token WORKER_TOKEN</span></div></div></div>
-    <div class="list">${(data || []).map((w) => html`<div class="list-row"><span class=${'led ' + (w.online ? 'ok' : '')} /><b class="grow">${w.name}</b><span class="faint">${w.capabilities.join(', ')}</span><span class="faint" style="font-size:var(--fs-xs)">${w.online ? 'Online' : `Last seen ${ago(w.lastSeen)} ago`}</span></div>`)}${!(data || []).length ? html`<div class="list-row faint">No workers registered. Create a worker token in Settings → Team, then start the worker on the other machine.</div>` : null}</div></div>`;
+    <div class="list">${(data || []).map((w) => html`<div class="list-row"><span class=${'led ' + (w.online ? 'ok' : '')} /><b class="grow">${w.name}</b><span class="faint">${w.capabilities.join(', ')}</span><span class="faint" style="font-size:var(--fs-xs)">${w.online ? 'Online' : `Last seen ${agoText(w.lastSeen) || 'never'}`}</span></div>`)}${!(data || []).length ? html`<div class="list-row faint">No workers registered. Create a worker token in Settings → Team & agents, then start the worker on the other machine.</div>` : null}</div></div>`;
 }
+
+/** "3m ago", "just now", "on Mon": ago() gives the bare "3m" / "now" / weekday. */
+function agoText(iso) { const a = ago(iso); if (!a) return ''; if (a === 'now') return 'just now'; return /^\d+[mh]$/.test(a) ? `${a} ago` : `on ${a}`; }
 
 function Logs() {
   const [q, setQ] = useState('');
@@ -141,7 +144,7 @@ function Logs() {
     <div class="row"><div class="input-group" style="flex:1;max-width:420px"><${Icon} name="search" size=${15} style="color:var(--ink-3)" /><input class="input sm" placeholder="Filter: message.sent, Stringer, publish…" value=${q} onInput=${(e) => setQ(e.target.value)} aria-label="Filter log" /></div>
       <${Seg} value=${level} onChange=${setLevel} options=${[{ value: '', label: 'All' }, { value: 'warn', label: 'Warnings' }, { value: 'error', label: 'Errors' }]} /></div>
     <div class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>
-      ${(data || []).map((e) => html`<tr><td class="faint tnum" style="white-space:nowrap">${dateTime(e.at)}</td><td>${actorName(e.actor)}</td><td><span class=${'led ' + (e.level === 'error' ? 'err' : e.level === 'warn' ? 'warn' : '')} style="display:inline-block;margin-right:6px" /><span class="mono">${e.action}</span></td><td class="muted mono selectable" style="font-size:11px;max-width:520px;overflow-wrap:anywhere">${JSON.stringify(e.detail)}</td></tr>`)}</tbody></table></div></div></div>`;
+      ${(data || []).map((e) => html`<tr><td class="faint tnum" style="white-space:nowrap">${dateTime(e.at)}</td><td>${actorName(e.actor)}</td><td><span class=${'led ' + (e.level === 'error' ? 'err' : e.level === 'warn' ? 'warn' : '')} style="display:inline-block;margin-right:6px" /><span class="mono">${e.action}</span></td><td class="muted mono selectable" style="font-size:11px;max-width:520px;overflow-wrap:anywhere">${JSON.stringify(e.detail)}</td></tr>`)}${data && !data.length ? html`<tr><td colspan="4" class="faint">${q || level ? 'Nothing matches that filter.' : 'Nothing logged yet.'}</td></tr>` : null}</tbody></table></div></div></div>`;
 }
 
 /** The CPU slider: how much of the processor video work may use. 100% (the default) = exactly as before, no cap. Lower

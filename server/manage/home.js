@@ -13,8 +13,18 @@ const STAFF = ['owner', 'contractor'];
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 function safe(m, fn, d) { try { return fn(require(`./${m}`)); } catch { return d; } }
+/**
+ * Reminders that need doing now: to-dos (kind 'reminder') that are overdue or due today, plus today's meetings that
+ * ring. A meeting that already happened isn't "overdue" (nobody ticks meetings off), so it never piles up here.
+ */
+function dueNow(list, today) {
+  const now = Date.now();
+  // Snoozed: out of the way until it rings again.
+  return list.filter((x) => !x.done && !(x.snoozedUntil && new Date(x.snoozedUntil).getTime() > now) && (x.kind === 'reminder' ? (x.overdue || x.date === today) : x.date === today));
+}
 function counts(userId) {
-  return { team: safe('team', (t) => t.unreadFor(userId), 0), due: safe('reminders', (x) => x.dueCount(userId), 0) };
+  const today = ymd(new Date());
+  return { team: safe('team', (t) => t.unreadFor(userId), 0), due: safe('reminders', (x) => dueNow(x.list({ days: 0, userId }), today).length, 0) };
 }
 
 /** Each active client's state at a glance. */
@@ -50,10 +60,16 @@ function clientHealth() {
  */
 function todo(userId) {
   const s = ctx.store; const today = ymd(new Date()); const out = [];
+  // Money (invoices, renewals, plan steps) and sending are the owners' (the routes behind those buttons are owner-only).
+  const owner = !userId || s.get('users', userId)?.role === 'owner';
   const money = (v) => `$${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-  for (const i of s.all('invoices', (x) => x.status === 'sent' && (x.dueDate || '9999') < today)) {
+  for (const i of owner ? s.all('invoices', (x) => x.status === 'sent' && (x.dueDate || '9999') < today) : []) {
     const c = s.get('clients', i.clientId); const late = Math.round((Date.now() - new Date(`${i.dueDate}T12:00`)) / 864e5);
-    out.push({ id: `inv:${i.id}`, kind: 'money', tone: 'coral', icon: 'finance', title: `${c?.name || 'A client'} owes ${money(i.amount)}`, sub: `${i.number} · ${late} day${late === 1 ? '' : 's'} late`, rank: 100 + late, actions: [{ label: 'Paid', patch: `/api/invoices/${i.id}`, body: { status: 'paid' }, tone: 'moss', ok: 'Marked paid' }, { label: 'Remind them', post: `/api/invoices/${i.id}/remind`, ok: 'Reminder drafted (Approvals)' }, { label: 'Open', route: `/clients/${i.clientId}` }] });
+    // A reminder already written for this invoice: say so, and point at the draft instead of writing a second one.
+    const prev = commsFor(c, 'invoice_overdue', i.id) || commsFor(c, 'invoice_due', i.id);
+    const remind = prev?.pending ? { label: 'Read the reminder', route: '/approvals' } : { label: prev ? 'Remind again' : 'Remind them', post: `/api/invoices/${i.id}/remind`, ok: 'Reminder drafted. It waits in Review.' };
+    const note = prev ? ` · ${prev.pending ? 'reminder waiting in Review' : `reminded ${daysAgo(prev.at)}`}` : '';
+    out.push({ id: `inv:${i.id}`, kind: 'money', tone: 'coral', icon: 'finance', title: `${c?.name || 'A client'} owes ${money(i.amount)}`, sub: `${i.number} · ${late} day${late === 1 ? '' : 's'} late${note}`, rank: 100 + late, actions: [{ label: 'Paid', patch: `/api/invoices/${i.id}`, body: { status: 'paid' }, tone: 'moss', ok: `Marked paid: ${money(i.amount)} from ${c?.name || 'them'}` }, remind, { label: 'Open', route: `/clients/${i.clientId}?tab=money` }] });
   }
   const team = (() => { try { return require('./team').board(); } catch { return null; } })();
   for (const m of (team?.handoffs || []).filter((x) => x.assignee === userId).slice(0, 6)) out.push({ id: `ho:${m.id}`, kind: 'team', tone: 'lav', icon: 'user', title: m.text.slice(0, 90), sub: `Hand-off from ${m.fromName || 'Team'}${m.due ? ` · due ${m.due}` : ''}`, rank: m.due && m.due <= today ? 90 : 60, actions: [{ label: 'Done', patch: `/api/team/messages/${m.id}`, body: { done: true }, tone: 'moss', ok: 'Done' }, { label: 'Open', route: '/team' }] });
@@ -61,16 +77,40 @@ function todo(userId) {
   for (const c of conv.slice(0, 6)) out.push({ id: `msg:${c.id}`, kind: 'message', tone: 'teal', icon: 'messages', title: `${c.title} wrote`, sub: String(c.preview || '').slice(0, 90), rank: 80, actions: [{ label: 'Reply', route: `/messages/${c.id}`, tone: 'primary' }, { label: 'Mark read', post: `/api/conversations/${c.id}/read`, ok: 'Marked read' }] });
   const ap = s.all('approvals', (a) => a.status === 'pending');
   const drafts = ap.filter((a) => a.kind === 'message'); const clips = ap.filter((a) => a.kind === 'clip');
-  for (const a of drafts.slice(0, 5)) { const m = s.get('messages', a.refId); if (!m) continue; out.push({ id: `ap:${a.id}`, kind: 'draft', tone: 'gold', icon: 'mail', title: a.title, sub: String(m.subject || m.body || '').slice(0, 90), rank: 70, actions: [{ label: 'Send', post: `/api/messages/${m.id}/approve`, tone: 'moss', ok: 'Sent', confirm: `Send this ${m.channel === 'sms' ? 'text' : 'email'} now?` }, { label: 'Discard', post: `/api/messages/${m.id}/discard`, ok: 'Discarded' }, { label: 'Read it', route: '/approvals' }] }); }
+  for (const a of drafts.slice(0, 5)) {
+    const m = s.get('messages', a.refId); if (!m || m.status !== 'pending_approval') continue;
+    const who = s.get('contacts', m.contactId)?.name || a.contact || s.get('clients', m.clientId)?.name || 'a contact';
+    const what = m.channel === 'sms' ? 'text' : 'email';
+    // "Renewal coming up: 14 days before ..." → "Renewal coming up"
+    const why = String(a.note || '').split(':')[0].trim();
+    out.push({ id: `ap:${a.id}`, kind: 'draft', tone: 'gold', icon: 'mail', title: `Draft ${what} to ${who}`, sub: [why && why.length < 40 ? why : '', String(m.subject || m.body || '').replace(/\s+/g, ' ')].filter(Boolean).join(' · ').slice(0, 110), rank: 70, actions: [owner && { label: 'Send', post: `/api/messages/${m.id}/approve`, tone: 'moss', ok: `Approved. The ${what} to ${who} goes out now.`, confirm: `Send this ${what} to ${who} now?`, preview: { subject: m.subject || '', body: String(m.body || '').slice(0, 1200) } }, { label: 'Discard', post: `/api/messages/${m.id}/discard`, ok: 'Discarded. Nothing was sent.' }, { label: 'Read it', route: '/approvals' }].filter(Boolean) });
+  }
   if (clips.length) out.push({ id: 'ap:clips', kind: 'review', tone: 'sky', icon: 'film', title: `${clips.length} video${clips.length > 1 ? 's' : ''} to review`, sub: clips.slice(0, 3).map((a) => a.title).join(' · ').slice(0, 90), rank: 50, actions: [{ label: 'Review', route: '/approvals', tone: 'primary' }] });
   for (const c of s.all('clients', (x) => x.status === 'active')) {
     const sched = s.all('posts', (p) => p.clientId === c.id && ['scheduled', 'held'].includes(p.status)).length;
-    if (!sched && (c.schedule?.shortsPerDay || 0) > 0) out.push({ id: `sch:${c.id}`, kind: 'client', tone: 'gold', icon: 'calendar', title: `Nothing scheduled for ${c.name}`, sub: 'Post a video or make some clips', rank: 40, actions: [{ label: 'Post a video', event: 'post-video', clientId: c.id, tone: 'primary' }, { label: 'Open', route: `/clients/${c.id}` }] });
-    const ren = c.retainer?.renewalDate; if (ren && ren >= today && ren <= ymd(new Date(Date.now() + 21 * 864e5))) out.push({ id: `ren:${c.id}`, kind: 'money', tone: 'lav', icon: 'finance', title: `${c.name} renews ${ren}`, sub: `${money(finance.monthly(c.retainer))} a month`, rank: 45, actions: [{ label: 'Draft renewal note', post: `/api/clients/${c.id}/comms/renewal`, ok: 'Drafted (Approvals)' }, { label: 'Open', route: `/clients/${c.id}` }] });
+    if (!sched && (c.schedule?.shortsPerDay || 0) > 0) out.push({ id: `sch:${c.id}`, kind: 'client', tone: 'gold', icon: 'calendar', title: `Nothing scheduled for ${c.name}`, sub: 'Post a video or make some clips', rank: 40, actions: [owner && { label: 'Post a video', event: 'post-video', clientId: c.id, tone: 'primary' }, { label: 'Open', route: `/clients/${c.id}`, tone: owner ? undefined : 'primary' }].filter(Boolean) });
+    const ren = c.retainer?.renewalDate;
+    if (!owner) continue;
+    if (ren && ren >= today && ren <= ymd(new Date(Date.now() + 21 * 864e5))) {
+      const prev = commsFor(c, 'renewal'); const fresh = prev && (Date.now() - new Date(prev.at)) < 30 * 864e5;
+      const first = fresh && prev.pending ? { label: 'Read the note', route: '/approvals' } : fresh ? null : { label: 'Draft renewal note', post: `/api/clients/${c.id}/comms/renewal`, ok: 'Renewal note drafted. It waits in Review.' };
+      out.push({ id: `ren:${c.id}`, kind: 'money', tone: 'lav', icon: 'finance', title: `${c.name} renews ${niceDate(ren)}`, sub: `${money(finance.monthly(c.retainer))} a month${fresh ? (prev.pending ? ' · renewal note waiting in Review' : ` · renewal note sent ${daysAgo(prev.at)}`) : ''}`, rank: fresh && !prev.pending ? 20 : 45, actions: [first, { label: 'Open', route: `/clients/${c.id}` }].filter(Boolean) });
+    }
     for (const st of (c.retainer?.plan || []).filter((x) => !x.applied && x.from <= ymd(new Date(Date.now() + 35 * 864e5)).slice(0, 7))) out.push({ id: `plan:${st.id}`, kind: 'money', tone: 'moss', icon: 'growth', title: `${c.name} goes to ${money(st.amount)} a month in ${st.from}`, sub: st.note || 'Planned expansion: check the next invoice', rank: 30, actions: [{ label: 'Open', route: `/clients/${c.id}` }] });
   }
   return out.sort((a, b) => b.rank - a.rank).slice(0, 14);
 }
+
+/** The last client message of this template (per invoice when ref is given): when, and whether it still waits in Review. */
+function commsFor(c, key, ref = null) {
+  const x = (c?._comms || {})[key]; if (!x) return null;
+  const at = ref == null ? x.at : (x.refs?.[ref] || (x.ref === ref ? x.at : null)); if (!at) return null;
+  const m = x.messageId && (ref == null || x.ref === ref) ? ctx.store.get('messages', x.messageId) : null;
+  if (m && ['rejected', 'discarded'].includes(m.status)) return null; // thrown away: as if never written
+  return { at, pending: m?.status === 'pending_approval' };
+}
+function daysAgo(iso) { const d = Math.floor((Date.now() - new Date(iso)) / 864e5); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; }
+function niceDate(d) { const x = new Date(`${d}T12:00`); return isNaN(x) ? d : x.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: x.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); }
 
 /** The next 7 days: events, reminders and posts per day, with each day's items in time order (the schedule preview). */
 function week() {
@@ -103,10 +143,10 @@ function pulse() {
 
 function home(userId) {
   const s = ctx.store; const today = ymd(new Date()); const tomorrow = ymd(new Date(Date.now() + 864e5));
-  const cal = require('../automation/calendar');
+  const cal = require('../automation/calendar'); const owner = !userId || s.get('users', userId)?.role === 'owner';
   const rem = safe('reminders', (x) => x.list({ days: 7, userId }), []);
-  const todayEvents = cal.list(today, tomorrow).filter((e) => e.kind !== 'reminder');
-  const fin = finance.summary();
+  const todayEvents = cal.list(today, tomorrow).filter((e) => e.kind !== 'reminder' && e.date <= today && (e.endDate || e.date) >= today);
+  const fin = owner ? finance.summary() : null;
   const paidMonth = s.all('invoices', (i) => i.status === 'paid' && String(i.paidAt || '').startsWith(today.slice(0, 7))).reduce((t, i) => t + Number(i.amount || 0), 0);
   const approvals = s.all('approvals', (a) => a.status === 'pending').length;
   const unread = s.all('conversations', (c) => c.kind === 'contact').reduce((t, c) => t + (c.unread || 0), 0);
@@ -114,11 +154,12 @@ function home(userId) {
   const team = safe('team', (t) => ({ recent: t.recent ? t.recent(6) : [], unread: t.unreadFor(userId), board: t.board ? t.board() : null }), { recent: [], unread: 0, board: null });
   return {
     today, user: userId,
-    reminders: rem.filter((x) => !x.done && (x.overdue || x.date === today)).slice(0, 12), upcoming: rem.filter((x) => !x.done && !x.overdue && x.date > today).slice(0, 8),
+    // To-dos due now (overdue or today). Today's meetings are in `events` (and on the schedule), so they're not repeated here.
+    reminders: dueNow(rem, today).filter((x) => x.kind === 'reminder').slice(0, 12), upcoming: rem.filter((x) => !x.done && !x.overdue && x.date > today).slice(0, 8),
     events: todayEvents.slice(0, 10),
-    money: { mrr: fin.mrr, arr: fin.arr, outstanding: fin.outstandingTotal, overdue: fin.outstanding.filter((i) => i.overdue), open: fin.outstanding.filter((i) => !i.overdue).slice(0, 6), paidMonth: Math.round(paidMonth * 100) / 100, profit: fin.profit, renewals: fin.renewals, month: fin.month },
+    money: !owner ? null : { mrr: fin.mrr, arr: fin.arr, outstanding: fin.outstandingTotal, overdue: fin.outstanding.filter((i) => i.overdue), open: fin.outstanding.filter((i) => !i.overdue).slice(0, 6), paidMonth: Math.round(paidMonth * 100) / 100, profit: fin.profit, renewals: fin.renewals, month: fin.month },
     clients: clientHealth(),
-    waiting: { approvals, unread, postsToday, notices: s.all('notifications', (n) => !n.read).length, team: team.unread },
+    waiting: { approvals, unread, postsToday, notices: s.all('notifications', (n) => !n.read && (!n.forUser || n.forUser === userId)).length, team: team.unread },
     team, todo: todo(userId), week: week(), pulse: pulse(),
   };
 }

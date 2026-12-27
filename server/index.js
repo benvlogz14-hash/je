@@ -69,6 +69,8 @@ async function start(opts = {}) {
   queue.setGate(resources.heavyGate);
   if (ctx.store.settings._paused) queue.setPaused(true);
   if (ctx.setting('resources.mode') === 'background' && !opts.electron) ctx.store.setSettings({ resources: { mode: 'full' } });
+  // A time zone the computer doesn't know (typed by hand before Settings checked it) stopped the engine every minute.
+  try { new Intl.DateTimeFormat('en-US', { timeZone: ctx.setting('agency.timezone', 'America/New_York') }); } catch { ctx.store.setSettings({ agency: { timezone: 'America/New_York' } }); }
 
   const api = require('./api');
   const portal = require('./portal');

@@ -405,6 +405,9 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .slash-group { padding: 8px 10px 3px; }
 .side { width: 300px; border-left: 1px solid var(--line); background: var(--surface); overflow: auto; padding: 18px 16px; display: flex; flex-direction: column; gap: 16px; }
 .side.closed { display: none; }
+.side-close { display: none; justify-content: flex-end; margin: -8px -6px -14px 0; }
+.thread-back { display: none; }
+.bubble-row.flash .bubble { outline: 2px solid var(--gold); outline-offset: 2px; transition: outline-color 1.2s; }
 .side-sec { display: flex; flex-direction: column; gap: 8px; }
 .kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; font-size: var(--fs-sm); }
 .kv dt { color: var(--ink-3); } .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -477,13 +480,19 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 /* lite window */
 .lite { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
 
-@media (max-width: 1180px) { .side { display: none; } .review { grid-template-columns: 240px minmax(0, 1fr) 320px; } }
+@media (max-width: 1180px) { .side { display: none; } .review { grid-template-columns: 240px minmax(0, 1fr) 320px; }
+  .msg-layout .side:not(.closed) { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(300px, 100%); box-shadow: -8px 0 24px rgba(0, 0, 0, .12); }
+  .msg-layout .side-close { display: flex; } }
 @media (max-width: 900px) {
   .msg-layout { grid-template-columns: 1fr; }
   .msg-layout.has-thread .conv-list { display: none; }
   .msg-layout:not(.has-thread) .thread { display: none; }
-  .review { grid-template-columns: 1fr; grid-template-rows: auto auto auto; overflow: auto; }
-  .review-list { max-height: 160px; } .stage { min-height: 520px; }
+  .msg-layout .thread-back { display: inline-flex; margin-left: -8px; }
+  .msg-layout .composer-hint { display: none; }
+  .msg-layout .thread-head { gap: 8px; padding: 10px 12px; }
+  .review { grid-template-columns: 1fr; grid-template-rows: max-content max-content max-content; overflow: auto; }
+  .review-list { max-height: 300px; border-right: 0; border-bottom: 1px solid var(--line); } .stage { min-height: 520px; }
+  .review .kbd-hints { display: none; }
   .search-trigger { width: auto; flex: 1; }
   .search-trigger .kb { display: none; }
   .page { padding: 16px 16px 40px; }
@@ -533,7 +542,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
   .empty .chips, .empty .row { flex-wrap: wrap; justify-content: center; }
   .empty { padding-left: 12px; padding-right: 12px; }
   .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); }
-  .modal { width: calc(100vw - 16px); max-height: calc(100vh - 32px); }
+  .modal { width: calc(100vw - 16px); max-height: calc(88vh - 16px); } /* it opens 12vh down, so this keeps its buttons on screen */
   .drawer, .drawer.wide { width: 100vw; }
   .page-head { gap: 8px; }
 }
@@ -601,6 +610,11 @@ h4 { font-weight: 750; letter-spacing: -0.01em; }
 .ed-split { height: 12px; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: row-resize; touch-action: none; user-select: none; background: var(--ed-panel); border-top: 1px solid var(--line); color: var(--text-3, #8a9099); font-size: 8px; line-height: 1; }
 .ed-split:hover { background: var(--surface-2); color: var(--text, #222); }
 .ed-split .ed-grip { width: 44px; height: 4px; border-radius: 3px; background: currentColor; opacity: .55; }
+/* Studio's top bar: buttons keep their size and the bar scrolls sideways when the window is narrow (they used to squash, wrap and lose their icons). */
+.st-head > * { flex-shrink: 0; white-space: nowrap; }
+.st-head > b.ellipsis { flex-shrink: 1; min-width: 70px; }
+.st-head > .st-actions { position: sticky; right: -12px; margin-right: -12px; padding: 0 12px 0 10px; height: 100%; background: var(--surface); box-shadow: -10px 0 12px -8px rgba(0,0,0,.12); }
+.st-left-tabs .btn-group > button { white-space: nowrap; padding: 0 9px; }
 
 /* Production: "What each video makes" (one card per style; cards in use get their colour). */
 .mix { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
@@ -641,6 +655,8 @@ h4 { font-weight: 750; letter-spacing: -0.01em; }
 .hal-panel { position: fixed; right: 18px; bottom: 88px; z-index: 61; width: min(420px, calc(100vw - 36px)); height: min(620px, calc(100vh - 140px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 18px; box-shadow: 0 18px 48px rgba(0, 0, 0, .25); overflow: hidden; }
 .hal-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .hal-head b { letter-spacing: .14em; }
+/* Narrow screens (a phone): the brain switch drops to its own row so the close button never falls off the edge. */
+@media (max-width: 480px) { .hal-head { flex-wrap: wrap; gap: 2px 4px; padding: 8px 10px; } .hal-head .hal-ico { width: 28px; } .hal-head .btn-group { order: 10; margin-left: 24px; } }
 .hal-ico { width: 30px; height: 30px; border-radius: 9px; border: 0; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; flex: none; }
 .hal-ico:hover { background: var(--surface-3, rgba(0,0,0,.06)); color: var(--ink); }
 .hal-ico.on { color: var(--teal-ink, #23665f); }
@@ -675,6 +691,8 @@ html[data-night] .hal-msg.hal.claude .hal-bubble { background: #b57b06; color: #
 .hal-dots i { width: 6px; height: 6px; border-radius: 50%; background: #ff2a1a; animation: hal-pulse 1s infinite; }
 .hal-dots i:nth-child(2) { animation-delay: .2s; } .hal-dots i:nth-child(3) { animation-delay: .4s; }
 .hal-chips { display: flex; gap: 6px; padding: 0 12px 8px; flex-wrap: wrap; }
+.hal-try { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.hal-try .chip { height: 26px; font-size: 12px; }
 .hal-chips .chip { height: 24px; font-size: 11px; }
 .hal-input { display: flex; gap: 6px; align-items: flex-end; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
 .hal-input textarea { flex: 1; resize: none; min-height: 36px; max-height: 120px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 8px 10px; font: inherit; font-size: var(--fs-sm); background: var(--surface); color: var(--ink); }
@@ -847,6 +865,8 @@ html[data-night] .hal-msg.hal.claude .hal-bubble { background: #b57b06; color: #
 @media (max-width: 1100px) { .qc-main { grid-template-columns: minmax(0, 1fr) 300px; } .qc-zoom { margin-left: 0; } }
 @media (max-height: 760px) { .qc-hint { display: none; } .qc-ruler { height: 92px; } .qc-strip { height: 40px; } .qc-wave { height: 32px; } .qc-main { padding-top: 8px; } }
 @media (max-width: 760px) { .qc-main { grid-template-columns: 1fr; grid-template-rows: minmax(200px, 45%) minmax(0, 1fr); } .qc-title b { max-width: 160px; } }
+/* Phones: the whole Quick cut page scrolls, so the transcript gets real room instead of a sliver squeezed between the picture and the trim bar. */
+@media (max-width: 760px) { .qc { overflow-y: auto; grid-template-rows: auto auto auto; } .qc-main { grid-template-rows: auto auto; } .qc-main, .qc-left { min-height: auto; } .qc-stage { flex: none; height: min(56vw, 420px); min-height: 180px; } .qc-side { min-height: 340px; } }
 
 /* ---------------------------------------------------------------- motion (renderer/js/lib/motion.js)
    Page changes: a soft cross-fade with a small rise. Reduce motion (Settings → Appearance, or the computer's own setting)

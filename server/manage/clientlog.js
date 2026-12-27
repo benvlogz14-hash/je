@@ -16,6 +16,25 @@ const COL = 'clientLog';
 
 const money = (v) => `$${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 const nameOf = (id) => ctx.store.get('clients', id)?.name || null;
+/** A person's first name for a user id ("ryan" → "Ryan"), so the log reads like people wrote it. */
+function personName(id) {
+  if (!id || id === 'system' || id === 'Euclidean') return 'Euclidean';
+  const u = ctx.store.get('users', id); if (u?.name) return String(u.name).split(/\s+/)[0];
+  if (/^claude/i.test(id)) return 'Claude'; if (/^hal$/i.test(id)) return 'HAL';
+  if (/^bot:/i.test(id)) return String(id).slice(4);
+  return /^[a-z][a-z0-9_-]*$/.test(id) && !/^u_/.test(id) ? id[0].toUpperCase() + id.slice(1) : id;
+}
+const STATUS_WORD = { active: 'Active', lead: 'Lead', proposal: 'Proposal', paused: 'Paused', churned: 'Churned', archived: 'Archived' };
+/** "Ryan changed what they pay to $3,000 a month", "Ryan set the status to Paused": plain words for a client edit. */
+function changeText(who, cid, keys) {
+  const c = ctx.store.get('clients', cid) || {}; const out = [];
+  if (keys.includes('retainer')) { const r = c.retainer || {}; out.push(`what they pay (${money(r.amount)} ${({ weekly: 'a week', quarterly: 'a quarter', annual: 'a year' })[r.interval] || 'a month'}, billed on day ${r.billingDay || 1}${r.renewalDate ? `, renews ${r.renewalDate}` : ''})`); }
+  if (keys.includes('status')) out.push(`the status to ${STATUS_WORD[c.status] || c.status}`);
+  if (keys.includes('package')) out.push(c.package ? `the package to "${c.package}"` : 'the package');
+  if (keys.includes('name')) out.push(`the name to ${c.name}`);
+  if (keys.includes('type')) out.push(`the kind to ${({ political: 'Political', business: 'Business' })[c.type] || 'Creator'}`);
+  return out.length ? `${who} changed ${out.join(', ')}` : null;
+}
 
 /** Write an entry. kind: money | message | post | clip | footage | contract | note | report | reminder | system */
 function add(clientId, { kind = 'system', text, by = 'system', ref = null, at = null, meta = null } = {}) {
@@ -28,13 +47,13 @@ function add(clientId, { kind = 'system', text, by = 'system', ref = null, at = 
 }
 
 function list(clientId, { limit = 200, kind = null } = {}) {
-  return ctx.store.all(COL, (x) => x.clientId === clientId && (!kind || x.kind === kind)).slice(-limit).reverse();
+  return ctx.store.all(COL, (x) => x.clientId === clientId && (!kind || x.kind === kind)).slice(-limit).reverse().map((x) => ({ ...x, byName: personName(x.by) }));
 }
 
 /** Audit entries that are about a client become log lines. */
 function fromAudit(e) {
   try {
-    const d = e.detail || {}; const a = e.action; const who = e.actor && !/^(system|agent|autopilot|scheduler)/.test(e.actor) ? e.actor : 'Euclidean';
+    const d = e.detail || {}; const a = e.action; const who = e.actor && !/^(system|agent|autopilot|scheduler)/.test(e.actor) ? personName(e.actor) : 'Euclidean';
     const cid = d.clientId || (d.invoiceId && ctx.store.get('invoices', d.invoiceId)?.clientId) || null;
     if (!cid) return;
     const line = {
@@ -53,7 +72,7 @@ function fromAudit(e) {
       'footage.inbox': () => ({ kind: 'footage', text: `New footage from the Drive inbox: ${d.file || ''}` }),
       'footage.uploaded': () => ({ kind: 'footage', text: `Footage uploaded: ${d.name || d.file || ''}` }),
       'footage.removed': () => ({ kind: 'footage', text: 'A footage file was removed' }),
-      'client.updated': () => (/retainer|status|package/.test((d.keys || []).join(',')) ? { kind: 'contract', text: `${cap(who)} changed the ${(d.keys || []).filter((k) => ['retainer', 'status', 'package'].includes(k)).join(', ')}` } : null),
+      'client.updated': () => { const t = changeText(cap(who), cid, d.keys || []); return t ? { kind: 'contract', text: t } : null; },
       'client.created': () => ({ kind: 'contract', text: `Client created by ${who}` }),
       'client.archived': () => ({ kind: 'contract', text: `Archived by ${who}` }),
       'client.videoStyle': () => ({ kind: 'system', text: `Video style set to ${d.style}` }),
@@ -74,8 +93,13 @@ function routes(r) {
   start();
   r.get('/api/clients/:id/log', (req, b, p) => { if (!ctx.store.get('clients', p.id)) throw new HttpError(404, 'No such client'); return list(p.id, { limit: Math.min(1000, Number(req.query.limit) || 200), kind: req.query.kind || null }); }, { roles: STAFF });
   // A line the founders write themselves ("Called them, happy with the mall series").
-  r.post('/api/clients/:id/log', (req, b, p) => { if (!String(b.text || '').trim()) throw new HttpError(400, 'Write something.'); return add(p.id, { kind: b.kind || 'note', text: String(b.text).trim(), by: req.user.id }); }, { roles: STAFF });
+  r.post('/api/clients/:id/log', (req, b, p) => {
+    if (!ctx.store.get('clients', p.id)) throw new HttpError(404, 'That client is no longer in Euclidean.');
+    if (!String(b.text || '').trim()) throw new HttpError(400, 'Write something.');
+    const kind = ['note', 'money', 'message', 'post', 'clip', 'footage', 'contract', 'report', 'reminder'].includes(b.kind) ? b.kind : 'note';
+    const row = add(p.id, { kind, text: String(b.text).trim(), by: req.user.id }); return { ...row, byName: personName(row.by) };
+  }, { roles: STAFF });
   r.del('/api/clients/:id/log/:lid', (req, b, p) => { const x = ctx.store.get(COL, p.lid); if (x && x.clientId === p.id) ctx.store.remove(COL, x.id); events.publish('clientlog', { clientId: p.id }); return { ok: true }; }, { roles: STAFF });
 }
 
-module.exports = { routes, add, list, start };
+module.exports = { routes, add, list, start, personName };

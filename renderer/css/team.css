@@ -35,7 +35,8 @@ html[data-night] .tm-msg.mine .tm-bubble { color: var(--ink); }
 .tm-kind.handoff { background: var(--lav-soft); color: var(--lav-ink); }
 .tm-kind.decision { background: var(--moss-soft); color: var(--moss-ink); }
 .tm-pinned { color: var(--gold-ink); display: inline-flex; }
-.tm-quote { border-left: 3px solid var(--line-strong); padding: 2px 8px; margin-bottom: 6px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-quote { display: block; max-width: 100%; text-align: left; font: inherit; background: none; border: 0; border-left: 3px solid var(--line-strong); padding: 2px 8px; margin: 0 0 6px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.tm-quote:hover { border-left-color: var(--accent); }
 .tm-handoff { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .tm-handoff input { margin-top: 4px; width: 16px; height: 16px; flex: none; }
 .tm-sub { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
@@ -81,8 +82,22 @@ html[data-night] .tm-msg.mine .tm-bubble { color: var(--ink); }
 
 .tm-widget { display: flex; flex-direction: column; }
 .tm-wlist { display: flex; flex-direction: column; gap: 8px; }
-.tm-wrow { display: flex; gap: 8px; align-items: flex-start; }
+.tm-wrow { display: flex; gap: 8px; align-items: flex-start; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: 10px; padding: 4px; cursor: pointer; }
+.tm-wrow:hover { background: var(--surface-2); }
 .tm-wtext { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+
+/* New-messages line, loading / error, earlier messages, the reply bar, small labels */
+.tm-new { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; color: var(--coral-ink); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.tm-new::before, .tm-new::after { content: ''; flex: 1; height: 1px; background: var(--coral-line, var(--line-strong)); }
+.tm-loading { text-align: center; padding: 30px 0; }
+.tm-fail { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 10px 12px; border-radius: 12px; background: var(--coral-soft); color: var(--coral-ink); font-size: 13px; }
+.tm-more { display: flex; justify-content: center; margin-bottom: 6px; }
+.tm-replying { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--accent); font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+.tm-replying .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-x.sm { font-size: 18px; padding: 0 2px; }
+.tm-via { font-size: 10.5px; border-radius: 999px; padding: 1px 6px; background: var(--gold-soft); color: var(--gold-ink); }
+.tm-late { color: var(--coral-ink); font-weight: 600; }
+.tm-sys > span:first-of-type { overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   .tm-page.with-board { grid-template-columns: minmax(0, 1fr); }
@@ -92,4 +107,6 @@ html[data-night] .tm-msg.mine .tm-bubble { color: var(--ink); }
   .tm-input { padding: 8px 10px; }
   .tm-list { padding: 12px 10px 18px; }
   .tm-tools { display: inline-flex; }
+  .tm-keys { display: none; }
+  .tm-title .faint { display: none; }
 }

@@ -21,6 +21,9 @@ const OUTWARD = [
   /\/publishing\/hold$/, /\/posts\/[^/]+\/publish-now$/, /\/send-to-approved$/,
   /^\/api\/posting(\/[^/]+)?$/, /\/comms\//, /\/invoices\/[^/]+\/remind$/, /^\/api\/comms\/on$/,
   /\/calendar\/google\/(connect|disconnect|settings)$/, /\/calendar\/(events(\/[^/]+)?|quick|feeds)$/,
+  // Trying a failed text or email again sends it; emptying the notes trash can't be undone; the Claude tab's work
+  // folder, model and a chat's mode (Full access runs commands on this PC) are safety settings, not Claude's to change.
+  /^\/api\/messages\/[^/]+\/retry$/, /^\/api\/notes\/trash\/empty$/, /^\/api\/claude\/(settings|chats\/[^/]+)$/,
 ];
 function kindOf(method, pattern) {
   if (method === 'GET') return 'read';

@@ -170,7 +170,7 @@ class Transcript extends Component {
         onClick=${(e) => { const s = window.getSelection(); if (s && !s.isCollapsed) return; const ts = e.target.closest('[data-ts]'); const w = e.target.closest('[data-t]'); if (ts) onSeek(Number(ts.dataset.ts)); else if (w) onSeek(Number(w.dataset.t)); }}>
         ${paras.length ? html`<${Words} paras=${paras} />`
           : html`<div class="qc-tx-empty">${working ? html`<span class="spinner" /><b>Writing down everything that's said${pct != null ? ` · ${Math.round(pct * 100)}%` : ''}</b><span class="faint">${note || 'Long videos take a while.'} You can already scrub, cut and export.</span>`
-            : status === 'failed' ? html`<b>The transcript didn't work</b><span class="faint">${data?.note || ''}</span><${Button} size="sm" onClick=${onRetry}>Try again</${Button}>`
+            : status === 'failed' ? html`<b>The transcript didn't work</b><span class="faint">${(() => { const n = String(data?.note || '').replace(/\.\.+/g, '.').trim(); return n.length >= 199 ? n.replace(/[\s,;]+\S*$/, '') + '…' : n; })()}</span><${Button} size="sm" onClick=${onRetry}>Try again</${Button}>`
             : status === 'none' && data?.note ? html`<span class="faint">${data.note}</span>` : html`<span class="spinner" /><span class="faint">Getting the transcript ready…</span>`}</div>`}
       </div>
       ${paras.length ? html`<label class="qc-follow"><input type="checkbox" checked=${follow} onChange=${(e) => this.setState({ follow: e.target.checked })} /> Follow along while it plays · select any words to cut that part</label>` : null}

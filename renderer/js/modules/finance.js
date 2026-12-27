@@ -11,8 +11,8 @@ import { Editable } from '../lib/editable.js';
 export function Finance() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [cm, setCm] = useState(null); const [pick, setPick] = useState(false);
-  const { data: s, loading, reload } = useApi(`/api/finance?month=${month}`, ['clients', 'posts']);
-  const { data: invoices, reload: reloadInv } = useApi('/api/invoices', []);
+  const { data: s, loading, error, reload } = useApi(`/api/finance?month=${month}`, ['clients', 'posts', 'invoices', 'finance', 'settings']);
+  const { data: invoices, reload: reloadInv } = useApi('/api/invoices', ['invoices']);
   const [addExp, setAddExp] = useState(false); const [split, setSplit] = useState(false); const [hours, setHours] = useState(false); const [inv, setInv] = useState(null);
   // A number typed in for this month replaces the calculated one; an empty box goes back to calculating it.
   const override = async (key, label, cur, auto) => {
@@ -23,10 +23,11 @@ export function Finance() {
   const editRenewal = async (r) => { const v = await promptDialog({ title: `Renewal date for ${r.name}`, label: 'Date (YYYY-MM-DD), empty for none', value: r.date || '', confirm: 'Save' }); if (v != null) act(() => api.patch(`/api/clients/${r.id}`, { retainer: { renewalDate: v.trim() || null } }), { ok: 'Saved' }).then(reload); };
   const click = { cursor: 'pointer' };
   const editMoney = async (title, cur, save) => { const v = await promptDialog({ title, label: 'US dollars', value: String(cur ?? ''), confirm: 'Save' }); if (v != null && v !== '') act(() => save(Number(String(v).replace(/[^\d.]/g, '')) || 0), { ok: 'Saved' }).then(() => { reload(); reloadInv(); }); };
-  if (loading || !s) return html`<div class="page"><${Loading} /></div>`;
-  return html`<div class="page">
+  if (!s && error) return html`<div class="page"><div class="panel pad col" style="gap:10px"><b>Finance couldn't load</b><span class="faint">${error.message || String(error)}</span><div><${Button} kind="primary" onClick=${reload}>Try again</${Button}></div></div></div>`;
+  if (!s) return html`<div class="page"><${Loading} /></div>`;
+  return html`<div class="page fin-page">
     <div class="page-head"><div class="grow"><h1>Finance</h1><div class="sub">Revenue from ${s.revenueSource}. AI costs are tracked per call and charged to the client they served.</div></div>
-      <input class="input" type="month" style="width:160px" value=${month} onInput=${(e) => setMonth(e.target.value)} aria-label="Month" />
+      <input class="input" type="month" style="width:160px" value=${month} onInput=${(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) setMonth(e.target.value); }} aria-label="Month" />
       <${Button} kind="primary" icon="finance" title="Pick a client and record what they paid" onClick=${() => setPick(true)}>Record a payment</${Button}>
       <${Button} kind="ghost" icon="plus" onClick=${() => setAddExp(true)}>Expense</${Button}>
       <${Button} kind="ghost" icon="clock" onClick=${() => setHours(true)}>Log hours</${Button}>
@@ -48,7 +49,7 @@ export function Finance() {
       ${!s.perClient.length ? html`<tr><td colspan="9" class="faint">No clients yet</td></tr>` : null}</tbody></table></div></div>
     <div class="grid c2" style="margin-top:14px;align-items:start">
       <div class="panel"><div class="panel-head"><h4 class="grow">Invoices</h4><span class="faint" style="font-size:var(--fs-sm)">${money(s.outstandingTotal)} outstanding</span><${Button} size="sm" kind="ghost" icon="plus" onClick=${() => setInv({})}>Invoice</${Button}></div><div class="list">
-        ${(invoices || []).slice(0, 40).map((i) => html`<div class="list-row" style=${click} title="Click to edit" onClick=${(ev) => { if (!ev.target.closest('button')) setInv(i); }}><span class="mono" style="width:76px">${i.number}</span><span class="grow ellipsis">${i.client} · ${i.period}</span>${i.status === 'draft' ? html`<button class="chip tnum" title="Change the amount" onClick=${() => editMoney(`Invoice ${i.number} amount`, i.amount, (v) => api.patch(`/api/invoices/${i.id}`, { amount: v }))}>${money(i.amount)} ✎</button>` : html`<span class="tnum" style="width:80px;text-align:right">${money(i.amount)}</span>`}<${StatusBadge} status=${i.status} />
+        ${(invoices || []).slice(0, 40).map((i) => html`<div class="list-row" style=${click} title="Click to edit" onClick=${(ev) => { if (!ev.target.closest('button')) setInv(i); }}><span class="mono" style="width:76px">${i.number}</span><span class="grow ellipsis">${i.client || 'Removed client'} · ${i.period ? ymLabel(i.period) : 'no month'}${i.status === 'sent' && i.dueDate && i.dueDate < new Date().toISOString().slice(0, 10) ? html` <span class="badge coral">overdue</span>` : ''}</span>${i.status === 'draft' ? html`<button class="chip tnum" title="Change the amount" onClick=${() => editMoney(`Invoice ${i.number} amount`, i.amount, (v) => api.patch(`/api/invoices/${i.id}`, { amount: v }))}>${money(i.amount)} ✎</button>` : html`<span class="tnum" style="width:80px;text-align:right">${money(i.amount)}</span>`}<${StatusBadge} status=${i.status} />
           ${i.status === 'draft' ? html`<${Button} size="sm" kind="ghost" onClick=${() => act(() => api.patch(`/api/invoices/${i.id}`, { status: 'sent' }), { ok: 'Marked sent' }).then(() => { reloadInv(); reload(); })}>Mark sent</${Button}>` : i.status === 'sent' ? html`<${Button} size="sm" kind="moss" onClick=${() => act(() => api.patch(`/api/invoices/${i.id}`, { status: 'paid' }), { ok: 'Marked paid' }).then(() => { reloadInv(); reload(); })}>Paid</${Button}>` : null}</div>`)}
         ${!(invoices || []).length ? html`<div class="list-row faint">No invoices. "Draft invoices" creates one per active retainer for this month; nothing is sent automatically.</div>` : null}</div></div>
       <div class="panel"><div class="panel-head"><h4 class="grow">Expenses this month</h4></div><div class="list">
@@ -61,7 +62,7 @@ export function Finance() {
     ${pick ? html`<${PickClient} clients=${s.perClient} onPick=${(id) => { setPick(false); setCm(id); }} onClose=${() => setPick(false)} />` : null}
     ${cm ? html`<${ClientMoney} id=${cm} onClose=${() => { setCm(null); reload(); reloadInv(); }} />` : null}
     ${inv ? html`<${InvoiceModal} inv=${inv} onClose=${() => { setInv(null); reload(); reloadInv(); }} />` : null}
-    ${addExp ? html`<${ExpenseModal} exp=${addExp === true ? null : addExp} onClose=${() => { setAddExp(false); reload(); }} />` : null}
+    ${addExp ? html`<${ExpenseModal} exp=${addExp === true ? null : addExp} month=${month} onClose=${() => { setAddExp(false); reload(); }} />` : null}
     ${split ? html`<${SplitModal} onClose=${() => { setSplit(false); reload(); }} />` : null}
     ${hours ? html`<${HoursModal} month=${month} onClose=${() => { setHours(false); reload(); }} />` : null}
   </div>`;
@@ -77,30 +78,41 @@ function MonthsChart({ month, setMonth }) {
     <div class="list"><div class="list-row"><span class="grow faint" style="font-size:var(--fs-xs)">Green: paid invoices for the month (a month without invoices counts the retainers). Red: AI and other costs. Click a month to see it below.</span></div></div></div>`;
 }
 
-function ExpenseModal({ onClose, exp = null }) {
+function ExpenseModal({ onClose, exp = null, month = null }) {
   const { data: clients } = useApi('/api/clients', []);
   const isEdit = !!exp?.id;
-  const [f, setF] = useState(isEdit ? { label: exp.label, amount: String(exp.amount), category: exp.category || 'other', recurring: !!exp.recurring, clientId: exp.clientId || '' } : { label: '', amount: '', category: 'software', recurring: false, clientId: exp?.clientId || '' });
-  const save = () => (isEdit ? api.patch(`/api/expenses/${exp.id}`, { ...f, amount: Number(f.amount), clientId: f.clientId || null }) : api.post('/api/expenses', { ...f, amount: Number(f.amount), clientId: f.clientId || null }));
-  return html`<${Modal} title=${isEdit ? 'Edit expense' : 'Add expense'} icon="finance" onClose=${onClose} footer=${html`${isEdit ? html`<${Button} kind="ghost" icon="trash" onClick=${() => act(() => api.del(`/api/expenses/${exp.id}`), { ok: 'Removed' }).then(onClose)}>Remove</${Button}><span class="grow" />` : null}<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" disabled=${!f.label || !f.amount} onClick=${() => act(save, { ok: isEdit ? 'Saved' : 'Expense added' }).then(onClose)}>${isEdit ? 'Save' : 'Add'}</${Button}>`}>
+  // A new expense lands on today, or on the 1st of the month being looked at when that isn't this month.
+  const today = new Date().toISOString().slice(0, 10);
+  const day0 = month && !today.startsWith(month) ? `${month}-01` : today;
+  const [f, setF] = useState(isEdit ? { label: exp.label, amount: String(exp.amount), category: exp.category || 'other', recurring: !!exp.recurring, clientId: exp.clientId || '', date: exp.date || today } : { label: '', amount: '', category: 'software', recurring: false, clientId: exp?.clientId || '', date: day0 });
+  const amt = Number(String(f.amount).replace(/[^\d.]/g, '')) || 0;
+  const save = () => (isEdit ? api.patch(`/api/expenses/${exp.id}`, { ...f, amount: amt, clientId: f.clientId || null }) : api.post('/api/expenses', { ...f, amount: amt, clientId: f.clientId || null }));
+  return html`<${Modal} title=${isEdit ? 'Edit expense' : 'Add expense'} icon="finance" onClose=${onClose} footer=${html`${isEdit ? html`<${Button} kind="ghost" icon="trash" onClick=${() => act(() => api.del(`/api/expenses/${exp.id}`), { ok: 'Removed' }).then(onClose)}>Remove</${Button}><span class="grow" />` : null}<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" disabled=${!f.label.trim() || !amt || !f.date} onClick=${() => act(save, { ok: isEdit ? 'Saved' : 'Expense added' }).then(onClose)}>${isEdit ? 'Save' : 'Add'}</${Button}>`}>
     <div class="form-grid">
       <${Field} label="What" id="ex-l"><input id="ex-l" class="input" value=${f.label} onInput=${(e) => setF({ ...f, label: e.target.value })} placeholder="Ayrshare Premium" autofocus /></${Field}>
       <${Field} label="Amount (USD)" id="ex-a"><input id="ex-a" class="input tnum" type="number" value=${f.amount} onInput=${(e) => setF({ ...f, amount: e.target.value })} /></${Field}>
       <${Field} label="Category" id="ex-c"><select id="ex-c" class="select" value=${f.category} onChange=${(e) => setF({ ...f, category: e.target.value })}>${['software', 'contractor', 'equipment', 'storage', 'travel', 'ads', 'other'].map((c) => html`<option>${c}</option>`)}</select></${Field}>
+      <${Field} label=${f.recurring ? 'Starts on' : 'Date'} id="ex-d"><input id="ex-d" class="input" type="date" value=${f.date} onInput=${(e) => setF({ ...f, date: e.target.value })} /></${Field}>
       <${Field} label="Charge to client" id="ex-cl"><select id="ex-cl" class="select" value=${f.clientId} onChange=${(e) => setF({ ...f, clientId: e.target.value })}><option value="">Agency overhead</option>${(clients || []).map((c) => html`<option value=${c.id}>${c.name}</option>`)}</select></${Field}>
     </div>
-    <label class="check-row"><input type="checkbox" checked=${f.recurring} onChange=${(e) => setF({ ...f, recurring: e.target.checked })} />Repeats monthly</label>
+    <label class="check-row"><input type="checkbox" checked=${f.recurring} onChange=${(e) => setF({ ...f, recurring: e.target.checked })} />Repeats monthly (counts every month from the date above)</label>
   </${Modal}>`;
 }
 
 /** Who owns what, who gets what, and how much is set aside before distributions. */
 function SplitModal({ onClose }) {
-  const ag = store.get().boot?.settings?.agency || {};
+  // Read the settings fresh: the taxes panel's split slider changes the payout % without reloading the app, and an old
+  // copy here would put the old split back on Save.
+  const { data: st } = useApi('/api/settings', []);
+  if (!st) return html`<${Modal} title="Founders and set-asides" icon="finance" onClose=${onClose}><${Loading} /></${Modal}>`;
+  return html`<${SplitForm} ag=${st.agency || {}} mode=${st.tax?.mode || 'estimate'} onClose=${onClose} />`;
+}
+function SplitForm({ ag, mode, onClose }) {
   const [fs, setFs] = useState((ag.founders || []).map((f) => ({ ...f })));
   const [tax, setTax] = useState(ag.taxReservePct ?? 30); const [ret, setRet] = useState(ag.retainedEarningsPct ?? 10);
-  const sum = (k) => fs.reduce((t, f) => t + (Number(f[k]) || 0), 0);
+  const sum = (k) => Math.round(fs.reduce((t, f) => t + (Number(f[k]) || 0), 0) * 10) / 10;
   const set = (i, k, v) => setFs(fs.map((f, j) => (j === i ? { ...f, [k]: k === 'name' ? v : Number(v) } : f)));
-  const ok = sum('ownershipPct') === 100 && sum('distributionPct') === 100;
+  const ok = fs.length > 0 && fs.every((f) => String(f.name || '').trim()) && Math.abs(sum('ownershipPct') - 100) < 0.05 && Math.abs(sum('distributionPct') - 100) < 0.05;
   const save = () => act(() => api.patch('/api/settings', { agency: { founders: fs, taxReservePct: Number(tax), retainedEarningsPct: Number(ret) } }), { ok: 'Saved' }).then((st) => { const b = store.get().boot; if (b && st) store.set({ boot: { ...b, settings: st } }); onClose(); });
   return html`<${Modal} title="Founders and set-asides" icon="finance" onClose=${onClose} footer=${html`<${Button} kind="ghost" onClick=${onClose}>Cancel</${Button}><${Button} kind="primary" disabled=${!ok} onClick=${save}>Save</${Button}>`}>
     <div class="col" style="gap:10px">
@@ -111,10 +123,10 @@ function SplitModal({ onClose }) {
         <${Button} size="sm" kind="ghost" icon="trash" title="Remove" onClick=${() => setFs(fs.filter((_, j) => j !== i))} /></div>`)}
       <div class="row"><${Button} size="sm" kind="ghost" icon="plus" onClick=${() => setFs([...fs, { id: `f${Date.now()}`, name: '', ownershipPct: 0, distributionPct: 0 }])}>Add founder</${Button}><span class="grow" /><span class=${ok ? 'faint' : ''} style=${ok ? '' : 'color:var(--coral-ink)'}>Ownership ${sum('ownershipPct')}% · payouts ${sum('distributionPct')}% ${ok ? '' : '(both must add up to 100%)'}</span></div>
       <div class="form-grid">
-        <${Field} label="Tax reserve (% of profit set aside)" id="f-tax"><input id="f-tax" class="input tnum" type="number" min="0" max="80" value=${tax} onInput=${(e) => setTax(e.target.value)} /></${Field}>
+        <${Field} label=${mode === 'flat' ? 'Tax reserve (% of profit set aside)' : 'Flat tax reserve % (used only when Taxes is set to Flat)'} id="f-tax"><input id="f-tax" class="input tnum" type="number" min="0" max="80" value=${tax} onInput=${(e) => setTax(e.target.value)} /></${Field}>
         <${Field} label="Kept in the business (% of profit)" id="f-ret"><input id="f-ret" class="input tnum" type="number" min="0" max="80" value=${ret} onInput=${(e) => setRet(e.target.value)} /></${Field}>
       </div>
-      <div class="faint" style="font-size:var(--fs-xs)">Payouts are what's left after the tax reserve and what the business keeps, split by each founder's payout %.</div>
+      <div class="faint" style="font-size:var(--fs-xs)">Payouts are what's left after the tax reserve and what the business keeps, split by each founder's payout %.${mode === 'flat' ? '' : ' Taxes are set to the real estimate, so the amount set aside comes from the taxes panel, not this %.'}${fs.some((f) => !String(f.name || '').trim()) ? ' Every founder needs a name.' : ''}</div>
     </div></${Modal}>`;
 }
 
@@ -235,7 +247,7 @@ function PaidThisMonth({ month, perClient, invoices, open, after }) {
       <button type="button" class="linkish" style="text-align:left;font-weight:700" title="Payments, what they owe, edit" onClick=${() => open(x.c.id)}>${x.c.name}</button>
       <span class="tnum hide-s"><${Editable} type="money" value=${x.c.revenue} title="What they pay a month: click to change" onSave=${(v) => api.patch(`/api/clients/${x.c.id}`, { retainer: { amount: v || 0 } }).then(after)} /></span>
       <span class="tnum">${x.paidSum ? html`<span class=${'badge ' + (done ? 'moss' : 'gold')}>Paid ${money(x.paidSum)}${done ? '' : ` of ${money(x.c.revenue || 0)}`}</span>` : x.open.length ? html`<span class="badge gold">Invoice ${x.open[0].status}</span>` : html`<span class="badge">Not yet</span>`}</span>
-      <span class="acts">${done ? null : html`<${Button} size="sm" kind="moss" icon="check" onClick=${() => markPaid(x)}>${x.paidSum && !x.open.length ? 'Paid the rest' : 'Paid'} ${money(x.open.length ? x.open.reduce((t, i) => t + (Number(i.amount) || 0), 0) : Math.max(0, (x.c.revenue || 0) - x.paidSum))}</${Button}>`}${x.paidSum ? html`<${Button} size="sm" kind="ghost" title=${`Take back the newest payment (${money(x.paid[0]?.amount || 0)})`} onClick=${() => undo(x)}>Undo</${Button}>` : null}<${Button} size="sm" kind="ghost" onClick=${() => open(x.c.id)}>Other amount…</${Button}></span></div>`; })}</div>
+      <span class="acts">${done || (!x.open.length && !(x.c.revenue > x.paidSum)) ? null : html`<${Button} size="sm" kind="moss" icon="check" onClick=${() => markPaid(x)}>${x.paidSum && !x.open.length ? 'Paid the rest' : 'Paid'} ${money(x.open.length ? x.open.reduce((t, i) => t + (Number(i.amount) || 0), 0) : Math.max(0, (x.c.revenue || 0) - x.paidSum))}</${Button}>`}${x.paidSum ? html`<${Button} size="sm" kind="ghost" title=${`Take back the newest payment (${money(x.paid[0]?.amount || 0)})`} onClick=${() => undo(x)}>Undo</${Button}>` : null}<${Button} size="sm" kind="ghost" onClick=${() => open(x.c.id)}>Other amount…</${Button}></span></div>`; })}</div>
     <div class="faint" style="font-size:var(--fs-xs);padding:8px 16px 12px">Paid marks their invoice for this month paid (or records one at what they pay). "Other amount…" records a different payment or several months at once.</div></div>`;
 }
 

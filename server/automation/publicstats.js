@@ -44,6 +44,7 @@ function titlesOf(post) {
 /** The links we already know for a post: { platform: url }. */
 function knownLinks(post) {
   const out = { ...(post.publicUrls || {}) };
+  for (const [plat, st] of Object.entries(post.stats || {})) if (st?.url && !out[plat] && isVideo(st.url)) out[plat] = st.url;
   for (const [plat, r] of Object.entries(post.results || {})) {
     if (r?.url && !out[plat]) out[plat] = r.url;
     else if (plat === 'youtube' && r?.id && !out.youtube) out.youtube = `https://www.youtube.com/shorts/${r.id}`;
@@ -164,17 +165,21 @@ async function refresh({ force = false, progress = () => {}, isCancelled = () =>
 
 /** A founder pastes a short's public link by hand (when the bot couldn't find it). */
 function setLink(postId, url) {
-  const p = ctx.store.get('posts', postId); if (!p) throw new Error('That post no longer exists.');
+  const bad = (m, status = 400) => Object.assign(new Error(m), { status });
+  const p = ctx.store.get('posts', postId); if (!p) throw bad('That post no longer exists.', 404);
   const u = String(url || '').trim();
   const plat = platformOf(u);
-  if (!plat || !isVideo(u)) throw new Error('Paste the link to the short itself (YouTube, TikTok, Instagram or Facebook).');
+  if (!plat || !isVideo(u)) throw bad('Paste the link to the short itself (YouTube, TikTok, Instagram or Facebook), like https://www.youtube.com/shorts/...');
   ctx.store.update('posts', p.id, (x) => ({ publicUrls: { ...(x.publicUrls || {}), [plat]: u }, publicAt: null }));
   return { platform: plat, url: u };
 }
 
 function status() {
   const s = settings();
-  return { on: s.publicStats !== false, everyMin: Number(s.publicEveryMin || 120), last: ctx.setting('_publicStats', null), ytdlp: !!ctx.capabilities.ytdlp, by: NAME };
+  // Shorts whose link was pasted (or that are gone) since the last run leave the "couldn't find" list straight away.
+  const last = ctx.setting('_publicStats', null);
+  const notFound = (last?.notFound || []).filter((x) => { const p = ctx.store.get('posts', x.id); return p && !Object.keys(knownLinks(p)).length; });
+  return { on: s.publicStats !== false, everyMin: Number(s.publicEveryMin || 120), last: last ? { ...last, notFound } : null, ytdlp: !!ctx.capabilities.ytdlp, by: NAME };
 }
 
 module.exports = { refresh, setLink, status, like, platformOf, isVideo, knownLinks, titlesOf, readNumbers };

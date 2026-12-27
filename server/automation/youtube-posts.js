@@ -61,9 +61,14 @@ async function save(clipId, b = {}, actor = 'user') {
   if (!['approved', 'scheduled', 'published'].includes(clip.status)) throw Object.assign(new Error('Approve the clip first, then schedule it.'), { status: 400 });
   const chans = channels(); const chan = chans.find((c) => c.clientId === (b.channelClientId || clip.clientId)) || chans.find((c) => c.clientId === clip.clientId) || null;
   let at = b.at ? new Date(b.at) : null; if (at && isNaN(at)) at = null;
-  if (at && at < new Date(Date.now() + 60000)) throw Object.assign(new Error('Pick a time at least a minute from now.'), { status: 400 });
   let post = clip.postId ? ctx.store.get('posts', clip.postId) : null;
+  if (post && ['canceled', 'failed'].includes(post.status)) post = null; // taken off the calendar: start a fresh post
   if (post && post.status === 'published') throw Object.assign(new Error('This one is already published.'), { status: 400 });
+  if (post && post.status === 'publishing') throw Object.assign(new Error("It's uploading right now, so it can't be changed."), { status: 400 });
+  // The editor always sends the time back: a time left as it was isn't checked again (a held post past its time can
+  // still get its title or thumbnail fixed before Publish now).
+  if (post && at && Math.abs(at - new Date(post.scheduledAt)) < 60000) at = null;
+  if (at && at < new Date(Date.now() + 60000)) throw Object.assign(new Error('Pick a time at least a minute from now.'), { status: 400 });
   if (!post) {
     if (!at) throw Object.assign(new Error('Pick when it should go up.'), { status: 400 });
     post = ctx.store.insert('posts', { clientId: clip.clientId, clipId, title: clip.title, caption: clip.caption, hashtags: clip.hashtags || [], platforms: ['youtube'], scheduledAt: at.toISOString(), status: 'scheduled', videoPath: versionOf(clip)?.path || null, results: {}, version: clip.currentVersion });
@@ -80,7 +85,7 @@ async function save(clipId, b = {}, actor = 'user') {
   if (b.thumbFile) yt.thumb = b.thumbFile;
   const patch = { yt, platforms: [...new Set([...(post.platforms || []), 'youtube'])], version: clip.currentVersion, videoPath: versionOf(clip)?.path || post.videoPath };
   if (at) patch.scheduledAt = at.toISOString();
-  if (post.status === 'held' && at && at > new Date()) patch.status = onHold() ? 'held' : 'scheduled';
+  if (post.status === 'held' && !onHold() && new Date(patch.scheduledAt || post.scheduledAt) > new Date(Date.now() + 60000)) { patch.status = 'scheduled'; patch.note = null; }
   post = ctx.store.update('posts', post.id, patch);
   schedule(post);
   audit.log(actor, 'post.youtube_set', { postId: post.id, clipId, channel: chan?.client || null, at: post.scheduledAt, hold: onHold() });
@@ -100,7 +105,7 @@ function schedule(post) {
 /** Called by the publish job: true = held (nothing uploaded). */
 function holdIfOn(post) {
   if (!onHold()) return false;
-  ctx.store.update('posts', post.id, { status: 'held', note: 'On hold (Publishing page): nothing was uploaded. It goes out once the hold is switched off.', heldAt: now() });
+  ctx.store.update('posts', post.id, { status: 'held', note: 'On hold (Calendar page): nothing was uploaded. It goes out once the hold is switched off.', heldAt: now() });
   audit.log('system', 'post.held', { postId: post.id, clientId: post.clientId });
   events.publish('posts', { id: post.id });
   return true;
@@ -123,7 +128,7 @@ function setHold(on, actor = 'user') {
 
 /** A held post whose time passed (or any scheduled one): publish it now (only with the hold off). */
 function publishNow(postId, actor = 'user') {
-  if (onHold()) throw Object.assign(new Error('Publishing is on hold. Switch the hold off on the Publishing page first.'), { status: 400 });
+  if (onHold()) throw Object.assign(new Error('Publishing is on hold. Switch the hold off on the Calendar page first.'), { status: 400 });
   const p = ctx.store.get('posts', postId); if (!p) throw Object.assign(new Error('Post not found'), { status: 404 });
   if (!['held', 'scheduled'].includes(p.status)) throw Object.assign(new Error(`This post is ${p.status}.`), { status: 400 });
   const q = ctx.store.update('posts', p.id, { status: 'scheduled', note: null, scheduledAt: new Date(Date.now() + 60000).toISOString() });

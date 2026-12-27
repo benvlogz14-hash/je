@@ -94,6 +94,8 @@ function StickyText({ note, size, onChange, onReady }) {
   const ref = useRef(null);
   const sync = () => { const r = ref.current; const md = toMd(r); r.classList.toggle('empty', !md.trim()); onChange(md); };
   useEffect(() => { const r = ref.current; r.innerHTML = toHtml(note.body || ''); r.classList.toggle('empty', !(note.body || '').trim()); onReady?.(r); }, [note.id]);
+  // Changed somewhere else (in Notes, or another window) while you're not writing on this one: show the new words.
+  useEffect(() => { const r = ref.current; if (!r || document.activeElement === r || toMd(r) === (note.body || '')) return; r.innerHTML = toHtml(note.body || ''); r.classList.toggle('empty', !(note.body || '').trim()); }, [note.body]);
   const [fs, lh] = SIZES[size] || SIZES.m;
   return html`<div ref=${ref} class="sticky-body" contenteditable="true" spellcheck="true" data-ph="Take a note…" style=${{ '--fs': fs + 'px', '--lh': lh + 'px' }}
     onInput=${sync}
@@ -126,12 +128,12 @@ export function stickyMenu(e, n, { save, onNew, fold, folded, reload = () => {} 
   e.preventDefault();
   openMenu(e, [
     { heading: 'Paper colour' },
-    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c ? 'check' : null, onClick: () => save({ paper: c }, true) })),
+    ...PAPERS.map(([c, l]) => ({ label: l, icon: n.paper === c && !n.paperColor ? 'check' : null, onClick: () => save({ paper: c, paperColor: null }, true) })),
     'sep',
     n.sticky ? { label: 'Take it off the screen', icon: 'x', onClick: () => save({ sticky: false }, true) } : { label: 'Put it on the screen', icon: 'pin', onClick: () => save({ sticky: true }, true) },
     fold && { label: folded ? 'Unfold' : 'Fold it up', icon: folded ? 'chevronDown' : 'chevronRight', onClick: fold },
     onNew && { label: 'New sticky note', icon: 'plus', onClick: onNew },
-    { label: 'Make a copy', icon: 'layers', onClick: () => act(() => api.post('/api/notes', { title: n.title ? `${n.title} (copy)` : '', body: n.body || '', paper: n.paper || 'yellow', sticky: !!n.sticky }), { ok: 'Copied' }).then(reload) },
+    { label: 'Make a copy', icon: 'layers', onClick: () => act(() => api.post('/api/notes', { title: n.title ? `${n.title} (copy)` : '', body: n.body || '', paper: n.paper || 'yellow', paperColor: n.paperColor || null, texture: n.texture || null, textSize: n.textSize || null, sticky: !!n.sticky }), { ok: 'Copied' }).then(reload) },
     { label: 'Copy the text', icon: 'layers', onClick: async () => { try { await navigator.clipboard.writeText(`${n.title ? n.title + '\n\n' : ''}${n.body || ''}`); toast('Copied'); } catch { toast("Couldn't copy", { kind: 'warn' }); } } },
     { label: 'Open in Notes', icon: 'book', onClick: () => navigate(`/notes?note=${n.id}`) },
     'sep',
@@ -145,6 +147,8 @@ export function NotepadDock() {
   const { data, reload } = useApi('/api/notes/stickies', ['notes']);
   const [where, setWhere] = useState(load);
   const [top, setTop] = useState(null);
+  const [, setVw] = useState(0); // re-draw when the window changes size, so no note is left off the screen
+  useEffect(() => { const r = () => setVw(innerWidth * 10000 + innerHeight); addEventListener('resize', r); return () => removeEventListener('resize', r); }, []);
   const place = (id, patch) => setWhere((w) => { const n = { ...w, [id]: { ...(w[id] || {}), ...patch } }; keep(n); return n; });
   const make = async (o = {}) => {
     const count = (data || []).length;
@@ -184,7 +188,7 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
   };
   const drag = (e) => {
     if (e.button !== 0 || e.target.closest('button,input,textarea')) return; raise();
-    const sx = e.clientX - at.x, sy = e.clientY - at.y;
+    const sx = e.clientX - x, sy = e.clientY - y; // from where it's drawn
     const mv = (ev) => place({ x: Math.min(innerWidth - 80, Math.max(0, ev.clientX - sx)), y: Math.min(innerHeight - 36, Math.max(0, ev.clientY - sy)) });
     const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
@@ -195,7 +199,9 @@ function Sticky({ note, at, place, front, focus, raise, onNew, reload }) {
     if (!(cur.title || '').trim() && !(cur.body || '').trim()) return api.del(`/api/notes/${note.id}?forever=1`).then(reload);
     api.patch(`/api/notes/${note.id}`, p).then(() => { reload(); toast('Sent to Notes. Click to open it.', { route: `/notes?note=${note.id}` }); }); };
   const look = paperLook(n); const size = SIZES[n.textSize] ? n.textSize : 'm';
-  return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: at.x + 'px', top: at.y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
+  // Kept where you put it, but never drawn off the screen (a smaller window, a note placed on a bigger monitor).
+  const x = Math.max(0, Math.min(at.x, innerWidth - 80)), y = Math.max(0, Math.min(at.y, innerHeight - 36));
+  return html`<div ref=${box} class=${'sticky ' + look.cls + (at.fold ? ' fold' : '') + (front ? ' front' : '')} style=${{ ...look.style, left: x + 'px', top: y + 'px', width: (at.w || 280) + 'px', height: at.fold ? 'auto' : (at.h || 300) + 'px' }} onPointerDown=${raise} onPointerUp=${resized} onContextMenu=${(e) => stickyMenu(e, n, { save: (p, now) => (p.sticky === false ? off() : save(p, now)), onNew, fold: () => place({ fold: !at.fold }), folded: at.fold, reload })}>
     <div class="sticky-bar" onPointerDown=${drag} onDblClick=${() => place({ fold: !at.fold })}>
       <button title="New sticky note" onClick=${onNew}>+</button>
       <span class="grow sticky-name">${at.fold ? n.title || (n.body || '').split('\n')[0] || 'Note' : ''}</span>

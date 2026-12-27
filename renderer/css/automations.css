@@ -25,10 +25,13 @@
 
 /* Client message templates */
 .cm-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; }
-@media (max-width: 760px) { .cm-grid { grid-template-columns: minmax(0, 1fr); } }
 .cm-list { display: flex; flex-direction: column; gap: 4px; }
 .cm-item { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 8px 10px; border-radius: 10px; cursor: pointer; }
 .cm-item:hover { background: var(--surface-2); }
 .cm-item.on { background: var(--accent-soft); }
 .cm-when { display: block; font-size: var(--fs-xs); color: var(--ink-3); }
+.cm-fills { flex: 1 1 280px; min-width: 0; line-height: 1.9; }
+.cm-fill { font: 11px/1.4 var(--mono, ui-monospace, monospace); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); border-radius: 6px; padding: 1px 6px; margin: 0 4px 0 0; cursor: pointer; }
+.cm-fill:hover { background: var(--accent-soft); color: var(--ink); }
 .cm-prev { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+@media (max-width: 760px) { .cm-grid { grid-template-columns: minmax(0, 1fr); } .cm-list { flex-direction: row; overflow-x: auto; padding-bottom: 4px; } .cm-item { flex: none; max-width: 220px; } .cm-when { display: none; } }

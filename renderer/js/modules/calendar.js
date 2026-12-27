@@ -3,13 +3,17 @@
 // move it, drag its bottom edge to change its length, click it to see, change or delete it (with Undo), type an event
 // in plain words, and the scheduled posts on the same grid. Events: server/automation/calendar.js (our own, HAL's,
 // Google Calendar both ways, read-only calendar links); posts: /api/posts (moving one reschedules it).
-import { html, useState, useEffect, useRef, useMemo, useApi, useRoute, navigate, Button, Modal, Field, StatusBadge, act, toast, Seg, Toggle, promptDialog } from '../lib/ui.js';
+import { html, useState, useEffect, useRef, useMemo, useApi, useRoute, navigate, Button, Modal, Field, StatusBadge, act as act0, toast, Seg, Toggle, promptDialog } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 import { Icon } from '../lib/icons.js';
 import { dateTime, PLATFORM_LABEL } from '../lib/format.js';
 import { play } from '../lib/sound.js';
 import { YouTubePost, HoldBanner } from './ytpost.js';
 import { PostVideo } from './postvideo.js';
+
+// The usual act (toast + sound), but a refusal is answered by its toast only: it used to escape as a page error, and a
+// failed save closed nothing on purpose (the window stays open with what was typed). Resolves undefined on failure.
+const act = (fn, o) => act0(fn, o).catch(() => undefined);
 
 const HOUR = 48; const SNAP = 15; const GUTTER = 56;
 const pad = (n) => String(n).padStart(2, '0');
@@ -20,6 +24,8 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const minOf = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const tOf = (n) => `${pad(Math.floor(Math.max(0, Math.min(1439, n)) / 60))}:${pad(Math.max(0, Math.min(1439, n)) % 60)}`;
 const snap = (n) => Math.round(n / SNAP) * SNAP;
+/** The next whole hour for a new event (late in the evening: 11pm, so the hour still fits in the day). */
+const nextHour = (d) => tOf(Math.min(23 * 60, Math.ceil((d.getHours() * 60 + d.getMinutes()) / 60) * 60));
 const monday = (d) => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -((d.getDay() + 6) % 7));
 const label12 = (t) => { const m = minOf(t); const h = Math.floor(m / 60); const mi = m % 60; return `${h % 12 || 12}${mi ? ':' + pad(mi) : ''}${h < 12 ? 'am' : 'pm'}`; };
 const COLORS = ['teal', 'sky', 'lav', 'rose', 'gold', 'moss', 'coral', 'slate'];
@@ -90,6 +96,7 @@ export function Calendar() {
   const save = async (draft, item) => {
     const body = { title: draft.title, date: draft.date, endDate: draft.allDay ? draft.endDate || draft.date : draft.endDate || draft.date, time: draft.allDay ? '' : draft.time, end: draft.allDay ? '' : draft.end, allDay: !!draft.allDay, notes: draft.notes || '', location: draft.location || '', color: draft.color, remind: draft.remind === '' || draft.remind == null ? null : Number(draft.remind), kind: draft.kind || 'event' };
     const r = item ? await act(() => api.patch(`/api/calendar/events/${item.id}`, body), { ok: 'Saved' }) : await act(() => api.post('/api/calendar/events', body), { ok: 'Added to the calendar', sound: 'success' });
+    if (r === undefined) return; // refused: the toast says why, the window keeps what was typed
     if (r?.syncError) toast(`Saved here, not on Google Calendar yet: ${r.syncError}`, { kind: 'warn', ms: 7000 });
     setPop(null); reload();
   };
@@ -112,24 +119,28 @@ export function Calendar() {
     } catch (e) { toast(e.message, { kind: 'error' }); setPending((p) => { const n = { ...p }; delete n[it.key]; return n; }); }
     reload(); rePosts();
   };
-  const addQuick = async () => { const t = quick.trim(); if (!t) return; const r = await act(() => api.post('/api/calendar/quick', { text: t }), { sound: 'success' }); if (r) { setQuick(''); toast(`Added: ${r.title}, ${new Date(`${r.date}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}${r.time ? ` at ${label12(r.time)}` : ''}`); setAnchor(new Date(`${r.date}T12:00`)); reload(); } };
+  const addQuick = async () => { const t = quick.trim(); if (!t) return; const r = await act(() => api.post('/api/calendar/quick', { text: t }), { sound: 'success' }); if (r) { setQuick(''); const day = new Date(`${r.date}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); const till = r.endDate && r.endDate !== r.date ? ` to ${new Date(`${r.endDate}T12:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : ''; toast(r.kind === 'reminder' ? `Reminder set: ${r.title}, ${day}${r.time ? ` at ${label12(r.time)}` : ''}. It will ring then.` : `Added: ${r.title}, ${day}${till}${r.time ? ` at ${label12(r.time)}` : ''}`); setAnchor(new Date(`${r.date}T12:00`)); reload(); } };
   const newAt = (date, time, x, y, allDay = false, end = null) => { const s = minOf(time); setPop({ mode: 'new', x, y, draft: { title: '', date, endDate: date, time: allDay ? '' : time, end: allDay ? '' : end || tOf(Math.min(1439, s + 60)), allDay, color: 'teal', notes: '', location: '', remind: allDay ? null : 15, kind: 'event' } }); };
   const openItem = (it, x, y, rect) => { if (it.kind === 'post') { setOpenPost(it.post); return; } setPop({ mode: 'view', x, y, rect, item: it }); };
-  useEffect(() => { const id = route.query?.event; if (!id || !evs) return; const it = items.find((x) => x.id === id && x.kind !== 'post'); if (it) { setTimeout(() => setPop({ mode: 'view', x: 400, y: 200, rect: rectOf(it.key), item: it }), 50); navigate(`/calendar?day=${route.query.day || it.date}`); } }, [route.query?.event, evs]);
+  // Looked up in the events themselves, so it opens even with "Events" unticked on the left.
+  useEffect(() => { const id = route.query?.event; if (!id || !evs) return; const e = evs.find((x) => x.id === id); const it = e && (items.find((x) => x.id === id && x.kind !== 'post') || { ...e, key: 'e:' + e.id, kind: 'event', isReminder: e.kind === 'reminder' }); if (it) { setTimeout(() => setPop({ mode: 'view', x: 400, y: 200, rect: rectOf(it.key), item: it }), 50); navigate(`/calendar?day=${route.query.day || it.date}`); } }, [route.query?.event, evs]);
 
   // ---- keyboard (only while this page is showing and nothing is being typed)
-  const keys = useRef(null); keys.current = { step, setView, pop, del, newAt };
+  // New event from the Create button or C: today when today is showing, else the first day shown, at the next hour.
+  const createNow = (x, y) => { const n = new Date(); const d = view === 'day' ? anchor : (n >= days[0] && n < addDays(days[days.length - 1], 1)) ? n : days[0]; newAt(ymd(d), nextHour(n), x, y); };
+  const keys = useRef(null); keys.current = { step, setView, pop, del, newAt, createNow };
   useEffect(() => {
     const k = (e) => {
       if (document.body.dataset.screen !== '/calendar' || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.querySelector('.modal')) return;
+      // Typing anywhere (a box, HAL's chat, a sticky note floating over the page) never moves the calendar.
+      const a = document.activeElement; if (['INPUT', 'TEXTAREA', 'SELECT'].includes(a?.tagName) || a?.isContentEditable || e.target?.isContentEditable || document.querySelector('.modal')) return;
       const K = keys.current; const key = e.key.toLowerCase();
       if (key === 'escape' && K.pop) setPop(null);
       else if (key === 't') setAnchor(new Date());
       else if (key === 'd' || key === 'w' || key === 'm') K.setView({ d: 'day', w: 'week', m: 'month' }[key]);
       else if (key === 'arrowleft' || key === 'j' || key === 'p') K.step(-1);
       else if (key === 'arrowright' || key === 'k' || key === 'n') K.step(1);
-      else if (key === 'c') { const n = new Date(); K.newAt(ymd(n), tOf(Math.ceil((n.getHours() * 60 + n.getMinutes()) / 60) * 60), window.innerWidth / 2, 200); }
+      else if (key === 'c') K.createNow(window.innerWidth / 2, 200);
       else if ((key === 'delete' || key === 'backspace') && K.pop?.mode === 'view' && K.pop.item?.editable) { e.preventDefault(); K.del(K.pop.item); }
       else return;
       e.preventDefault();
@@ -152,7 +163,7 @@ export function Calendar() {
       <div class="spacer" />
       <form class="cal-quick" onSubmit=${(e) => { e.preventDefault(); addQuick(); }}><${Icon} name="plus" size=${15} /><input class="input sm" value=${quick} placeholder='Add: "Lunch with Ben Friday 1pm for 30 min"' onInput=${(e) => setQuick(e.target.value)} aria-label="Add an event in words" /></form>
       <${Seg} value=${view} onChange=${setView} options=${[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} />
-      <${Button} kind="primary" size="sm" icon="plus" title="New event (C)" onClick=${(e) => { const n = new Date(); const d = view === 'day' || (n >= days[0] && n <= addDays(days[days.length - 1], 1)) ? n : days[0]; newAt(ymd(d), tOf(Math.ceil((n.getHours() * 60 + n.getMinutes()) / 60) * 60), e.clientX, e.clientY + 20); }}>Create</${Button}>
+      <${Button} kind="primary" size="sm" icon="plus" title="New event (C)" onClick=${(e) => createNow(e.clientX, e.clientY + 20)}>Create</${Button}>
       <${Button} kind="soft" size="sm" icon="send" title="Schedule any video to YouTube and the other platforms" onClick=${() => setPosting(true)}>Post a video</${Button}>
       <${Button} kind=${gs?.on ? (gs.error ? 'gold' : 'soft') : 'ghost'} size="sm" icon=${gs?.on && !gs.error ? 'check' : 'link'} onClick=${() => setSettings(true)}>${gLabel}</${Button}>
     </div>
@@ -160,6 +171,7 @@ export function Calendar() {
     <div class="cal-body">
       <${Side} anchor=${anchor} setAnchor=${setAnchor} items=${visible} layers=${layers} setLayers=${setLayers} gs=${gs} reG=${reG} reload=${reload} />
       <div class="cal-main">
+        ${evs && !visible.some((it) => it.date <= to && (it.endDate || it.date) >= from) ? html`<div class="cal-empty faint">Nothing here yet. Click or drag on a time to add something, or type it in the box above, like "remind me Friday at 10 to send the invoice".</div>` : null}
         ${view === 'month'
           ? html`<${Month} days=${days} anchor=${anchor} items=${visible} drag=${drag} setDrag=${setDrag} commit=${commit} openItem=${openItem} newAt=${newAt} goDay=${(d) => { setAnchor(d); setView('day'); }} />`
           : html`<${TimeGrid} days=${days} items=${visible} drag=${drag} setDrag=${setDrag} commit=${commit} openItem=${openItem} newAt=${newAt} pop=${pop} />`}
@@ -178,7 +190,7 @@ function Side({ anchor, setAnchor, items, layers, setLayers, gs, reG, reload }) 
   const [m, setM] = useState(() => new Date(anchor.getFullYear(), anchor.getMonth(), 1));
   useEffect(() => { setM(new Date(anchor.getFullYear(), anchor.getMonth(), 1)); }, [anchor.getFullYear(), anchor.getMonth()]);
   const start = monday(m); const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i)); const today = ymd(new Date()); const sel = ymd(anchor);
-  const busy = new Set(items.map((i) => i.date));
+  const busy = new Set(); for (const i of items) { let d = day0(i.date); const last = i.endDate || i.date; for (let n = 0; n < 62 && ymd(d) <= last; n++, d = addDays(d, 1)) busy.add(ymd(d)); } // every day a trip covers gets its dot
   const show = gs?.show?.length ? gs.show : (gs?.calendars || []).map((c) => c.id);
   const toggleCal = async (id) => { const next = show.includes(id) ? show.filter((x) => x !== id) : [...show, id]; await act(() => api.post('/api/calendar/google/settings', { show: next })); reG(); reload(); };
   const L = (k, v) => setLayers({ ...layers, [k]: v });
@@ -241,11 +253,24 @@ function TimeGrid({ days, items, drag, setDrag, commit, openItem, newAt, pop }) 
   const live = drag && drag.moved && drag.mode !== 'create' ? placed(drag) : null;
   const ghostSegs = live ? keys.map((k) => { const it = { ...drag.it, ...live }; const sp = span(it); if (k < sp.a || k > sp.b) return null; return { s: k === sp.a ? sp.s : 0, e: k === sp.b ? sp.e : 1440, it }; }) : [];
   const allDayDown = (ev, di) => { if (ev.target.closest('[data-key]')) return; newAt(keys[di], '09:00', ev.clientX, ev.clientY, true); };
+  // All-day and multi-day bars: drag sideways to another day (a click still opens it).
+  const adRef = useRef(null);
+  const adDi = (ev) => { const r = adRef.current.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor((ev.clientX - r.left - GUTTER) / ((r.width - GUTTER) / n)))); };
+  const barDown = (ev, it) => { if (ev.button !== 0) return; ev.stopPropagation(); const d0 = adDi(ev); setDrag({ mode: 'amove', it, x0: ev.clientX, y0: ev.clientY, d0, d: d0, moved: false }); ev.currentTarget.setPointerCapture?.(ev.pointerId); };
+  const barMove = (ev) => { if (drag?.mode !== 'amove') return; const moved = drag.moved || Math.abs(ev.clientX - drag.x0) + Math.abs(ev.clientY - drag.y0) > 4; setDrag({ ...drag, moved, d: adDi(ev) }); };
+  const barUp = (ev) => {
+    const d = drag; if (d?.mode !== 'amove') return; setDrag(null);
+    if (!d.moved) return openItem(d.it, ev.clientX, ev.clientY, rectOf(d.it.key));
+    if (!d.it.editable) return toast('This one is read only here.', { kind: 'warn' });
+    const shift = d.d - d.d0; if (!shift) return;
+    commit(d.it, { date: ymd(addDays(day0(d.it.date), shift)), time: d.it.time, endDate: ymd(addDays(day0(d.it.endDate || d.it.date), shift)), end: d.it.end });
+  };
+  const barShift = (it) => (drag?.mode === 'amove' && drag.moved && drag.it.key === it.key ? drag.d - drag.d0 : 0);
   return html`<div class="tg" style=${{ '--n': n }}>
     <div class="tg-head"><div class="tg-gut" />${days.map((d) => { const k = ymd(d); return html`<div class=${'tg-day' + (k === today ? ' today' : '')}><span class="wd">${d.toLocaleDateString(undefined, { weekday: 'short' })}</span><span class="dn">${d.getDate()}</span></div>`; })}</div>
-    <div class="tg-allday" style=${{ height: Math.max(26, rows * 24 + 6) + 'px' }}><div class="tg-gut faint">all day</div>
+    <div class="tg-allday" ref=${adRef} onPointerMove=${barMove} onPointerUp=${barUp} onPointerCancel=${() => drag?.mode === 'amove' && setDrag(null)} style=${{ height: Math.max(26, rows * 24 + 6) + 'px' }}><div class="tg-gut faint">all day</div>
       ${days.map((d, i) => html`<div class="tg-adc" style=${{ left: `calc(${GUTTER}px + (100% - ${GUTTER}px) * ${i} / ${n})`, width: `calc((100% - ${GUTTER}px) / ${n})` }} onClick=${(e) => allDayDown(e, i)} />`)}
-      ${rowBars.map(({ it, a, b, r }) => html`<div data-key=${it.key} class=${'ev bar c-' + it.color + (it.editable ? '' : ' ro')} style=${{ left: `calc(${GUTTER}px + (100% - ${GUTTER}px) * ${a} / ${n} + 2px)`, width: `calc((100% - ${GUTTER}px) * ${b - a + 1} / ${n} - 4px)`, top: r * 24 + 3 + 'px' }} onClick=${(e) => openItem(it, e.clientX, e.clientY, e.currentTarget.getBoundingClientRect())}>${it.title}</div>`)}
+      ${rowBars.map(({ it, a, b, r }) => { const sh = barShift(it); return html`<div data-key=${it.key} class=${'ev bar c-' + it.color + (it.isReminder ? ' rem' : '') + (it.done ? ' done' : '') + (it.editable ? '' : ' ro') + (sh ? ' dragging' : '')} style=${{ left: `calc(${GUTTER}px + (100% - ${GUTTER}px) * ${a + sh} / ${n} + 2px)`, width: `calc((100% - ${GUTTER}px) * ${b - a + 1} / ${n} - 4px)`, top: r * 24 + 3 + 'px' }} onPointerDown=${(e) => barDown(e, it)} title=${it.title}>${it.title}</div>`; })}
     </div>
     <div class="tg-body" ref=${body} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => setDrag(null)}>
       <div class="tg-grid" style=${{ height: 24 * HOUR + 'px' }}>
@@ -282,10 +307,10 @@ function Month({ days, anchor, items, drag, setDrag, commit, openItem, newAt, go
   };
   return html`<div class="mo" onPointerMove=${move} onPointerUp=${up}>
     ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => html`<div class="mo-h">${w}</div>`)}
-    ${days.map((d) => { const k = ymd(d); const list = byDay.get(k) || []; const more = list.length - 3;
+    ${days.map((d) => { const k = ymd(d); const list = byDay.get(k) || []; const fit = list.length > 3 ? 2 : 3; const more = list.length - fit; // a full day: 2 and "N more", so the link always fits
       return html`<div data-date=${k} class=${'mo-c' + (d.getMonth() !== anchor.getMonth() ? ' out' : '') + (k === today ? ' today' : '') + (drag?.mode === 'mmove' && drag.moved && drag.over === k ? ' over' : '')} onClick=${(e) => { if (e.target === e.currentTarget || e.target.classList.contains('mo-n')) { if (e.target.classList.contains('mo-n')) return goDay(d); newAt(k, '09:00', e.clientX, e.clientY); } }}>
         <button class="mo-n" onClick=${(e) => { e.stopPropagation(); goDay(d); }}>${d.getDate()}</button>
-        ${list.slice(0, 3).map((it) => html`<div data-key=${it.key} class=${'ev chip c-' + it.color + (it.isReminder ? ' rem' : '') + (it.done ? ' done' : '') + (it.allDay ? ' allday' : '') + (it.editable ? '' : ' ro')} onPointerDown=${(e) => down(e, it)} title=${it.title}>${it.allDay ? '' : html`<b>${label12(it.time)}</b> `}${it.title}</div>`)}
+        ${list.slice(0, fit).map((it) => html`<div data-key=${it.key} class=${'ev mchip c-' + it.color + (it.isReminder ? ' rem' : '') + (it.done ? ' done' : '') + (it.allDay ? ' allday' : '') + (it.editable ? '' : ' ro')} onPointerDown=${(e) => down(e, it)} title=${it.title}>${it.allDay ? '' : html`<b>${label12(it.time)}</b> `}${it.title}</div>`)}
         ${more > 0 ? html`<button class="mo-more" onClick=${(e) => { e.stopPropagation(); goDay(d); }}>${more} more</button>` : null}
       </div>`; })}
   </div>`;
@@ -308,10 +333,10 @@ function Pop({ pop, setPop, save, del }) {
   if (pop.mode === 'view') {
     const it = pop.item; const sameDay = it.date === it.endDate;
     const when = it.allDay ? (sameDay ? fmtDay(it.date) : `${fmtDay(it.date)} – ${fmtDay(it.endDate)}`) : sameDay ? `${fmtDay(it.date)} · ${label12(it.time)} – ${label12(it.end)}` : `${fmtDay(it.date)} ${label12(it.time)} – ${fmtDay(it.endDate)} ${label12(it.end)}`;
-    return html`<div class=${'cal-pop' + (phone ? ' phone' : '')} ref=${box} style=${style} role="dialog" aria-label=${it.title}>
+    return html`<div class=${'cal-pop' + (phone ? ' cal-pop-phone' : '')} ref=${box} style=${style} role="dialog" aria-label=${it.title}>
       <div class="row cal-pop-tools">${it.editable ? html`<button class="btn ghost sm icon" title="Edit" aria-label="Edit" onClick=${() => setPop({ ...pop, mode: 'edit' })}><${Icon} name="edit" size=${15} /></button><button class="btn ghost sm icon" title="Delete (Delete key)" aria-label="Delete" onClick=${() => del(it)}><${Icon} name="trash" size=${15} /></button>` : null}${it.link ? html`<a class="btn ghost sm icon" href=${it.link} target="_blank" rel="noopener" title="Open in Google Calendar"><${Icon} name="external" size=${15} /></a>` : null}<div class="spacer" /><button class="btn ghost sm icon" aria-label="Close" onClick=${() => setPop(null)}><${Icon} name="x" size=${15} /></button></div>
       <div class="row" style="align-items:flex-start;gap:10px"><i class=${'dot big c-' + it.color} /><div class="grow"><div class="cal-pop-title">${it.title}</div><div class="muted" style="font-size:var(--fs-sm)">${when}</div></div></div>
-      ${it.isReminder || it.remind != null ? html`<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class=${'badge ' + (it.done ? 'moss' : it.isReminder ? 'gold' : '')}><${Icon} name="bell" size=${11} /> ${it.done ? 'Done' : it.isReminder ? `Reminder${it.remind ? `, ${it.remind} min before` : ''}` : `Rings ${it.remind ? `${it.remind} min before` : 'at the start'}`}</span>${it.snoozedUntil && !it.done ? html`<span class="faint" style="font-size:var(--fs-xs)">snoozed until ${new Date(it.snoozedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>` : null}<span class="grow" />${it.editable ? html`<button type="button" class="btn ghost sm" onClick=${async () => { const v = await promptDialog({ title: 'Snooze', label: 'Minutes from now (10, 60, 1440 = tomorrow)', value: '60', confirm: 'Snooze' }); if (v != null && Number(v)) act(() => api.post(`/api/reminders/${it.id}/snooze`, { minutes: Number(v) }), { ok: `Rings again in ${Number(v)} min` }).then(() => setPop(null)); }}>Snooze</button><button type="button" class=${'btn sm ' + (it.done ? 'ghost' : 'moss')} onClick=${() => act(() => api.post(`/api/reminders/${it.id}/done`, { done: !it.done }), { sound: 'confirm' }).then(() => setPop(null))}>${it.done ? 'Not done' : 'Done'}</button>` : null}</div>` : null}
+      ${it.isReminder || it.remind != null ? html`<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><span class=${'badge ' + (it.done ? 'moss' : it.isReminder ? 'gold' : '')}><${Icon} name="bell" size=${11} /> ${it.done ? 'Done' : it.isReminder ? `Reminder${it.remind ? `, ${it.remind} min before` : ''}` : `Rings ${it.remind ? `${it.remind} min before` : 'at the start'}`}</span>${it.snoozedUntil && !it.done ? html`<span class="faint" style="font-size:var(--fs-xs)">snoozed until ${new Date(it.snoozedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>` : null}<span class="grow" />${it.editable ? html`${it.remindedAt || it.snoozedUntil || new Date(`${it.date}T${it.time || '09:00'}:00`) < new Date() ? html`<button type="button" class="btn ghost sm" onClick=${async () => { const v = await promptDialog({ title: 'Snooze', label: 'Minutes from now (10, 60, 1440 = tomorrow)', value: '60', confirm: 'Snooze' }); if (v != null && Number(v)) act(() => api.post(`/api/reminders/${it.id}/snooze`, { minutes: Number(v) }), { ok: `Rings again in ${Number(v)} min` }).then(() => setPop(null)); }}>Snooze</button>` : null}<button type="button" class=${'btn sm ' + (it.done ? 'ghost' : 'moss')} onClick=${() => act(() => api.post(`/api/reminders/${it.id}/done`, { done: !it.done }), { sound: 'confirm' }).then(() => setPop(null))}>${it.done ? 'Not done' : 'Done'}</button>` : null}</div>` : null}
       ${it.location ? html`<div class="row" style="gap:8px;margin-top:8px"><${Icon} name="pin" size=${14} /><span>${it.location}</span></div>` : null}
       ${it.notes ? html`<div class="selectable" style="margin-top:8px;white-space:pre-wrap;font-size:var(--fs-sm)">${it.notes}</div>` : null}
       <div class="faint" style="font-size:var(--fs-xs);margin-top:10px">${it.calendar}${it.editable ? '' : ' · read only'}${it.createdBy && !['google', 'user'].includes(it.createdBy) ? ` · added by ${it.createdBy}` : ''}${it.syncError ? html`<div style="color:var(--coral-ink)">Not on Google Calendar yet: ${it.syncError}</div>` : null}</div>
@@ -320,7 +345,7 @@ function Pop({ pop, setPop, save, del }) {
   const set = (p) => setF({ ...f, ...p });
   const submit = async (e) => { e?.preventDefault(); if (busy) return; setBusy(true); try { await save({ ...f, title: f.title.trim() || 'New event' }, pop.mode === 'edit' ? pop.item : null); } finally { setBusy(false); } };
   const setStart = (t) => { const d = minOf(f.end) - minOf(f.time); set({ time: t, end: f.date === f.endDate ? tOf(minOf(t) + Math.max(SNAP, d)) : f.end }); };
-  return html`<form class=${'cal-pop' + (phone ? ' phone' : '')} ref=${box} style=${style} onSubmit=${submit}>
+  return html`<form class=${'cal-pop' + (phone ? ' cal-pop-phone' : '')} ref=${box} style=${style} onSubmit=${submit}>
     <div class="row cal-pop-tools"><b class="grow">${pop.mode === 'edit' ? 'Change event' : 'New event'}</b><button type="button" class="btn ghost sm icon" aria-label="Close" onClick=${() => setPop(null)}><${Icon} name="x" size=${15} /></button></div>
     <input ref=${titleIn} class="input cal-pop-input" placeholder="Add a title" value=${f.title} onInput=${(e) => set({ title: e.target.value })} aria-label="Title" />
     <div class="cal-pop-when">
@@ -372,7 +397,7 @@ function CalSettings({ gs, reG, reload, onClose }) {
       <div class="panel pad col" style="gap:10px">
         <b>Calendar links (read only, no setup)</b>
         <div class="muted" style="font-size:var(--fs-sm)">Show any calendar here from its private iCal address. Google Calendar: open calendar.google.com → Settings → your calendar → <b>Secret address in iCal format</b> → copy. Outlook and Apple Calendar have the same kind of link. Keep it private: anyone with it can see that calendar.</div>
-        ${(gs?.feeds || []).map((f) => html`<div class="row"><${Icon} name="calendar" size=${14} /><b>${f.name}</b><span class="faint ellipsis grow" style="font-size:var(--fs-xs)">${f.url}</span>${f.error ? html`<span class="badge coral" title=${f.error}>problem</span>` : html`<span class="faint" style="font-size:var(--fs-xs)">${f.count} events</span>`}<button class="btn ghost sm icon" aria-label="Remove" onClick=${() => run('feed', () => api.del(`/api/calendar/feeds/${f.i}`), 'Removed')}><${Icon} name="trash" size=${14} /></button></div>`)}
+        ${(gs?.feeds || []).map((f) => html`<div class="row"><${Icon} name="calendar" size=${14} /><b>${f.name}</b><span class="faint ellipsis grow" style="font-size:var(--fs-xs)">${f.url}</span>${f.error ? html`<span class="badge coral" title=${f.error}>can't read it</span>` : html`<span class="faint" style="font-size:var(--fs-xs)">${f.count} events</span>`}<button class="btn ghost sm icon" aria-label="Remove" onClick=${() => run('feed', () => api.del(`/api/calendar/feeds/${f.i}`), 'Removed')}><${Icon} name="trash" size=${14} /></button></div>${f.error ? html`<div class="faint" style="font-size:var(--fs-xs);margin:-6px 0 0 22px;color:var(--coral-ink)">${f.error} Check the link is the private iCal address, then remove it and add it again.</div>` : null}`)}
         <div class="form-grid"><${Field} label="iCal address" id="cal-url"><input id="cal-url" class="input" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" value=${url} onInput=${(e) => setUrl(e.target.value)} /></${Field}><${Field} label="Name" id="cal-name"><input id="cal-name" class="input" placeholder="Work" value=${name} onInput=${(e) => setName(e.target.value)} /></${Field}></div>
         <div class="row"><${Button} kind="soft" icon="plus" disabled=${!url.trim()} busy=${busy === 'feed'} onClick=${() => run('feed', () => api.post('/api/calendar/feeds', { url, name }).then((r) => { setUrl(''); setName(''); return r; }), 'Added')}>Add calendar link</${Button}></div>
       </div>
@@ -383,9 +408,9 @@ function PostModal({ p, onClose }) {
   const [at, setAt] = useState(() => { const d = new Date(p.scheduledAt); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); });
   const scheduled = p.status === 'scheduled';
   return html`<${Modal} title=${p.title} icon="calendar" onClose=${onClose} footer=${html`
-    ${scheduled ? html`<${Button} kind="ghost" icon="x" onClick=${() => act(() => api.post(`/api/posts/${p.id}/unschedule`), { ok: 'Pulled from the schedule' }).then(onClose)}>Unschedule</${Button}>` : null}
-    <div class="spacer" /><${Button} kind="ghost" onClick=${() => navigate(`/production?clip=${p.clipId}`)}>Open clip</${Button}>
-    ${scheduled ? html`<${Button} kind="primary" onClick=${() => act(() => api.post(`/api/posts/${p.id}/reschedule`, { at: new Date(at).toISOString() }), { ok: 'Rescheduled' }).then(onClose)}>Save time</${Button}>` : null}`}>
+    ${scheduled ? html`<${Button} kind="ghost" icon="x" onClick=${() => act(() => api.post(`/api/posts/${p.id}/unschedule`), { ok: 'Pulled from the schedule' }).then((r) => r !== undefined && onClose())}>Unschedule</${Button}>` : null}
+    <div class="spacer" />${p.clipId ? html`<${Button} kind="ghost" onClick=${() => { onClose(); navigate(`/production?clip=${p.clipId}`); }}>Open clip</${Button}>` : null}
+    ${scheduled ? html`<${Button} kind="primary" onClick=${() => act(() => api.post(`/api/posts/${p.id}/reschedule`, { at: new Date(at).toISOString() }), { ok: 'Rescheduled' }).then((r) => r !== undefined && onClose())}>Save time</${Button}>` : null}`}>
     <div class="col" style="gap:12px">
       <div class="row wrap"><${StatusBadge} status=${p.status} /><span class="badge outline">${p.client}</span>${(p.platforms || []).map((x) => html`<span class="badge teal">${PLATFORM_LABEL[x] || x}</span>`)}</div>
       ${scheduled ? html`<${Field} label="Publish at" id="pm-at"><input id="pm-at" class="input" type="datetime-local" value=${at} onInput=${(e) => setAt(e.target.value)} /></${Field}>` : html`<div class="muted">Published ${dateTime(p.publishedAt)} via ${p.mode}${p.note ? ` · ${p.note}` : ''}</div>`}

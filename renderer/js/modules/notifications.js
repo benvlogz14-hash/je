@@ -1,5 +1,5 @@
 // Notifications: everything that chimed, newest first, and which kinds make a sound or show a pop-up.
-import { html, useState, useEffect, useApi, navigate, Button, Toggle, act } from '../lib/ui.js';
+import { html, useState, useEffect, useApi, useStore, navigate, Button, Toggle, act, confirmDialog } from '../lib/ui.js';
 import { api } from '../lib/api.js';
 import { play } from '../lib/sound.js';
 
@@ -12,16 +12,19 @@ const when = (t) => {
 export function Notifications() {
   const { data, reload } = useApi('/api/notifications', ['notification', 'settings']);
   const [only, setOnly] = useState('');
-  // Opening the page marks what's here as seen (the sidebar count goes away).
-  useEffect(() => { if (data?.unread) api.post('/api/notifications/read', {}).catch(() => {}); }, [data?.unread]);
+  // Opening the page marks what's here as seen (the sidebar count goes away). Only while it's the page on screen:
+  // pages you switch away from stay open in the background, and new ones arriving then must still show in the count.
+  const live = useStore((s) => s.route);
+  const showing = String(live?.path || '').startsWith('/notifications');
+  useEffect(() => { if (showing && data?.unread && !document.hidden) api.post('/api/notifications/read', {}).catch(() => {}); }, [data?.unread, showing]);
   if (!data) return html`<div class="screen-pad"><p class="faint">Loading…</p></div>`;
   const name = Object.fromEntries(data.kinds.map((k) => [k.id, k.name]));
   const items = data.items.filter((x) => !only || x.kind === only);
   const count = (id) => data.items.filter((x) => x.kind === id).length;
-  const pref = (body, ok) => act(() => api.post('/api/notifications/prefs', body), { ok }).then(reload);
+  const pref = (body, ok) => act(() => api.post('/api/notifications/prefs', body), { ok }).catch(() => {}).finally(reload);
   return html`<div class="screen-pad notif">
     <div class="notif-head"><div class="grow" style="min-width:240px"><h2>Notifications</h2><p>Every chime Euclidean makes is listed here, so you can see what it was. Pick below which ones make a sound.</p></div>
-      ${data.items.length ? html`<${Button} kind="ghost" icon="trash" onClick=${() => act(() => api.del('/api/notifications'), { ok: 'Cleared' }).then(reload)}>Clear all</${Button}>` : null}</div>
+      ${data.items.length ? html`<${Button} kind="ghost" icon="trash" onClick=${async () => { if (!(await confirmDialog({ title: 'Clear the list?', text: `This removes all ${data.items.length} notification${data.items.length === 1 ? '' : 's'} from this list. Nothing else changes: messages, videos and reminders stay where they are.`, confirm: 'Clear all' }))) return; act(() => api.del('/api/notifications'), { ok: 'Cleared' }).catch(() => {}).finally(reload); }}>Clear all</${Button}>` : null}</div>
     <div class="notif-grid">
       <section class="notif-list">
         <div class="row wrap" style="gap:6px;margin-bottom:10px">
@@ -32,7 +35,7 @@ export function Notifications() {
           <div class="col grow" style="gap:2px;min-width:0"><div class="row wrap" style="gap:8px;align-items:baseline"><b>${x.title}</b><span class="notif-kind">${name[x.kind] || x.kind}</span></div>
             ${x.body ? html`<span class="notif-body">${x.body}</span>` : null}<span class="faint" style="font-size:var(--fs-xs)">${when(x.at)}</span></div>
           ${x.route ? html`<${Button} size="sm" kind="ghost" onClick=${() => navigate(x.route)}>Open</${Button}>` : null}
-        </div>`) : html`<p class="faint">Nothing yet. When something chimes, it shows up here.</p>`}
+        </div>`) : html`<div class="notif-empty"><b>${only ? `Nothing under "${name[only] || only}"` : 'Nothing yet'}</b><span>${only ? 'Pick Everything to see the rest.' : 'When something chimes (a message, a finished video, a reminder), it shows up here with what it was.'}</span></div>`}
       </section>
       <aside class="notif-prefs">
         <div class="row" style="justify-content:space-between;align-items:center;gap:10px"><b>What makes a sound</b>
@@ -46,7 +49,7 @@ export function Notifications() {
             <${Toggle} on=${!!p.ring} label=${`${k.name}: ring until clicked`} onChange=${(v) => { if (v) play('ring'); pref({ kind: k.id, ring: v }, `${k.name}: ${v ? 'rings until clicked' : 'one chime'}`); }} />
           </div>`; })}
         </div>
-        <p class="faint" style="font-size:var(--fs-xs);margin-top:10px">Ring keeps chiming (and shows a desktop notification) until you click the pop-up. <a href="#" onClick=${(e) => { e.preventDefault(); api.post('/api/reminders/test', {}); }}>Hear a test ring</a>. Off still keeps it in this list. Button clicks and send sounds are separate (Settings → Appearance).</p>
+        <p class="faint" style="font-size:var(--fs-xs);margin-top:10px">Ring keeps chiming (and shows a desktop notification) until you click the pop-up. <a href="#" onClick=${(e) => { e.preventDefault(); act(() => api.post('/api/reminders/test', {}), { sound: null }).catch(() => {}); }}>Hear a test ring</a>. Off still keeps it in this list. Button clicks and send sounds are separate (Settings → Appearance).</p>
       </aside>
     </div>
   </div>`;

@@ -16,7 +16,8 @@ const S = (k, d) => ctx.setting(k, d);
 const ago = (t) => (t ? new Date(typeof t === 'number' ? t : t).toISOString() : null);
 const set = (path, value) => { const o = {}; let cur = o; const parts = path.split('.'); parts.slice(0, -1).forEach((p) => { cur[p] = {}; cur = cur[p]; }); cur[parts[parts.length - 1]] = value; ctx.store.setSettings(o); };
 const clients = () => ctx.store.all('clients', (c) => c.status === 'active');
-const lastAudit = (re) => { const a = ctx.store.all('audit', (x) => re.test(x.action || '')); const x = a[a.length - 1]; return x ? x.at || x.createdAt || null : null; };
+// The activity log lives in logs/audit-*.jsonl with the newest kept in memory (core/audit.js), not in the database.
+const lastAudit = (re) => { const x = audit.query({ limit: 3000 }).find((e) => re.test(e.action || '')); return x ? x.at || null : null; };
 
 function list() {
   const cs = clients(); const n = cs.length;
@@ -42,8 +43,9 @@ function list() {
       detail: `${cs.filter((c) => c.production?.autoPolish !== false).length} of ${n} clients`, last: lastAudit(/polish/) },
     { id: 'broll', group: 'Making videos', name: 'B-roll edit of the day', route: '/production', what: 'A fresh music-cut B-roll edit each day from the footage with the fewest.', on: cs.some((c) => c.production?.brollDaily),
       detail: `${cs.filter((c) => c.production?.brollDaily).length} of ${n} clients`, last: lastAudit(/^broll\./) },
-    { id: 'reports', group: 'Leads and outreach', name: 'Weekly client reports', route: '/approvals', what: 'Once a week, a short email per client: what was posted, how it did, what\'s next. A draft: it waits in Approvals for you.', on: !!(S('reports.weekly', {}) || {}).on, toggle: true,
-      detail: `${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][Number((S('reports.weekly', {}) || {}).day ?? 1)]} at ${(S('reports.weekly', {}) || {}).at || '09:00'} · drafts only`, last: ctx.store.settings._reportLast || null, run: { label: 'Draft now', post: '/api/reports/run' }, when: { day: Number((S('reports.weekly', {}) || {}).day ?? 1), at: (S('reports.weekly', {}) || {}).at || '09:00', key: 'reports.weekly' } },
+    { id: 'reports', group: 'Clients', name: 'Weekly client reports', route: '/approvals', what: 'Once a week, a short email per client: what was posted, how it did, what\'s next. A draft: it waits in Approvals for you.', on: !!(S('reports.weekly', {}) || {}).on, toggle: true,
+      detail: (() => { const w = S('reports.weekly', {}) || {}; const waiting = ctx.store.all('messages', (m) => m.category === 'report' && m.status === 'pending_approval').length;
+        return `${(w.on ? '' : 'When on: ')}${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][Number(w.day ?? 1)] || 'Mondays'} at ${w.at || '09:00'} · drafts only${waiting ? ` · ${waiting} waiting in Approvals` : ''}`; })(), last: ctx.store.settings._reportLast || null, run: { label: 'Draft now', post: '/api/reports/run' }, when: { day: Number((S('reports.weekly', {}) || {}).day ?? 1), at: (S('reports.weekly', {}) || {}).at || '09:00', key: 'reports.weekly' } },
     (() => { const cs = ctx.store.all('clients', (c) => c.status === 'active' && c.production?.morningPick?.on && c.production?.channelUrl); const lasts = cs.map((c) => c.production?._morningPick).filter(Boolean).sort((x, y) => String(y.at).localeCompare(String(x.at)));
       return { id: 'morning', group: 'Making videos', name: 'Morning pick from their channel', route: '/production', what: 'Each morning, the standout video on a client\'s YouTube channel that hasn\'t been clipped yet is downloaded and Make clips is pressed, so the clips are waiting in Approvals.', on: cs.length > 0, toggle: false,
         detail: cs.length ? cs.map((c) => `${c.name} at ${c.production.morningPick.at || '07:00'}`).join(' · ') + (lasts[0]?.title ? ` · last: "${lasts[0].title}"` : '') : 'Switch it on per client: Production → Their YouTube channel → Every morning, pick one for me', last: lasts[0]?.at || null }; })(),
@@ -64,7 +66,7 @@ function list() {
     { id: 'bots', group: 'Watching and learning', name: 'Bots\' scheduled tasks', route: '/bots', what: 'Runs the tasks you scheduled for Corbin, Juno, Scout and the others.', on: S('bots.autoRun', true) !== false, toggle: true,
       detail: `${routines} scheduled task${routines === 1 ? '' : 's'}`, last: ctx.store.all('bots').map((b) => (b.routines || []).map((r) => r.lastRun)).flat().filter(Boolean).sort().pop() || null },
     { id: 'analytics', group: 'Watching and learning', name: 'Analytics refresh', route: '/analytics', what: 'Data Bot reads the posted shorts\' public numbers (views, likes) for free, no API keys.', on: (S('analytics', {}) || {}).publicStats !== false, toggle: true,
-      detail: `Every ${Math.round(((S('analytics', {}) || {}).publicEveryMin || 120) / 60 * 10) / 10} h${pub ? ` · last read ${pub.read || 0}, found ${pub.found || 0}` : ''}`, last: pub?.at || null, run: { label: 'Refresh now', post: '/api/analytics/public' } },
+      detail: `Every ${Math.round(((S('analytics', {}) || {}).publicEveryMin || 120) / 60 * 10) / 10} h${pub ? ` · last read ${pub.read || 0}, found ${pub.found || 0}` : ''}`, last: pub?.at || null, run: { label: 'Refresh now', post: '/api/analytics/public', body: { run: true } } },
     { id: 'notebook', group: 'Watching and learning', name: 'Notebook', route: '/messages', what: 'HAL\'s notebook learns from what happens in the app: leads, clients, approvals, replies.', on: true, always: true, detail: `${ctx.store.all('halNotes').length} notes` },
     // ---- Keeping things in order
     { id: 'calendar', group: 'Keeping things in order', name: 'Google Calendar sync', route: '/calendar', what: 'Keeps the Calendar page and your Google Calendar in step, both ways. Nobody is ever invited.', on: !!g.on, outward: true,

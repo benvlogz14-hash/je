@@ -16,14 +16,10 @@ const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${pad
 const monthsBack = (n) => { const out = []; const d = new Date(); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const m = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(`${m.getFullYear()}-${pad(m.getMonth() + 1)}`); } return out; };
 const label = (m) => new Date(`${m}-01T12:00`).toLocaleDateString('en-US', { month: 'short' });
 
-/** Revenue for one month: paid invoices for that period; a month with no invoices counts the retainers of clients active then. */
+/** Revenue for one month (finance.revenueMonth: paid invoices for that month, else the retainer of clients paying then). */
 function revenueFor(month, clientId = null) {
-  const s = ctx.store; const cur = thisMonth();
-  const inv = s.all('invoices', (i) => i.period === month && (!clientId || i.clientId === clientId));
-  const paid = inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0);
-  if (inv.length || month > cur) return { revenue: round(paid), invoiced: round(inv.filter((i) => i.status !== 'void').reduce((t, i) => t + Number(i.amount || 0), 0)), source: inv.length ? 'invoices' : 'none' };
-  const ret = s.all('clients', (c) => (!clientId || c.id === clientId) && ['active', 'paused'].includes(c.status) && String(c.createdAt || '').slice(0, 7) <= month && c.status === 'active').reduce((t, c) => t + finance.monthly(c.retainer), 0);
-  return { revenue: round(ret), invoiced: 0, source: ret ? 'retainers' : 'none' };
+  const r = finance.revenueMonth(month, { clientId });
+  return { revenue: r.revenue, invoiced: r.invoiced, source: r.source };
 }
 
 function month(m, clientId = null) {
@@ -43,7 +39,9 @@ function month(m, clientId = null) {
 function months(n = 12) {
   const list = monthsBack(n).map((m) => month(m));
   const tot = (k) => round(list.reduce((t, x) => t + x[k], 0));
-  const past = list.filter((x) => x.month < thisMonth());
+  // The average counts months gone by since money first moved (months before the first client would drag it down).
+  const pastAll = list.filter((x) => x.month < thisMonth()); const first = pastAll.findIndex((x) => x.revenue || x.costs);
+  const past = first < 0 ? [] : pastAll.slice(first);
   return { months: list, totals: { revenue: tot('revenue'), costs: tot('costs'), profit: tot('profit'), posts: tot('posts') }, averageMonth: past.length ? round(past.reduce((t, x) => t + x.revenue, 0) / past.length) : 0, best: list.reduce((b, x) => (x.revenue > (b?.revenue || 0) ? x : b), null) };
 }
 
@@ -83,27 +81,28 @@ function client(id) {
 function board({ back = 12, ahead = 12 } = {}) {
   const s = ctx.store; const cur = thisMonth();
   const list = []; const d = new Date(); d.setDate(1); for (let i = -back; i <= ahead; i++) { const m = new Date(d.getFullYear(), d.getMonth() + i, 1); list.push(`${m.getFullYear()}-${pad(m.getMonth() + 1)}`); }
-  const clients = s.all('clients', (c) => c.status !== 'lead' && c.status !== 'archived' || s.find('invoices', (i) => i.clientId === c.id));
+  const clients = s.all('clients', (c) => (c.status !== 'lead' && c.status !== 'archived') || s.find('invoices', (i) => i.clientId === c.id));
   const today = new Date().toISOString().slice(0, 10);
-  const startOf = (c) => String(c.retainer?.startDate || c.createdAt || '').slice(0, 7);
+  const startOf = (c) => finance.startMonth(c);
+  const invoices = s.all('invoices');
+  const usage = s.all('usage'); const expenses = s.all('expenses');
   const months = list.map((m) => {
     const row = { month: m, label: label(m), past: m < cur, current: m === cur, clients: {}, overhead: 0 };
+    const exps = expenses.filter((e) => (e.date || '').startsWith(m) || (e.recurring && (e.date || '').slice(0, 7) <= m && m <= cur));
     for (const c of clients) {
-      const inv = s.all('invoices', (i) => i.clientId === c.id && i.period === m && i.status !== 'void');
-      const paid = inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0);
-      const live = ['active', 'paused'].includes(c.status) && m >= startOf(c);
-      const mrr = live || (m > cur && c.status === 'active') ? finance.monthly(c.retainer, m) : 0;
-      const rev = m > cur ? mrr : inv.length ? paid : (c.status === 'active' && m >= startOf(c) ? mrr : 0);
-      const cost = s.all('usage', (u) => u.month === m && u.clientId === c.id).reduce((t, u) => t + (u.costUsd || 0), 0) + s.all('expenses', (e) => e.clientId === c.id && ((e.date || '').startsWith(m) || (e.recurring && (e.date || '').slice(0, 7) <= m && m <= cur))).reduce((t, e) => t + Number(e.amount || 0), 0);
-      if (rev || mrr || cost) row.clients[c.id] = { rev: round(rev), mrr: round(mrr), cost: round(cost), forecast: m > cur };
+      // rev: what came in (finance.clientRevenue); mrr: what they were / will be paying a month then (paused clients: nothing).
+      const r = finance.clientRevenue(c, m, invoices, cur);
+      const mrr = r.expected;
+      const cost = usage.filter((u) => u.month === m && u.clientId === c.id).reduce((t, u) => t + (u.costUsd || 0), 0) + exps.filter((e) => e.clientId === c.id).reduce((t, e) => t + Number(e.amount || 0), 0);
+      if (r.rev || mrr || cost) row.clients[c.id] = { rev: round(r.rev), mrr: round(mrr), cost: round(cost), forecast: m > cur };
     }
-    row.overhead = round(s.all('usage', (u) => u.month === m && !u.clientId).reduce((t, u) => t + (u.costUsd || 0), 0) + s.all('expenses', (e) => !e.clientId && ((e.date || '').startsWith(m) || (e.recurring && (e.date || '').slice(0, 7) <= m && m <= cur))).reduce((t, e) => t + Number(e.amount || 0), 0));
+    row.overhead = round(usage.filter((u) => u.month === m && !u.clientId).reduce((t, u) => t + (u.costUsd || 0), 0) + exps.filter((e) => !e.clientId).reduce((t, e) => t + Number(e.amount || 0), 0));
     return row;
   });
   const info = clients.map((c) => {
     const inv = s.all('invoices', (i) => i.clientId === c.id);
     const plan = (() => { try { return require('./plans').view(c); } catch { return null; } })();
-    return { id: c.id, name: c.name, status: c.status, type: c.type || 'creator', package: c.package || (c.type === 'political' ? 'Political' : 'Creator retainer'), since: startOf(c), mrr: round(finance.monthly(c.retainer, cur)), lifetime: round(inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0)), owed: round(inv.filter((i) => i.status === 'sent').reduce((t, i) => t + Number(i.amount || 0), 0)), overdue: inv.filter((i) => i.status === 'sent' && (i.dueDate || '9999') < today).length, plan };
+    return { id: c.id, name: c.name, status: c.status, type: c.type || 'creator', package: c.package || (c.type === 'political' ? 'Political' : 'Creator retainer'), since: startOf(c), mrr: round(finance.expected(c, cur)), lifetime: round(inv.filter((i) => i.status === 'paid').reduce((t, i) => t + Number(i.amount || 0), 0)), owed: round(inv.filter((i) => i.status === 'sent').reduce((t, i) => t + Number(i.amount || 0), 0)), overdue: inv.filter((i) => i.status === 'sent' && (i.dueDate || '9999') < today).length, plan };
   });
   return { months, clients: info, current: cur, goal: ctx.setting('goals.arr', null), hidden: ctx.setting('finance.hiddenClients', []) || [] };
 }

@@ -135,7 +135,7 @@ function scheduleSend(msg) {
 
 function approveMessage(messageId, actor, editedBody) {
   const msg = ctx.store.get('messages', messageId);
-  if (!msg || msg.status !== 'pending_approval') throw new Error('Message is not awaiting approval');
+  if (!msg || msg.status !== 'pending_approval') throw new Error("That message isn't waiting for approval any more (it was already approved or discarded).");
   if (draftsOnly() && AUTO_ACTORS.has(actor)) return; // a person approves while Drafts only is on
   ctx.store.update('messages', messageId, { status: 'queued', body: editedBody || msg.body, approvedBy: actor, approvedAt: now() });
   if (msg.approvalId) ctx.store.update('approvals', msg.approvalId, { status: 'approved', decidedBy: actor, decidedAt: now() });
@@ -145,14 +145,46 @@ function approveMessage(messageId, actor, editedBody) {
 }
 function rejectMessage(messageId, actor) {
   const msg = ctx.store.get('messages', messageId); if (!msg) return;
+  if (msg.status === 'sent') throw new Error('That message was already sent, so it can\'t be discarded.');
   ctx.store.update('messages', messageId, { status: 'discarded' });
   if (msg.approvalId) ctx.store.update('approvals', msg.approvalId, { status: 'rejected', decidedBy: actor, decidedAt: now() });
   audit.log(actor, 'message.discarded', { messageId, clientId: msg.clientId });
   events.publish('message', ctx.store.get('messages', messageId));
 }
 
-/** Job handler: deliver one message, re-checking every safeguard at send time. */
+/**
+ * Job handler: deliver one message, re-checking every safeguard at send time. When it can't be sent and won't be tried
+ * again, the message itself says so ("Not delivered: <why>", with Try again in the thread) instead of showing
+ * "Sending" for ever.
+ */
 async function deliver(job, h) {
+  try { return await deliverOnce(job, h); } catch (e) {
+    if (!e.deferUntil) {
+      const msg = ctx.store.get('messages', job.payload.messageId);
+      const last = e.permanent || e.notConnected || (job.attempts || 0) >= (job.maxAttempts || 5);
+      if (msg && !['sent', 'discarded', 'pending_approval', 'failed'].includes(msg.status)) {
+        ctx.store.update('messages', msg.id, last ? { status: 'failed', error: e.message, failedAt: now() } : { error: `${e.message} (trying again)` });
+        events.publish('message', ctx.store.get('messages', msg.id));
+      }
+    }
+    throw e;
+  }
+}
+
+/** Try a message that wasn't delivered again (a person pressed Try again). Every safeguard is checked again at send time. */
+function retryMessage(messageId, actor) {
+  const msg = ctx.store.get('messages', messageId);
+  if (!msg || msg.direction !== 'out' || msg.status !== 'failed') throw new Error('Only a message that was not delivered can be tried again.');
+  const contact = ctx.store.get('contacts', msg.contactId);
+  if (contact?.optedOut?.[msg.channel]) throw new Error(`${contact.name} opted out of ${msg.channel === 'sms' ? 'texts' : 'email'}, so this can't be sent.`);
+  ctx.store.update('messages', msg.id, { status: 'queued', error: null, sendAt: null });
+  audit.log(actor, 'message.retry', { messageId: msg.id, clientId: msg.clientId });
+  scheduleSend(ctx.store.get('messages', msg.id));
+  events.publish('message', ctx.store.get('messages', msg.id));
+  return ctx.store.get('messages', msg.id);
+}
+
+async function deliverOnce(job, h) {
   const msg = ctx.store.get('messages', job.payload.messageId);
   if (!msg) return { skipped: 'message deleted' };
   if (['sent', 'discarded', 'pending_approval'].includes(msg.status)) return { skipped: msg.status };
@@ -173,6 +205,8 @@ async function deliver(job, h) {
     if (!sb) throw Object.assign(new Error(`Test environment: set a sandbox ${msg.channel === 'sms' ? 'phone number' : 'email'} in Settings → General, or switch to Production`), { permanent: true, notConnected: true });
     body = `[TEST → ${contact.name} ${to}]\n${body}`; to = sb;
   }
+  if (msg.channel === 'sms' && !twilio.configured()) throw Object.assign(new Error('Texting is not connected yet. Connect Twilio in Settings → Connections, then press Try again.'), { notConnected: true });
+  if (msg.channel === 'email' && !email.configured()) throw Object.assign(new Error('Email is not connected yet. Connect it in Settings → Connections → Email, then press Try again.'), { notConnected: true });
   h.progress(0.3, `Sending ${msg.channel.toUpperCase()}`);
   let r;
   if (msg.channel === 'sms') r = await twilio.send({ to, body });
@@ -275,4 +309,4 @@ function startPollers() {
   loop(pollEmail, 'email', 'messaging.emailPollSeconds', 60);
 }
 
-module.exports = { createOutbound, approveMessage, rejectMessage, deliver, receive, ensureConversation, commandConversation, addMessage, findContactByAddress, startPollers, pollSms, pollEmail, inQuietHours, draftsOnly };
+module.exports = { createOutbound, approveMessage, rejectMessage, retryMessage, deliver, receive, ensureConversation, commandConversation, addMessage, findContactByAddress, startPollers, pollSms, pollEmail, inQuietHours, draftsOnly };

@@ -21,7 +21,8 @@ const pad = (n) => String(n).padStart(2, '0');
 const ym = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 const thisMonth = () => ym(new Date());
 const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); return ym(new Date(y, mo - 1 + n, 1)); };
-const label = (m) => new Date(`${m}-01T12:00`).toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+// "Mar 2027", never "Mar 27" (that reads as the 27th of March).
+const label = (m) => new Date(`${m}-01T12:00`).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 const okMonth = (m) => /^\d{4}-\d{2}$/.test(String(m || ''));
 const round = (v) => Math.round(v * 100) / 100;
 const money = (v) => `$${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -43,15 +44,21 @@ function view(c) {
 
 function addStep(c, { from, amount, note }, actor) {
   if (!okMonth(from)) throw new HttpError(400, 'Pick the month it starts.');
+  if (amount === undefined || amount === null || String(amount).replace(/[^\d.]/g, '') === '') throw new HttpError(400, 'Type what they pay a month from then.');
   const a = Number(String(amount).replace(/[^\d.]/g, '')); if (!(a >= 0)) throw new HttpError(400, 'Type the monthly amount.');
-  const plan = steps(c).filter((x) => x.from !== from); plan.push({ id: makeId('ps_'), from, amount: round(a), note: String(note || '').slice(0, 200), applied: from <= thisMonth() });
+  const plan = steps(c).filter((x) => x.from !== from); plan.push({ id: makeId('ps_'), from, amount: round(a), note: String(note || '').slice(0, 200), applied: false });
   save(c, plan, actor, `Plan: ${money(a)} a month from ${label(from)}${note ? ` (${note})` : ''}`);
   if (from <= thisMonth()) applyClient(ctx.store.get('clients', c.id), actor);
   return view(ctx.store.get('clients', c.id));
 }
 function removeStep(c, stepId, actor) {
   const st = steps(c).find((x) => x.id === stepId); if (!st) return view(c);
-  save(c, steps(c).filter((x) => x.id !== stepId), actor, `Plan step removed: ${money(st.amount)} from ${label(st.from)}`);
+  const rest = steps(c).filter((x) => x.id !== stepId);
+  save(c, rest, actor, `Plan step removed: ${money(st.amount)} from ${label(st.from)}`);
+  // A step that had already started: what they pay now goes back to the step before it.
+  const now = thisMonth();
+  if (st.from <= now && rest.some((x) => x.from <= now)) ctx.store.update('clients', c.id, (x) => ({ retainer: { ...(x.retainer || {}), amount: finance.amountAt({ ...(x.retainer || {}), plan: rest }, now) } }));
+  else if (st.from <= now && st.was !== undefined && st.was !== null) ctx.store.update('clients', c.id, (x) => ({ retainer: { ...(x.retainer || {}), amount: Number(st.was) || 0 } }));
   return view(ctx.store.get('clients', c.id));
 }
 /** "From what they pay now to $X over N months": even steps (rounded to $50, the last exactly $X) or one jump. */
@@ -77,12 +84,29 @@ function expand(c, { to, months = 3, start = null, mode = 'even', note = '', by,
   return view(ctx.store.get('clients', c.id));
 }
 
+/**
+ * What they pay was changed by hand (the Clients list, Edit details, Money tab). A plan step that already started
+ * would otherwise keep winning in the forecast and the money board (they read the plan month by month), so the new
+ * amount becomes this month's step. Future steps stay as planned.
+ */
+function followPay(clientId, amount) {
+  const c = ctx.store.get('clients', clientId); if (!c) return false;
+  const now = thisMonth(); const plan = steps(c); const a = round(Number(amount) || 0);
+  if (!plan.some((x) => x.from <= now)) return false;
+  if (finance.amountAt({ ...(c.retainer || {}), plan }, now) === a) return false;
+  const next = plan.filter((x) => x.from !== now); next.push({ id: makeId('ps_'), from: now, amount: a, note: 'Changed by hand', applied: true, was: plan.find((x) => x.from === now)?.was ?? finance.amountAt({ ...(c.retainer || {}), plan }, now) });
+  ctx.store.update('clients', c.id, (x) => ({ retainer: { ...(x.retainer || {}), plan: next.sort((p, q) => String(p.from).localeCompare(String(q.from))) } }));
+  return true;
+}
+
 /** Apply the steps whose month has come (keeps retainer.amount = this month's amount). */
 function applyClient(c, actor = 'system') {
   const now = thisMonth(); let changed = false; const plan = steps(c);
-  for (const st of plan) if (st.from <= now && !st.applied) { st.applied = true; changed = true; }
+  const before = Number(c.retainer?.amount || 0);
+  // `was`: what they paid before the step, so removing the only started step can put that back.
+  for (const st of plan) if (st.from <= now && !st.applied) { st.applied = true; if (st.was === undefined) st.was = before; changed = true; }
   if (!changed) return false;
-  const amount = finance.amountAt({ ...c.retainer, plan }, now); const before = Number(c.retainer?.amount || 0);
+  const amount = finance.amountAt({ ...c.retainer, plan }, now);
   ctx.store.update('clients', c.id, (x) => ({ retainer: { ...(x.retainer || {}), plan, amount } }));
   if (amount !== before) {
     try { require('./clientlog').add(c.id, { kind: 'money', text: `Plan step reached: now ${money(amount)} a month (was ${money(before)})`, by: actor }); } catch { /* fine */ }
@@ -100,10 +124,11 @@ function tick() { const d = new Date().toISOString().slice(0, 10); if (d === las
  * ARR, per client too. "Agreed" growth = from plan steps.
  */
 function forecast({ back = 6, ahead = 12 } = {}) {
-  const now = thisMonth(); const clients = ctx.store.all('clients', (c) => c.status === 'active');
+  const now = thisMonth(); const all = ctx.store.all('clients'); const clients = all.filter((c) => c.status === 'active');
   const months = []; for (let i = -back; i <= ahead; i++) months.push(addMonths(now, i));
   const rows = months.map((m) => {
-    const per = clients.filter((c) => m >= String(c.createdAt || c.retainer?.startDate || '0000-00').slice(0, 7) || m >= now).map((c) => ({ id: c.id, name: c.name, mrr: round(finance.monthly(c.retainer, m)) }));
+    // Months gone by: who was paying then (churned clients until they left); now and ahead: active clients from their start.
+    const per = all.filter((c) => finance.onRetainer(c, m)).map((c) => ({ id: c.id, name: c.name, mrr: round(finance.expected(c, m)) })).filter((x) => x.mrr);
     const mrr = round(per.reduce((t, x) => t + x.mrr, 0));
     return { month: m, label: label(m), past: m < now, current: m === now, mrr, arr: round(mrr * 12), clients: per };
   });
@@ -122,7 +147,7 @@ function routes(r) {
   r.post('/api/clients/:id/plan/expand', (req, b, p) => expand(must(p.id), b, req.user.id), { roles: OWNER });
   r.get('/api/finance/forecast', (req) => forecast({ back: Math.min(24, Number(req.query.back) || 6), ahead: Math.min(36, Number(req.query.ahead) || 12) }), { roles: OWNER });
   // A yearly recurring revenue goal (ARR) for the progress ring on Home and Finance.
-  r.post('/api/finance/goal', (req, b) => { const v = b.arr === null || b.arr === '' ? null : Math.max(0, Number(String(b.arr).replace(/[^\d.]/g, '')) || 0); ctx.store.setSettings({ goals: { arr: v } }); events.publish('settings', {}); return { arr: v }; }, { roles: OWNER });
+  r.post('/api/finance/goal', (req, b) => { const raw = String(b.arr ?? '').trim().toLowerCase().replace(/[$,\s]/g, ''); const mult = /k$/.test(raw) ? 1e3 : /m$/.test(raw) ? 1e6 : 1; const n = Number(raw.replace(/[^\d.]/g, '')) * mult; const v = b.arr === null || raw === '' || !(n > 0) ? null : Math.round(n); ctx.store.setSettings({ goals: { arr: v } }); events.publish('settings', {}); return { arr: v }; }, { roles: OWNER });
 }
 
-module.exports = { routes, tick, view, forecast, expand, addStep, removeStep, applyClient, steps };
+module.exports = { routes, tick, view, forecast, expand, addStep, removeStep, applyClient, steps, followPay };
