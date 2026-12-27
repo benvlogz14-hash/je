@@ -209,6 +209,9 @@ jobs:
             npx electron-builder --win dir --x64 -c.extraMetadata.version=$V
             MSYS_NO_PATHCONV=1 makensis -V2 "-DVER=$V" "-DAPP=$(cygpath -w "$PWD/out/win-unpacked")" "-DOUT=$(cygpath -w "$PWD/setup/$w.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/installer.nsi")"
           done
+          # The demo: a program of its own, beside the real one.
+          npx electron-builder --win dir --x64 -c.extraMetadata.demo=true
+          MSYS_NO_PATHCONV=1 makensis -V2 -DDEMO "-DVER=$VER" "-DAPP=$(cygpath -w "$PWD/out/win-unpacked")" "-DOUT=$(cygpath -w "$PWD/setup/demo.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/installer.nsi")"
       - name: Install the older one the way a person does, and let it update itself
         timeout-minutes: 12
         run: |
@@ -225,6 +228,13 @@ jobs:
       - name: Try everything in the new one
         timeout-minutes: 15
         run: node tests/desktop.mjs
+      - name: Install the demo beside it and try it
+        timeout-minutes: 10
+        run: |
+          MSYS_NO_PATHCONV=1 desktop/setup/demo.exe /S
+          P="$(cygpath "$LOCALAPPDATA")/Programs"; ls "$P" "$P/Campaign HQ Demo"
+          test -f "$(cygpath "$USERPROFILE")/Desktop/Campaign HQ Demo.lnk"; test -f "$P/Campaign HQ/Campaign HQ.exe"
+          HQ_DEMO_APP="$(cygpath -w "$P/Campaign HQ Demo/Campaign HQ.exe")" node tests/demo.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: campaign-hq-setup
