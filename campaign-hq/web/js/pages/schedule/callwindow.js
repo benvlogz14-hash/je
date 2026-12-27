@@ -18,16 +18,18 @@ const PANEL_KEY = 'hq.calls.panel';
 const PANEL_W = 232;
 const MIN_W = 460;
 const MIN_H = 380;
+/** The room inside the scroll bar, which on Windows takes some of the window. */
+const wide = () => document.documentElement.clientWidth || window.innerWidth;
 const SIDES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
-const full = () => ({ x: EDGE, y: EDGE, w: innerWidth - EDGE * 2, h: innerHeight - EDGE * 2 });
+const full = () => ({ x: EDGE, y: EDGE, w: wide() - EDGE * 2, h: innerHeight - EDGE * 2 });
 /** Keeps the whole frame on the screen, so it can never be lost off an edge. */
 function fit(b) {
-  const w = Math.min(Math.max(b.w, Math.min(MIN_W, innerWidth - EDGE * 2)), innerWidth - EDGE * 2);
+  const w = Math.min(Math.max(b.w, Math.min(MIN_W, wide() - EDGE * 2)), wide() - EDGE * 2);
   const h = Math.min(Math.max(b.h, Math.min(MIN_H, innerHeight - EDGE * 2)), innerHeight - EDGE * 2);
   return {
     w, h,
-    x: Math.min(Math.max(b.x, EDGE), innerWidth - EDGE - w),
+    x: Math.min(Math.max(b.x, EDGE), wide() - EDGE - w),
     y: Math.min(Math.max(b.y, EDGE), innerHeight - EDGE - h),
   };
 }
@@ -37,9 +39,9 @@ function first() {
     if (b && [b.x, b.y, b.w, b.h].every(Number.isFinite)) return fit(b);
   } catch { /* nothing saved */ }
   // Room is left on the right for the small panel.
-  const w = Math.min(1180, innerWidth - PANEL_W - EDGE * 3);
+  const w = Math.min(1180, wide() - PANEL_W - EDGE * 3);
   const h = innerHeight - 72;
-  return fit({ w, h, x: Math.max(EDGE, (innerWidth - w - PANEL_W - EDGE) / 2), y: (innerHeight - h) / 2 });
+  return fit({ w, h, x: Math.max(EDGE, (wide() - w - PANEL_W - EDGE) / 2), y: (innerHeight - h) / 2 });
 }
 
 /** `lock`: nothing behind it can be pressed while it is open (the candidate's screen, so a stray click changes nothing). */
@@ -107,7 +109,7 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
     } else {
       const right = b.x + b.w;
       const bottom = b.y + b.h;
-      if (d.side.includes('e')) b.w = Math.max(MIN_W, Math.min(b.w + dx, innerWidth - EDGE - b.x));
+      if (d.side.includes('e')) b.w = Math.max(MIN_W, Math.min(b.w + dx, wide() - EDGE - b.x));
       if (d.side.includes('s')) b.h = Math.max(MIN_H, Math.min(b.h + dy, innerHeight - EDGE - b.y));
       if (d.side.includes('w')) { b.x = Math.min(Math.max(EDGE, b.x + dx), right - MIN_W); b.w = right - b.x; }
       if (d.side.includes('n')) { b.y = Math.min(Math.max(EDGE, b.y + dy), bottom - MIN_H); b.h = bottom - b.y; }
@@ -159,13 +161,13 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
 
 /** The small panel beside ActBlue: drag it anywhere, shrink it to its top, count the calls, finish. */
 function Panel({ calls, setCalls, onDone }) {
-  const keep = (p) => ({ ...p, x: Math.min(Math.max(p.x, EDGE), Math.max(EDGE, innerWidth - EDGE - PANEL_W)), y: Math.min(Math.max(p.y, EDGE), Math.max(EDGE, innerHeight - 90)) });
+  const keep = (p) => ({ ...p, x: Math.min(Math.max(p.x, EDGE), Math.max(EDGE, wide() - EDGE - PANEL_W)), y: Math.min(Math.max(p.y, EDGE), Math.max(EDGE, innerHeight - 90)) });
   const [at, setAt] = useState(() => {
     try {
       const p = JSON.parse(localStorage.getItem(PANEL_KEY));
       if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) return keep(p);
     } catch { /* nothing saved */ }
-    return keep({ x: innerWidth, y: innerHeight / 2 - 160, min: false });
+    return keep({ x: wide(), y: innerHeight / 2 - 160, min: false });
   });
   const drag = useRef(null);
   const save = (p) => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(p)); } catch { /* not remembered */ } };

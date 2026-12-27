@@ -62,6 +62,7 @@ ok(!/electron|campaign/i.test(await guest('navigator.userAgent')), 'it looks lik
 await page.waitForTimeout(700); await shot('open');
 ok(await page.evaluate(() => document.getElementById('app').inert && document.elementFromPoint(4, innerHeight / 2).className === 'callwin-lock'), 'nothing behind it can be pressed on the candidate\'s screen');
 await guest('document.cookie = "signed=in; max-age=99999; secure"; document.querySelector("#note").value = "will give 50"');
+ok(await page.evaluate(() => document.querySelector('.callpanel').getBoundingClientRect().right <= document.documentElement.clientWidth), 'the calls box is not under the scroll bar');
 const place = () => win.boundingBox(); const drag = async (x, y, dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up(); };
 let a = await place();
 // On a small screen there is less to take off before it is as narrow as it gets (460).
