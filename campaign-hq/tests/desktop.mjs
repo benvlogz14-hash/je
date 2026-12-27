@@ -64,14 +64,16 @@ ok(await page.evaluate(() => document.getElementById('app').inert && document.el
 await guest('document.cookie = "signed=in; max-age=99999; secure"; document.querySelector("#note").value = "will give 50"');
 const place = () => win.boundingBox(); const drag = async (x, y, dx, dy) => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up(); };
 let a = await place();
-await drag(a.x + a.width, a.y + a.height / 2, -300, 0); let c = await place();
-ok(Math.abs(c.width - (a.width - 300)) < 4 && Math.abs(c.x - a.x) < 2, 'the right edge makes it narrower');
+// On a small screen there is less to take off before it is as narrow as it gets (460).
+const off = Math.min(300, Math.round(a.width - 460 - 80)); ok(off > 60, `there is room to make it narrower (${Math.round(a.width)} wide)`);
+await drag(a.x + a.width, a.y + a.height / 2, -off, 0); let c = await place();
+ok(Math.abs(c.width - (a.width - off)) < 4 && Math.abs(c.x - a.x) < 2, 'the right edge makes it narrower');
 await drag(c.x + 6, c.y + c.height - 4, 60, -140); let d = await place();
 ok(Math.abs(d.height - (c.height - 140)) < 14 && d.width < c.width, 'a corner changes both');
-await drag(d.x + 200, d.y + 34, 120, 60); c = await place();
+await drag(d.x + 80, d.y + 34, 120, 60); c = await place();
 ok(Math.abs(c.x - d.x - 120) < 3 && Math.abs(c.y - d.y - 60) < 3, 'the bar moves it');
-await drag(c.x + 200, c.y + 34, -3000, -3000); c = await place();
-ok(c.x >= 0 && c.y >= 0, 'it cannot be lost off the screen'); await drag(c.x + 200, c.y + 34, 260, 80); await shot('moved');
+await drag(c.x + 80, c.y + 34, -3000, -3000); c = await place();
+ok(c.x >= 0 && c.y >= 0, 'it cannot be lost off the screen'); await drag(c.x + 80, c.y + 34, 260, 80); await shot('moved');
 c = await place();
 await win.getByRole('button', { name: 'Hide' }).click();
 await page.locator('.callwin-open').waitFor(); ok(await until(async () => !(await win.isVisible()) && !(await page.evaluate(() => document.getElementById('app').inert)), 5000), 'Hide puts it away, and the app can be used again');
