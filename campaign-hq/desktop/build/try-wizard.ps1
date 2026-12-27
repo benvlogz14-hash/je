@@ -53,7 +53,7 @@ $s = Start-Process $Setup -PassThru
 for ($i = 0; $i -lt 60; $i++) { if ([Win]::Dialog($s.Id) -ne [IntPtr]::Zero) { break }; Start-Sleep 1 }
 Start-Sleep 2; Shot 'setup-1-welcome'
 Press 'Next' 10
-Start-Sleep 1; Shot 'setup-2-license'
+Start-Sleep 4; Shot 'setup-2-license' # It takes a second or two to appear the first time.
 if (Test-Path $App) { throw 'It installed before anybody agreed.' }
 Press 'Agree' 10
 $n = 0
