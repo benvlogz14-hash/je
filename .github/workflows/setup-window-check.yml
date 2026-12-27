@@ -1,0 +1,49 @@
+name: Setup window check
+on:
+  push:
+    paths: [".github/workflows/setup-window-check.yml"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash, working-directory: campaign-hq/desktop } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          command -v makensis || [ -f "/c/Program Files (x86)/NSIS/makensis.exe" ] || choco install nsis -y --no-progress
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          mkdir -p mini/resources/server setup; head -c 1000000 /dev/urandom > "mini/Campaign HQ.exe"; head -c 1000 /dev/urandom > mini/resources/app.asar; head -c 1000 /dev/urandom > mini/resources/server/campaign-hq.exe; echo x > mini/other.txt
+          cp build/installer.nsi build/v1.nsi
+          cp build/installer.nsi build/v2.nsi
+          grep -v '^BGGradient\|^BGFont' build/installer.nsi > build/v3.nsi
+          grep -v '^XPStyle' build/installer.nsi > build/v4.nsi
+          grep -v '^ManifestDPIAware' build/installer.nsi > build/v5.nsi
+          grep -v '^SetFont' build/installer.nsi > build/v6.nsi
+          for v in 1 2 3 4 5 6; do MSYS_NO_PATHCONV=1 makensis -V1 -DDEMO -DVER=1.1.6 "-DAPP=$(cygpath -w "$PWD/mini")" "-DOUT=$(cygpath -w "$PWD/setup/try$v.exe")" "-DICON=$(cygpath -w "$PWD/build/icon.ico")" "$(cygpath -w "$PWD/build/v$v.nsi")"; done
+      - shell: powershell
+        run: |
+          $src = Get-Content build/try-wizard.ps1 -Raw
+          $src = $src.Substring($src.IndexOf('$ErrorActionPreference'), $src.IndexOf('$s = Start-Process') - $src.IndexOf('$ErrorActionPreference'))
+          $Shots = "$PWD\shots"
+          Invoke-Expression $src
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class W2 { [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string n); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h); }'
+          foreach ($v in 1..6) {
+            $s = Start-Process "$PWD\setup\try$v.exe" -PassThru
+            for ($i = 0; $i -lt 100; $i++) { if ([Win]::Dialog($s.Id) -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 200 }
+            Start-Sleep 2; Press 'Next' 10
+            $t = [Diagnostics.Stopwatch]::StartNew(); $said = ''; $last = ''; $shot = 0
+            while ($t.Elapsed.TotalSeconds -lt 14) {
+              $d = [Win]::Dialog($s.Id); $r = [IntPtr]::Zero
+              $ok = [W2]::SendMessageTimeout($d, 0, 0, 0, 2, 150, [ref]$r)
+              $page = [W2]::FindWindowEx($d, [IntPtr]::Zero, '#32770', $null); $box = [Win]::GetDlgItem($page, 1000); $len = [IntPtr]::Zero
+              [W2]::SendMessageTimeout($box, 0xE, 0, 0, 2, 150, [ref]$len) | Out-Null
+              $now = "answers $($ok -ne 0), page $($page -ne 0) shown $([W2]::IsWindowVisible($page)), box $($box -ne 0) shown $([W2]::IsWindowVisible($box)), letters $len, button '$([Win]::Text([Win]::GetDlgItem($d,1)))' shown $([W2]::IsWindowVisible([Win]::GetDlgItem($d,1)))"
+              if ($now -ne $last) { Write-Host ("LOOK v{0} {1:n1}s {2}" -f $v, $t.Elapsed.TotalSeconds, $now); $last = $now }
+              if ($shot -eq 0 -and $t.Elapsed.TotalSeconds -gt 2) { $shot = 1; Shot "v$v-2s" }
+              if ($shot -eq 1 -and $t.Elapsed.TotalSeconds -gt 12) { $shot = 2; Shot "v$v-12s" }
+              Start-Sleep -Milliseconds 100
+            }
+            Stop-Process $s -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+          }
