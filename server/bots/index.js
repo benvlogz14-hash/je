@@ -281,6 +281,11 @@ async function ask(nameOrId, text, actor = 'hal', opts = {}) {
   let runId = sent.queued ? null : sent.id;
   for (let i = 0; i < 900; i++) {
     await new Promise((r) => setTimeout(r, 1000));
+    // Whoever asked gave up (a Command center room that ended, a cancelled answer): stop the run or take it out of line.
+    if (opts.signal?.aborted) {
+      if (runId) stop(runId, 'system'); else { try { unqueue(sent.messageId); } catch { /* it just started */ } const m = ctx.store.get('botMessages', sent.messageId); if (m?.runId) stop(m.runId, 'system'); }
+      throw new Error('Stopped.');
+    }
     if (!runId) { const m = ctx.store.get('botMessages', sent.messageId); if (!m) throw new Error('The message was taken out of the line.'); runId = m.runId || null; if (!runId) continue; }
     const r = ctx.store.get(agent.RUNS, runId);
     if (!r || r.status === 'done') return { bot, answer: r?.answer || '', run: r };

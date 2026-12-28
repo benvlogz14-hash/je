@@ -17,15 +17,21 @@
  * Nobody on the team sends, posts or approves anything: drafts wait for the founders, outward actions need their yes.
  * Orders can only come from the founders: the connector (Claude desktop app) can read this page but not give orders.
  *
+ * Autonomy (claude/autonomy.js): rooms where the main agent and the team talk to each other on their own, and
+ * routines (Daily brief, Daily tasks, the founders' own) that start a room on a schedule once command.autoOn is on.
+ * Standing orders are now routines of kind 'order' (same behaviour: sent to the main agent's chat, under standingOn).
+ *
  * Settings: command.main ('claude' | 'bot:<id>'), command.off { <member id>: true }, command.chatId,
- * command.standing [ { id, task, every, at, day, ..., on, lastRun, lastRef, lastError } ], command.standingOn,
- * command.dismissed [ board item ids ].
+ * command.routines [ routine ] (command.standing is read once to seed them), command.standingOn, command.autoOn,
+ * command.paused, command.maxTurns (12), command.maxRooms (2), command.idleMin (10), command.brief (the latest brief),
+ * command.dismissed [ board item and needs-you ids ].
  */
 const ctx = require('../core/ctx');
 const events = require('../core/events');
 const audit = require('../core/audit');
 
 const term = () => require('./terminal');
+const auto = () => require('./autonomy');
 const bots = () => require('../bots');
 const registry = () => require('../agents/registry');
 
@@ -280,19 +286,8 @@ function describe(r) {
   if (r.every === 'minutes') return `every ${r.minutes} minutes`;
   return bots().describe(r);
 }
-function standingList() { return Array.isArray(cfg().standing) ? cfg().standing : []; }
-const KEEP = ['lastRun', 'lastRef', 'lastError', 'lastStatus', 'name', 'createdAt'];
-const pad = (t) => String(t || '').trim().replace(/^(\d):/, '0$1:');
-function cleanStanding(list, old = standingList()) {
-  const byId = Object.fromEntries(old.map((r) => [r.id, r]));
-  // 9:00 and 09:00 are the same time: written one way so the day's times sort right.
-  list = list.map((r) => (r ? { ...r, ...(r.at ? { at: pad(r.at) } : {}), ...(r.times ? { times: (Array.isArray(r.times) ? r.times : String(r.times).split(/[,\s]+/)).map(pad) } : {}) } : r));
-  return bots().cleanRoutines(list).map((r, i) => {
-    const prev = byId[r.id] || {}; const src = list.filter((x) => x && String(x.task || '').trim())[i] || {};
-    const extra = {}; for (const k of KEEP) { const v = src[k] !== undefined ? src[k] : prev[k]; if (v !== undefined && v !== null) extra[k] = k === 'name' ? String(v).slice(0, 60) : v; }
-    return { ...r, ...extra };
-  });
-}
+/** Standing orders are routines of kind 'order' now (claude/autonomy.js keeps them; the old routes still work). */
+function standingList() { return auto().routinesRaw().filter((r) => r.kind === 'order').map((r) => ({ ...r, task: r.instructions || r.task })); }
 function standingView() {
   const B = bots(); const list = standingList();
   const all = orders();
@@ -304,22 +299,18 @@ function standingView() {
 }
 function addStanding(b) {
   const task = String(b.task || '').trim(); if (!task) throw err('Write what the main agent should do each time.');
-  const list = standingList(); if (list.length >= 20) throw err('You already have 20 standing orders. Remove one first.');
-  const r = { id: `so${Date.now().toString(36)}`, task, every: b.every, at: b.at, day: b.day, minutes: b.minutes, hours: b.hours, times: b.times, days: b.days, on: b.on !== false, name: b.name, createdAt: new Date().toISOString() };
-  save({ standing: cleanStanding([...list, r]) });
+  if (standingList().length >= 20) throw err('You already have 20 standing orders. Remove one first.');
+  const r = auto().addRoutine({ ...b, kind: 'order', instructions: task, id: `so${Date.now().toString(36)}` });
   audit.log('user', 'command.standing_added', { task: task.slice(0, 120) });
   return standingView().find((x) => x.id === r.id) || { ok: true };
 }
 function updateStanding(id, b) {
-  const list = standingList(); const i = list.findIndex((r) => r.id === id); if (i < 0) throw err('That standing order is gone.', 404);
-  const patch = {}; for (const k of ['task', 'every', 'at', 'day', 'minutes', 'hours', 'times', 'days', 'on', 'name']) if (b[k] !== undefined) patch[k] = b[k];
-  if (patch.task !== undefined && !String(patch.task).trim()) throw err('Write what the main agent should do each time.');
-  const next = list.slice(); next[i] = { ...list[i], ...patch };
-  if (patch.every && patch.every !== list[i].every) { delete next[i].minutes; delete next[i].hours; delete next[i].times; Object.assign(next[i], patch); }
-  save({ standing: cleanStanding(next) });
+  if (!standingList().some((r) => r.id === id)) throw err('That standing order is gone.', 404);
+  if (b.task !== undefined && !String(b.task).trim()) throw err('Write what the main agent should do each time.');
+  auto().updateRoutine(id, { ...b, ...(b.task !== undefined ? { instructions: b.task } : {}), kind: 'order' });
   return standingView().find((x) => x.id === id);
 }
-function removeStanding(id) { save({ standing: standingList().filter((r) => r.id !== id) }); return { ok: true }; }
+function removeStanding(id) { if (standingList().some((r) => r.id === id)) auto().removeRoutine(id); return { ok: true }; }
 
 /** Send one standing order to the main agent now; the fields to keep on it (lastRef or lastError). */
 function fire(r, at = new Date(), { quiet = false } = {}) {
@@ -333,36 +324,17 @@ function fire(r, at = new Date(), { quiet = false } = {}) {
   }
 }
 async function runStanding(id) {
-  await refreshNote();
-  const list = standingList(); const r = list.find((x) => x.id === id); if (!r) throw err('That standing order is gone.', 404);
-  const patch = fire(r, new Date(), { quiet: true }); // pressed by hand: the error shows right there
-  save({ standing: list.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
-  if (patch.lastError) throw err(patch.lastError);
-  return { ok: true, ...patch };
+  if (!standingList().some((x) => x.id === id)) throw err('That standing order is gone.', 404);
+  const r = await auto().runNow(id, 'user'); // pressed by hand: an error shows right there
+  const saved = auto().routinesRaw().find((x) => x.id === id) || {};
+  return { ok: true, lastRun: saved.lastRun, lastRef: r?.ref || saved.lastRef || null, lastError: null };
 }
 
-/** From the scheduler, every minute while the app is open (never under Automations → Pause all). */
-let ticking = false;
-async function tick(at = new Date()) {
-  if (ticking || ctx.setting('automation.paused', false) === true || cfg().standingOn === false) return;
-  const B = bots();
-  const isDue = (r) => {
-    if (!r.on || !r.task) return false;
-    const due = B.dueAt(r, at); if (!due) return false;
-    if (r.lastRun && new Date(r.lastRun) >= due) return false;
-    const slack = r.every === 'minutes' ? Math.min(r.minutes || 60, 30) : r.every === 'hours' || r.every === 'hour' ? 50 : r.every === 'times' ? 60 : 180;
-    return at - due <= slack * 60000; // missed by more while the app was closed: wait for the next one
-  };
-  const due = standingList().filter(isDue); if (!due.length) return;
-  if (mainBusy()) return; // the main agent is still on something: try again next minute
-  ticking = true;
-  try {
-    await refreshNote(); // the team as it is now, for the main agent's note
-    const r = due[0]; // one at a time: the next one goes on a later minute, once the main agent is free
-    const patch = fire(r, at);
-    save({ standing: standingList().map((x) => (x.id === r.id ? { ...x, ...patch } : x)) });
-  } finally { ticking = false; }
-}
+/**
+ * From the scheduler every minute: routines (standing orders, the Daily brief and tasks, the founders' own) and the
+ * rooms' guards (idle rooms close, Pause all stops them). See claude/autonomy.js. `at` can be set for tests.
+ */
+async function tick(at = new Date()) { return auto().tick(at); }
 
 // ------------------------------------------------------------------ the page
 async function state() {
@@ -380,13 +352,16 @@ async function state() {
     const setup = last?.status === 'failed' && /^No AI is connected/.test(last.error || last.note || '') ? { need: 'brain', title: `${b.name} has no AI to think with yet`, text: `Its last order failed because no AI is connected. Set up the free AI (Llama, one click) in Settings, or give ${b.name} another brain on the Bots page. Claude can be the main agent instead once Claude Code is installed.`, botId: b.id } : null;
     mainInfo = { ...m, name: b.name, emoji: b.emoji || '🤖', color: b.color || null, job: firstLine(b.role, 140), busy: s.busy, ready: true, setup, why: setup ? 'No AI connected yet' : null };
   }
-  const choices = [{ id: 'claude', name: '✳ Claude', note: status.installed ? 'Claude Code on this PC' : 'needs Claude Code installed first' }, ...bots().list().map((b) => ({ id: `bot:${b.id}`, name: `${b.emoji || '🤖'} ${b.name}`, note: firstLine(b.role, 60) || 'Euclidean bot' }))];
+  const choices = [{ id: 'claude', name: 'Claude', note: status.installed ? 'Claude Code on this PC' : 'needs Claude Code installed first' }, ...bots().list().map((b) => ({ id: `bot:${b.id}`, name: b.name, note: firstLine(b.role, 60) || 'Euclidean bot' }))];
   const team = await members(); cached.note = await teamNote();
   const fallback = bots().findBot('master') || bots().list()[0];
+  const A = auto();
   return {
     main: mainInfo, choices, team, activity: activity(), claude: status, board: board(), standing: standingView(), presets: PRESETS,
     standingOn: cfg().standingOn !== false, paused: ctx.setting('automation.paused', false) === true,
     fallback: fallback && m.kind === 'claude' ? { id: `bot:${fallback.id}`, name: fallback.name } : null,
+    // Autonomy: rooms the team works in on its own, routines that start them, the latest brief and what needs a founder.
+    auto: A.autoState(), rooms: A.listRooms({ limit: 20 }), routines: A.listRoutines(), brief: A.brief(), needsYou: A.needsYou(),
   };
 }
 
@@ -400,7 +375,12 @@ async function summary() {
     needs_you: s.board.needs.map(item), working: s.board.working.map(item), done: s.board.done.slice(0, 10).map(item),
     standing_orders: s.standing.map((r) => ({ task: r.task, when: r.when, on: r.on, next_run: r.next, last_run: r.lastRun, ...(r.lastError ? { problem: r.lastError } : {}) })),
     standing_orders_on: s.standingOn && !s.paused,
-    note: 'Read only. Orders are given by the founders on the Command center page (/command), never through the connector.',
+    automation: { on: s.auto.on, paused: s.auto.paused || s.auto.automationPaused, ...(s.auto.why ? { why_not: s.auto.why } : {}), rooms_running: s.auto.running, max_rooms: s.auto.maxRooms, max_turns: s.auto.maxTurns },
+    todays_brief: s.brief ? { date: s.brief.date, is_today: s.brief.isToday, summary: s.brief.summary, text: cut(s.brief.text, 2500), needs_you: s.brief.needsYou.map((x) => x.text), ...(s.brief.fallback ? { note: 'Written from the app data (the main agent did not finish one).' } : {}) } : null,
+    needs_you_from_rooms: s.needsYou.map((x) => ({ what: x.text, where: x.link || (x.open === 'hal' ? "HAL's panel" : null) })),
+    rooms: s.rooms.slice(0, 10).map((r) => ({ id: r.id, title: r.title, kind: r.kind, status: r.statusLabel, lead: r.lead.name, members: r.members.map((x) => x.name), started: r.startedAt, ended: r.endedAt, turns: r.turns, ...(r.reason ? { why_it_ended: r.reason } : {}), ...(r.result ? { result: r.result.summary, needs_you: r.result.needsYou.map((x) => x.text) } : {}), ...(r.working.length ? { working_now: r.working } : {}) })),
+    routines: s.routines.map((r) => ({ name: r.name, kind: r.kind, when: r.when, on: r.on, will_run: r.willRun, ...(r.why ? { why_not: r.why } : {}), next_run: r.nextRun, last_run: r.lastRun, ...(r.lastResult ? { last_result: `${r.lastResult.status}: ${cut(r.lastResult.text, 200)}` } : {}) })),
+    note: 'Read only. Orders, rooms and routines are given and started by the founders on the Command center page (/command), never through the connector.',
   };
 }
 
@@ -469,7 +449,7 @@ function routes(r) {
   // Command center: send a failed or stopped order again.
   r.post('/api/command/orders/:id/retry', async (req, b, p) => { founders(req); await refreshNote(); return retry(p.id); }, OWNER);
   // Command center: take a finished problem off the Needs you list.
-  r.post('/api/command/board/:id/dismiss', (req, b, p) => dismiss(p.id), OWNER);
+  r.post('/api/command/board/:id/dismiss', (req, b, p) => { founders(req); return dismiss(p.id); }, OWNER);
   // Command center: choose the main agent (claude or bot:<id>).
   r.post('/api/command/main', (req, b) => { founders(req); return setMain(b.id); }, OWNER);
   // Command center: put a team member on or off the main agent's team.
@@ -488,6 +468,42 @@ function routes(r) {
   r.del('/api/command/standing/:id', (req, b, p) => { founders(req); return removeStanding(p.id); }, OWNER);
   // Command center: run a standing order now (sends it to the main agent like a typed order).
   r.post('/api/command/standing/:id/run', (req, b, p) => { founders(req); return runStanding(p.id); }, OWNER);
+
+  // ---------------------------------------------------------------- autonomy: rooms and routines (claude/autonomy.js)
+  const A = auto(); A.install();
+  const who = (req) => (req.user?.id ? `human:${req.user.id}` : 'human:command');
+  // Command center rooms: the latest rooms (the main agent and its team talking on their own), newest first, with each one's status and result.
+  r.get('/api/command/rooms', (req) => ({ rooms: A.listRooms({ limit: Math.min(100, Number(req.query?.limit) || 30) }), auto: A.autoState() }), OWNER);
+  // Command center room: one room with every message (who, role lead|member|founder|command|nudge|system|result, text, time, mentions, deliveries).
+  r.get('/api/command/rooms/:id', (req, b, p) => ({ room: A.roomView(A.roomOf(p.id)), messages: A.roomMessages(p.id) }), OWNER);
+  // Command center: start a room { text, members: 'all' | [member ids or names], title }: the main agent leads, hands parts to the team with @Name, and writes the result.
+  r.post('/api/command/rooms', async (req, b) => { founders(req); await refreshNote(); const room = await A.startRoom({ kind: 'talk', text: b.text, members: b.members ?? 'all', title: b.title || null, actor: who(req) }); return { room, messages: A.roomMessages(room.id) }; }, OWNER);
+  // Command center room: a founder joins in { text } (to the lead, or to the members it @mentions); a finished room opens again.
+  r.post('/api/command/rooms/:id/say', (req, b, p) => { founders(req); return A.say(p.id, b.text, who(req)); }, OWNER);
+  // Command center room: stop it now (what was said is kept and summed up).
+  r.post('/api/command/rooms/:id/stop', (req, b, p) => { founders(req); return A.stopRoom(p.id, who(req)); }, OWNER);
+  // Command center routines: Daily brief, Daily tasks, standing orders (kind order) and the founders' own, each with its schedule, next run and last result.
+  r.get('/api/command/routines', () => ({ routines: A.listRoutines(), auto: A.autoState() }), OWNER);
+  // Command center: add a routine { name, kind: brief|task|order, instructions, members, schedule: "weekdays 08:30" | { every: day|weekday|week|hours, at, day, hours }, on }.
+  r.post('/api/command/routines', (req, b) => { founders(req); return A.addRoutine(b, who(req)); }, OWNER);
+  // Command center: change a routine (name, instructions, members, schedule, on).
+  r.patch('/api/command/routines/:id', (req, b, p) => { founders(req); return A.updateRoutine(p.id, b, who(req)); }, OWNER);
+  // Command center: remove a routine (the built-in Daily brief and Daily tasks can only be switched off).
+  r.del('/api/command/routines/:id', (req, b, p) => { founders(req); return A.removeRoutine(p.id, who(req)); }, OWNER);
+  // Command center: run a routine now (works whether or not the automation is on; not while paused).
+  r.post('/api/command/routines/:id/run', async (req, b, p) => { founders(req); const res = await A.runNow(p.id, who(req)); return res && res.id ? { ok: true, room: res } : { ok: true, ...res }; }, OWNER);
+  // Command center: switch its automation on or off { on } (routines run on their schedule only while it's on).
+  r.post('/api/command/auto', (req, b) => { founders(req); return A.setAuto(b.on === true, who(req)); }, OWNER);
+  // Command center: pause or resume everything it does { paused } (pausing stops the rooms that are running).
+  r.post('/api/command/pause', (req, b) => { founders(req); return A.setPause(b.paused === true, who(req)); }, OWNER);
+  // Command center: today's brief (the latest one, isToday says whether it's from today) with what needs a founder.
+  r.get('/api/command/brief', () => ({ brief: A.brief() }), OWNER);
+  // Command center: what the rooms left for the founders (drafts, bot cards, HAL buttons, decisions), each with where to do it.
+  r.get('/api/command/needs', () => ({ needsYou: A.needsYou() }), OWNER);
+  // Command center: take an item off the Needs you list.
+  r.post('/api/command/needs/:id/dismiss', (req, b, p) => { founders(req); return A.dismissNeed(p.id); }, OWNER);
+  // Tests only (EUCLIDEAN_COMMAND_TEST_TICK=1): run the Command center's minute check as if it were { at }.
+  if (process.env.EUCLIDEAN_COMMAND_TEST_TICK === '1') r.post('/api/command/test/tick', (req, b) => A.tick(b.at ? new Date(b.at) : new Date()), OWNER);
 }
 
-module.exports = { routes, state, summary, send, setMain, setMember, teamNote, teamNoteSync, refreshNote, main, chatId, tick, board, orders, standingView, PRESETS };
+module.exports = { routes, state, summary, send, setMain, setMember, teamNote, teamNoteSync, refreshNote, main, chatId, tick, board, orders, standingView, PRESETS, describe, fire, setupNeeded, members, mainBusy };

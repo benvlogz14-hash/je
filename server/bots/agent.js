@@ -211,7 +211,10 @@ const sameStep = (a, b) => a.tool === b.tool && JSON.stringify(a.args || {}) ===
 async function drive(runId) {
   let run = ctx.store.get(RUNS, runId); if (!run) return null;
   const bot = ctx.store.get('bots', run.botId); if (!bot) { save(run, { status: 'failed', error: 'This bot was deleted.', endedAt: now() }); return run; }
-  const list = tools.forBot(bot);
+  // Answering inside a Command center room: the bot hands work on only with "@Name" lines the room checks, so the
+  // tools that reach other agents, email a GrokBot or set up its own schedules are off for that run.
+  const inRoom = /^agentnet:/.test(run.by || '') && !!ctx.store.get('agentThreads', String(run.by).slice(9))?.command;
+  const list = tools.forBot(bot).filter((t) => !inRoom || !['ask_bot', 'ask_hal', 'ask_claude', 'ask_grokbot', 'schedule_task'].includes(t.name));
   const compact = localBrain(bot);
   const system = systemFor(bot, list, { compact });
   const max = Math.max(3, Math.min(30, Number(bot.maxSteps) || 12));

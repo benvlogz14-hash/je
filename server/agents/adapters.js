@@ -258,12 +258,12 @@ class BotAdapter extends AgentAdapter {
   bot() { return ctx.store.get('bots', this.def.botId); }
   async detect() { const b = this.bot(); return b ? { installed: true, ready: true, note: `${b.name} answers with its own tools` } : { installed: false, note: 'This bot was deleted.' }; }
   async test() { return this.bot() ? { ok: true, message: `${this.def.name} is ready.` } : { ok: false, error: 'This bot was deleted.' }; }
-  async deliver({ system, prompt, thread, message }) {
+  async deliver({ system, prompt, thread, message, signal }) {
     const b = this.bot(); if (!b) throw new Error('This bot was deleted.');
     // The bot keeps its own instructions and tools; it gets who's in the chat, the conversation, and how to hand work on.
     const q = `${system || `(Agent conversation "${thread?.title || ''}" in Euclidean.)`}\n\n${prompt}\n\nAnswer in plain text, using your tools when the question needs facts. To hand part of the work to someone better suited, write a line starting with @ and their name, like "@Scout find their campaign emails".`;
     const latest = String(message?.body || '').slice(0, 4000);
-    const r = await require('../bots').ask(b.id, q, `agentnet:${thread?.id || ''}`, { focus: latest, shown: `From the agent conversation "${thread?.title || ''}" (${registry().name(message?.from)}): ${latest}` });
+    const r = await require('../bots').ask(b.id, q, `agentnet:${thread?.id || ''}`, { focus: latest, signal, shown: `From the agent conversation "${thread?.title || ''}" (${registry().name(message?.from)}): ${latest}` });
     if (r.waiting) return `(${b.name} is waiting for your OK on an Allow card in its own chat on the Bots page before it carries on.)`;
     if (r.answer == null) throw new Error(`${b.name} is still working. Its answer will show in its own chat on the Bots page.`);
     return r.answer;
@@ -316,23 +316,26 @@ class ConnectorAdapter extends AgentAdapter {
   }
   async test() { const d = await this.detect(); return { ok: true, message: d.note }; }
   /** Run Claude Code once with Euclidean's tools connected; anything that sends or posts stays off. */
-  async askCode({ system, prompt, timeoutMs, signal }) {
+  async askCode({ system, prompt, timeoutMs, signal, room = false }) {
     const b = this.code();
     const work = tools.toolsDir('cli-work');
     const cfg = path.join(work, 'euclidean-mcp.json');
     const e = require('../setup/claude-connect').entry();
     fs.writeFileSync(cfg, JSON.stringify({ mcpServers: { euclidean: { command: e.command, args: e.args, env: { ...(e.env || {}), EUCLIDEAN_DATA: require('../core/paths').root } } } }));
     const full = `${system}\n\nYou have Euclidean's own tools (mcp__euclidean__*): use them when the message needs real data from the app or work done in it (leads, clients, clips, jobs, the Data tab, the notebook, documents, drafts, the bots, HAL). Sending, approving, posting and deleting are switched off here: draft instead and say a founder needs to approve. Then answer in plain text.\n\n${prompt}`;
-    const args = ['-p', '--output-format', 'text', '--mcp-config', cfg, '--allowedTools', 'mcp__euclidean', '--disallowedTools', 'mcp__euclidean__send_or_publish'];
+    // In a Command center room Claude hands work on only with "@Name" lines (so the room's guards see every hand-off):
+    // the tools that reach other agents or start new conversations are off there.
+    const off = ['mcp__euclidean__send_or_publish', ...(room ? ['ask_bot', 'agent_start', 'agent_reply', 'talk_to_hal', 'bot_schedule', 'make_ads_hands_off', 'make_videos'].map((x) => `mcp__euclidean__${x}`) : [])];
+    const args = ['-p', '--output-format', 'text', '--mcp-config', cfg, '--allowedTools', 'mcp__euclidean', '--disallowedTools', off.join(',')];
     if (this.conf.model) args.push('--model', this.conf.model);
     const r = await tools.exec(b, args, { input: full, timeoutMs: timeoutMs || ctx.setting('agentNet.replyTimeoutSec', 300) * 1000, cwd: work, signal });
     const out = stripAnsi(r.out).trim();
     if (!out || LOGIN_HINT.test(out.slice(0, 300))) throw Object.assign(new Error(out || stripAnsi(r.err).trim() || 'Claude Code gave no answer.'), { login: LOGIN_HINT.test(out + r.err) });
     return out;
   }
-  async deliver({ system, prompt, timeoutMs, signal }) {
+  async deliver({ system, prompt, timeoutMs, signal, thread }) {
     if (this.codeState() === 'ready') {
-      try { return await this.askCode({ system, prompt, timeoutMs, signal }); }
+      try { return await this.askCode({ system, prompt, timeoutMs, signal, room: !!thread?.room }); }
       catch (e) {
         if (signal?.aborted) throw e;
         if (e.login || LOGIN_HINT.test(e.message)) codeNoLoginAt = Date.now();

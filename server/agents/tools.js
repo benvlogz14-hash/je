@@ -104,7 +104,8 @@ function exec(bin, args = [], { input, timeoutMs = 120000, cwd, env, signal } = 
     } catch (e) { return reject(friendly(e, bin)); }
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; try { child.kill('SIGKILL'); } catch { /* gone */ } }, timeoutMs);
-    const abort = () => { try { child.kill('SIGKILL'); } catch { /* gone */ } };
+    // Stopped: settle at once (a grandchild still holding the output open must not keep the caller waiting).
+    const abort = () => { try { child.kill('SIGKILL'); } catch { /* gone */ } clearTimeout(timer); reject(Object.assign(new Error(`${path.basename(bin)} was stopped (aborted).`), { aborted: true, out, err })); };
     if (signal) signal.addEventListener('abort', abort, { once: true });
     child.stdout.on('data', (d) => { out += d; if (out.length > 4e6) out = out.slice(-2e6); });
     child.stderr.on('data', (d) => { err += d; if (err.length > 1e6) err = err.slice(-5e5); });

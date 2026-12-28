@@ -167,6 +167,7 @@ async function list({ fresh } = {}) {
 
 function name(id) {
   if (!id) return 'Unknown';
+  if (id === 'human:command') return 'Command center';
   if (id.startsWith('human:')) { const u = ctx.store.get('users', id.slice(6)); return u ? u.name : 'You'; }
   if (id === 'system') return 'Euclidean';
   return def(id)?.name || id;

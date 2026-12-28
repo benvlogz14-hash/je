@@ -34,6 +34,12 @@ const RESPOND_TYPES = new Set(['message', 'question', 'critique_request', 'task_
 const queues = new Map();   // agentId -> [messageId]
 const running = new Set();  // agentIds currently answering
 const aborts = new Map();   // agentId -> AbortController
+/**
+ * Hooks for conversations another part of the app leads (the Command center's rooms: threads with `command` set).
+ * prompt(t, agentId) → extra system text; guard(t, agentId, message, { text, outgoing }) → { text, outgoing } before a
+ * reply is posted; after(threadId) once a delivery in that thread ends; recorded(msg) after a message is stored.
+ */
+const hooks = { prompt: null, guard: null, after: null, recorded: null, recover: null };
 
 function settings() { return ctx.setting('agentNet', {}) || {}; }
 function publish(kind, payload) { events.publish('agentnet', { kind, ...payload }, { coalesceKey: `agentnet:${kind}:${payload.threadId || payload.id || ''}` }); }
@@ -115,6 +121,7 @@ function record(m) {
   ctx.store.update('agentThreads', m.threadId, { lastAt: msg.createdAt, preview: String(m.body || '').slice(0, 140) });
   audit.log(m.from && !m.from.startsWith('human:') && m.from !== 'system' ? `agent:${m.from}` : m.from === 'system' ? 'system' : m.from.slice(6), 'agentnet.message', { threadId: m.threadId, messageId: msg.id, clientId: m.workspaceId === 'internal' ? null : m.workspaceId, type: m.type, from: m.from, to: m.to, chars: (m.body || '').length });
   publish('message', { threadId: m.threadId, id: msg.id });
+  if (hooks.recorded) { try { hooks.recorded(msg); } catch { /* the listener's problem */ } }
   return msg;
 }
 
@@ -152,8 +159,10 @@ function send(raw, { actor } = {}) {
     if (!t.participants.includes(from)) throw new HttpError(403, `${registry.name(from)} isn't part of this conversation. It needs to join first.`);
   }
   // Recipients: '*' means everyone else in the thread. Named agents not yet in the thread join it (if allowed).
+  // A Command center room is closed: only its members take part (an agent switched off there is never pulled in).
   m.to = m.to.map((x) => (x === '*' ? x : registry.findId(x) || x));
   let to = m.to.includes('*') ? t.participants.filter((a) => a !== from) : m.to.filter((a) => a !== from);
+  if (t.command) { to = to.filter((a) => t.participants.includes(a)); if (!to.length) throw new HttpError(400, 'Nobody in this room to send that to.'); }
   for (const a of to) if (!t.participants.includes(a)) join(t.id, a, from);
   to = [...new Set(to)];
   const context = resolveContext(m.context, t.workspaceId);
@@ -172,7 +181,7 @@ function send(raw, { actor } = {}) {
     // A programming tool that isn't installed on this PC (opencode, Cursor...) is skipped instead of failing every time.
     if (willRespond && ['cli', 'herdr'].includes(registry.connectionOf(a)) && registry.setUp(a) === false) { deliveries[a] = { status: 'skipped', note: `${registry.name(a)} isn't set up on this computer`, at: now() }; continue; }
     // Claude and GrokBots read their answers later: a reply to them is flagged so it shows in their inbox.
-    if (!willRespond && !m.to.includes('*') && LATE.has(registry.connectionOf(a))) deliveries[a].unseen = true;
+    if (!willRespond && !m.to.includes('*') && !t.command && LATE.has(registry.connectionOf(a))) deliveries[a].unseen = true;
     if (willRespond) responders.push(a);
   }
   // Take turns: one agent at a time, in order, each seeing the answers before it. Quick agents go first,
@@ -205,8 +214,8 @@ async function pump(agentId) {
     const msgId = q.shift();
     const m = ctx.store.get('agentMessages', msgId); if (!m) continue;
     const t = ctx.store.get('agentThreads', m.threadId); if (!t) continue;
-    if (settings().paused || t.paused) { setDelivery(msgId, agentId, { status: 'held' }); continue; }
-    if (t.autoTurns >= (settings().maxAutoTurns || 12) && !m.from.startsWith('human:')) {
+    if (settings().paused || t.paused) { setDelivery(msgId, agentId, { status: t.command ? 'stopped' : 'held' }); continue; } // a Command center room never picks old messages back up
+    if (!t.command && t.autoTurns >= (settings().maxAutoTurns || 12) && !m.from.startsWith('human:')) {
       setDelivery(msgId, agentId, { status: 'held' });
       if (!t.paused) { ctx.store.update('agentThreads', t.id, { paused: true }); record({ threadId: t.id, workspaceId: t.workspaceId, from: 'system', to: ['*'], type: 'system', body: `Paused automatically after ${t.autoTurns} agent replies in a row. Read through, then resume or reply to steer it.` }); }
       continue;
@@ -219,13 +228,16 @@ async function pump(agentId) {
       if (reply && reply.waiting) {
         // Answers later (the Claude app through the connector, or a GrokBot by email): not a failure.
         setDelivery(msgId, agentId, { status: 'waiting', note: reply.note || '' });
-        events.publish('notify', { title: `${registry.name(agentId)} has a message waiting`, body: `${t.title}: ${String(m.body || '').slice(0, 100)}` });
+        if (!t.command) events.publish('notify', { title: `${registry.name(agentId)} has a message waiting`, body: `${t.title}: ${String(m.body || '').slice(0, 100)}` });
       } else setDelivery(msgId, agentId, { status: 'replied', replyId: reply?.id || null });
     } catch (e) {
       const paused = settings().paused || ctx.store.get('agentThreads', t.id)?.paused;
-      setDelivery(msgId, agentId, paused && ac.signal.aborted ? { status: 'held' } : { status: 'failed', error: plain(e, agentId) });
+      setDelivery(msgId, agentId, paused && ac.signal.aborted ? { status: t.command ? 'stopped' : 'held' } : { status: 'failed', error: plain(e, agentId) });
       if (!(paused && ac.signal.aborted)) audit.log(`agent:${agentId}`, 'agentnet.delivery_failed', { threadId: t.id, messageId: msgId, clientId: t.workspaceId === 'internal' ? null : t.workspaceId, error: e.message }, 'warn');
-    } finally { running.delete(agentId); aborts.delete(agentId); nextTurn(msgId); }
+    } finally {
+      running.delete(agentId); aborts.delete(agentId); nextTurn(msgId);
+      if (t.command && hooks.after) setImmediate(() => { try { hooks.after(t.id); } catch { /* the listener's problem */ } });
+    }
   }
 }
 
@@ -272,22 +284,30 @@ async function answer(agentId, m, t, signal) {
   // Agents that chat like a person (logins, Llama, HAL, the bots) get the short version: who's here, what each is
   // good at, and @Name to hand work over. API and command-line agents keep the full protocol (JSON blocks, Studio edits).
   const chatty = CHATTY.has(registry.connectionOf(agentId));
+  const roomNote = t.command && hooks.prompt ? hooks.prompt(t, agentId) : '';
   const system = chatty
-    ? [protocol.chatPrompt({ self: { id: agentId, name: def.name }, peers: peers.map((p) => ({ ...p, about: registry.aboutOf(p.id) })), workspaceLabel: workspaceLabel(t.workspaceId) }), registry.conf(agentId).note || ''].filter(Boolean).join('\n\n')
+    ? [protocol.chatPrompt({ self: { id: agentId, name: def.name }, peers: peers.map((p) => ({ ...p, about: registry.aboutOf(p.id) })), workspaceLabel: workspaceLabel(t.workspaceId) }), registry.conf(agentId).note || '', roomNote].filter(Boolean).join('\n\n')
     : [protocol.systemPrompt({ self: { id: agentId, name: def.name }, peers, workspaceLabel: workspaceLabel(t.workspaceId) }), registry.conf(agentId).note || '',
-      t.workspaceId !== 'internal' ? require('../integrations/ai').clientContext(t.workspaceId) : '', protocol.studioPrompt(projInfo, editOps.OPS_DOC)].filter(Boolean).join('\n\n');
+      t.workspaceId !== 'internal' ? require('../integrations/ai').clientContext(t.workspaceId) : '', roomNote, t.command ? '' : protocol.studioPrompt(projInfo, editOps.OPS_DOC)].filter(Boolean).join('\n\n');
   const shown = chatty ? history.slice(-10).map((x) => ({ ...x, body: String(x.body || '').slice(0, 1500), context: [] })) : history;
   const prompt = `Conversation "${t.title}" so far:\n\n${protocol.transcript(shown, registry.name)}\n\n---\nRespond to ${m.id === history[history.length - 1]?.id ? 'the latest message' : `this message`} from ${registry.name(m.from)} (${protocol.TYPES[m.type]}): "${String(m.body || '').slice(0, 600)}"${turn > 1 ? `\n\nThe agents are taking turns and ${turn - 1} answered before you (above). Build on what they said: agree, disagree or add what's missing. Don't repeat them.` : ''}`;
-  const raw = await adapter.deliver({ system, prompt, history, message: m, thread: { id: t.id, title: t.title, workspaceId: t.workspaceId }, clientId: t.workspaceId === 'internal' ? null : t.workspaceId, signal });
+  const raw = await adapter.deliver({ system, prompt, history, message: m, thread: { id: t.id, title: t.title, workspaceId: t.workspaceId, room: !!t.command }, clientId: t.workspaceId === 'internal' ? null : t.workspaceId, signal });
   if (raw == null) {
     // Mailbox agents fetch the message themselves; the Claude app and GrokBots answer later.
     const kind = registry.connectionOf(agentId);
+    // A Command center room works now or not at all: nobody waits hours for the Claude app or an email.
+    if (t.command) {
+      if (kind === 'connector') throw new Error(`${def.name} can't answer here right now: Claude Code on this PC isn't signed in (or isn't installed). Sign in at the top of the Command center, or make a bot the main agent.`);
+      throw new Error(`${def.name} only answers later (by email or from another app), so it can't take part in a Command center conversation.`);
+    }
     if (kind === 'connector') return { waiting: true, note: 'Waiting for the Claude app (it answers through the Euclidean connector)' };
     if (kind === 'grokbot') return { waiting: true, note: 'Emailed to your GrokBot; its reply comes back here' };
     return null;
   }
-  const { text, outgoing, edits } = protocol.parseReply(raw);
+  let { text, outgoing, edits } = protocol.parseReply(raw);
   mentions(text, agentId, outgoing);
+  // A Command center room checks each reply first: turn cap, repeats, back-and-forth, members only, DONE.
+  if (t.command && hooks.guard) { const g = hooks.guard(ctx.store.get('agentThreads', t.id) || t, agentId, m, { text, outgoing }) || {}; text = g.text ?? text; outgoing = g.outgoing ?? outgoing; edits = []; }
   ctx.store.update('agentThreads', t.id, (x) => ({ autoTurns: (x.autoTurns || 0) + 1 }));
   let reply = null;
   if (text) reply = send({ threadId: t.id, from: agentId, to: m.from.startsWith('human:') || m.from === 'system' ? ['*'] : [m.from], type: 'reply', body: text, inReplyTo: m.id });
@@ -327,6 +347,24 @@ function lateReply({ threadId, agentId, body, to = null, inReplyTo = null, type 
   ctx.store.update('agentThreads', t.id, { autoTurns: 0 });
   return reply;
 }
+/**
+ * Stop everything still going in one thread (a Command center room that finished or was stopped): queued and later
+ * turns are dropped, answers in progress are cancelled, the thread stays paused so nothing new starts in it.
+ */
+function halt(threadId) {
+  const t = ctx.store.get('agentThreads', threadId); if (!t) return;
+  ctx.store.update('agentThreads', t.id, { paused: true });
+  const live = [];
+  for (const m of ctx.store.all('agentMessages', (x) => x.threadId === t.id)) {
+    for (const [a, d] of Object.entries(m.deliveries || {})) {
+      if (['queued', 'next', 'held', 'waiting'].includes(d.status)) setDelivery(m.id, a, { status: 'stopped' });
+      if (d.status === 'running') live.push(a);
+    }
+  }
+  for (const [a, q] of queues) queues.set(a, q.filter((id) => ctx.store.get('agentMessages', id)?.threadId !== t.id));
+  for (const a of live) aborts.get(a)?.abort();
+}
+
 /** Messages waiting for one agent (for Claude's connector inbox). */
 function waitingFor(agentId) {
   const a = String(agentId).toLowerCase();
@@ -396,8 +434,16 @@ function status() {
 
 /** On startup: anything that was mid-delivery when the app closed goes back in line (or stays held). */
 function start() {
-  for (const m of ctx.store.all('agentMessages')) for (const [a, d] of Object.entries(m.deliveries || {})) if (d.status === 'running' || d.status === 'queued') { setDelivery(m.id, a, { status: 'queued' }); enqueue(a, m.id); }
-  for (const m of ctx.store.all('agentMessages', (x) => Object.values(x.deliveries || {}).some((d) => d.status === 'next'))) nextTurn(m.id);
+  // Command center rooms are never picked back up after a restart (the room is closed with a note instead): replaying
+  // them would start paid answers for a job nobody is watching.
+  const room = (m) => !!ctx.store.get('agentThreads', m.threadId)?.command;
+  for (const m of ctx.store.all('agentMessages')) for (const [a, d] of Object.entries(m.deliveries || {})) {
+    if (!['running', 'queued', 'next'].includes(d.status)) continue;
+    if (room(m)) { setDelivery(m.id, a, { status: 'stopped' }); continue; }
+    if (d.status !== 'next') { setDelivery(m.id, a, { status: 'queued' }); enqueue(a, m.id); }
+  }
+  for (const m of ctx.store.all('agentMessages', (x) => !room(x) && Object.values(x.deliveries || {}).some((d) => d.status === 'next'))) nextTurn(m.id);
+  if (hooks.recover) { try { hooks.recover(); } catch { /* the listener's problem */ } }
 }
 
 /** Answers and messages addressed to an agent that reads them later (Claude, a GrokBot); `mark` = they've been read. */
@@ -438,4 +484,4 @@ async function summarize(threadId, { save = false, actor = 'system' } = {}) {
   return { text, id: msg.id, saved: !!noteId };
 }
 
-module.exports = { leave, answersFor, setMode, summarize, lateReply, waitingFor, createThread, join, send, setPaused, setGlobalPause, retry, cancel, decide, threads, messages, inbox, outbox, failed, approvals, status, start, workspaceLabel, workspaceDir };
+module.exports = { hooks, halt, mentions, leave, answersFor, setMode, summarize, lateReply, waitingFor, createThread, join, send, setPaused, setGlobalPause, retry, cancel, decide, threads, messages, inbox, outbox, failed, approvals, status, start, workspaceLabel, workspaceDir };
