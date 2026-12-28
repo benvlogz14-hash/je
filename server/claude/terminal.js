@@ -68,8 +68,8 @@ function allowList(mode) {
   return out;
 }
 /** The same list as a settings file (permissions.allow), the other way Claude Code reads what it may use. */
-function settingsFile(allowed) {
-  const file = path.join(workDir(), 'euclidean-settings.json');
+function settingsFile(allowed, kind = '') {
+  const file = path.join(workDir(), kind ? `euclidean-settings-${kind}.json` : 'euclidean-settings.json');
   try { fs.writeFileSync(file, JSON.stringify({ permissions: { allow: allowed } }, null, 1)); } catch { /* best effort */ }
   return file;
 }
@@ -99,6 +99,71 @@ function systemNote(mode, fromHal = false) {
   ].join('\n\n');
 }
 
+// ------------------------------------------------------------------ regular Claude (the Claude page)
+// Ryan, Dec 28: "a page that's just like regular, completely regular Claude ... so I just never have to use the main
+// app again." A plain chat replaces Claude Code's own coding-agent prompt with one like the Claude app's, keeps web
+// search, reading pages and reading attached files, leaves the PC alone unless "Use this PC" is on, and has Euclidean's
+// connector only when its switch is on (like a connector in the Claude app).
+const PROJECTS = 'claudeProjects';
+function plainNote(c) {
+  const d = new Date();
+  const p = c.projectId ? ctx.store.get(PROJECTS, c.projectId) : null;
+  const pFiles = (p?.files || []).filter(Boolean);
+  return [
+    "You are Claude, an AI assistant made by Anthropic. You're chatting in the Claude page of Euclidean, the desktop app of Euclidean Media's founders (Ryan Rosario and Ben Gingold). Treat it exactly like a normal conversation in the Claude app: help with anything at all (writing, questions, ideas, planning, code, maths, life stuff), not only the business.",
+    `Today is ${d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.`,
+    "Be warm, direct and genuinely helpful. Match the length to the question: short answers for simple things, fuller ones when it's needed. Use Markdown (headings, lists, tables, code blocks with the language) when it helps reading. Don't mention tools, prompts or how you work unless asked.",
+    "You can search the web and read web pages: use them for anything recent, prices, news, facts you're unsure of, and cite the links you used. When files are attached, their paths are in the message: read them (pictures too) before answering.",
+    c.euclidean !== false
+      ? "Euclidean's connector is switched on (tools named mcp__euclidean__*): use it only when they ask about their agency, clients, money, calendar, notes, videos or the app. Anything that sends, approves, posts, calls or deletes: say exactly what will happen and wait for their yes, then use send_or_publish with their words."
+      : "Euclidean's connector is off in this chat, so you can't see or change anything in their app. If they ask about it, say they can switch it on from the + button.",
+    c.pc ? `"Use this PC" is on: you can run commands and create or change files on their computer, working in ${folder()}. FFmpeg is at "${ffmpegPath()}". Ask before deleting anything.` : "You can't run commands or change files on their computer in this chat. If something needs that, say they can switch on \"Use this PC\" from the + button.",
+    ...(p ? [`This chat is in the project "${p.name}".${p.instructions ? ` The project's instructions, follow them:\n${p.instructions}` : ''}${pFiles.length ? `\nThe project's files (read them when they matter):\n${pFiles.join('\n')}` : ''}`] : []),
+  ].join('\n\n');
+}
+function plainTools(c) {
+  const out = ['WebSearch', 'WebFetch', 'Read', 'Glob', 'Grep', 'TodoWrite'];
+  if (c.euclidean !== false) out.push('mcp__euclidean', 'mcp__euclidean__*', ...euclideanTools());
+  if (c.pc) out.push('Bash', 'Edit', 'Write', 'NotebookEdit');
+  return out;
+}
+// Whether this Claude Code knows --effort (newer versions); older ones would refuse to start with it.
+let effortOk = null;
+function knowsEffort() {
+  if (effortOk !== null) return effortOk;
+  try { const b = bin(); const spec = tools.launchSpec(b, ['--help']); const r = require('child_process').spawnSync(spec.cmd, spec.args, { encoding: 'utf8', timeout: 8000, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim, env: cleanEnv(spec.env) }); effortOk = /--effort\b/.test(`${r.stdout}${r.stderr}`); } catch { effortOk = false; }
+  return effortOk;
+}
+function projects() {
+  return ctx.store.all(PROJECTS).slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+    .map((p) => ({ ...p, chats: ctx.store.all(CHATS, (c) => c.projectId === p.id).length }));
+}
+function project(id) { const p = ctx.store.get(PROJECTS, id); if (!p) throw Object.assign(new Error('That project is gone.'), { status: 404 }); return p; }
+function saveProject(id, b = {}) {
+  const patch = {};
+  if (b.name != null) patch.name = String(b.name).trim().slice(0, 80) || 'Untitled project';
+  if (b.description != null) patch.description = String(b.description).slice(0, 300);
+  if (b.instructions != null) patch.instructions = String(b.instructions).slice(0, 20000);
+  if (b.files != null) patch.files = [].concat(b.files).map(String).filter(Boolean).slice(0, 50);
+  patch.updatedAt = now();
+  const p = id ? ctx.store.update(PROJECTS, project(id).id, patch) : ctx.store.insert(PROJECTS, { name: 'Untitled project', description: '', instructions: '', files: [], ...patch });
+  events.publish('claude', { kind: 'projects' });
+  return p;
+}
+function removeProject(id) {
+  project(id);
+  for (const c of ctx.store.all(CHATS, (x) => x.projectId === id)) ctx.store.update(CHATS, c.id, { projectId: null });
+  ctx.store.remove(PROJECTS, id); events.publish('claude', { kind: 'projects' }); events.publish('claude', { kind: 'chats' });
+  return { ok: true };
+}
+/** A file shown in the chat (a picture someone attached): only files that are attached to a message or a project. */
+function attachedFile(p) {
+  const f = String(p || '');
+  const known = ctx.store.find(MSGS, (m) => (m.files || []).includes(f)) || ctx.store.find(PROJECTS, (x) => (x.files || []).includes(f));
+  if (!known || !fs.existsSync(f)) throw Object.assign(new Error('That file is not here.'), { status: 404 });
+  return f;
+}
+
 // ------------------------------------------------------------------ records
 const chatView = (c) => ({ ...c, busy: running.has(c.id), queued: ctx.store.all(MSGS, (m) => m.chatId === c.id && m.queued).length });
 function chats() { return ctx.store.all(CHATS).slice().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).map(chatView); }
@@ -112,18 +177,27 @@ function after(id) {
   const ms = Date.parse(last); return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : t;
 }
 function messages(id) { return ctx.store.all(MSGS, (m) => m.chatId === id).map((m, i) => [m, i]).sort((a, b) => order(a[0]).localeCompare(order(b[0])) || a[1] - b[1]).map((x) => x[0]); }
-function create({ title, mode } = {}) {
-  // "New chat" twice doesn't pile up empty chats: an untouched one is reused.
-  const empty = !title && ctx.store.find(CHATS, (c) => c.title === 'New chat' && !ctx.store.find(MSGS, (m) => m.chatId === c.id));
-  if (empty) return chatView(ctx.store.update(CHATS, empty.id, { updatedAt: now() }));
-  const c = ctx.store.insert(CHATS, { title: String(title || '').slice(0, 80) || 'New chat', mode: mode === 'full' ? 'full' : ctx.setting('claude.mode', 'app'), sessionId: null, cost: 0, updatedAt: now() });
+function create({ title, mode, projectId = null, euclidean, pc, think } = {}) {
+  const md = mode === 'plain' ? 'plain' : mode === 'full' ? 'full' : mode === 'app' ? 'app' : ctx.setting('claude.mode', 'app');
+  if (projectId) project(projectId);
+  const extra = md === 'plain' ? { euclidean: euclidean !== false, pc: !!pc, think: !!think } : {};
+  // "New chat" twice doesn't pile up empty chats: an untouched one is reused (and takes this chat's settings).
+  const empty = !title && ctx.store.find(CHATS, (c) => c.title === 'New chat' && (c.mode === 'plain') === (md === 'plain') && !ctx.store.find(MSGS, (m) => m.chatId === c.id));
+  if (empty) return chatView(ctx.store.update(CHATS, empty.id, { updatedAt: now(), projectId: projectId || null, mode: md, ...extra }));
+  const c = ctx.store.insert(CHATS, { title: String(title || '').slice(0, 80) || 'New chat', mode: md, projectId: projectId || null, ...extra, sessionId: null, cost: 0, updatedAt: now() });
   events.publish('claude', { chatId: c.id, kind: 'chats' });
   return chatView(c);
 }
 function update(id, b = {}) {
   const c = chat(id); const patch = {};
   if (b.title != null) patch.title = String(b.title).slice(0, 80) || c.title;
-  if (b.mode != null) { patch.mode = b.mode === 'full' ? 'full' : 'app'; ctx.store.setSettings({ claude: { mode: patch.mode } }); }
+  if (b.mode != null) {
+    patch.mode = b.mode === 'plain' ? 'plain' : b.mode === 'full' ? 'full' : 'app';
+    // Only the Euclidean modes are remembered as the default (HAL's and the Command center's chats use it).
+    if (patch.mode !== 'plain') ctx.store.setSettings({ claude: { mode: patch.mode } });
+  }
+  if (b.projectId !== undefined) { if (b.projectId) project(b.projectId); patch.projectId = b.projectId || null; }
+  for (const k of ['euclidean', 'pc', 'think', 'pinned']) if (b[k] !== undefined) patch[k] = !!b[k];
   const u = ctx.store.update(CHATS, c.id, patch); events.publish('claude', { chatId: c.id, kind: 'chats' });
   return chatView(u);
 }
@@ -189,13 +263,23 @@ function send(chatId, { text, files = [], by = 'you', context = '' } = {}) {
 
 function start(chatId, msg) {
   const c = chat(chatId);
-  const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}${msg.context ? `\n\n${msg.context}` : ''}`;
-  const allowed = allowList(c.mode);
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--mcp-config', mcpConfig(),
-    '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, !!c.hal || c.title === HAL_CHAT) + (c.command ? `\n\n${require('./command').teamNoteSync()}` : ''), '--allowedTools', allowed.join(',')];
+  const prompt = `${msg.text}${msg.files?.length ? `\n\n[Files attached on this PC:\n${msg.files.join('\n')}]` : ''}${msg.context ? `\n\n${msg.context}` : ''}` || 'Please look at the attached files.';
+  const plain = c.mode === 'plain';
+  const allowed = plain ? plainTools(c) : allowList(c.mode);
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+  if (plain) {
+    // Only Euclidean's connector (when its switch is on), not whatever else is set up for Claude Code on this PC.
+    if (c.euclidean !== false) args.push('--mcp-config', mcpConfig());
+    args.push('--strict-mcp-config', '--settings', settingsFile(allowed, 'plain'), '--system-prompt', plainNote(c), '--allowedTools', allowed.join(','));
+    if (!c.pc) args.push('--disallowedTools', 'Bash,Edit,Write,NotebookEdit,Task');
+    if (c.think && knowsEffort()) args.push('--effort', 'high');
+  } else {
+    args.push('--mcp-config', mcpConfig(), '--settings', settingsFile(allowed), '--append-system-prompt', systemNote(c.mode, !!c.hal || c.title === HAL_CHAT) + (c.command ? `\n\n${require('./command').teamNoteSync()}` : ''), '--allowedTools', allowed.join(','));
+  }
   // The work folder; if it can't be used (a drive that's gone, no permission) Claude still answers, from Euclidean's own folder.
-  let cwd; try { cwd = makeDir(folder()); } catch { cwd = workDir(); }
-  if (c.mode === 'full') args.push('--permission-mode', 'acceptEdits', '--add-dir', cwd);
+  // A plain chat that can't touch the PC works in a scratch folder of its own.
+  let cwd; try { cwd = plain && !c.pc ? makeDir(path.join(workDir(), 'chats')) : makeDir(folder()); } catch { cwd = workDir(); }
+  if (c.mode === 'full' || (plain && c.pc)) args.push('--permission-mode', 'acceptEdits', '--add-dir', cwd);
   const model = ctx.setting('claude.model', ''); if (model) args.push('--model', model);
   if (c.sessionId) args.push('--resume', c.sessionId);
   const spec = tools.launchSpec(bin(), args);
@@ -366,4 +450,4 @@ function openTerminal(chatId) {
 /** Stop everything at shutdown; a chat left "busy" isn't possible since state is in memory. */
 function shutdown() { for (const id of running.keys()) stop(id); }
 
-module.exports = { status, signedIn, chats, chat, messages, create, update, remove, send, stop, unqueue, resend, ask, openTerminal, folder, makeDir, label, shutdown, CHATS, MSGS };
+module.exports = { status, signedIn, chats, chat, messages, create, update, remove, send, stop, unqueue, resend, ask, openTerminal, folder, makeDir, label, shutdown, projects, project, saveProject, removeProject, attachedFile, CHATS, MSGS, PROJECTS };

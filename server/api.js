@@ -2000,6 +2000,13 @@ r.post('/api/claude/chats/:id/terminal', (req, b, p) => claudeTab().openTerminal
 r.post('/api/claude/terminal', () => claudeTab().openTerminal(null), { roles: OWNER });
 r.del('/api/claude/messages/:id', (req, b, p) => claudeTab().unqueue(p.id), { roles: OWNER });
 r.post('/api/claude/messages/:id/resend', (req, b, p) => { notFromClaude(req); return claudeTab().resend(p.id); }, { roles: OWNER });
+// The Claude page's projects (like projects in the Claude app): a name, instructions every chat in it follows, and files.
+r.get('/api/claude/projects', () => claudeTab().projects(), { roles: OWNER });
+r.post('/api/claude/projects', (req, b) => { notFromClaude(req); return claudeTab().saveProject(null, b); }, { roles: OWNER });
+r.patch('/api/claude/projects/:id', (req, b, p) => { notFromClaude(req); return claudeTab().saveProject(p.id, b); }, { roles: OWNER });
+r.del('/api/claude/projects/:id', (req, b, p) => { notFromClaude(req); return claudeTab().removeProject(p.id); }, { roles: OWNER });
+// A picture attached in a Claude chat or project, shown in the conversation (only files that are attached somewhere).
+r.get('/api/claude/file', (req, res) => serveFile(req, res, claudeTab().attachedFile(req.query.path), { cache: true }), { stream: true, roles: OWNER });
 // A file path in Claude's answer: show it in its folder (desktop app).
 r.post('/api/claude/reveal', (req, b) => {
   const f = path.resolve(String(b.path || '').trim().replace(/^~(?=$|[\\/])/, require('os').homedir())); if (!b.path || !fs.existsSync(f)) throw new HttpError(404, "That file isn't there (it may have been moved or not made yet).");

@@ -189,22 +189,46 @@ export function Msg({ m, prev }) {
 
 // ------------------------------------------------------------------ a small, safe Markdown reader (no HTML from text)
 export function md(src) {
-  const parts = String(src || '').split(/```[\w-]*\n?/);
-  return parts.map((p, i) => (i % 2 ? html`<pre class="cl-code"><button class="cl-copy" title="Copy" onClick=${(e) => { navigator.clipboard?.writeText(p.replace(/\n$/, '')).then(() => toast('Copied', { kind: 'ok' })).catch(() => {}); e.stopPropagation(); }}>Copy</button>${p.replace(/\n$/, '')}</pre>` : blocks(p)));
+  // Code blocks first (with their language shown and a Copy button), then everything else.
+  const out = []; const rx = /```([\w+#.-]*)[^\n]*\n?([\s\S]*?)(?:```|$)/g; let last = 0; let m;
+  const text = String(src || '');
+  while ((m = rx.exec(text))) {
+    if (m.index > last) out.push(blocks(text.slice(last, m.index)));
+    const code = m[2].replace(/\n$/, ''); const lang = m[1];
+    out.push(html`<div class="cl-codewrap"><div class="cl-code-h"><span>${lang || 'code'}</span><button type="button" class="cl-copy" title="Copy" onClick=${(e) => { navigator.clipboard?.writeText(code).then(() => toast('Copied', { kind: 'ok' })).catch(() => {}); e.stopPropagation(); }}>Copy</button></div><pre class="cl-code">${code}</pre></div>`);
+    last = m.index + m[0].length;
+    if (m[0].length === 0) rx.lastIndex++;
+  }
+  if (last < text.length) out.push(blocks(text.slice(last)));
+  return out;
 }
+const cells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 function blocks(text) {
-  const out = []; let list = null; let para = [];
+  const out = []; let list = null; let para = []; let table = null; let quote = [];
   const flushPara = () => { if (para.length) { out.push(html`<p>${inline(para.join('\n'))}</p>`); para = []; } };
-  const flushList = () => { if (list) { out.push(list.ordered ? html`<ol>${list.items.map((x) => html`<li>${inline(x)}</li>`)}</ol>` : html`<ul>${list.items.map((x) => html`<li>${inline(x)}</li>`)}</ul>`); list = null; } };
+  const flushList = () => { if (list) { out.push(list.ordered ? html`<ol start=${list.start}>${list.items.map((x) => html`<li>${inline(x)}</li>`)}</ol>` : html`<ul>${list.items.map((x) => html`<li>${inline(x)}</li>`)}</ul>`); list = null; } };
+  const flushQuote = () => { if (quote.length) { out.push(html`<blockquote>${inline(quote.join('\n'))}</blockquote>`); quote = []; } };
+  const flushTable = () => {
+    if (!table) return;
+    const rows = table.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r)).map(cells);
+    const [head, ...body] = rows;
+    out.push(html`<div class="cl-table"><table><thead><tr>${(head || []).map((c) => html`<th>${inline(c)}</th>`)}</tr></thead><tbody>${body.map((r) => html`<tr>${r.map((c) => html`<td>${inline(c)}</td>`)}</tr>`)}</tbody></table></div>`);
+    table = null;
+  };
+  const flushAll = () => { flushPara(); flushList(); flushTable(); flushQuote(); };
   for (const line of text.split('\n')) {
-    const h = /^(#{1,4})\s+(.*)/.exec(line); const li = /^\s*[-*•]\s+(.*)/.exec(line); const ol = /^\s*\d+[.)]\s+(.*)/.exec(line);
-    if (h) { flushPara(); flushList(); out.push(html`<div class="cl-h">${inline(h[2])}</div>`); }
-    else if (li || ol) { flushPara(); const ordered = !!ol; if (!list || list.ordered !== ordered) { flushList(); list = { ordered, items: [] }; } list.items.push((li || ol)[1]); }
-    else if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); flushList(); out.push(html`<div class="cl-tline">${inline(line)}</div>`); }
+    const h = /^(#{1,4})\s+(.*)/.exec(line); const li = /^\s*[-*•]\s+(.*)/.exec(line); const ol = /^\s*(\d+)[.)]\s+(.*)/.exec(line);
+    if (/^\s*\|.*\|\s*$/.test(line)) { flushPara(); flushList(); flushQuote(); (table = table || []).push(line); continue; }
+    if (table) flushTable();
+    if (/^\s*>\s?/.test(line)) { flushPara(); flushList(); quote.push(line.replace(/^\s*>\s?/, '')); continue; }
+    if (quote.length) flushQuote();
+    if (h) { flushPara(); flushList(); out.push(html`<div class=${`cl-h cl-h${h[1].length}`}>${inline(h[2])}</div>`); }
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { flushPara(); flushList(); out.push(html`<hr class="cl-hr" />`); }
+    else if (li || ol) { flushPara(); const ordered = !!ol; if (!list || list.ordered !== ordered) { flushList(); list = { ordered, items: [], start: ol ? Number(ol[1]) : 1 }; } list.items.push(li ? li[1] : ol[2]); }
     else if (!line.trim()) { flushPara(); flushList(); }
     else { flushList(); para.push(line); }
   }
-  flushPara(); flushList();
+  flushAll();
   return out;
 }
 const fileName = (p) => String(p).split(/[\\/]/).pop().replace(/^\d{13}-/, '');
