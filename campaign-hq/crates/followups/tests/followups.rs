@@ -321,3 +321,85 @@ async fn left_open_and_stuck() {
     hq_followups::drafts::tick(&t.state).await.unwrap();
     assert_eq!(one::<String>(&t, "SELECT status FROM fu_drafts"), "check", "never sent twice by itself");
 }
+
+/// Every way a message could outlive the call it was about, or reach a number nobody said yes for.
+#[tokio::test]
+async fn what_changed_since_is_respected() {
+    let t = app().await;
+    let (c, out) = with_mail(&t).await;
+    let owner = t.as_role(Role::Owner);
+    let (uid, oid) = (t.user(Role::Candidate).id.clone(), t.user(Role::Owner).id.clone());
+    let sql = |q: &str| t.conn().execute_batch(q).unwrap();
+    let item = |id: &str, name: &str, status: &str, by: &str| {
+        format!("INSERT INTO fr_call_items (id, sheet_id, name, email, status, pledged_cents, called_at, called_by) VALUES ('{id}', 's', '{name}', '{id}@list.example', '{status}', 50000, '{}', '{by}');", time::now())
+    };
+    sql(&format!("INSERT INTO fr_call_sheets (id, name, created_at) VALUES ('s', 'S', 'x'); {} {}", item("ana", "Ana Ruiz", "pledged", &uid), item("bo", "Bo Lund", "left_message", &uid)));
+    c.post("/api/followups/write", json!({})).await;
+    let v = view(&c).await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 2);
+    // Ana's promise is taken back on the list, and Bo is called again by someone else, after the messages were read.
+    sql(&format!("UPDATE fr_call_items SET status = 'todo' WHERE id = 'ana'; UPDATE fr_call_items SET status = 'pledged', called_by = '{oid}', called_at = '{}' WHERE id = 'bo'", time::now()));
+    let (st, r) = c.post("/api/followups/send", seen(&v)).await;
+    assert_eq!((st.as_u16(), r["sending"].as_i64(), r["changed"].as_i64()), (200, Some(0), Some(2)), "{r}");
+    owner.post("/api/followups/write", json!({})).await;
+    assert_eq!(view(&owner).await["items"][0]["name"], "Bo Lund");
+    assert_eq!(view(&c).await["items"].as_array().unwrap().len(), 0);
+    // The same between Send and the message leaving.
+    sql(&format!("{}", item("cy", "Cy Dorn", "pledged", &uid)));
+    c.post("/api/followups/write", json!({})).await;
+    let v = view(&c).await;
+    assert_eq!(c.post("/api/followups/send", seen(&v)).await.1["sending"], 1);
+    sql("UPDATE fr_call_items SET status = 'no_answer' WHERE id = 'cy'");
+    go(&t).await;
+    assert!(!out.lock().unwrap().taken.iter().any(|m| format!("{m:?}").contains("@list.example")));
+
+    // A yes given about another number than the contact's is not a yes for the contact's.
+    sql("INSERT INTO ppl_people (id, kind, name, first_name, email, phone, source, created_at, updated_at) VALUES ('dee', 'person', 'Dee Marsh', 'Dee', 'dee@example.com', '+13035550111', 'manual', 'x', 'x')");
+    log(&c, json!({ "name": "Dee Marsh", "outcome": "talked", "email": "dee@example.com", "phone": "303-555-0122", "text_ok": true })).await;
+    let ok: i64 = t.conn().query_row("SELECT sms_ok FROM ppl_people WHERE id = 'dee'", [], |r| r.get(0)).unwrap();
+    assert_eq!(ok, 0);
+
+    // Taking a call back leaves the contact exactly as it was, and a new one is gone.
+    let person = || db::rows(&t.conn(), "SELECT email, phone, sms_ok, sms_ok_how, no_sms_at, no_sms_why, no_email_at, no_email_why FROM ppl_people WHERE id = 'eli'", []).unwrap();
+    sql("INSERT INTO ppl_people (id, kind, name, first_name, phone, source, created_at, updated_at) VALUES ('eli', 'person', 'Eli Stone', 'Eli', '+13035550133', 'manual', 'x', 'x')");
+    let was = person();
+    for x in [json!({ "person_id": "eli", "outcome": "talked", "email": "eli@example.com", "text_ok": true }), json!({ "person_id": "eli", "outcome": "declined", "leave_alone": true })] {
+        let id = log(&c, x).await;
+        assert_ne!(person(), was);
+        assert_eq!(c.delete(&format!("/api/followups/results/{id}")).await.0, 200);
+        assert_eq!(person(), was);
+    }
+    let stops: i64 = t.conn().query_row("SELECT COUNT(*) FROM out_stops WHERE address = '+13035550133'", [], |r| r.get(0)).unwrap();
+    assert_eq!(stops, 0);
+    let id = log(&c, json!({ "name": "Flo Mistake", "outcome": "talked", "email": "flo@example.com" })).await;
+    c.delete(&format!("/api/followups/results/{id}")).await;
+    let n: i64 = t.conn().query_row("SELECT COUNT(*) FROM ppl_people WHERE name = 'Flo Mistake'", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+/// Email and text both: once the gift is in, neither asks for it.
+#[tokio::test]
+async fn a_gift_changes_both_messages() {
+    let t = app().await;
+    let (c, _) = with_mail(&t).await;
+    t.as_role(Role::Owner).patch("/api/followups/settings", json!({ "kind": "promised", "via": "both" })).await;
+    log(&c, json!({ "name": "Gus Hale", "outcome": "promised", "amount_cents": 5000, "email": "gus@example.com", "phone": "303-555-0144", "text_ok": true })).await;
+    c.post("/api/followups/write", json!({})).await;
+    let v = view(&c).await;
+    assert_eq!(v["items"].as_array().unwrap().len(), 2, "{v}");
+    t.conn()
+        .execute_batch(
+            "INSERT INTO ab_donors (id, match_key, email, created_at, updated_at) VALUES ('don_g', 'gus@example.com', 'gus@example.com', 'x', 'x');
+             UPDATE ppl_people SET donor_id = 'don_g' WHERE email = 'gus@example.com';
+             INSERT INTO ab_contributions (lineitem_id, local_date, paid_at, amount_cents, donor_id, status, source, created_at, updated_at) VALUES ('g1', '2099-01-01', '2099-01-01T00:00:00Z', 5000, 'don_g', 'paid', 'webhook', 'x', 'x');",
+        )
+        .unwrap();
+    c.post("/api/followups/send", seen(&v)).await;
+    go(&t).await;
+    let v = view(&c).await;
+    let items = v["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{v}");
+    for i in items {
+        assert!(i["status"] == "waiting" && !i["body"].as_str().unwrap().contains("actblue"), "{i}");
+    }
+}

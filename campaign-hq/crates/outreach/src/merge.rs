@@ -8,7 +8,7 @@ use crate::people::{changed, exists};
 /// Columns the kept contact takes from the other one when its own box is empty.
 const FILL: &[&str] = &["first_name", "email", "phone", "website", "address", "city", "state", "zip", "donor_id", "contact_id"];
 /// Tables whose rows carry their own id.
-const MOVED: &[&str] = &["ppl_notes", "ppl_moves", "out_messages", "ppl_cards"];
+const MOVED: &[&str] = &["ppl_notes", "ppl_moves", "out_messages", "ppl_cards", "fu_results"];
 /// Tables where a row is just the pair `(other, person)`.
 const PAIRS: &[(&str, &str, &str)] = &[("ppl_tags", "tag", "person_id"), ("ppl_list_people", "list_id", "person_id"), ("ppl_org_people", "org_id", "person_id"), ("ppl_org_people", "person_id", "org_id"), ("ppl_fed", "path_id", "person_id")];
 

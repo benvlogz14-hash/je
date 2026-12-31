@@ -24,10 +24,12 @@ export default function FollowupsPage() {
   const d = q.data;
   const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState('');
-  const [open, setOpen] = useState(null); // the one being changed
+  const [edit, setEdit] = useState(null); // the one being changed, and its words: { id, subject, body }
   // "queued" times pass on their own.
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) q.reload(); }, 20000); return () => clearInterval(t); }, [q.reload]);
   const items = (d && d.items) || [];
+  const editing = edit && items.some((x) => x.id === edit.id && !['sending', 'writing'].includes(x.status));
+  useLeaveGuard(!!(editing && items.some((x) => x.id === edit.id && (edit.body !== x.body || edit.subject !== (x.subject || '')))));
   const waiting = items.filter(ready);
   const writing = items.filter((x) => x.status === 'writing');
   const unsure = items.filter((x) => x.status === 'check');
@@ -46,9 +48,14 @@ export default function FollowupsPage() {
     await api.post(`/api/followups/drafts/${x.id}/skip`, {});
     toast(`Nothing will go to ${x.name}`, { action: { label: 'Undo', onClick: () => api.post(`/api/followups/drafts/${x.id}/back`, {}).then(q.reload, () => {}) } });
   });
+  // One that would go by itself is held first, so the old words can't leave while the new ones are typed.
+  const change = (x) => act(x.id, async () => {
+    if (x.status === 'queued') await api.post(`/api/followups/drafts/${x.id}/back`, {});
+    setEdit({ id: x.id, subject: x.subject || '', body: x.body });
+  });
   const write = () => act('write', async () => { const r = await api.post('/api/followups/write', {}); if (!r.written) toast('There was nothing new to write.'); });
 
-  const card = (x) => html`<${Message} key=${x.id} x=${x} busy=${busy === x.id} open=${open === x.id} onOpen=${(v) => setOpen(v ? x.id : null)} onSkip=${() => skip(x)} reload=${q.reload} />`;
+  const card = (x) => html`<${Message} key=${x.id} x=${x} busy=${busy === x.id} edit=${editing && edit.id === x.id ? edit : null} setEdit=${setEdit} onChange=${() => change(x)} onSkip=${() => skip(x)} reload=${q.reload} />`;
   return html`<${Page} title="After your calls" subtitle=${waiting.length ? 'Look these over, then press Send all.' : 'A message is written for each person you call.'} class="fu-page"
       actions=${d && d.can_edit && html`<${Button} icon="settings" onClick=${() => setSetup(true)}>${session.simple ? 'Settings' : 'Words and settings'}<//>`}>
     ${!d && !q.error && html`<${Skeleton} h=${180} /><${Skeleton} h=${180} />`}
@@ -80,28 +87,23 @@ export default function FollowupsPage() {
         <ul>${d.sent.map((x) => html`<${Sent} key=${x.id} x=${x} />`)}</ul></details>`}
       ${!session.simple && html`<${Week} />`}
     </div>
-    ${waiting.length > 0 && !open && html`<div class="fu-bar"><${Button} size="lg" variant="primary" icon="send" loading=${busy === 'send'} disabled=${needMail} onClick=${sendAll}>
+    ${waiting.length > 0 && !editing && html`<div class="fu-bar"><${Button} size="lg" variant="primary" icon="send" loading=${busy === 'send'} disabled=${needMail} onClick=${sendAll}>
       ${waiting.length === 1 ? 'Send it' : `Send all ${waiting.length}`}<//>
       ${d.from && !d.practice && waiting.some((x) => x.channel === 'email') && html`<span class="fu-bar__from">From ${d.from.address}</span>`}</div>`}`}
     ${setup && d && html`<${Setup} d=${d} simple=${session.simple} onClose=${() => { setSetup(false); q.reload(); }} />`}
   <//>`;
 }
 
-function Message({ x, busy, open, onOpen, onSkip, reload }) {
+function Message({ x, busy, edit, setEdit, onChange, onSkip, reload }) {
   const o = outcomeOf(x.outcome);
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
   const [saving, setSaving] = useState(false);
-  const dirty = open && (body !== x.body || subject !== (x.subject || ''));
-  useLeaveGuard(dirty);
-  const edit = () => { setSubject(x.subject || ''); setBody(x.body); onOpen(true); };
   const save = async () => {
     setSaving(true);
-    try { await api.patch(`/api/followups/drafts/${x.id}`, { subject: x.channel === 'email' ? subject : undefined, body }); onOpen(false); await reload(); } catch { /* toast */ }
+    try { await api.patch(`/api/followups/drafts/${x.id}`, { subject: x.channel === 'email' ? edit.subject : undefined, body: edit.body }); setEdit(null); await reload(); } catch { /* toast */ }
     setSaving(false);
   };
   const locked = x.status === 'sending' || x.status === 'writing';
-  return html`<article class=${`fu-card${open ? ' is-open' : ''}`} data-tone=${o.tone} aria-label=${`Message to ${x.name}`}>
+  return html`<article class=${`fu-card${edit ? ' is-open' : ''}`} data-tone=${o.tone} aria-label=${`Message to ${x.name}`}>
     <header class="fu-card__top">
       <span class="hq-tile" aria-hidden="true"><${Icon} name=${o.icon} size=${20} /></span>
       <div><h3>${x.name}</h3><p>${said(x)}. ${x.channel === 'sms' ? 'Text to' : 'Email to'} ${address(x)}</p></div>
@@ -109,16 +111,16 @@ function Message({ x, busy, open, onOpen, onSkip, reload }) {
     </header>
     ${x.error && html`<p class="fu-card__warn" role="alert"><${Icon} name="circle-alert" size=${18} />${x.error}</p>`}
     ${x.hold && !x.error && html`<p class="fu-card__hold">Waiting for you: ${x.hold.charAt(0).toLowerCase()}${x.hold.slice(1)}</p>`}
-    ${open ? html`<div class="fu-card__edit">
-      ${x.channel === 'email' && html`<${Field} label="Subject"><${Input} value=${subject} onInput=${setSubject} maxlength="200" /><//>`}
-      <${Field} label="Message"><${Textarea} value=${body} onInput=${setBody} rows=${x.channel === 'email' ? 12 : 5} maxLength=${x.channel === 'email' ? 5000 : 1000} /><//>
-      <div class="fu-card__acts"><${Button} variant="primary" icon="check" loading=${saving} onClick=${save}>Save<//><${Button} onClick=${() => onOpen(false)}>Cancel<//></div>
+    ${edit ? html`<div class="fu-card__edit">
+      ${x.channel === 'email' && html`<${Field} label="Subject"><${Input} value=${edit.subject} onInput=${(subject) => setEdit((e) => ({ ...e, subject }))} maxlength="200" /><//>`}
+      <${Field} label="Message"><${Textarea} value=${edit.body} onInput=${(body) => setEdit((e) => ({ ...e, body }))} rows=${x.channel === 'email' ? 12 : 5} maxLength=${x.channel === 'email' ? 5000 : 1000} /><//>
+      <div class="fu-card__acts"><${Button} variant="primary" icon="check" loading=${saving} onClick=${save}>Save<//><${Button} onClick=${() => setEdit(null)}>Cancel<//></div>
     </div>` : html`
       ${x.channel === 'email' && html`<p class="fu-card__subject">${x.subject}</p>`}
       <div class="fu-card__body">${x.body}</div>
       ${x.note && html`<p class="fu-card__note"><strong>Your note, not sent:</strong> ${x.note}</p>`}
       ${!locked && html`<div class="fu-card__acts">
-        <${Button} icon="pencil" onClick=${edit}>Change<//>
+        <${Button} icon="pencil" onClick=${onChange}>Change<//>
         <${Button} variant="ghost" loading=${busy} onClick=${onSkip}>Don't send<//>
         ${x.status === 'check' && html`<${Button} variant="ghost" icon="send" onClick=${async () => { try { await api.post('/api/followups/send', { items: [{ id: x.id, seen: x.rev }] }); reload(); } catch { /* toast */ } }}>It did not go. Send it<//>`}
       </div>`}`}
@@ -238,9 +240,15 @@ export function FollowupsCard() {
   const ok = useSession().can('use_call_time');
   const { data } = useApi(ok ? '/api/followups' : null, { quiet: true, skip: !ok, live: ['followups.changed'] });
   const n = data ? data.items.filter((x) => ['waiting', 'failed', 'check'].includes(x.status)).length : 0;
-  if (!n) return null;
+  const soon = data ? data.items.filter((x) => x.status === 'queued').length : 0;
+  const day = Date.now() - 86400000;
+  const none = data ? data.none.filter((x) => !x.email && !x.leave_alone && Date.parse(x.called_at) > day).length : 0;
+  const [title, sub] = n ? [`${plural(n, 'message')} ready after your calls`, 'Look them over, then press Send all']
+    : soon ? [`${plural(soon, 'message')} going out soon`, 'Open this to look or to stop them']
+      : none ? [`${plural(none, 'person', 'people')} you called ${none === 1 ? 'has' : 'have'} no email yet`, 'Add it and a message is written'] : [];
+  if (!title) return null;
   return html`<a class="home-note fu-home" href="/followups" data-tone="mint">
     <span class="hq-tile" data-tone="mint"><${Icon} name="send" size=${18} /></span>
-    <span class="home-note__text"><strong>${plural(n, 'message')} ready after your calls</strong><span>Look them over, then press Send all</span></span>
+    <span class="home-note__text"><strong>${title}</strong><span>${sub}</span></span>
     <${Icon} name="chevron-right" size=${18} /></a>`;
 }

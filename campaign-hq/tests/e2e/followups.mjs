@@ -77,6 +77,16 @@ await panel.locator('.fu-done summary').click();
 await panel.getByRole('button', { name: 'Take back Oops Person' }).click();
 await panel.getByText('3 calls written down').waitFor();
 ok((await panel.locator('output').innerText()).startsWith('3'), 'taking one back takes the call off too');
+// Hiding ActBlue keeps a half-written call.
+await p.locator('#fu-who').fill('Half Written');
+await panel.getByRole('button', { name: 'Promised money' }).click();
+await panel.getByRole('button', { name: '$250', exact: true }).click();
+await p.locator('.callwin').getByRole('button', { name: 'Hide' }).click();
+ok(!(await panel.isVisible()), 'Hide puts the panel away too');
+await p.getByRole('button', { name: 'Back to my calls' }).click();
+ok(await panel.locator('.fu-more input').first().inputValue() === '250', 'and a half-written call is still there');
+await panel.getByRole('button', { name: 'Go back' }).click();
+await p.locator('#fu-who').fill('');
 await panel.getByRole('button', { name: 'Shrink the panel' }).click();
 ok(!(await panel.locator('.callpanel__body').isVisible()), 'the panel shrinks');
 await panel.getByRole('button', { name: 'Open the panel' }).click();
@@ -124,15 +134,37 @@ await shot(q, 'phone-tap');
 await q.locator('.calls-screen').getByRole('button', { name: 'We talked' }).click();
 await q.locator('.calls-screen').getByRole('button', { name: 'Save' }).click();
 await q.getByText('1 call written down').waitFor();
+// Hidden, reloaded, and back: the call is still counted, and finishing opens her messages by itself.
+await q.getByRole('button', { name: 'Hide this for now' }).click();
+await q.reload();
+await q.getByText('1 call written down').waitFor();
+ok(await q.getByLabel('How many calls', { exact: true }).inputValue() === '1', 'a reload keeps the count');
 await q.getByRole('button', { name: "I'm done" }).click();
-await q.waitForTimeout(800);
-await q.goto(`${BASE}/followups`);
+await q.waitForURL('**/followups');
 await q.getByText('There is no email or phone number for them.').waitFor();
 await q.getByLabel('Email for Phoney Person').fill('phoney@example.com');
 await q.getByRole('button', { name: 'Write', exact: true }).click();
 await q.locator('.fu-card', { hasText: 'Phoney Person' }).waitFor();
 await shot(q, 'phone-review');
 ok(await noSide(q), 'it fits a phone');
+
+// One that would go by itself is held while its words are changed.
+const own = await as('owner');
+await call(own, 'PATCH', '/api/followups/settings', { kind: 'voicemail', auto: true });
+const someone = (await call(own, 'GET', '/api/people?limit=40&sort=name&source=donor&can=email')).body.items.filter((x) => x.can_email && /^[A-Za-z]+ [A-Za-z]+$/.test(x.name))[20];
+await call(own, 'POST', '/api/followups/results', { person_id: someone.id, outcome: 'voicemail' });
+await call(own, 'POST', '/api/followups/write', {});
+await own.goto(`${BASE}/followups`);
+await own.getByText('Going by themselves').waitFor();
+await shot(own, 'by-itself');
+await own.locator('.fu-card', { hasText: someone.name }).getByRole('button', { name: 'Change' }).click();
+await own.locator('.fu-card textarea').waitFor();
+const held = (await call(own, 'GET', '/api/followups')).body.items[0];
+ok(held.status === 'waiting', 'it does not go while it is being changed');
+ok((await own.locator('.fu-card textarea').inputValue()).includes('Hi '), 'and its words are in the box');
+await own.getByRole('button', { name: 'Cancel' }).click();
+await own.locator('.fu-bar').waitFor();
+await call(own, 'PATCH', '/api/followups/settings', { kind: 'voicemail', auto: false });
 
 // What the team sets.
 const o = await as('owner');

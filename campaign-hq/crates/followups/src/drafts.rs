@@ -60,18 +60,18 @@ fn facts(b: &Base, r: &Called, channel: &str) -> Facts {
 /// `(email, text)`: which of the two may be used for this person right now, and why not.
 fn ways(c: &Connection, r: &Called) -> Result<(Option<String>, Option<String>, String)> {
     let stopped = |ch: &str, a: &str| -> Result<bool> { Ok(c.query_row("SELECT COUNT(*) FROM out_stops WHERE channel = ?1 AND address = ?2", [ch, a], |r| r.get::<_, i64>(0))? > 0) };
-    let p: Option<(bool, bool, bool, bool)> = match &r.person_id {
+    let p: Option<(bool, bool, bool, bool, Option<String>)> = match &r.person_id {
         Some(p) => c
             .query_row(
-                "SELECT p.no_email_at IS NOT NULL, p.no_sms_at IS NOT NULL, p.sms_ok = 1 AND COALESCE(p.line_type, '') NOT IN ('landline', 'tollfree'), COALESCE(d.do_not_contact, 0) = 1
+                "SELECT p.no_email_at IS NOT NULL, p.no_sms_at IS NOT NULL, p.sms_ok = 1 AND COALESCE(p.line_type, '') NOT IN ('landline', 'tollfree'), COALESCE(d.do_not_contact, 0) = 1, p.phone
                  FROM ppl_people p LEFT JOIN ab_donors d ON d.id = p.donor_id WHERE p.id = ?1",
                 [p],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .optional()?,
         None => None,
     };
-    let (no_mail, no_text, text_ok, alone) = p.unwrap_or_default();
+    let (no_mail, no_text, text_ok, alone, tel) = p.unwrap_or_default();
     if alone || r.leave_alone {
         return Ok((None, None, "They asked not to be contacted.".into()));
     }
@@ -79,7 +79,8 @@ fn ways(c: &Connection, r: &Called) -> Result<(Option<String>, Option<String>, S
         Some(e) if !no_mail && !stopped("email", e)? => Some(e.clone()),
         _ => None,
     };
-    let phone = match &r.phone {
+    // Texts go to the number on the contact, the one their yes belongs to, never to another one typed on a call.
+    let phone = match &tel {
         Some(p) if text_ok && !no_text && !stopped("sms", p)? => Some(p.clone()),
         _ => None,
     };
@@ -291,10 +292,19 @@ pub async fn send(state: &AppState, user: &User, b: SendThese) -> Result<Value> 
         .db
         .tx(move |c| {
             let (mut n, mut moved) = (0, 0);
+            let mine: i64 = c.query_row("SELECT COUNT(*) FROM fu_drafts WHERE user_id = ?1 AND id IN (SELECT value FROM json_each(?2))", params![uid, json!(b.items.iter().map(|i| &i.id).collect::<Vec<_>>()).to_string()], |r| r.get(0))?;
+            if mine == 0 {
+                return Err(not_found("message"));
+            }
+            results::settle(c)?;
             for i in &b.items {
                 let ch: Option<String> = c.query_row("SELECT channel FROM fu_drafts WHERE id = ?1 AND user_id = ?2", [&i.id, &uid], |r| r.get(0)).optional()?;
                 match (ch.as_deref(), &no_box) {
-                    (None, _) => return Err(not_found("message")),
+                    // The call it was about was changed or taken back since.
+                    (None, _) => {
+                        moved += 1;
+                        continue;
+                    }
                     (Some("email"), Some(why)) => return Err(invalid(why.clone())),
                     _ => {}
                 }
@@ -350,9 +360,10 @@ pub async fn go(state: &AppState) -> Result<()> {
             .db
             .tx(|c| {
                 let now = time::now();
+                results::settle(c)?;
                 let d = db::row(
                     c,
-                    "SELECT id, user_id, result_id, channel, address, subject, body, auto FROM fu_drafts WHERE status = 'queued' AND send_at <= ?1 ORDER BY send_at, created_at, id LIMIT 1",
+                    "SELECT id, user_id, result_id, channel, address, subject, body, auto, edited FROM fu_drafts WHERE status = 'queued' AND send_at <= ?1 ORDER BY send_at, created_at, id LIMIT 1",
                     [&now],
                 )?;
                 if let Some(d) = &d {
@@ -447,22 +458,40 @@ async fn deliver(state: &AppState, d: &Value) -> Result<End> {
         })
         .await?;
     if !open {
-        return Ok(End::Failed(if ch == "email" { "They asked for no more emails, so this was not sent." } else { "They have not said OK to texts, or asked for no more, so this was not sent." }.into()));
+        return Ok(End::Failed(if ch == "email" { "They asked for no more emails, so this was not sent." } else { "Their number changed, or they have not said OK to texts, so this was not sent." }.into()));
     }
     if gave && r.outcome == "promised" {
         let b = base(state, &user).await?;
-        let (rid, ch2) = (r.id.clone(), ch.clone());
+        let (rid, did) = (r.id.clone(), s("id"));
         let thanks = Called { outcome: "gave".into(), ..r };
-        let (subject, body) = words::message(&b.settings.gave, &facts(&b, &thanks, &ch), &ch);
+        let words: Vec<(&str, String, String)> = ["email", "sms"]
+            .into_iter()
+            .map(|c| {
+                let (subject, body) = words::message(&b.settings.gave, &facts(&b, &thanks, c), c);
+                (c, subject.unwrap_or_default(), body)
+            })
+            .collect();
+        const NEW: &str = "Good news: their gift came in before this went. We changed the words to a thank-you. Look it over and send it.";
+        const OWN: &str = "Good news: their gift came in before this went. You changed these words yourself, so check they still fit.";
         state
             .db
             .tx(move |c| {
                 c.execute("UPDATE fu_results SET outcome = 'gave' WHERE id = ?1", [&rid])?;
-                c.execute("UPDATE fu_drafts SET subject = CASE WHEN edited = 1 THEN subject ELSE ?3 END, body = CASE WHEN edited = 1 THEN body ELSE ?4 END WHERE result_id = ?1 AND channel = ?2", params![rid, ch2, subject, body])?;
+                for (ch, subject, body) in &words {
+                    c.execute(
+                        "UPDATE fu_drafts SET subject = CASE WHEN channel = 'email' THEN ?3 END, body = ?4 WHERE result_id = ?1 AND channel = ?2 AND edited = 0 AND status NOT IN ('sent', 'check')",
+                        params![rid, ch, subject, body],
+                    )?;
+                }
+                // The other message to them waits too.
+                c.execute(
+                    "UPDATE fu_drafts SET status = 'waiting', auto = 0, send_at = NULL, error = CASE WHEN edited = 1 THEN ?3 ELSE ?4 END WHERE result_id = ?1 AND id != ?2 AND status IN ('waiting', 'queued', 'failed')",
+                    params![rid, did, OWN, NEW],
+                )?;
                 Ok(())
             })
             .await?;
-        return Ok(End::Look("Good news: their gift came in before this went. We changed the words to a thank-you. Look it over and send it.".into()));
+        return Ok(End::Look(if d["edited"].as_i64() == Some(1) { OWN } else { NEW }.into()));
     }
     if auto && !Settings::load(state).await?.kind(&r.outcome).auto {
         return Ok(End::Look("Sending by itself was switched off, so this waits for you.".into()));

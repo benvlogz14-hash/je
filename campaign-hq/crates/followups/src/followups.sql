@@ -14,12 +14,13 @@ CREATE TABLE fu_results (
   personal TEXT,                            -- the line Claude wrote from the note
   leave_alone INTEGER NOT NULL DEFAULT 0,   -- they asked not to be contacted
   pledge_id TEXT, task_id TEXT, note_id TEXT,
+  before TEXT,                              -- what this call changed on the contact, so taking it back puts that right too
   why_none TEXT,                            -- why there is no message for them
   written_at TEXT,                          -- NULL until the messages are written
   sample INTEGER NOT NULL DEFAULT 0,
   at TEXT NOT NULL
 );
-CREATE UNIQUE INDEX fu_r_item ON fu_results(item_id) WHERE item_id IS NOT NULL;
+CREATE UNIQUE INDEX fu_r_item ON fu_results(item_id, user_id) WHERE item_id IS NOT NULL;
 CREATE INDEX fu_r_user ON fu_results(user_id, at);
 
 CREATE TABLE fu_drafts (

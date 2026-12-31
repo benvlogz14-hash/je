@@ -126,11 +126,18 @@ function Screen({ d, sample, onSample, onHide }) {
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [why, setWhy] = useState(null);
-  const [calls, setCalls] = useState(0);
+  // Hiding this screen, or coming back from ActBlue on a phone, loses neither the number nor the names.
+  const kept = `hq.calls.${d.session && d.session.id}`;
+  const [calls, setCalls] = useState(() => { try { return (!sample && Number(sessionStorage.getItem(kept))) || 0; } catch { return 0; } });
+  useEffect(() => { if (!sample && d.session) { try { sessionStorage.setItem(kept, String(calls)); } catch { /* only for this visit */ } } }, [calls]);
   const [logged, setLogged] = useState(0);
   const [naming, setNaming] = useState(false);
   const calling = d.show === 'calling';
   const event_id = d.block && d.block.event_id;
+  useEffect(() => {
+    if (sample || !calling) return;
+    api.get('/api/followups/today', null, { quiet: true }).then((r) => { const n = r.items.length; setLogged(n); setCalls((c) => Math.max(c, n)); }, () => {});
+  }, [calling]);
   const run = async (path, body) => {
     setBusy(true);
     try { await send(path, body); } catch { /* toast */ }

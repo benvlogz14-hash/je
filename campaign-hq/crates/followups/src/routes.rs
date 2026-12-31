@@ -105,14 +105,16 @@ async fn fix(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): 
 async fn today(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     need(&user)?;
     let uid = user.id.clone();
-    let items = state.db.call(move |c| db::rows(c, "SELECT id, name, outcome, amount_cents, at FROM fu_results WHERE user_id = ?1 AND written_at IS NULL AND item_id IS NULL ORDER BY at DESC, id DESC", [uid])).await?;
+    let items = state.db.call(move |c| db::rows(c, "SELECT id, name, outcome, amount_cents, callback_date, at FROM fu_results WHERE user_id = ?1 AND written_at IS NULL AND item_id IS NULL ORDER BY at DESC, id DESC", [uid])).await?;
     Ok(Json(json!({ "items": items })))
 }
 
 async fn write(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<Json<Value>> {
     need(&user)?;
+    let (start, uid) = (time::now(), user.id.clone());
     let made = drafts::write(&state, &user).await?;
-    Ok(Json(json!({ "written": made })))
+    let none: i64 = state.db.call(move |c| Ok(c.query_row("SELECT COUNT(*) FROM fu_results WHERE user_id = ?1 AND written_at >= ?2 AND why_none IS NOT NULL AND outcome != 'declined'", [uid, start], |r| r.get(0))?)).await?;
+    Ok(Json(json!({ "written": made, "none": none })))
 }
 
 /// Everything the Follow-ups page shows.
@@ -121,7 +123,8 @@ async fn all(State(state): State<AppState>, AuthUser(user): AuthUser) -> Result<
     let (uid, week) = (user.id.clone(), time::fmt(time::now_utc() - CDuration::days(7)));
     let (rows, none, sent, unwritten, streak) = state
         .db
-        .call(move |c| {
+        .tx(move |c| {
+            crate::results::settle(c)?;
             const R: &str = "r.name, r.outcome, r.amount_cents, r.note, r.personal, r.callback_date, r.at AS called_at";
             let rows = db::rows(
                 c,

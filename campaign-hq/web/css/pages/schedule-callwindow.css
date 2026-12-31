@@ -43,3 +43,4 @@
   .callwin-open { right: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(50%); white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .callwin { animation: none; } }
+.callpanel[hidden] { display: none; }

@@ -26,7 +26,7 @@ export function said(x) {
 export async function openFollowups(to = '/followups', always = false) {
   try {
     const r = await api.post('/api/followups/write', {});
-    if (r.written || always) navigate(to);
+    if (r.written || r.none || always) navigate(to);
     return r.written;
-  } catch { return 0; }
+  } catch { return 0; } // the calls are kept; the app says what went wrong
 }

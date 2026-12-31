@@ -96,6 +96,53 @@ fn addresses(b: &New) -> Result<(Option<String>, Option<String>)> {
     Ok((email, phone))
 }
 
+/// The parts of a contact a call can change.
+const TOUCHED: &[&str] = &["email", "phone", "sms_ok", "sms_ok_how", "no_sms_at", "no_sms_why", "no_email_at", "no_email_why"];
+
+fn snapshot(c: &Connection, person: &str) -> Result<Value> {
+    let mut v = db::row(c, &format!("SELECT {} FROM ppl_people WHERE id = ?1", TOUCHED.join(", ")), [person])?.unwrap_or(Value::Null);
+    v["dnc"] = json!(c.query_row("SELECT COALESCE(d.do_not_contact, 0) FROM ppl_people p JOIN ab_donors d ON d.id = p.donor_id WHERE p.id = ?1", [person], |r| r.get::<_, i64>(0)).optional()?);
+    Ok(v)
+}
+
+/// Puts the contact back as it was before the call, except for anything that changed again since.
+fn put_back(c: &Connection, person: &str, at: &str, b: &Value) -> Result<()> {
+    for s in b["stops"].as_array().into_iter().flatten() {
+        let (Some(ch), Some(a)) = (s[0].as_str(), s[1].as_str()) else { continue };
+        c.execute("DELETE FROM out_stops WHERE channel = ?1 AND address = ?2 AND why = 'Asked on a call'", [ch, a])?;
+        let (col, k) = if ch == "sms" { ("phone", "sms") } else { ("email", "email") };
+        c.execute(&format!("UPDATE ppl_people SET no_{k}_at = NULL, no_{k}_why = NULL WHERE {col} = ?1 AND id != ?2 AND no_{k}_why = 'Asked on a call' AND no_{k}_at >= ?3"), [a, person, at])?;
+    }
+    if b["new"] == true {
+        let used: i64 = c.query_row(
+            "SELECT (SELECT COUNT(*) FROM ppl_notes WHERE person_id = ?1) + (SELECT COUNT(*) FROM out_messages WHERE person_id = ?1) + (SELECT COUNT(*) FROM ppl_cards WHERE person_id = ?1)
+                  + (SELECT COUNT(*) FROM ppl_tags WHERE person_id = ?1) + (SELECT COUNT(*) FROM ppl_list_people WHERE person_id = ?1) + (SELECT COUNT(*) FROM fu_results WHERE person_id = ?1)
+                  + (SELECT COUNT(*) FROM ppl_people WHERE id = ?1 AND (donor_id IS NOT NULL OR contact_id IS NOT NULL OR merged_into IS NOT NULL))",
+            [person],
+            |r| r.get(0),
+        )?;
+        if used == 0 {
+            c.execute("DELETE FROM ppl_people WHERE id = ?1", [person])?;
+            return Ok(());
+        }
+    }
+    let now = snapshot(c, person)?;
+    for k in TOUCHED {
+        if b["was"][k] != b["then"][k] && now[k] == b["then"][k] {
+            let v = match &b["was"][k] {
+                Value::String(s) => rusqlite::types::Value::Text(s.clone()),
+                Value::Number(n) => rusqlite::types::Value::Integer(n.as_i64().unwrap_or(0)),
+                _ => rusqlite::types::Value::Null,
+            };
+            c.execute(&format!("UPDATE ppl_people SET {k} = ?2 WHERE id = ?1"), params![person, v])?;
+        }
+    }
+    if b["was"]["dnc"] == 0 && b["then"]["dnc"] == 1 {
+        c.execute("UPDATE ab_donors SET do_not_contact = 0 WHERE id = (SELECT donor_id FROM ppl_people WHERE id = ?1)", [person])?;
+    }
+    Ok(())
+}
+
 /// `POST /api/followups/results`: one call, as tapped on the small panel beside ActBlue.
 pub async fn log(state: &AppState, user: &User, b: New) -> Result<Value> {
     user.need(Perm::UseCallTime)?;
@@ -133,6 +180,11 @@ pub async fn log(state: &AppState, user: &User, b: New) -> Result<Value> {
                 },
             };
             let typed = email.is_some() || phone.is_some();
+            let was = match &found {
+                Some(p) => snapshot(c, p)?,
+                None => Value::Null,
+            };
+            let mut stops: Vec<(&str, String)> = Vec::new();
             let person = match found {
                 Some(p) => {
                     // What was typed fills an empty box; it never replaces an address the campaign already has.
@@ -158,8 +210,10 @@ pub async fn log(state: &AppState, user: &User, b: New) -> Result<Value> {
                     c.query_row("SELECT name, first_name, email, phone, donor_id FROM ppl_people WHERE id = ?1", [p], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
                 (full, first, donor) = (r.0, r.1, r.4);
                 mail = mail.or(r.2);
+                // The yes is about the number they were called on: another number than the contact's gets no texts.
+                let same = phone.is_none() || phone == r.3;
                 tel = tel.or(r.3);
-                if text_ok && tel.is_some() {
+                if text_ok && tel.is_some() && same {
                     // A yes on a call does not undo a STOP they texted: carriers keep that until they text START.
                     c.execute("UPDATE ppl_people SET sms_ok = 1, sms_ok_how = 'Said yes on a call' WHERE id = ?1 AND no_sms_at IS NULL AND sms_ok = 0", [p])?;
                 }
@@ -168,6 +222,10 @@ pub async fn log(state: &AppState, user: &User, b: New) -> Result<Value> {
             if leave {
                 for (ch, a) in [("email", &mail), ("sms", &tel)] {
                     if let Some(a) = a {
+                        let had: i64 = c.query_row("SELECT COUNT(*) FROM out_stops WHERE channel = ?1 AND address = ?2", [ch, a.as_str()], |r| r.get(0))?;
+                        if had == 0 {
+                            stops.push((ch, a.clone()));
+                        }
                         hq_outreach::hooks::stop(c, ch, a, "Asked on a call")?;
                     }
                 }
@@ -209,10 +267,14 @@ pub async fn log(state: &AppState, user: &User, b: New) -> Result<Value> {
                 }
                 None => None,
             };
+            let before = match &person {
+                Some(p) => Some(json!({ "new": was.is_null(), "was": was, "then": snapshot(c, p)?, "stops": stops }).to_string()),
+                None => None,
+            };
             c.execute(
-                "INSERT INTO fu_results (id, user_id, person_id, name, first_name, email, phone, typed, outcome, amount_cents, callback_date, note, leave_alone, pledge_id, note_id, sample, at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
-                params![id, uid, person, full, first, mail, tel, typed, o2, amount, back, note, leave, pledge, note_id, sample, now],
+                "INSERT INTO fu_results (id, user_id, person_id, name, first_name, email, phone, typed, outcome, amount_cents, callback_date, note, leave_alone, pledge_id, note_id, sample, at, before)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                params![id, uid, person, full, first, mail, tel, typed, o2, amount, back, note, leave, pledge, note_id, sample, now, before],
             )?;
             Ok((id, (full, back)))
         })
@@ -248,11 +310,15 @@ pub async fn undo(state: &AppState, user: &User, id: &str) -> Result<()> {
             if r.item_id.is_some() {
                 return Err(invalid("This one came from a call list. Change it there."));
             }
-            let (pledge, task, note): (Option<String>, Option<String>, Option<String>) = c.query_row("SELECT pledge_id, task_id, note_id FROM fu_results WHERE id = ?1", [&i], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            let (pledge, task, note, before): (Option<String>, Option<String>, Option<String>, Option<String>) =
+                c.query_row("SELECT pledge_id, task_id, note_id, before FROM fu_results WHERE id = ?1", [&i], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             c.execute("UPDATE fr_pledges SET status = 'cancelled' WHERE id = ?1 AND status = 'open'", [&pledge])?;
             c.execute("DELETE FROM ppl_notes WHERE id = ?1", [&note])?;
             c.execute("DELETE FROM tasks WHERE id = ?1 AND status != 'done'", [&task])?;
             c.execute("DELETE FROM fu_results WHERE id = ?1", [&i])?;
+            if let (Some(p), Some(b)) = (&r.person_id, before.and_then(|b| serde_json::from_str::<Value>(&b).ok())) {
+                put_back(c, p, &r.at, &b)?;
+            }
             Ok(task)
         })
         .await?;
@@ -307,7 +373,7 @@ pub async fn fix(state: &AppState, user: &User, id: &str, f: Fix) -> Result<()> 
             };
             c.execute("UPDATE ppl_people SET email = COALESCE(email, ?2), phone = COALESCE(phone, ?3), updated_at = ?4 WHERE id = ?1", params![person, email, phone, now])?;
             if f.text_ok {
-                c.execute("UPDATE ppl_people SET sms_ok = 1, sms_ok_how = 'Said yes on a call' WHERE id = ?1 AND no_sms_at IS NULL AND sms_ok = 0", [&person])?;
+                c.execute("UPDATE ppl_people SET sms_ok = 1, sms_ok_how = 'Said yes on a call' WHERE id = ?1 AND no_sms_at IS NULL AND sms_ok = 0 AND (?2 IS NULL OR phone = ?2)", params![person, phone])?;
             }
             c.execute(
                 "UPDATE fu_results SET person_id = ?2, email = COALESCE(?3, email), phone = COALESCE(?4, phone), typed = 1, why_none = NULL, written_at = NULL WHERE id = ?1",
@@ -320,55 +386,101 @@ pub async fn fix(state: &AppState, user: &User, id: &str, f: Fix) -> Result<()> 
     Ok(())
 }
 
-/// Calls logged on the app's own call lists in the last day and a half count too. A changed answer there is written
-/// again, unless a message about it has already gone.
+/// The answers on a call list that a message can follow.
+const LISTED: &str = "'pledged', 'left_message', 'reached', 'declined', 'gave'";
+
+fn outcome_of(status: &str, back: bool) -> &'static str {
+    match status {
+        "pledged" => "promised",
+        "left_message" => "voicemail",
+        "declined" => "declined",
+        "gave" => "gave",
+        _ if back => "callback",
+        _ => "talked",
+    }
+}
+
+/// Keeps the messages true to the call lists: when an answer there was taken back, changed, or someone else called
+/// since, what was written about the old answer goes, unless it was already sent. Run in the same step as every send.
+pub fn settle(c: &Connection) -> Result<()> {
+    let gone = "SELECT 1 FROM fu_drafts d WHERE d.result_id = r.id AND d.status IN ('sending', 'sent', 'check')";
+    let rows = db::rows(
+        c,
+        &format!(
+            "SELECT r.id, r.outcome, r.amount_cents, r.note, i.status, i.pledged_cents, i.notes, i.follow_up_date, EXISTS ({gone}) AS gone,
+                    EXISTS (SELECT 1 FROM fu_drafts d WHERE d.result_id = r.id AND d.edited = 1) AS edited,
+                    i.id IS NOT NULL AND i.called_by = r.user_id AND i.status IN ({LISTED}) AS there
+             FROM fu_results r LEFT JOIN fr_call_items i ON i.id = r.item_id
+             WHERE r.item_id IS NOT NULL AND (r.written_at IS NULL OR EXISTS (SELECT 1 FROM fu_drafts d WHERE d.result_id = r.id AND d.status IN ('writing', 'waiting', 'queued', 'failed', 'skipped')) OR NOT EXISTS ({gone}))"
+        ),
+        [],
+    )?;
+    for r in rows {
+        let s = |k: &str| r[k].as_str().map(str::to_string).filter(|x| !x.trim().is_empty());
+        let yes = |k: &str| r[k].as_i64() == Some(1);
+        let Some(id) = s("id") else { continue };
+        let (back, note) = (s("follow_up_date"), s("notes"));
+        let outcome = outcome_of(r["status"].as_str().unwrap_or(""), back.is_some());
+        let amount = r["pledged_cents"].as_i64().filter(|_| outcome == "promised");
+        // A gift that came in before the thank-you went: the words already say so.
+        let had = r["outcome"].as_str().unwrap_or("");
+        let thanked = had == "gave" && outcome == "promised";
+        let same = thanked || (had == outcome && r["amount_cents"].as_i64().filter(|_| outcome == "promised") == amount);
+        if yes("there") && same {
+            if note != s("note") {
+                // A new note is a reason to look, never a reason to lose words someone changed by hand.
+                c.execute("UPDATE fu_results SET note = ?2 WHERE id = ?1", params![id, note])?;
+                if !yes("edited") && !yes("gone") {
+                    c.execute("DELETE FROM fu_drafts WHERE result_id = ?1", [&id])?;
+                    c.execute("UPDATE fu_results SET personal = NULL, why_none = NULL, written_at = NULL WHERE id = ?1", [&id])?;
+                } else {
+                    c.execute("UPDATE fu_drafts SET status = 'waiting', auto = 0, send_at = NULL WHERE result_id = ?1 AND status = 'queued' AND auto = 1", [&id])?;
+                }
+            }
+            continue;
+        }
+        c.execute("DELETE FROM fu_drafts WHERE result_id = ?1 AND status IN ('writing', 'waiting', 'queued', 'failed', 'skipped')", [&id])?;
+        if yes("gone") {
+            continue;
+        }
+        if yes("there") {
+            c.execute(
+                "UPDATE fu_results SET outcome = ?2, amount_cents = ?3, callback_date = ?4, note = ?5, personal = NULL, why_none = NULL, written_at = NULL WHERE id = ?1",
+                params![id, outcome, amount, back, note],
+            )?;
+        } else {
+            c.execute("DELETE FROM fu_results WHERE id = ?1", [&id])?;
+        }
+    }
+    Ok(())
+}
+
+/// Calls this person logged on the app's own call lists in the last day and a half count too.
 pub fn from_lists(c: &Connection, uid: &str, sample: bool) -> Result<()> {
+    settle(c)?;
     let since = time::fmt(time::now_utc() - hq_core::chrono::Duration::hours(36));
     let items = db::rows(
         c,
-        "SELECT i.id, i.name, i.email, i.phone, i.status, i.pledged_cents, i.notes, i.follow_up_date, i.called_at, i.donor_id, p.id AS person_id, p.first_name, p.email AS p_email, p.phone AS p_phone
-         FROM fr_call_items i LEFT JOIN ppl_people p ON p.donor_id = i.donor_id AND i.donor_id IS NOT NULL AND p.merged_into IS NULL
-         WHERE i.called_by = ?1 AND i.called_at > ?2 AND i.status IN ('pledged', 'left_message', 'reached', 'declined', 'gave')",
+        &format!(
+            "SELECT i.id, i.name, i.email, i.phone, i.status, i.pledged_cents, i.notes, i.follow_up_date, i.called_at, p.id AS person_id, p.first_name, p.email AS p_email, p.phone AS p_phone
+             FROM fr_call_items i LEFT JOIN ppl_people p ON p.donor_id = i.donor_id AND i.donor_id IS NOT NULL AND p.merged_into IS NULL
+             WHERE i.called_by = ?1 AND i.called_at > ?2 AND i.status IN ({LISTED}) AND NOT EXISTS (SELECT 1 FROM fu_results r WHERE r.item_id = i.id AND r.user_id = ?1)"
+        ),
         params![uid, since],
     )?;
     for i in items {
         let s = |k: &str| i[k].as_str().map(str::to_string).filter(|x| !x.trim().is_empty());
         let (Some(id), Some(name)) = (s("id"), s("name")) else { continue };
         let back = s("follow_up_date");
-        let outcome = match i["status"].as_str().unwrap_or("") {
-            "pledged" => "promised",
-            "left_message" => "voicemail",
-            "declined" => "declined",
-            "gave" => "gave",
-            _ if back.is_some() => "callback",
-            _ => "talked",
-        };
+        let outcome = outcome_of(i["status"].as_str().unwrap_or(""), back.is_some());
         let amount = i["pledged_cents"].as_i64().filter(|_| outcome == "promised");
         let email = s("p_email").or_else(|| s("email")).and_then(|e| hq_outreach::email_ok(&e));
         let phone = s("p_phone").or_else(|| s("phone")).and_then(|p| hq_outreach::e164(&p));
         let first = s("first_name").or_else(|| first_of(&name));
-        let had: Option<(String, String, Option<i64>, Option<String>)> =
-            c.query_row("SELECT id, outcome, amount_cents, note FROM fu_results WHERE item_id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional()?;
-        let note = s("notes");
-        match had {
-            None => {
-                c.execute(
-                    "INSERT INTO fu_results (id, user_id, item_id, person_id, name, first_name, email, phone, outcome, amount_cents, callback_date, note, sample, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                    params![ids::new_id("fur"), uid, id, s("person_id"), name, first, email, phone, outcome, amount, back, note, sample, s("called_at").unwrap_or_else(time::now)],
-                )?;
-            }
-            Some((rid, o, a, n)) if (o.as_str(), a, &n) != (outcome, amount, &note) => {
-                let gone: i64 = c.query_row("SELECT COUNT(*) FROM fu_drafts WHERE result_id = ?1 AND status IN ('sending', 'sent', 'check')", [&rid], |r| r.get(0))?;
-                if gone == 0 {
-                    c.execute("DELETE FROM fu_drafts WHERE result_id = ?1", [&rid])?;
-                    c.execute(
-                        "UPDATE fu_results SET outcome = ?2, amount_cents = ?3, callback_date = ?4, note = ?5, personal = NULL, why_none = NULL, written_at = NULL WHERE id = ?1",
-                        params![rid, outcome, amount, back, note],
-                    )?;
-                }
-            }
-            Some(_) => {}
-        }
+        c.execute(
+            "INSERT INTO fu_results (id, user_id, item_id, person_id, name, first_name, email, phone, outcome, amount_cents, callback_date, note, sample, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![ids::new_id("fur"), uid, id, s("person_id"), name, first, email, phone, outcome, amount, back, s("notes"), sample, s("called_at").unwrap_or_else(time::now)],
+        )?;
     }
     Ok(())
 }

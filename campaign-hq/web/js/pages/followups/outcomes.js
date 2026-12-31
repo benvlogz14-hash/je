@@ -80,7 +80,8 @@ export function Outcomes({ onLogged, onCount }) {
       </div>
       ${found.length > 0 && html`<ul class="fu-found" id="fu-found" role="listbox" aria-label="People with that name">${found.map((p, i) => html`<li key=${p.id} id=${`fu-f${i}`} role="option" aria-selected=${i === at}
           class=${i === at ? 'is-at' : undefined} onPointerDown=${(e) => { e.preventDefault(); pick(p); }}>
-        <strong>${p.name}</strong><span>${[p.city, p.phone && phoneText(p.phone)].filter(Boolean).join(', ') || p.email || ''}</span></li>`)}</ul>`}
+        <strong>${p.name}</strong><span>${[p.city, p.phone && phoneText(p.phone)].filter(Boolean).join(', ') || p.email || ''}</span></li>`)}
+        <li role="option" aria-selected="false" class="fu-found__new" onPointerDown=${(e) => { e.preventDefault(); setFound([]); }}><strong>Someone new</strong><span>Not one of these</span></li></ul>`}
     </div>
     <div class="fu-buttons" role="group" aria-label="What happened">
       ${OUTCOMES.map((o) => html`<button key=${o.id} type="button" class="fu-out" data-tone=${o.tone} disabled=${busy} onClick=${() => tap(o.id)}>
@@ -116,7 +117,9 @@ function Details({ id, name, who, busy, onBack, onSave }) {
       text_ok: textOk, note: note.trim() || undefined, callback_date: when || undefined, leave_alone: alone,
     });
   };
-  return html`<form class="fu-more" data-tone=${o.tone} ref=${box} onSubmit=${save} novalidate>
+  // Escape goes back one step, and never puts the whole call screen away.
+  const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } };
+  return html`<form class="fu-more" data-tone=${o.tone} ref=${box} onSubmit=${save} onKeyDown=${esc} novalidate>
     <div class="fu-more__top"><${IconButton} icon="arrow-left" label="Go back" onClick=${onBack} /><div><strong>${name}</strong><span>${o.label}</span></div></div>
     ${id === 'promised' && html`<${Field} label="How much?" error=${wrong}>
       <${Input} value=${amount} onInput=${(v) => { setAmount(v); setWrong(''); }} prefix="$" inputmode="decimal" placeholder="0" />

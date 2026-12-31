@@ -5,7 +5,8 @@
 .fu-who__input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 40px 0 14px; border: 2px solid var(--accent-line); border-radius: 16px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1.05rem; }
 .fu-who__input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .fu-who__ok { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); display: grid; color: var(--good-ink, var(--ink)); }
-.fu-found { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 6px; list-style: none; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-pop); max-height: 260px; overflow: auto; }
+/* In the flow, so it never lies over the buttons below. */
+.fu-found { margin: 6px 0 0; padding: 6px; list-style: none; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent-line); max-height: 190px; overflow: auto; }
 .fu-found li { display: flex; flex-direction: column; gap: 1px; padding: 9px 10px; border-radius: 11px; cursor: pointer; }
 .fu-found li:hover, .fu-found li.is-at { background: var(--accent-soft); }
 .fu-found span { color: var(--ink-2); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

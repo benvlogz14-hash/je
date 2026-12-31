@@ -155,14 +155,14 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
       </div>
       ${SIDES.map((s) => html`<span key=${s} class=${`callwin__edge is-${s}`} ...${grab(s)} />`)}
     </section>
-    ${!small && html`<${Panel} calls=${calls} setCalls=${setCalls} logged=${logged} setLogged=${setLogged} onDone=${() => onDone(calls)} />`}
+    ${/* hidden, not gone, so a half-written call is still there */ html`<${Panel} hidden=${small} calls=${calls} setCalls=${setCalls} logged=${logged} setLogged=${setLogged} onDone=${() => onDone(calls)} />`}
     ${small && html`<button type="button" class="callwin-open" data-tone="mint" onClick=${() => onSmall(false)}>
       <${Icon} name="phone" size=${24} /><span>Back to my calls</span></button>`}
   <//>`;
 }
 
 /** The small panel beside ActBlue: drag it anywhere, shrink it to its top, count the calls, finish. */
-function Panel({ calls, setCalls, logged, setLogged, onDone }) {
+function Panel({ hidden, calls, setCalls, logged, setLogged, onDone }) {
   const keep = (p) => ({ ...p, x: Math.min(Math.max(p.x, EDGE), Math.max(EDGE, wide() - EDGE - PANEL_W)), y: Math.min(Math.max(p.y, EDGE), Math.max(EDGE, innerHeight - 90)) });
   const [at, setAt] = useState(() => {
     try {
@@ -189,7 +189,7 @@ function Panel({ calls, setCalls, logged, setLogged, onDone }) {
   const fold = () => setAt((p) => { const n = { ...p, min: !p.min }; save(n); return n; });
   const step = (n) => setCalls((c) => Math.max(logged, Math.min(500, c + n)));
   const wrote = (n) => { setLogged((x) => Math.max(0, x + n)); setCalls((c) => Math.max(0, c + n)); };
-  return html`<section class="callpanel" data-tone="peach" role="dialog" aria-label="Your calls" style=${{ left: `${at.x}px`, top: `${at.y}px`, width: `${PANEL_W}px` }}>
+  return html`<section class="callpanel" hidden=${hidden} data-tone="peach" role="dialog" aria-label="Your calls" style=${{ left: `${at.x}px`, top: `${at.y}px`, width: `${PANEL_W}px` }}>
     <header class="callpanel__bar" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       <h2>Your calls${at.min && calls ? `: ${calls}` : ''}</h2>
       <${IconButton} icon=${at.min ? 'chevron-down' : 'minus'} label=${at.min ? 'Open the panel' : 'Shrink the panel'} onClick=${fold} />
