@@ -178,7 +178,8 @@ async fn every_module_is_mounted_behind_sign_in() {
             "connections",
             "slack",
             "people",
-            "outreach"
+            "outreach",
+            "followups",
         ]
     );
     // One read-only address per module: refused without sign-in, answered for the owner.
@@ -203,6 +204,7 @@ async fn every_module_is_mounted_behind_sign_in() {
         ("slack", "/api/slack/rooms"),
         ("people", "/api/people"),
         ("outreach", "/api/outreach/blasts"),
+        ("followups", "/api/followups"),
     ];
     let owner = people
         .iter()

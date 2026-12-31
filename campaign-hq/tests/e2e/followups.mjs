@@ -159,7 +159,7 @@ await own.getByText('Going by themselves').waitFor();
 await shot(own, 'by-itself');
 await own.locator('.fu-card', { hasText: someone.name }).getByRole('button', { name: 'Change' }).click();
 await own.locator('.fu-card textarea').waitFor();
-const held = (await call(own, 'GET', '/api/followups')).body.items[0];
+const held = (await call(own, 'GET', '/api/followups')).body.items.find((i) => i.name === someone.name);
 ok(held.status === 'waiting', 'it does not go while it is being changed');
 ok((await own.locator('.fu-card textarea').inputValue()).includes('Hi '), 'and its words are in the box');
 await own.getByRole('button', { name: 'Cancel' }).click();
