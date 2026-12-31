@@ -102,6 +102,15 @@ fn earlier(now: DateTime<Utc>, tz: Tz, by: CDuration) -> DateTime<Utc> {
     at_local(day, 9 + s / 3600, s % 3600 / 60, tz).min(now)
 }
 
+/// A talk that would run into the evening goes on the next morning.
+fn goes_on(at: DateTime<Utc>, tz: Tz) -> DateTime<Utc> {
+    let local = at.with_timezone(&tz);
+    if local.hour() < 20 {
+        return at;
+    }
+    at_local(local.date_naive() + days(1), 9, local.minute(), tz)
+}
+
 pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
     let mut rng = Rng::new(0x7EA4);
     let p = &cx.people;
@@ -156,7 +165,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
         let room = if ia < ib { format!("dm:{ia}:{ib}") } else { format!("dm:{ib}:{ia}") };
         let mut at = earlier(cx.now, cx.tz, hours(rng.range(3, 60)));
         for (from_a, line) in lines.iter() {
-            at += mins(rng.range(2, 40));
+            at = goes_on(at + mins(rng.range(2, 40)), cx.tz);
             let at2 = at.min(earlier(cx.now, cx.tz, mins(0)));
             ins(
                 tx,
@@ -205,7 +214,7 @@ pub(crate) fn seed(tx: &Transaction, cx: &mut Ctx) -> Result<()> {
             )?;
         }
         for (w, line) in lines {
-            at += mins(rng.range(5, 90));
+            at = goes_on(at + mins(rng.range(5, 90)), cx.tz);
             let at2 = at.min(earlier(cx.now, cx.tz, mins(0)));
             ins(
                 tx,
@@ -461,5 +470,23 @@ fn vary(line: &str, round: usize) -> String {
         1 => line.replace("22", "18").replace("Wednesday", "Tuesday"),
         2 => line.replace("41K", "12K").replace("$4,200", "$6,900"),
         _ => line.replace("8 callers", "11 callers").replace("11", "7"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn talk_stays_in_the_daytime_at_any_hour() {
+        let tz = hq_core::chrono_tz::America::Denver;
+        for h in 0..48 {
+            let mut at = earlier(DateTime::from_timestamp(1_798_700_000 + h * 1800, 0).unwrap(), tz, hours(30));
+            for _ in 0..12 {
+                let next = goes_on(at + mins(37), tz);
+                assert!(next > at && (9..20).contains(&next.with_timezone(&tz).hour()), "{next}");
+                at = next;
+            }
+        }
     }
 }
