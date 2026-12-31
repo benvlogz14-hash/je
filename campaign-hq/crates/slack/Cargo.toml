@@ -1,0 +1,31 @@
+[package]
+name = "hq-slack"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Campaign HQ module: the campaign's Slack channels as rooms in Team chat (Socket Mode, no public address needed), /hq answers in Slack and the posts Campaign HQ makes there"
+
+[dependencies]
+hq-core.workspace = true
+hq-connections.workspace = true
+hq-team.workspace = true
+hq-fundraising.workspace = true
+axum = { workspace = true, features = ["ws"] }
+tokio.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+tokio-tungstenite = "0.28"
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+url.workspace = true
+urlencoding.workspace = true
+
+[dev-dependencies]
+hq-devkit.workspace = true
+hq-schedule.workspace = true
+hq-demo.workspace = true

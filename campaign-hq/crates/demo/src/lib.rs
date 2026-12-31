@@ -23,6 +23,7 @@ mod messaging;
 pub mod names;
 mod routines;
 mod schedule;
+mod slack;
 mod team;
 pub mod util;
 
@@ -279,6 +280,7 @@ pub async fn seed(state: &AppState) -> Result<SeedReport> {
             automation::seed(tx, &mut cx)?;
             schedule::seed(tx, &mut cx)?;
             team::seed(tx, &mut cx)?;
+            slack::seed(tx, &mut cx)?;
             routines::seed(tx, &mut cx)?;
             board::seed(tx, &mut cx)?;
             // These have no id to go by, so the ones the sample brought are written down.
@@ -549,6 +551,7 @@ async fn clear_rows(state: &AppState, people: bool) -> Result<()> {
             keep::adopt(tx)?;
             keep::note_titles(tx)?;
             let files = clear_marked(tx)?;
+            slack::clear(tx)?;
             // Rows tied to sample rows through something other than their own id.
             tx.execute(
                 "DELETE FROM attributions WHERE lineitem_id IN (SELECT lineitem_id FROM ab_contributions WHERE source = 'demo')

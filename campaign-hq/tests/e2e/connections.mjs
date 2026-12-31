@@ -150,12 +150,14 @@ async function main() {
     check((await card(page, 'openfec').innerText()).includes('did not accept'), 'and says why');
 
     // ---- Slack asks before posting
-    await card(page, 'slack').getByRole('button', { name: 'Connect', exact: true }).click();
-    await page.waitForTimeout(400);
-    await sheet(page).locator('input').first().fill('https://hooks.slack.com/services/TE2E/BE2E/e2etestwebhook');
-    await sheet(page).getByRole('button', { name: 'Save' }).click();
-    await page.waitForTimeout(800);
+    // Slack has its own screen; the alerts-only address is folded away at the bottom of it.
+    await card(page, 'slack').getByRole('link', { name: 'Connect', exact: true }).click();
     await settle(page);
+    await page.locator('.slack-old summary').click();
+    await page.locator('.slack-old input').fill('https://hooks.slack.com/services/TE2E/BE2E/e2etestwebhook');
+    await page.getByRole('button', { name: 'Save address' }).click();
+    await settle(page);
+    await go(page, PATH);
     await more(page, 'slack');
     await card(page, 'slack').getByRole('button', { name: 'Test', exact: true }).click();
     await waitText(page, 'Post a test message in Slack?', 'Slack asks before posting', 5000, 'body');

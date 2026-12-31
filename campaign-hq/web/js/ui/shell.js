@@ -81,11 +81,12 @@ function useWaiting(on) {
   const get = (path, live, params) => useApi(on ? path : null, { live, params, quiet: true, skip: !on }).data;
   const yes = get('/api/team/approvals', ['team.approval.*'], { status: 'pending' });
   const chat = get('/api/team/chat/unread', ['team.chat.*']);
+  const slack = get('/api/slack/unread', ['team.chat.*', 'connections.changed']);
   const mail = get('/api/mail/account', ['mail.*']);
   const held = useHeld();
   return on ? {
     approvals: yes && yes.items ? yes.items.filter((a) => a.can_decide && !held[a.id]).length : 0,
-    chat: (chat && chat.total) || 0,
+    chat: ((chat && chat.total) || 0) + ((slack && slack.total) || 0),
     email: (mail && mail.unread) || 0,
   } : {};
 }
