@@ -50,6 +50,7 @@ async function open(width, role = 'owner', start = '/schedule') {
     const u = r.url();
     if (u.includes('/api/home/')) return; // Home is another module; this dev server does not run it
     if (u.endsWith('/api/team/chat/unread') && r.status() === 404) return; // so is Team
+    if (u.endsWith('/api/slack/unread') && r.status() === 404) return; // and Slack
     if (page.expect403 && r.status() === 403) return;
     fail(`HTTP ${r.status()} for ${r.request().method()} ${u} (${width}px)`);
   });

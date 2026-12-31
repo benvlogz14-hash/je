@@ -48,6 +48,7 @@ async function open(role, width, start = '/') {
     if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/schedule/calls/')) return; // nor Schedule
     if (r.status() === 404 && new URL(r.url()).pathname === '/api/followups') return; // nor the messages after calls
     if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/ai/')) return; // nor Claude
+    if (r.status() === 404 && new URL(r.url()).pathname.startsWith('/api/slack/')) return; // nor Slack
     if (r.status() >= 400) fail(`HTTP ${r.status()} for ${r.request().method()} ${r.url()} (${role} ${width}px)`);
   });
   await page.goto(`${BASE}/dev/login?as=${role}&next=${encodeURIComponent(start)}`);

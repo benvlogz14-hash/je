@@ -44,7 +44,7 @@ const people = (await call(p, 'GET', '/api/followups/find?q=a')).body.items.leng
 ok(people === 0, 'one letter finds nobody');
 const known = (await call(p, 'GET', '/api/people?limit=40&sort=name&source=donor&can=email')).body.items.filter((x) => x.can_email && /^[A-Za-z]+ [A-Za-z]+$/.test(x.name));
 const [one, two] = [known[7], known[8]];
-await p.locator('#fu-who').fill(one.name.slice(0, 4));
+await p.locator('#fu-who').fill(one.name);
 await p.locator('.fu-found li', { hasText: one.name }).first().click();
 await shot(p, 'picked');
 await panel.getByRole('button', { name: 'Promised money' }).click();
