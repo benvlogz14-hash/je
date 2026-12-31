@@ -29,7 +29,7 @@
 .fu-amts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .fu-amt { min-height: 44px; padding: 0 13px; border: 2px solid var(--accent-line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
 .fu-amt.is-on { background: var(--accent); border-color: var(--accent); color: var(--ink-on-accent); }
-.callpanel__body { max-height: calc(100dvh - 150px); overflow: auto; overscroll-behavior: contain; }
+.callpanel__body { box-sizing: border-box; overflow: auto; overscroll-behavior: contain; }
 .calls-screen__in .fu-wrap { width: 100%; padding: 20px; border-radius: 28px; background: var(--surface); box-sizing: border-box; }
 .calls-screen__in .fu-buttons { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 

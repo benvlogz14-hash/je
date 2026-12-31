@@ -90,8 +90,11 @@ ok((await app.evaluate(() => globalThis.sent.join())) === 'tel:+13035550100', 'a
 await page.evaluate(() => { const v = document.createElement('webview'); v.setAttribute('partition', 'persist:actblue'); v.setAttribute('src', 'https://example.com/'); document.body.appendChild(v); });
 await page.waitForTimeout(500);
 ok((await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((x) => x.getType() === 'webview').length)) === 1, 'no other site can start in that window');
+// On a small screen the calls box used to cover "I'm done".
+await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.unmaximize(); w.setContentSize(1024, 700); }); await page.waitForTimeout(500); c = await place();
 await win.getByRole('button', { name: 'Make it bigger' }).click(); await page.waitForTimeout(200); a = await place();
-ok(a.width > c.width + 200, 'Bigger fills the app');
+const room = await page.evaluate(() => document.documentElement.clientWidth); ok(a.width >= room - 30, `Bigger fills the app (${Math.round(a.width)} of ${room})`);
+ok(await page.evaluate(() => { const p = document.querySelector('.callpanel').getBoundingClientRect(); return p.top >= document.querySelector('.callwin__bar').getBoundingClientRect().bottom && p.bottom <= innerHeight; }), 'the calls box is below the bar and all on the screen'); await shot('bigger');
 await win.getByRole('button', { name: "I'm done" }).click();
 await page.locator('.calls-screen').getByText('How many calls did you make?').waitFor(); await page.waitForTimeout(500); await shot('done');
 await page.locator('.calls-screen').getByLabel('How many calls').fill('7');

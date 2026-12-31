@@ -155,14 +155,15 @@ export function CallWindow({ url, small, lock, onSmall, onDone }) {
       </div>
       ${SIDES.map((s) => html`<span key=${s} class=${`callwin__edge is-${s}`} ...${grab(s)} />`)}
     </section>
-    ${/* hidden, not gone, so a half-written call is still there */ html`<${Panel} hidden=${small} calls=${calls} setCalls=${setCalls} logged=${logged} setLogged=${setLogged} onDone=${() => onDone(calls)} />`}
+    ${/* hidden, not gone, so a half-written call is still there */ html`<${Panel} hidden=${small} under=${big ? EDGE + 76 : 0} calls=${calls} setCalls=${setCalls} logged=${logged} setLogged=${setLogged} onDone=${() => onDone(calls)} />`}
     ${small && html`<button type="button" class="callwin-open" data-tone="mint" onClick=${() => onSmall(false)}>
       <${Icon} name="phone" size=${24} /><span>Back to my calls</span></button>`}
   <//>`;
 }
 
-/** The small panel beside ActBlue: drag it anywhere, shrink it to its top, count the calls, finish. */
-function Panel({ hidden, calls, setCalls, logged, setLogged, onDone }) {
+/** The small panel beside ActBlue: drag it anywhere, shrink it to its top, count the calls, finish.
+ *  `under`: it stays below this, so it never covers "I'm done" when ActBlue fills the app. */
+function Panel({ hidden, under, calls, setCalls, logged, setLogged, onDone }) {
   const keep = (p) => ({ ...p, x: Math.min(Math.max(p.x, EDGE), Math.max(EDGE, wide() - EDGE - PANEL_W)), y: Math.min(Math.max(p.y, EDGE), Math.max(EDGE, innerHeight - 90)) });
   const [at, setAt] = useState(() => {
     try {
@@ -171,6 +172,7 @@ function Panel({ hidden, calls, setCalls, logged, setLogged, onDone }) {
     } catch { /* nothing saved */ }
     return keep({ x: wide(), y: Math.max(EDGE, innerHeight / 2 - 330), min: false });
   });
+  const top = Math.max(at.y, under);
   const drag = useRef(null);
   const save = (p) => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(p)); } catch { /* not remembered */ } };
   useEffect(() => {
@@ -182,19 +184,19 @@ function Panel({ hidden, calls, setCalls, logged, setLogged, onDone }) {
     if (e.button || e.target.closest('button')) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { dx: e.clientX - at.x, dy: e.clientY - at.y };
+    drag.current = { dx: e.clientX - at.x, dy: e.clientY - top };
   };
   const move = (e) => { const d = drag.current; if (d) setAt((p) => keep({ ...p, x: e.clientX - d.dx, y: e.clientY - d.dy })); };
   const up = () => { if (!drag.current) return; drag.current = null; setAt((p) => { save(p); return p; }); };
   const fold = () => setAt((p) => { const n = { ...p, min: !p.min }; save(n); return n; });
   const step = (n) => setCalls((c) => Math.max(logged, Math.min(500, c + n)));
   const wrote = (n) => { setLogged((x) => Math.max(0, x + n)); setCalls((c) => Math.max(0, c + n)); };
-  return html`<section class="callpanel" hidden=${hidden} data-tone="peach" role="dialog" aria-label="Your calls" style=${{ left: `${at.x}px`, top: `${at.y}px`, width: `${PANEL_W}px` }}>
+  return html`<section class="callpanel" hidden=${hidden} data-tone="peach" role="dialog" aria-label="Your calls" style=${{ left: `${at.x}px`, top: `${top}px`, width: `${PANEL_W}px` }}>
     <header class="callpanel__bar" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}>
       <h2>Your calls${at.min && calls ? `: ${calls}` : ''}</h2>
       <${IconButton} icon=${at.min ? 'chevron-down' : 'minus'} label=${at.min ? 'Open the panel' : 'Shrink the panel'} onClick=${fold} />
     </header>
-    <div class="callpanel__body" hidden=${at.min}>
+    <div class="callpanel__body" hidden=${at.min} style=${{ maxHeight: `max(280px, calc(100dvh - ${top + 80}px))` }}>
       <${Outcomes} onLogged=${wrote} onCount=${(n) => { setLogged(n); setCalls((c) => Math.max(c, n)); }} />
       <div class="callpanel__count">
         <${IconButton} icon="minus" label="One less" size="lg" disabled=${calls <= logged} onClick=${() => step(-1)} />
