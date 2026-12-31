@@ -16,7 +16,8 @@ const tab = (id, label, path, file, perm, extra = {}) => ({
 export const AREAS = [
   {
     id: 'home', label: 'Home', short: 'Home', href: '/', tone: 'sky', icon: 'house',
-    tabs: [tab('home', 'Home', '/', P('home', 'home'), null, { simple: true })],
+    // Follow-ups open from call time and from Home; in the full view they also have a tab under Fundraising.
+    tabs: [tab('home', 'Home', '/', P('home', 'home'), null, { simple: true, details: [{ path: '/followups', file: P('followups', 'followups'), perm: 'use_call_time' }] })],
   },
   {
     id: 'analytics', label: 'Analytics', short: 'Analytics', href: '/analytics', tone: 'lavender', icon: 'chart-column',
@@ -79,6 +80,7 @@ export const AREAS = [
       tab('calltime', 'Call time', '/fundraising/calltime', P('fundraising', 'calltime'), 'use_call_time', {
         details: [{ path: '/fundraising/calltime/:id', file: P('fundraising', 'calltime-detail') }],
       }),
+      tab('followups', 'Follow-ups', '/fundraising/followups', P('followups', 'followups'), 'use_call_time'),
       tab('data', 'ActBlue data', '/fundraising/data', P('fundraising', 'data'), 'edit_fundraising'),
       tab('field', 'Field and imports', '/fundraising/field', P('imports', 'field'), 'view_money'),
     ],

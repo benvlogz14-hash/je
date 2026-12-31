@@ -21,6 +21,7 @@ import { useBoard, TodoCard, AnnouncementsCard, BigBanners, SendButton } from '.
 import { tagGuess } from '../fundraising/shared.js';
 import { BriefCard, BriefText } from '/js/pages/brief/card.js';
 import { MyCalls, TeamCalls } from '/js/pages/schedule/calls.js';
+import { FollowupsCard } from '/js/pages/followups/followups.js';
 import { answerSoon, useHeld } from '/js/pages/team/answer.js';
 import { TeamChat } from '/js/pages/team/chat-dock.js';
 import { FieldCard } from '/js/pages/imports/field.js';
@@ -106,6 +107,7 @@ function FullHome({ d, session, reload, board, period, setPeriod }) {
           <${BankStat} bank=${d.bank} />
         </div>
         <${Shortcuts} session=${session} />
+        <${FollowupsCard} />
         <${BriefCard} />
         <div class="home-grid">
           <div class="home-stack">
@@ -416,6 +418,7 @@ function SimpleHome({ d, reload, board }) {
   const showMoney = m.has_data || (d.campaign && d.campaign.sample);
   return html`<div class=${canChat ? 'home-desk' : 'home-desk is-solo'}><div class="home-simple">
     <${MyCalls} />
+    <${FollowupsCard} />
     <${SimpleNote} />
     <${SimpleWeek} />
     <${SimpleToday} s=${d.schedule} canAdd=${session.can('edit_schedule')} />

@@ -85,6 +85,7 @@ const MODULE_SCRIPTS = [
   // Each person's own email (with the practice mailbox) and the morning brief, on the full server with the sample campaign.
   { script: 'mail-brief', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_MAIL_STANDIN: '1' } },
   // Finance, Compliance (rule sets, checks, letters, the report drafts) on the full server with the sample campaign.
+  { script: 'followups', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   { script: 'calls', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   { script: 'compliance', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Settings, Connections (the hub, the key-only connectors against the local stand-in, the Home health banner).

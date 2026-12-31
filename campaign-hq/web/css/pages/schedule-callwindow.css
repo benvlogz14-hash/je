@@ -34,7 +34,9 @@
 .callpanel__bar h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
 .callpanel__body { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
 .callpanel__count { display: flex; align-items: center; justify-content: space-between; }
-.callpanel__count output { font-size: 2rem; font-weight: 700; }
+.callpanel__body[hidden] { display: none; }
+.callpanel__count output { display: flex; align-items: baseline; gap: 6px; font-size: 1.7rem; font-weight: 700; }
+.callpanel__count small { font-size: 1rem; font-weight: 600; color: var(--ink-2); }
 @media (max-width: 640px) {
   .callwin { padding: 0 10px 10px; border-radius: 28px; }
   .callwin__icon, .callwin__tools .hq-iconbtn { display: none; }

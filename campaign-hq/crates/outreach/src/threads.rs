@@ -81,21 +81,27 @@ pub struct Send {
 
 /// `POST /api/outreach/threads/{person}`: one text to one person, because someone pressed Send.
 pub async fn send(State(state): State<AppState>, AuthUser(user): AuthUser, Path(id): Path<String>, Json(b): Json<Send>) -> Result<Json<Value>> {
+    text(&state, &user, &id, b.body, b.image_id).await.map(Json)
+}
+
+/// Sends that one text, for a person who pressed Send somewhere in the app (also used by call time follow-ups).
+pub async fn text(state: &AppState, user: &User, id: &str, body: String, image_id: Option<String>) -> Result<Value> {
     user.need(Perm::ReplyInbox)?;
-    let body = clean(Some(b.body), 1500).unwrap_or_default();
-    let image = match clean(b.image_id, 60) {
-        Some(i) => Some(picture(&state, &i).await?),
+    let id = id.to_string();
+    let body = clean(Some(body), 1500).unwrap_or_default();
+    let image = match clean(image_id, 60) {
+        Some(i) => Some(picture(state, &i).await?),
         None => None,
     };
     if body.is_empty() && image.is_none() {
         return Err(invalid("Please type a message."));
     }
-    let practice = provider::practice(&state).await?;
-    let texter = Texter::load(&state).await?;
+    let practice = provider::practice(state).await?;
+    let texter = Texter::load(state).await?;
     if !practice && texter.is_none() {
         return Err(invalid("Texting is not connected yet. An admin can connect Twilio in Settings, Connections."));
     }
-    let img = image.as_deref().map(|i| file_url(&state, i, practice)).transpose()?;
+    let img = image.as_deref().map(|i| file_url(state, i, practice)).transpose()?;
     let (pid, b2, i2, uid) = (id.clone(), body.clone(), img.clone(), user.id.clone());
     let (mid, phone) = state
         .db
@@ -121,7 +127,7 @@ pub async fn send(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
         .await?;
     let res = match (&texter, practice) {
         (_, true) => Ok(None),
-        (Some(t), _) => t.send(&state, &phone, &body, img.as_deref()).await.map(Some),
+        (Some(t), _) => t.send(state, &phone, &body, img.as_deref()).await.map(Some),
         _ => Err(Fail::Setup("Texting is not connected yet.".into())),
     };
     let (st, err, sid) = match &res {
@@ -144,5 +150,5 @@ pub async fn send(State(state): State<AppState>, AuthUser(user): AuthUser, Path(
     if let Some(e) = err {
         return Err(upstream(e));
     }
-    Ok(Json(json!({ "id": mid, "practice": practice })))
+    Ok(json!({ "id": mid, "practice": practice }))
 }

@@ -1097,6 +1097,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "hq-followups"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "hq-connections",
+ "hq-core",
+ "hq-devkit",
+ "hq-finance",
+ "hq-fundraising",
+ "hq-home",
+ "hq-mail",
+ "hq-outreach",
+ "hq-schedule",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "hq-fundraising"
 version = "0.1.0"
 dependencies = [
@@ -1304,6 +1327,7 @@ dependencies = [
  "hq-field",
  "hq-finance",
  "hq-flows",
+ "hq-followups",
  "hq-fundraising",
  "hq-growth",
  "hq-home",

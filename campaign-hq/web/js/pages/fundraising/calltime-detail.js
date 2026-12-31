@@ -11,6 +11,7 @@ import {
 import { api, useApi } from '/js/lib/api.js';
 import { useCss } from '/js/lib/css.js';
 import { useRoute, navigate, setQuery } from '/js/lib/router.js';
+import { openFollowups } from '/js/pages/followups/shared.js';
 import { money, num, date, plural, phone as fmtPhone } from '/js/lib/format.js';
 import { LIVE, LoadError, Ago, STATUS, headBits } from './shared.js';
 import { AddToSchedule } from '../schedule/repeat.js';
@@ -82,6 +83,7 @@ export default function CallSheetPage() {
       ${clock.running
         ? html`<${Button} icon="circle-pause" onClick=${() => setClock('stop')}>Stop the clock <span class="fr-clock">${elapsed(clock.started_at)}</span><//>`
         : html`<${Button} variant="primary" icon="timer" onClick=${() => setClock('start')}>Start calling<//>`}
+      ${items.some((i) => ['pledged', 'left_message', 'reached', 'gave'].includes(i.status)) && html`<${Button} icon="send" onClick=${() => openFollowups('/fundraising/followups', true)}>Write follow-ups<//>`}
       <${Menu} label="List options" align="end" trigger=${html`<${IconButton} icon="ellipsis" label="List options" />`} items=${sheetMenu} />`)}>
     <div class="fr-page">
       <${Segmented} label="View" value=${mode} onChange=${setMode} options=${[{ value: 'one', label: 'One at a time', icon: 'user' }, { value: 'list', label: 'Whole list', icon: 'list' }]} />

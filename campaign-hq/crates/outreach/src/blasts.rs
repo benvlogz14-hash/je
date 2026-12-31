@@ -87,7 +87,7 @@ pub fn fill(text: &str, first: Option<&str>, name: &str) -> String {
 }
 
 /// Who pays, once ("Paid for by Friends of Jane").
-fn paid(c: &Campaign) -> String {
+pub fn paid(c: &Campaign) -> String {
     let p = c.paid_for_by.trim().trim_end_matches('.');
     if p.is_empty() {
         return String::new();
@@ -705,7 +705,7 @@ async fn start(state: &AppState, id: &str) -> Result<()> {
 }
 
 /// The next moment texts may go, when it is outside the hours now.
-fn wait_until(tz: chrono_tz::Tz) -> Option<chrono::DateTime<chrono::Utc>> {
+pub fn wait_until(tz: chrono_tz::Tz) -> Option<chrono::DateTime<chrono::Utc>> {
     use chrono::Timelike;
     let now = time::now_utc();
     let l = now.with_timezone(&tz);

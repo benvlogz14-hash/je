@@ -10,6 +10,8 @@ import { useSession } from '/js/lib/store.js';
 import { plural } from '/js/lib/format.js';
 import { Portal, Button, IconButton, Icon, Card, List, ListRow, Badge, Sheet, Field, Input, Textarea, Toggle, toast } from '/js/ui/index.js';
 import { useFocusTrap, useScrollLock } from '/js/ui/base.js';
+import { Outcomes } from '/js/pages/followups/outcomes.js';
+import { openFollowups } from '/js/pages/followups/shared.js';
 import { CallWindow, inApp } from '/js/pages/schedule/callwindow.js';
 
 const NOW = '/api/schedule/calls/now';
@@ -99,8 +101,8 @@ export function CallTakeover() {
   const done = async (calls) => {
     setFloat(null);
     const s = latest.current && latest.current.session;
-    if (!calls || !s) return;
-    try { await send('finish', { id: s.id, calls }); toast(`${plural(calls, 'call')}. Nice work.`, { tone: 'good' }); } catch { /* toast */ }
+    if (calls && s) { try { await send('finish', { id: s.id, calls }); toast(`${plural(calls, 'call')}. Nice work.`, { tone: 'good' }); } catch { /* toast */ } }
+    if (calls) await openFollowups();
   };
   if (float && mine) {
     return html`<${CallWindow} url=${float.url} small=${float.small} lock=${session.user?.role === 'candidate'}
@@ -125,6 +127,8 @@ function Screen({ d, sample, onSample, onHide }) {
   const [blocked, setBlocked] = useState(false);
   const [why, setWhy] = useState(null);
   const [calls, setCalls] = useState(0);
+  const [logged, setLogged] = useState(0);
+  const [naming, setNaming] = useState(false);
   const calling = d.show === 'calling';
   const event_id = d.block && d.block.event_id;
   const run = async (path, body) => {
@@ -146,9 +150,10 @@ function Screen({ d, sample, onSample, onHide }) {
     try { await send('finish', { id: d.session.id, calls }); } catch { setBusy(false); return; }
     win = null;
     toast(calls ? `${plural(calls, 'call')}. Nice work.` : 'Saved', { tone: 'good' });
+    if (logged) await openFollowups();
   };
   const first = session.user && !sample ? session.user.name.split(' ')[0] : d.who || '';
-  const step = (n) => setCalls((c) => Math.max(0, Math.min(500, c + n)));
+  const step = (n) => setCalls((c) => Math.max(logged, Math.min(500, c + n)));
 
   return html`<${Portal}><div class="calls-screen" data-tone="mint" role="dialog" aria-modal="true" aria-labelledby="calls-title" ref=${box}>
     ${sample && html`<div class="calls-screen__sample">This is what ${d.who} sees. Nothing is saved.
@@ -159,11 +164,15 @@ function Screen({ d, sample, onSample, onHide }) {
         <h1 id="calls-title">How many calls did you make?</h1>
         <p>${!sample && !inApp() ? 'ActBlue opened in its own window. ' : ''}Answer this when you are finished. Your notes stay in ActBlue.</p>
         <div class="calls-count">
-          <${IconButton} icon="minus" label="One less" size="lg" disabled=${!calls} onClick=${() => step(-1)} />
+          <${IconButton} icon="minus" label="One less" size="lg" disabled=${calls <= logged} onClick=${() => step(-1)} />
           <input class="calls-count__n" type="text" inputmode="numeric" aria-label="How many calls" value=${calls}
             onFocus=${(e) => e.currentTarget.select()} onInput=${(e) => setCalls(Math.min(500, Number(e.currentTarget.value.replace(/\D/g, '')) || 0))} />
           <${IconButton} icon="plus" label="One more" size="lg" onClick=${() => step(1)} />
         </div>
+        ${!sample && (naming || logged > 0
+          ? html`<div class="fu-wrap" data-tone="peach"><${Outcomes} onLogged=${(n) => { setLogged((x) => Math.max(0, x + n)); setCalls((c) => Math.max(0, c + n)); }}
+              onCount=${(n) => { setLogged(n); setCalls((c) => Math.max(c, n)); }} /></div>`
+          : html`<${Button} size="lg" icon="pencil" onClick=${() => setNaming(true)}>Write down who you called<//>`)}
         <${Button} size="lg" variant="primary" icon="check" class="calls-big" loading=${busy} onClick=${finish}>I'm done<//>
         <div class="calls-more">
           <${Button} variant="ghost" icon="external-link" onClick=${start}>Go back to ActBlue<//>

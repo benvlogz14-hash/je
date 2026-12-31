@@ -485,6 +485,10 @@ pub(crate) fn leftovers(tx: &Transaction, rules_gone: bool) -> Result<()> {
     run(tx, &["sch_reminders"], "DELETE FROM sch_reminders WHERE event_id NOT IN (SELECT id FROM sch_events)")?;
     run(tx, &["sch_changes"], "DELETE FROM sch_changes WHERE event_id NOT IN (SELECT id FROM sch_events)")?;
     run(tx, &["sch_call_sessions"], "DELETE FROM sch_call_sessions WHERE event_id GLOB ?1")?;
+    // Follow-ups after calls to made-up people, also ones tapped while trying it.
+    run(tx, &["fu_results"], "DELETE FROM fu_results WHERE sample = 1 OR id GLOB ?1 OR person_id GLOB ?1")?;
+    run(tx, &["fu_results"], "DELETE FROM tasks WHERE ref_type = 'followup' AND ref_id NOT IN (SELECT id FROM fu_results)")?;
+    run(tx, &["fu_results"], "DELETE FROM fr_pledges WHERE source LIKE 'followup:%' AND substr(source, 10) NOT IN (SELECT id FROM fu_results)")?;
     run(tx, &["team_task_reminders"], "DELETE FROM team_task_reminders WHERE task_id NOT IN (SELECT id FROM tasks)")?;
     if has_table(tx, "fld_knocks")? {
         run(tx, &[], "DELETE FROM fld_knocks WHERE voter_ref NOT IN (SELECT id FROM fld_voters) AND list_id NOT IN (SELECT id FROM fld_lists)")?;

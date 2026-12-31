@@ -17,7 +17,7 @@ export const KNOWN_TOPICS = [
   'inbox.message.new', 'inbox.conversation.changed', 'flows.flow.changed', 'flows.run.changed', 'broadcasts.broadcast.changed',
   'schedule.event.changed', 'team.chat.new', 'team.task.changed', 'team.approval.changed', 'team.activity.new',
   'team.note.changed', 'team.note.arranged', 'home.announcement.changed',
-  'notify.new', 'jobs.progress', 'settings.changed', 'presence.changed',
+  'followups.changed', 'notify.new', 'jobs.progress', 'settings.changed', 'presence.changed',
 ];
 
 const subs = new Set();          // { test, fn }

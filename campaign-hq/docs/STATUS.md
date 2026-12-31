@@ -45,6 +45,13 @@ Start it with the sample campaign (`campaign-hq --demo`, or `HQ_DEMO=1`; see the
   typed in), notes and tags that can be searched and sorted, organizations with their people; lists that keep themselves
   up to date or are picked by hand; pathway boards with stages, drag and drop, an assignee, notes, and a list that fills
   the first stage by itself.
+- **After your calls** (`crates/followups`, `web/js/pages/followups`): beside ActBlue's page the caller types a name and taps
+  Promised money, Left a voicemail, Call them back, We talked or Said no. Finishing opens one page with a message written
+  for each person (a promise gets a thank-you with the donate link and amount). Change or skip any, then Send all; Stop
+  takes them back for a few seconds. Texts only go to people who said yes to texts, STOP and unsubscribe always win, and
+  nobody gets the same message twice. Each kind can later go by itself, ten minutes after the calls: notes, big promises,
+  typed-in addresses and unclear names still wait for a person. Claude, when connected, adds at most one short line from the
+  caller's note. ActBlue's page itself is never read.
 - **Texts and mass messages:** one-to-one texting, mass texts and picture texts (all at once, or person to person with a
   press each), mass email with opened and clicked counts, a phone preview, tests to yourself, scheduling, an approval
   when that is switched on, texting hours, STOP and unsubscribe, and a mobile or landline check. Twilio sends the texts
