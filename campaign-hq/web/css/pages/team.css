@@ -539,3 +539,16 @@ html[data-simple] .team-ap__title { font-size: var(--fs-title1); }
 .team-chat.is-only { grid-template-columns: minmax(0, 900px); }
 @media (min-width: 640px) { html[data-simple] .team-chat { height: max(420px, calc(100dvh - 190px)); } }
 html[data-simple] .team-composer__hint { font-size: var(--fs-footnote); color: var(--ink-2); }
+
+/* ---------------------------------------------------------------- Slack channels */
+.team-slack-mark { flex: none; font-size: var(--fs-caption); font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--ink-2); vertical-align: middle; }
+.team-convo__note { margin: 0; padding: var(--s-2) var(--s-4); font-size: var(--fs-footnote); color: var(--ink-2); background: var(--fill); }
+.team-convo__note--bad { color: var(--ink); }
+.team-slack-code, .team-slack-pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.92em; background: var(--fill); border-radius: 6px; padding: 0 4px; }
+.team-slack-pre { display: block; padding: var(--s-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.team-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.team-reaction { min-height: 30px; padding: 2px 10px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--fs-footnote); cursor: pointer; }
+.team-reaction.is-mine { background: var(--fill); border-color: var(--ink-2); font-weight: 600; }
+.team-msg__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: 4px; font-size: var(--fs-footnote); color: var(--ink-2); }
+.team-msg__state.is-bad { color: var(--ink); }
+.team-msg.is-mine .team-msg__state, .team-msg.is-mine .team-reactions { justify-content: flex-end; }

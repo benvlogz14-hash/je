@@ -90,6 +90,7 @@ const MODULE_SCRIPTS = [
   { script: 'compliance', bin: 'campaign-hq', args: ['--dev', '--demo'] },
   // Settings, Connections (the hub, the key-only connectors against the local stand-in, the Home health banner).
   { script: 'connections', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_CONNECTIONS_STANDIN: '1' } },
+  { script: 'slack', bin: 'campaign-hq', args: ['--dev', '--demo'], env: { HQ_CONNECTIONS_STANDIN: '1', HQ_SLACK_STANDIN_PORT: '4899' } },
 ];
 
 const ROLES = ['owner', 'staff', 'candidate', 'viewer'];

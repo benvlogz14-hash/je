@@ -30,11 +30,21 @@ pub async fn alert(state: &AppState, kind: &str, text: &str) -> Result<bool> {
         "problems" => a.problems,
         _ => false,
     };
-    let d = keyed::def("slack").expect("slack");
-    if !on || keyed::vals(state, d).await?.is_none() {
+    if !on {
         return Ok(false);
     }
-    state.jobs.enqueue("connections.slack.post", json!({ "text": text.chars().take(500).collect::<String>() })).await?;
+    let payload = json!({ "text": text.chars().take(500).collect::<String>() });
+    // With the Slack app connected and a channel picked, the app posts it (hq-slack); else the webhook address.
+    let channel: String = state.settings.get_or("slack.alert_channel", String::new()).await?;
+    if !channel.is_empty() && state.secrets.has("slack.bot_token").await? {
+        state.jobs.enqueue("slack.alert", payload).await?;
+        return Ok(true);
+    }
+    let d = keyed::def("slack").expect("slack");
+    if keyed::vals(state, d).await?.is_none() {
+        return Ok(false);
+    }
+    state.jobs.enqueue("connections.slack.post", payload).await?;
     Ok(true)
 }
 

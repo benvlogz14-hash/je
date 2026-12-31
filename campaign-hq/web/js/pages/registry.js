@@ -180,6 +180,7 @@ export const CONNECTIONS = [
   { id: 'imports', label: 'Import files', tone: 'sky', icon: 'file-up', file: '/js/pages/imports/conn-imports.js' },
   { id: 'van', label: 'VAN (official connection)', tone: 'butter', icon: 'key-round', file: '/js/pages/imports/conn-van.js' },
   { id: 'signin', label: 'Sign-in and sync', tone: 'slate', icon: 'log-in', file: '/js/pages/imports/conn-signin.js' },
+  { id: 'slack', label: 'Slack', tone: 'butter', icon: 'hash', file: '/js/pages/settings/connections/slack.js' },
   { id: 'email', label: 'Email', tone: 'peach', icon: 'mail', file: '/js/pages/mail/conn-email.js' },
 ];
 

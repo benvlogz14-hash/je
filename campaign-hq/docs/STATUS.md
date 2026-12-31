@@ -394,3 +394,18 @@ Later the same day: **Start here** at the top lists the six that matter in order
 any federal candidate raised, spent and has left; one press copies a Mobilize event to the Schedule; hosting from the
 web page only on Render (`render.yaml`, `deploy/RENDER.md`, not tried with a real Render account). The key-by-key guide
 was sent to the founders as a PDF.
+
+## Slack in Team chat (2026-12-31)
+
+- New module `crates/slack` (`/api/slack`). Picked Slack channels are rooms in Team chat and the chat box, both ways,
+  with threads, edits, deletions, reactions, unread counts and the bell. It needs no public address (Socket Mode), with
+  polling to catch up.
+- Settings, Connections, Slack: three steps (a prefilled "Make the Slack app" button, the two keys), channels and who
+  sees each, and what Campaign HQ posts (all off to start). The older alerts-only webhook is folded at the bottom.
+- From Slack: `/hq today | raised | calls | task ... | help`, only for people whose Slack email matches an active
+  account. Counts and amounts only; nothing can be approved or sent from Slack.
+- Sample data: two made-up channels, practice only, nothing leaves the computer.
+- Tests: `cargo test -p hq-slack` (against a stand-in Slack) and `tests/e2e/slack.mjs`.
+- **Not tried with a real Slack workspace** (slack.com was not reachable where this was built). Check first: that the
+  "Make the Slack app" link accepts the manifest, connecting, a message each way, `/hq today`, and a picture.
+- Not built: sending files from Campaign HQ to Slack, direct messages, Slack channels in the app's global search.

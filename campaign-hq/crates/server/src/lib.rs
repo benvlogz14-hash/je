@@ -32,6 +32,7 @@ pub fn modules() -> Vec<ModuleDef> {
         hq_ai::module(),
         hq_home::module(),
         hq_connections::module(),
+        hq_slack::module(),
         hq_outreach::people_module(),
         hq_outreach::outreach_module(),
         hq_followups::module(),

@@ -34,6 +34,11 @@ pub fn base(name: &str, default: &str) -> String {
     http::endpoint(name, default)
 }
 
+/// Points one more service at a stand-in (used by the Slack app's own stand-in in `hq-slack`).
+pub fn point(name: &str, base: &str) {
+    OVERRIDES.get_or_init(|| RwLock::new(BTreeMap::new())).write().unwrap().insert(name.to_string(), base.to_string());
+}
+
 /// Whether the stand-ins answer instead of the real services.
 pub fn active() -> bool {
     OVERRIDES.get().is_some()

@@ -176,6 +176,7 @@ async fn every_module_is_mounted_behind_sign_in() {
             "ai",
             "home",
             "connections",
+            "slack",
             "people",
             "outreach"
         ]
@@ -199,6 +200,7 @@ async fn every_module_is_mounted_behind_sign_in() {
         ("ai", "/api/ai/status"),
         ("home", "/api/home/overview"),
         ("connections", "/api/connections/health"),
+        ("slack", "/api/slack/rooms"),
         ("people", "/api/people"),
         ("outreach", "/api/outreach/blasts"),
     ];

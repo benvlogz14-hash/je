@@ -10,8 +10,10 @@ import {
   Avatar, Button, IconButton, Icon, Menu, Skeleton, EmptyState, Tile, Badge, toast, confirm, cx, inSimple,
 } from '/js/ui/index.js';
 import { richText, dayHeading, dayKeyIn, refIcon, roleLabel, usePeople } from './shared.js';
+import { isSlack, roomPath, messagePath, slackText, SlackMark, Reactions, REACTIONS, react } from './slack.js';
 
-const roomPath = (room) => `/api/team/chat/rooms/${encodeURIComponent(room)}`;
+// A Slack message that did not get an answer keeps its own id, so sending the same words again cannot post twice.
+const tries = new Map();
 const byTime = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 function merge(list, incoming) {
@@ -50,7 +52,7 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
       setSt((s) => ({
         items: first ? d.items : merge(s.items, d.items),
         next: first ? d.next : (s.next ?? d.next),
-        meta: { title: d.title, href: d.href, user: d.user },
+        meta: { title: d.title, href: d.href, user: d.user, sample: d.sample, error: d.error, leadsOnly: d.leads_only },
         loading: false,
         error: null,
       }));
@@ -66,7 +68,7 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
     setReplyTo(null); setEditing(null); stick.current = true;
     load(true);
   }, [room]);
-  useLive(['team.chat.*'], (ev) => { if (ev.data && ev.data.room === room) load(false); });
+  useLive(['team.chat.*'], (ev) => { if (ev.data && (ev.data.room === room || (ev.data.room === 'slack:' && isSlack(room)))) load(false); });
   useEffect(() => onReconnect(() => load(false)), [load]);
   useEffect(() => {
     const on = () => { if (document.visibilityState === 'visible') markRead(); };
@@ -108,22 +110,34 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
   const send = async ({ body, mentions, attachments }) => {
     const payload = { body, mentions, attachments: attachments.map((a) => a.id), reply_to: replyTo ? replyTo.id : undefined };
     if (room.startsWith('thread:')) { payload.title = title; payload.href = href; }
+    const key = `${room}\n${body}`;
+    if (isSlack(room)) {
+      payload.client_id = tries.get(key) || crypto.randomUUID();
+      tries.set(key, payload.client_id);
+    }
     const m = await api.post(`${roomPath(room)}/messages`, payload);
+    tries.delete(key);
     stick.current = true;
     setSt((s) => ({ ...s, items: merge(s.items, [m]) }));
     return m;
   };
 
   const save = async (m, body) => {
-    const updated = await api.patch(`/api/team/chat/messages/${encodeURIComponent(m.id)}`, { body });
+    const updated = await api.patch(messagePath(room, m.id), { body });
     setSt((s) => ({ ...s, items: merge(s.items, [updated]) }));
     setEditing(null);
   };
   const remove = async (m) => {
     const ok = await confirm({ title: 'Delete this message?', body: 'Everyone will see that a message was deleted, but not what it said.', confirmLabel: 'Delete', danger: true });
     if (!ok) return;
-    await api.del(`/api/team/chat/messages/${encodeURIComponent(m.id)}`);
+    await api.del(messagePath(room, m.id));
+    // A message that never reached Slack is gone altogether.
+    if (isSlack(room)) setSt((s) => ({ ...s, items: s.items.filter((x) => x.id !== m.id) }));
     load(false);
+  };
+  const retry = async (m) => {
+    const updated = await api.post(`${messagePath(room, m.id)}/retry`, {});
+    setSt((s) => ({ ...s, items: merge(s.items, [updated]) }));
   };
   const jumpTo = (id) => {
     const el = list.current && list.current.querySelector(`[data-msg="${CSS.escape(id)}"]`);
@@ -138,7 +152,7 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
     for (const m of st.items) {
       const day = dayKeyIn(m.at, tz);
       if (day !== lastDay) { out.push({ kind: 'day', key: `d${day}`, label: dayHeading(m.at, tz) }); lastDay = day; prev = null; }
-      const grouped = prev && prev.user_id === m.user_id && !m.reply && (new Date(m.at) - new Date(prev.at)) < 5 * 60000;
+      const grouped = prev && prev.user_id === m.user_id && prev.user_name === m.user_name && !m.reply && (new Date(m.at) - new Date(prev.at)) < 5 * 60000;
       out.push({ kind: 'msg', key: m.id, m, grouped });
       prev = m;
     }
@@ -148,10 +162,13 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
   const emptyText = room === 'general'
     ? 'Say hello to the whole team. Everyone on the campaign can read this room.'
     : room.startsWith('dm:') ? `Only you and ${meta.title || 'them'} can read this conversation.`
-      : 'Start the discussion. Everyone on the team can read and reply.';
+      : isSlack(room) ? 'Nothing here yet. What you write appears in the Slack channel.'
+        : 'Start the discussion. Everyone on the team can read and reply.';
 
   return html`<section class=${cx('team-convo', compact && 'team-convo--compact')} aria-label=${meta.title || title || 'Conversation'}>
     ${!compact && html`<${ConvoHeader} room=${room} meta=${meta} fallbackTitle=${title} fallbackHref=${href} onBack=${onBack} extra=${header} />`}
+    ${isSlack(room) && meta.sample && html`<p class="team-convo__note">Sample channel. You can write here to practise; nothing is sent to Slack.</p>`}
+    ${isSlack(room) && meta.error && html`<p class="team-convo__note team-convo__note--bad">${meta.error}</p>`}
     <div class="team-convo__list" ref=${list} onScroll=${onScroll} role="log" aria-live="polite" aria-relevant="additions">
       ${st.loading && html`<div class="team-convo__loading"><${Skeleton} h=${44} w="60%" /><${Skeleton} h=${44} w="45%" style=${{ alignSelf: 'flex-end' }} /><${Skeleton} h=${64} w="70%" /></div>`}
       ${!st.loading && st.error && html`<${EmptyState} icon="circle-alert" title="This conversation did not load">
@@ -167,10 +184,11 @@ export function Conversation({ room, title, href, compact = false, onRead, onBac
         : html`<${Message} key=${r.key} m=${r.m} grouped=${r.grouped} people=${people} editing=${editing === r.m.id}
             canModerate=${canModerate}
             onReply=${() => setReplyTo(r.m)} onEdit=${() => setEditing(r.m.id)} onCancelEdit=${() => setEditing(null)}
-            onSave=${(body) => save(r.m, body)} onDelete=${() => remove(r.m)} onJump=${jumpTo} />`))}
+            onSave=${(body) => save(r.m, body)} onDelete=${() => remove(r.m)} onJump=${jumpTo}
+            onRetry=${() => retry(r.m)} onReacted=${() => load(false)} />`))}
     </div>
     <${Composer} key=${room} room=${room} people=${people} me=${session.user} replyTo=${replyTo} onCancelReply=${() => setReplyTo(null)}
-      onSend=${send} placeholder=${compact && session.simple ? 'Write here' : room === 'general' ? 'Message everyone' : room.startsWith('dm:') ? `Message ${meta.title || ''}`.trim() : 'Add to the discussion'} />
+      onSend=${send} noFiles=${isSlack(room)} placeholder=${compact && session.simple ? 'Write here' : room === 'general' ? 'Message everyone' : isSlack(room) ? `Message ${meta.title || 'the channel'}` : room.startsWith('dm:') ? `Message ${meta.title || ''}`.trim() : 'Add to the discussion'} />
   </section>`;
 }
 
@@ -184,6 +202,9 @@ function ConvoHeader({ room, meta, fallbackTitle, fallbackHref, onBack, extra })
     const u = meta.user || {};
     lead = html`<${Avatar} name=${u.name || titleText} tone=${u.tone} size=${40} />`;
     sub = [u.title || roleLabel(u.role), 'Only the two of you'].filter(Boolean).join('. ');
+  } else if (isSlack(room)) {
+    lead = html`<${Tile} icon="hash" size=${40} tone="lavender" />`;
+    sub = meta.leadsOnly ? 'Only owners, admins and staff' : 'Shared with Slack';
   } else {
     const type = room.split(':')[1];
     lead = html`<${Tile} icon=${refIcon(type)} size=${40} />`;
@@ -193,7 +214,7 @@ function ConvoHeader({ room, meta, fallbackTitle, fallbackHref, onBack, extra })
     ${onBack && html`<${IconButton} icon="chevron-left" label="All conversations" onClick=${onBack} class="team-convo__back" />`}
     ${lead}
     <div class="team-convo__titles">
-      <h2 class="team-convo__title">${titleText}</h2>
+      <h2 class="team-convo__title">${titleText} ${isSlack(room) && html`<${SlackMark} />`}</h2>
       <p class="team-convo__sub">${sub}</p>
     </div>
     ${link && (!simple || inSimple(link)) && html`<${Button} size="sm" href=${link} icon="external-link">Open<//>`}
@@ -213,17 +234,24 @@ function Attachment({ a }) {
   </a>`;
 }
 
-function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, onCancelEdit, onSave, onDelete, onJump }) {
+function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, onCancelEdit, onSave, onDelete, onJump, onRetry, onReacted }) {
   const [draft, setDraft] = useState(m.body);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (editing) setDraft(m.body); }, [editing]);
   const mine = !!m.mine;
+  // Slack messages say what may be done with them; the team chat's own go by who wrote them.
+  const mayEdit = m.slack ? m.can_edit : mine && !!m.body;
+  const mayDelete = m.slack ? m.can_delete : mine || canModerate;
+  const notSent = m.slack && m.status !== 'ok';
+  // "Sending" that has sat for over a minute was interrupted.
+  const stuck = notSent && (m.status === 'failed' || Date.now() - new Date(m.at) > 60000);
   const items = [
-    { label: 'Reply', icon: 'reply', onClick: onReply },
+    !notSent && { label: 'Reply', icon: 'reply', onClick: onReply },
     m.body && { label: 'Copy text', icon: 'copy', onClick: () => navigator.clipboard.writeText(m.body).then(() => toast('Copied'), () => toast('Your browser did not allow copying', { tone: 'bad' })) },
-    mine && m.body && { label: 'Edit', icon: 'pencil', onClick: onEdit },
-    (mine || canModerate) && 'divider',
-    (mine || canModerate) && { label: 'Delete', icon: 'trash-2', danger: true, onClick: onDelete },
+    mayEdit && { label: 'Edit', icon: 'pencil', onClick: onEdit },
+    ...(m.slack && !notSent ? ['divider', ...REACTIONS.map(([name, emoji, label]) => ({ label: `${emoji}  ${label}`, onClick: () => react(m.id, name, true).then(onReacted, () => {}) }))] : []),
+    mayDelete && 'divider',
+    mayDelete && { label: 'Delete', icon: 'trash-2', danger: true, onClick: onDelete },
   ].filter(Boolean);
   const doSave = async () => {
     if (!draft.trim()) return;
@@ -249,7 +277,7 @@ function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, on
                   onKeyDown=${(e) => { if (e.key === 'Escape') onCancelEdit(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); doSave(); } }}></textarea>
                 <div class="team-msg__editbar"><${Button} size="sm" variant="ghost" onClick=${onCancelEdit}>Cancel<//><${Button} size="sm" variant="primary" loading=${busy} onClick=${doSave}>Save<//></div>
               </div>`
-              : m.body && html`<p class="team-msg__text">${richText(m.body, people)}</p>`}
+              : m.body && html`<p class="team-msg__text">${m.slack ? slackText(m.parts) : richText(m.body, people)}</p>`}
           ${!m.deleted && m.attachments && m.attachments.length > 0 && html`<div class="team-msg__files">${m.attachments.map((a) => html`<${Attachment} key=${a.id} a=${a} />`)}</div>`}
           ${m.edited_at && !m.deleted && html`<span class="team-msg__edited" title=${`Edited ${dateTime(m.edited_at)}`}>Edited</span>`}
         </div>
@@ -258,6 +286,12 @@ function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, on
             trigger=${html`<${IconButton} icon="ellipsis" label="Message options" size="sm" />`} />
         </div>`}
       </div>
+      ${m.slack && !m.deleted && html`<${Reactions} m=${m} onChange=${onReacted} />`}
+      ${notSent && html`<div class=${cx('team-msg__state', stuck && 'is-bad')} role=${stuck ? 'alert' : 'status'}>
+        <span>${stuck ? `Not sent to Slack. ${m.error || ''}` : 'Sending'}</span>
+        ${stuck && mine && html`<${Button} size="sm" onClick=${onRetry}>Try again<//>`}
+        ${stuck && mayDelete && html`<${Button} size="sm" variant="ghost" onClick=${onDelete}>Delete<//>`}
+      </div>`}
       ${grouped && html`<time class="team-msg__time team-msg__time--grouped" datetime=${m.at}>${fmtTime(m.at)}</time>`}
     </div>
   </div>`;
@@ -267,7 +301,7 @@ function Message({ m, grouped, people, editing, canModerate, onReply, onEdit, on
 const unsent = new Map();
 
 /** The text box: Enter sends, Shift+Enter adds a line, @ suggests teammates, the clip attaches files. */
-export function Composer({ room, people, me, replyTo, onCancelReply, onSend, placeholder }) {
+export function Composer({ room, people, me, replyTo, onCancelReply, onSend, placeholder, noFiles = false }) {
   const [text, setText] = useState(() => unsent.get(room) || '');
   const [mentions, setMentions] = useState([]);
   const [files, setFiles] = useState([]);
@@ -381,9 +415,9 @@ export function Composer({ room, people, me, replyTo, onCancelReply, onSend, pla
       </li>`)}
     </ul>`}
     <div class="team-composer__row">
-      <input type="file" multiple ref=${fileInput} class="team-sr" tabindex="-1" aria-hidden="true"
+      ${!noFiles && html`<input type="file" multiple ref=${fileInput} class="team-sr" tabindex="-1" aria-hidden="true"
         onChange=${(e) => { attach([...e.currentTarget.files]); e.currentTarget.value = ''; }} />
-      <${IconButton} icon="paperclip" label="Attach a file" onClick=${() => fileInput.current && fileInput.current.click()} class="team-composer__attach" />
+      <${IconButton} icon="paperclip" label="Attach a file" onClick=${() => fileInput.current && fileInput.current.click()} class="team-composer__attach" />`}
       <textarea ref=${box} class="team-composer__box" rows="1" value=${text} placeholder=${placeholder || 'Write a message'}
         aria-label=${placeholder || 'Write a message'} maxlength="4000"
         onInput=${(e) => { setText(e.currentTarget.value); readSuggest(e.currentTarget.value, e.currentTarget.selectionStart); }}

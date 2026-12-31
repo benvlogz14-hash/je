@@ -32,6 +32,7 @@ hq-ai = { path = "crates/ai" }
 hq-home = { path = "crates/home" }
 hq-outreach = { path = "crates/outreach" }
 hq-followups = { path = "crates/followups" }
+hq-slack = { path = "crates/slack" }
 
 axum = { version = "0.8", features = ["macros", "multipart"] }
 tokio = { version = "1", features = ["full"] }

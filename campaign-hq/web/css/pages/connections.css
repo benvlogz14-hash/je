@@ -56,3 +56,22 @@
 }
 .conn-row .hq-badge[data-tone="neutral"] { background: var(--fill); color: var(--ink-2); }
 .conn-row .hq-badge[data-tone="neutral"] .hq-badge__dot { background: var(--ink-3, var(--ink-2)); }
+
+/* ---------------------------------------------------------------- the Slack screen */
+.slack-page { display: grid; gap: var(--s-4); max-width: 760px; min-width: 0; }
+.slack-page > * { min-width: 0; }
+.slack-keys p, .slack-note { margin: 0 0 var(--s-2); color: var(--ink-2); font-size: var(--fs-subhead); overflow-wrap: anywhere; }
+.slack-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-2) 0; }
+.slack-steps { margin: var(--s-3) 0 0; padding-left: 1.3em; display: grid; gap: var(--s-4); list-style: decimal; }
+.slack-steps > li { display: list-item; }
+.slack-page .hq-toggle { padding: var(--s-2) 0; }
+.slack-steps h3 { margin: 0 0 4px; font-size: var(--fs-headline); }
+.slack-steps p { margin: 0 0 var(--s-2); color: var(--ink-2); }
+.slack-form { display: grid; gap: var(--s-3); justify-items: start; }
+.slack-form .hq-field, .slack-form .hq-callout { justify-self: stretch; }
+.slack-channels { list-style: none; margin: 0 0 var(--s-3); padding: 0; }
+.slack-channels li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) 0; border-bottom: 1px solid var(--hairline); }
+.slack-channels__name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.slack-channels__name span { color: var(--ink-2); font-size: var(--fs-footnote); }
+.slack-channels .hq-select { min-width: 220px; max-width: 100%; }
+.slack-old summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--ink-2); }

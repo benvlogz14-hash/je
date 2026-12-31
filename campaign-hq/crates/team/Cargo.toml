@@ -22,3 +22,4 @@ tracing.workspace = true
 hq-devkit.workspace = true
 hq-finance.workspace = true
 hq-schedule.workspace = true
+hq-slack.workspace = true

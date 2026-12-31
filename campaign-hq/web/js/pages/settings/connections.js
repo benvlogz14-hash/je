@@ -208,7 +208,9 @@ function ConnRow({ it, alerts, reload }) {
     reload();
   };
 
-  const go = it.keyed
+  // Slack has its own screen; its alert switches live there once the app is connected.
+  const app = it.id === 'slack' && (it.masks || []).some((m) => m.label === 'Bot token');
+  const go = it.keyed && !it.page
     ? html`<${Button} size="sm" variant=${on ? 'secondary' : 'primary'} onClick=${() => setSheet(true)}>${on ? 'Change' : 'Connect'}<//>`
     : html`<${Button} size="sm" variant=${real ? 'secondary' : 'primary'} href=${it.page}>${real ? 'Open' : 'Connect'}<//>`;
   const pulls = on && !it.sample && it.level === 'connected' && PULLS[it.id];
@@ -232,11 +234,11 @@ function ConnRow({ it, alerts, reload }) {
       </div>
       ${it.last_error && html`<${Callout} tone="warn" title="What went wrong">${it.last_error}<//>`}
       ${it.keyed && html`<p class="conn-note">${it.use_today}</p>`}
-      ${it.id === 'slack' && on && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
+      ${it.id === 'slack' && on && !app && html`<${SlackAlerts} alerts=${alerts} reload=${reload} />`}
       ${it.id === 'openfec' && on && html`<${FecLookup} />`}
       ${it.id === 'mobilize' && on && html`<${MobilizeEvents} />`}
-      <${Steps} it=${it} />
-      ${on && html`<div class="conn-actions">
+      ${!(it.page && it.keyed) && html`<${Steps} it=${it} />`}
+      ${on && !app && html`<div class="conn-actions">
         ${(it.keyed || (it.can_test && real)) && html`<${Button} size="sm" variant="secondary" icon="refresh-cw" loading=${testing} onClick=${test}>Test<//>`}
         ${it.keyed && html`<${Button} size="sm" variant="ghost" onClick=${disconnect}>Disconnect<//>`}
       </div>`}
