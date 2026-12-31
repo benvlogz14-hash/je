@@ -82,10 +82,11 @@ impl Drop for Open {
     }
 }
 
-async fn run_socket(state: &AppState, mut socket: Socket, events: &tokio::sync::mpsc::Sender<Value>) -> End {
+/// `changed` is the caller's, from before the keys were read, so a disconnect made while the socket was still
+/// opening is not missed.
+async fn run_socket(state: &AppState, mut socket: Socket, events: &tokio::sync::mpsc::Sender<Value>, changed: &mut tokio::sync::watch::Receiver<u64>, app_key: &str) -> End {
     let rt = runtime::of(state);
     let _open = Open::new(rt.clone());
-    let mut changed = rt.changed.subscribe();
     let (ack_tx, mut ack_rx) = tokio::sync::mpsc::channel::<Value>(64);
     let mut ping = tokio::time::interval(Duration::from_secs(30));
     let mut heard = tokio::time::Instant::now();
@@ -97,6 +98,12 @@ async fn run_socket(state: &AppState, mut socket: Socket, events: &tokio::sync::
                 return End::Stop;
             }
             _ = changed.changed() => {
+                // Connected again with the same key, or only a channel changed: keep this socket.
+                let same = matches!(crate::practice(state).await, Ok(false))
+                    && matches!(conn::keys(state).await, Ok(Some(k)) if k.app == app_key);
+                if same {
+                    continue;
+                }
                 let _ = socket.close(None).await;
                 return End::Again;
             }
@@ -324,7 +331,7 @@ pub fn spawn(state: AppState) {
                 wait = Duration::from_secs(backoff);
                 match api::post(&state, &keys.app, "apps.connections.open", &json!({})).await {
                     Ok(v) => match open(v["url"].as_str().unwrap_or("")).await {
-                        Ok(socket) => match run_socket(&state, socket, &events).await {
+                        Ok(socket) => match run_socket(&state, socket, &events, &mut changed, &keys.app).await {
                             End::Stop => break,
                             End::Again => {
                                 backoff = 1;
